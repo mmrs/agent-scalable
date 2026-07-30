@@ -1,0 +1,67 @@
+{
+ "ok": true,
+ "command": "broker.overview",
+ "data": {
+  "account_id": "acct_0000000000000000",
+  "portfolio_id": "pf_00000000000000000",
+  "resolution": {
+   "account": "EXPLICIT_SINGLE",
+   "portfolio": "EXPLICIT_SINGLE"
+  },
+  "result": {
+   "account_id": "acct_0000000000000000",
+   "portfolio_id": "pf_00000000000000000",
+   "valuation": {
+    "total": 48269.82,
+    "securities": 45089.6,
+    "crypto": 0
+   },
+   "performance": [
+    {
+     "timeframe": "INTRADAY",
+     "performance": 0,
+     "simpleAbsoluteReturn": 0
+    },
+    {
+     "timeframe": "TWO_DAYS",
+     "performance": 0,
+     "simpleAbsoluteReturn": 0
+    },
+    {
+     "timeframe": "ONE_WEEK",
+     "performance": 0,
+     "simpleAbsoluteReturn": 0
+    },
+    {
+     "timeframe": "ONE_MONTH",
+     "performance": 0,
+     "simpleAbsoluteReturn": 0
+    },
+    {
+     "timeframe": "THREE_MONTHS",
+     "performance": 0,
+     "simpleAbsoluteReturn": 0
+    },
+    {
+     "timeframe": "SIX_MONTHS",
+     "performance": 0,
+     "simpleAbsoluteReturn": 0
+    },
+    {
+     "timeframe": "ONE_YEAR",
+     "performance": 0,
+     "simpleAbsoluteReturn": 0
+    },
+    {
+     "timeframe": "MAX",
+     "performance": 0,
+     "simpleAbsoluteReturn": 0
+    }
+   ],
+   "timestamps": {
+    "inventory_timestamp_utc": "2026-07-29T21:59:00.000Z",
+    "valuation_timestamp_utc": "2026-07-29T21:59:00.000Z"
+   }
+  }
+ }
+}

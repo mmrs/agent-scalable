@@ -1,0 +1,258 @@
+#══════════════════════════════════════════════════════════════════════════════
+#  Scalable Portfolio Monitoring Agent — SINGLE SOURCE OF TRUTH
+#══════════════════════════════════════════════════════════════════════════════
+#
+#  Every tunable value in this system lives in this file. Nothing under
+#  scripts/ hardcodes a threshold, a percentage, a currency amount or a
+#  time window. If you want to change the agent's behaviour, change it here.
+#
+#  Percentages are written as percentages (20.0 means 20%), never fractions.
+#  Money amounts are in [agent].base_currency.
+#
+#  Precedence, lowest to highest:
+#      1. defaults in this file            [rules.*]
+#      2. per-instrument overrides         [[instrument]]
+#      3. nothing else — there is no layer above this
+#
+#  Values under [safety] cannot be changed by the /instruct skill.
+#══════════════════════════════════════════════════════════════════════════════
+
+
+[agent]
+mode           = "monitor"     # "monitor" | "auto-trade"  ← auto-trade is NOT implemented
+base_currency  = "EUR"
+date_format    = "%d.%m.%Y"    # 12.01.2025
+timezone       = "Europe/Berlin"
+
+
+#───────────────────────────────────────────────────────────────────────────────
+#  SAFETY — not modifiable via /instruct. Edit by hand, deliberately.
+#───────────────────────────────────────────────────────────────────────────────
+[safety]
+allow_trading      = false     # master gate. Nothing in the codebase honours `true` yet.
+require_read_only  = true      # expect `sc login --local-read-only`
+on_mode_mismatch   = "warn"    # "warn" → amber badge + keep running | "abort" → refuse to run
+
+# Authentication is ALWAYS a supervised, human-initiated act. The agent must
+# never run `sc login`, `sc logout` or `sc installation-code` on its own — not
+# to recover from an expired session, not as a "helpful" first step, not ever.
+# When the session is stale the agent stops and tells you to log in yourself.
+never_auto_login = true
+
+# Ending a session is the mirror image: it only ever *reduces* access, and being
+# unable to stop something is its own hazard. `./sc-agent logout` is always
+# available to you, asks for confirmation, and is never called by the monitor,
+# the report or the signal engine — only by you, typing it.
+allow_manual_logout = true
+
+# Commands that are refused even if something later adds them to the allowlist.
+# This is the backstop, checked first and independently.
+denied_commands = [
+  "login",
+  "logout",
+  "installation-code",
+  "broker trade",
+  "broker trade buy",
+  "broker trade sell",
+  "broker trade cancel",
+  "broker watchlist add",
+  "broker watchlist remove",
+  "broker price-alerts add",
+  "broker price-alerts remove",
+  "broker savings-plans add",
+  "broker savings-plans remove",
+]
+
+# Read commands the agent is permitted to invoke. Anything not listed here is
+# rejected before a subprocess is ever spawned. `trade` is absent by design.
+allowed_commands = [
+  "capabilities",
+  "whoami",
+  "broker overview",
+  "broker holdings",
+  "broker watchlist",
+  "broker quote",
+  "broker chart",
+  "broker transactions",
+  "broker cash-breakdown",
+]
+
+
+#───────────────────────────────────────────────────────────────────────────────
+#  CLI INVOCATION
+#───────────────────────────────────────────────────────────────────────────────
+[cli]
+binary                = "sc"
+timeout_seconds       = 30
+retries               = 2
+retry_backoff_seconds = 3
+portfolio_id          = ""     # blank → CLI default portfolio
+
+
+#───────────────────────────────────────────────────────────────────────────────
+#  WHEN THE MONITOR RUNS
+#───────────────────────────────────────────────────────────────────────────────
+[market_hours]
+open  = "09:00"                # gettex / Xetra — where Scalable routes
+close = "22:00"
+days  = ["mon", "tue", "wed", "thu", "fri"]
+
+[monitor]
+interval_minutes                = 30
+transaction_sync_every_n_cycles = 4      # ~every 2h at a 30min interval
+chart_refresh_hour              = 7      # daily SMA / drawdown series refresh
+max_chart_fetches_per_run       = 20     # charts cost one call each and the backend
+                                         # rate-limits; holdings go first, and anything
+                                         # skipped is reported, never silent. Series are
+                                         # cached, so successive runs fill in the rest.
+chart_fetch_delay_ms            = 250    # pace chart calls to stay under the limit
+baseline_chart_fetches          = 300    # first run only: fetch the lot, so the
+                                         # baseline covers everything at once
+snapshot_retention_days         = 90
+notify                          = true   # macOS notification on new signals
+
+
+#───────────────────────────────────────────────────────────────────────────────
+#  LOT ACCOUNTING
+#───────────────────────────────────────────────────────────────────────────────
+[lots]
+method                 = "fifo"   # "fifo" — matches German tax treatment
+transaction_page_size  = 100
+resync_overlap_days    = 7        # re-fetch this far back; settlement can restate
+reconcile_tolerance    = 0.0001   # qty mismatch below this is floating-point noise
+
+
+#═══════════════════════════════════════════════════════════════════════════════
+#  SIGNAL RULES
+#═══════════════════════════════════════════════════════════════════════════════
+#  Every rule supports:
+#     enabled          bool
+#     action           "BUY" | "SELL" | "TRIM" | "WATCH" | "INFO"
+#     cooldown_hours   how long before the same rule may re-fire for the same subject
+#     escalate_pct     re-fire early if the reading worsens/improves by this much
+#───────────────────────────────────────────────────────────────────────────────
+
+# ─── Lot-scoped: evaluated per individual purchase ───────────────────────────
+
+[rules.lot_gain]
+enabled        = true
+threshold_pct  = 10.0      # a single lot up ≥ this since ITS OWN purchase price
+min_abs_gain   = 50.0      # ...and worth at least this much, to avoid trivia
+action         = "SELL"
+cooldown_hours = 24
+escalate_pct   = 10.0
+
+[rules.lot_loss]
+enabled        = true
+threshold_pct  = -15.0
+min_abs_loss   = 50.0
+action         = "SELL"
+cooldown_hours = 24
+escalate_pct   = 10.0
+
+[rules.lot_milestone]
+enabled        = true
+step_pct       = 25.0      # informational ping each time a lot clears +25/50/75%
+action         = "INFO"
+cooldown_hours = 168
+
+# ─── Position-scoped: evaluated on the blended position ─────────────────────
+
+[rules.take_profit]
+enabled        = true
+threshold_pct  = 10.0
+action         = "TRIM"
+cooldown_hours = 48
+escalate_pct   = 10.0
+
+[rules.stop_loss]
+enabled        = true
+threshold_pct  = -15.0
+action         = "SELL"
+cooldown_hours = 24
+escalate_pct   = 5.0
+
+[rules.move]
+enabled        = true
+threshold_pct  = 3.0       # absolute day move vs previous close
+action         = "WATCH"
+cooldown_hours = 6
+escalate_pct   = 3.0
+
+[rules.drawdown]
+enabled        = true
+threshold_pct  = 10.0      # this far below the high in `lookback`
+lookback       = "3m"      # 1d | 7d | 1m | 3m | 6m | ytd | 1y | max
+action         = "BUY"
+cooldown_hours = 72
+escalate_pct   = 5.0
+
+[rules.sma_cross]
+enabled        = true
+fast_days      = 20
+slow_days      = 50
+series         = "6m"
+confirm_days   = 2         # bars the cross must hold before it counts
+max_age_days   = 10        # a cross older than this is history, not a signal
+action         = "BUY"     # golden cross → BUY; death cross inverts to SELL
+cooldown_hours = 168
+
+# ─── Portfolio-scoped ───────────────────────────────────────────────────────
+
+[rules.concentration]
+enabled        = true
+threshold_pct  = 20.0      # single position above this share of portfolio value
+action         = "TRIM"
+cooldown_hours = 168
+
+[rules.cash_drag]
+enabled        = true
+threshold_pct  = 15.0      # cash above this share of portfolio value
+action         = "WATCH"
+cooldown_hours = 168
+
+
+#───────────────────────────────────────────────────────────────────────────────
+#  WHAT COUNTS AS NOTEWORTHY ACTIVITY
+#───────────────────────────────────────────────────────────────────────────────
+[activity]
+alert_on_buy            = true
+alert_on_sell           = true
+alert_on_dividend       = false
+alert_on_savings_plan   = false
+alert_on_fee            = false
+reconciliation_warnings = true
+
+
+#───────────────────────────────────────────────────────────────────────────────
+#  REPORT & OUTPUT
+#───────────────────────────────────────────────────────────────────────────────
+[report]
+output_dir          = "output"
+filename_format     = "%Y%m%d - Portfolio Brief.html"
+alerts_dir          = "output/alerts"
+open_in_browser     = true
+signals_shown       = "actionable"   # "actionable" (BUY/SELL/TRIM/WATCH) | "all" (adds INFO)
+lots_shown          = "signalling"   # "signalling" | "all" | "none"
+watchlist_shown     = true
+market_context      = true           # indices + macro via web research
+earnings_calendar   = true
+max_news_per_holding = 2
+
+
+#═══════════════════════════════════════════════════════════════════════════════
+#  PER-INSTRUMENT OVERRIDES
+#═══════════════════════════════════════════════════════════════════════════════
+#  Any key from any [rules.*] block can be overridden for one ISIN by prefixing
+#  it with the rule name. `suppress_rules` mutes rules entirely.
+#
+#  [[instrument]]
+#  isin                     = "XX0000000000"
+#  name                     = "Example Core ETF"
+#  note                     = "core holding — never flag for concentration"
+#  suppress_rules           = ["concentration", "take_profit"]
+#  lot_gain.threshold_pct   = 35.0
+#  stop_loss.threshold_pct  = -25.0
+#═══════════════════════════════════════════════════════════════════════════════
+
+# (none configured yet — add yours below, or let /instruct write them for you)

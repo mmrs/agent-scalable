@@ -1,0 +1,54 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-trading.py\"",
+            "timeout": 10,
+            "statusMessage": "Checking command against trading block"
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Bash(sc broker trade:*)",
+      "Bash(sc trade:*)",
+      "Bash(sc login:*)",
+      "Bash(sc logout:*)",
+      "Bash(sc installation-code:*)",
+      "Bash(sc broker watchlist add:*)",
+      "Bash(sc broker watchlist remove:*)",
+      "Bash(sc broker price-alerts add:*)",
+      "Bash(sc broker price-alerts remove:*)",
+      "Bash(sc broker savings-plans add:*)",
+      "Bash(sc broker savings-plans remove:*)",
+      "Read(./config/../../../.config/scalable-cli/**)"
+    ],
+    "allow": [
+      "Bash(./sc-agent status:*)",
+      "Bash(./sc-agent signals:*)",
+      "Bash(./sc-agent lots:*)",
+      "Bash(./sc-agent activity:*)",
+      "Bash(./sc-agent why:*)",
+      "Bash(./sc-agent report:*)",
+      "Bash(./sc-agent monitor:*)",
+      "Bash(sc whoami:*)",
+      "Bash(sc capabilities:*)",
+      "Bash(sc broker overview:*)",
+      "Bash(sc broker holdings:*)",
+      "Bash(sc broker watchlist --json)",
+      "Bash(sc broker quote:*)",
+      "Bash(sc broker chart:*)",
+      "Bash(sc broker transactions:*)",
+      "Bash(sc broker cash-breakdown:*)",
+      "Bash(python3 -m unittest:*)",
+      "Bash(python3 scripts/:*)",
+      "Bash(python3 tests/:*)"
+    ]
+  }
+}

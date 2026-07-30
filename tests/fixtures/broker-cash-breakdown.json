@@ -1,0 +1,25 @@
+{
+ "ok": true,
+ "command": "broker.cash-breakdown",
+ "data": {
+  "account_id": "acct_0000000000000000",
+  "portfolio_id": "pf_00000000000000000",
+  "resolution": {
+   "account": "EXPLICIT_SINGLE",
+   "portfolio": "EXPLICIT_SINGLE"
+  },
+  "result": {
+   "account_id": "acct_0000000000000000",
+   "portfolio_id": "pf_00000000000000000",
+   "cash_balance": 3180.22,
+   "buying_power": 3180.22,
+   "buying_power_without_credit": 3180.22,
+   "available_credit_line": 0,
+   "available_for_derivatives": 0,
+   "derivatives_buying_power": 0,
+   "loaned": 0,
+   "pending_buy_orders_amount": 0,
+   "possible_taxes": 0
+  }
+ }
+}

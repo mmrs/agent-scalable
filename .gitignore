@@ -1,0 +1,43 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Nothing about the real account belongs in version control.
+#
+#  This repository is source code only. Everything the agent learns about your
+#  portfolio — positions, purchase prices, transaction history, generated
+#  reports — stays on this machine. The rules below are deliberately broader
+#  than the paths currently in use, so a future file lands on the safe side by
+#  default rather than by luck.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Local state mirror: transactions, lots, cached prices, snapshots, cooldowns.
+data/
+*.snapshot.json
+
+# Generated deliverables: daily briefs and alert logs contain real figures.
+output/
+
+# Anything the CLI or a future integration might drop here.
+config/*.local.toml
+config/secrets.toml
+**/credentials.json
+**/installation_code.json
+*.pem
+*.key
+.env
+.env.*
+
+# The launchd job is generated from launchd/*.plist.template and contains
+# absolute paths for this machine.
+launchd/*.plist
+!launchd/*.plist.template
+
+# Claude Code local overrides (may contain machine-specific permissions).
+.claude/settings.local.json
+
+# Python / macOS noise
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+.DS_Store

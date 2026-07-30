@@ -1,0 +1,55 @@
+{
+ "ok": true,
+ "command": "broker.watchlist",
+ "data": {
+  "account_id": "acct_0000000000000000",
+  "portfolio_id": "pf_00000000000000000",
+  "resolution": {
+   "account": "EXPLICIT_SINGLE",
+   "portfolio": "EXPLICIT_SINGLE"
+  },
+  "result": {
+   "account_id": "acct_0000000000000000",
+   "portfolio_id": "pf_00000000000000000",
+   "count": 4,
+   "items": [
+    {
+     "isin": "US80004C1018",
+     "name": "SanDisk",
+     "quote_mid_price": 38.2,
+     "quote_currency": "EUR",
+     "quote_is_outdated": false,
+     "quote_timestamp_utc": "2026-07-29T21:59:00.000Z",
+     "security_type": "STOCK"
+    },
+    {
+     "isin": "US98980G1022",
+     "name": "Zscaler",
+     "quote_mid_price": 198.65,
+     "quote_currency": "EUR",
+     "quote_is_outdated": false,
+     "quote_timestamp_utc": "2026-07-29T21:59:00.000Z",
+     "security_type": "STOCK"
+    },
+    {
+     "isin": "US69608A1088",
+     "name": "Palantir Technologies",
+     "quote_mid_price": 152.4,
+     "quote_currency": "EUR",
+     "quote_is_outdated": false,
+     "quote_timestamp_utc": "2026-07-29T21:59:00.000Z",
+     "security_type": "STOCK"
+    },
+    {
+     "isin": "CA82509L1076",
+     "name": "Shopify",
+     "quote_mid_price": 96.1,
+     "quote_currency": "EUR",
+     "quote_is_outdated": false,
+     "quote_timestamp_utc": "2026-07-29T21:59:00.000Z",
+     "security_type": "STOCK"
+    }
+   ]
+  }
+ }
+}

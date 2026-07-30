@@ -1,0 +1,139 @@
+{
+ "ok": true,
+ "command": "broker.holdings",
+ "data": {
+  "account_id": "acct_0000000000000000",
+  "portfolio_id": "pf_00000000000000000",
+  "resolution": {
+   "account": "EXPLICIT_SINGLE",
+   "portfolio": "EXPLICIT_SINGLE"
+  },
+  "result": {
+   "account_id": "acct_0000000000000000",
+   "portfolio_id": "pf_00000000000000000",
+   "count": 8,
+   "items": [
+    {
+     "isin": "IE00BK5BQT80",
+     "name": "Vanguard FTSE All-World",
+     "quantity": 120,
+     "fifo_price": 115.25,
+     "quote_mid_price": 142.3,
+     "quote_currency": "EUR",
+     "quote_is_outdated": false,
+     "quote_timestamp_utc": "2026-07-29T21:59:00.000Z",
+     "security_type": "STOCK",
+     "valuation": 17076.0,
+     "valuation_currency": "EUR",
+     "blocked_quantity": 0,
+     "pending_quantity": 0
+    },
+    {
+     "isin": "US67066G1040",
+     "name": "NVIDIA",
+     "quantity": 40,
+     "fifo_price": 141.05,
+     "quote_mid_price": 165.3,
+     "quote_currency": "EUR",
+     "quote_is_outdated": false,
+     "quote_timestamp_utc": "2026-07-29T21:59:00.000Z",
+     "security_type": "STOCK",
+     "valuation": 6612.0,
+     "valuation_currency": "EUR",
+     "blocked_quantity": 0,
+     "pending_quantity": 0
+    },
+    {
+     "isin": "US22788C1053",
+     "name": "CrowdStrike",
+     "quantity": 15,
+     "fifo_price": 291.2,
+     "quote_mid_price": 402.1,
+     "quote_currency": "EUR",
+     "quote_is_outdated": false,
+     "quote_timestamp_utc": "2026-07-29T21:59:00.000Z",
+     "security_type": "STOCK",
+     "valuation": 6031.5,
+     "valuation_currency": "EUR",
+     "blocked_quantity": 0,
+     "pending_quantity": 0
+    },
+    {
+     "isin": "NL0010273215",
+     "name": "ASML Holding",
+     "quantity": 6,
+     "fifo_price": 702.55,
+     "quote_mid_price": 612.8,
+     "quote_currency": "EUR",
+     "quote_is_outdated": false,
+     "quote_timestamp_utc": "2026-07-29T21:59:00.000Z",
+     "security_type": "STOCK",
+     "valuation": 3676.8,
+     "valuation_currency": "EUR",
+     "blocked_quantity": 0,
+     "pending_quantity": 0
+    },
+    {
+     "isin": "US5951121038",
+     "name": "Micron Technology",
+     "quantity": 30,
+     "fifo_price": 131.0,
+     "quote_mid_price": 118.65,
+     "quote_currency": "EUR",
+     "quote_is_outdated": false,
+     "quote_timestamp_utc": "2026-07-29T21:59:00.000Z",
+     "security_type": "STOCK",
+     "valuation": 3559.5,
+     "valuation_currency": "EUR",
+     "blocked_quantity": 0,
+     "pending_quantity": 0
+    },
+    {
+     "isin": "US0378331005",
+     "name": "Apple",
+     "quantity": 12,
+     "fifo_price": 259.19,
+     "quote_mid_price": 292.4,
+     "quote_currency": "EUR",
+     "quote_is_outdated": false,
+     "quote_timestamp_utc": "2026-07-29T21:59:00.000Z",
+     "security_type": "STOCK",
+     "valuation": 3508.8,
+     "valuation_currency": "EUR",
+     "blocked_quantity": 0,
+     "pending_quantity": 0
+    },
+    {
+     "isin": "US5949181045",
+     "name": "Microsoft",
+     "quantity": 8,
+     "fifo_price": 270.3,
+     "quote_mid_price": 338.5,
+     "quote_currency": "EUR",
+     "quote_is_outdated": false,
+     "quote_timestamp_utc": "2026-07-29T21:59:00.000Z",
+     "security_type": "STOCK",
+     "valuation": 2708.0,
+     "valuation_currency": "EUR",
+     "blocked_quantity": 0,
+     "pending_quantity": 0
+    },
+    {
+     "isin": "US4330001060",
+     "name": "Hims & Hers Health",
+     "quantity": 60,
+     "fifo_price": 26.75,
+     "quote_mid_price": 31.95,
+     "quote_currency": "EUR",
+     "quote_is_outdated": false,
+     "quote_timestamp_utc": "2026-07-29T21:59:00.000Z",
+     "security_type": "STOCK",
+     "valuation": 1917.0,
+     "valuation_currency": "EUR",
+     "blocked_quantity": 0,
+     "pending_quantity": 0
+    }
+   ]
+  }
+ }
+}
