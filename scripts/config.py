@@ -17,24 +17,17 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "agent.toml"
 DATA_DIR_ENV = "SC_AGENT_DATA_DIR"
 
-# Rule names the engine actually implements. A rule in the TOML that is not
-# listed here is a typo, not a feature — and typos that silently do nothing are
-# how a stop-loss quietly stops working.
-IMPLEMENTED_RULES = frozenset({
-    "lot_gain", "lot_loss", "lot_milestone",
-    "take_profit", "stop_loss", "move", "drawdown", "sma_cross",
-    "concentration", "cash_drag",
-})
-
 REQUIRED_SECTIONS = frozenset({
-    "agent", "safety", "cli", "market_hours", "monitor", "lots", "rules",
-    "activity", "report",
+    "agent", "safety", "cli", "market_hours", "monitor", "verdict", "report",
 })
 
-# Keys every enabled rule must carry, whatever else it defines.
-REQUIRED_RULE_KEYS = frozenset({"enabled", "action", "cooldown_hours"})
+# Every key the [verdict] block must carry. No threshold is ever defaulted in code.
+REQUIRED_VERDICT_KEYS = frozenset({
+    "sell_profit_pct", "buy_dip_pct", "cooldown_hours",
+})
 
-VALID_ACTIONS = frozenset({"BUY", "SELL", "TRIM", "WATCH", "INFO"})
+# Keys an [[instrument]] block may set (besides its `verdict` sub-table).
+INSTRUMENT_KEYS = frozenset({"isin", "name", "note", "mute", "verdict"})
 
 
 class ConfigError(Exception):
@@ -42,33 +35,24 @@ class ConfigError(Exception):
 
 
 @dataclass(frozen=True)
-class ResolvedRule:
-    """A rule's settings for one specific instrument, overrides already applied."""
+class ResolvedVerdict:
+    """The [verdict] settings for one instrument, overrides already applied."""
 
-    name: str
     isin: str | None
     values: dict[str, Any]
-    suppressed: bool
-    suppressed_reason: str | None
-
-    @property
-    def enabled(self) -> bool:
-        return bool(self.values.get("enabled")) and not self.suppressed
-
-    @property
-    def action(self) -> str:
-        return self.values["action"]
+    muted: bool
+    note: str | None
 
     @property
     def cooldown_hours(self) -> float:
         return float(self.values["cooldown_hours"])
 
     def get(self, key: str) -> Any:
-        """Fetch a rule setting. Missing keys are an error, never a default."""
+        """Fetch a verdict setting. Missing keys are an error, never a default."""
         if key not in self.values:
             raise ConfigError(
-                f"[rules.{self.name}] has no '{key}'. Add it to config/agent.toml "
-                f"— thresholds are never defaulted in code."
+                f"[verdict] has no '{key}'. Add it to config/agent.toml — "
+                f"thresholds are never defaulted in code."
             )
         return self.values[key]
 
@@ -78,9 +62,11 @@ class ResolvedRule:
 
 
 class Config:
-    def __init__(self, raw: dict[str, Any], path: Path):
+    def __init__(self, raw: dict[str, Any], path: Path,
+                 *, secrets: dict[str, Any] | None = None):
         self._raw = raw
         self.path = path
+        self._secrets = secrets or {}
         self._instruments = self._index_instruments()
         self._validate()
 
@@ -96,7 +82,19 @@ class Config:
                 raw = tomllib.load(fh)
         except tomllib.TOMLDecodeError as exc:
             raise ConfigError(f"{p} is not valid TOML: {exc}") from exc
-        return cls(raw, p)
+
+        # Only *credentials* live in the git-ignored secrets.toml — never
+        # behavioural flags. Its [secrets] table is read by name via
+        # Config.secret(); every enable/disable switch stays in agent.toml.
+        secrets: dict[str, Any] = {}
+        spath = p.parent / "secrets.toml"
+        if spath.exists():
+            try:
+                with spath.open("rb") as fh:
+                    secrets = tomllib.load(fh).get("secrets", {})
+            except tomllib.TOMLDecodeError as exc:
+                raise ConfigError(f"{spath} is not valid TOML: {exc}") from exc
+        return cls(raw, p, secrets=secrets)
 
     def _index_instruments(self) -> dict[str, dict[str, Any]]:
         index: dict[str, dict[str, Any]] = {}
@@ -119,45 +117,32 @@ class Config:
                 f"{', '.join(sorted(missing))}"
             )
 
-        rules = self._raw["rules"]
-        unknown = set(rules) - IMPLEMENTED_RULES
-        if unknown:
+        gaps = REQUIRED_VERDICT_KEYS - set(self._raw["verdict"])
+        if gaps:
             raise ConfigError(
-                f"[rules.*] contains rule(s) the engine does not implement: "
-                f"{', '.join(sorted(unknown))}. Known rules: "
-                f"{', '.join(sorted(IMPLEMENTED_RULES))}"
+                f"[verdict] is missing: {', '.join(sorted(gaps))}"
             )
 
-        for name, body in rules.items():
-            gaps = REQUIRED_RULE_KEYS - set(body)
-            if gaps:
-                raise ConfigError(
-                    f"[rules.{name}] is missing: {', '.join(sorted(gaps))}"
-                )
-            if body["action"] not in VALID_ACTIONS:
-                raise ConfigError(
-                    f"[rules.{name}].action = {body['action']!r} is not one of "
-                    f"{', '.join(sorted(VALID_ACTIONS))}"
-                )
-
         for isin, entry in self._instruments.items():
-            for key, value in entry.items():
-                if key in {"isin", "name", "note", "suppress_rules"}:
-                    continue
-                if key not in IMPLEMENTED_RULES:
-                    raise ConfigError(
-                        f"[[instrument]] {isin} overrides unknown rule {key!r}."
-                    )
-                if not isinstance(value, dict):
-                    raise ConfigError(
-                        f"[[instrument]] {isin} override for {key!r} must be a table, "
-                        f"e.g. `{key}.threshold_pct = 10.0`"
-                    )
-            for muted in entry.get("suppress_rules", []):
-                if muted not in IMPLEMENTED_RULES:
-                    raise ConfigError(
-                        f"[[instrument]] {isin} suppresses unknown rule {muted!r}."
-                    )
+            unknown = set(entry) - INSTRUMENT_KEYS
+            if unknown:
+                raise ConfigError(
+                    f"[[instrument]] {isin} has unknown key(s): "
+                    f"{', '.join(sorted(unknown))}. Allowed: "
+                    f"{', '.join(sorted(INSTRUMENT_KEYS))}."
+                )
+            override = entry.get("verdict", {})
+            if not isinstance(override, dict):
+                raise ConfigError(
+                    f"[[instrument]] {isin} `verdict` override must be a table, "
+                    f"e.g. `verdict.sell_profit_pct = 25.0`"
+                )
+            stray = set(override) - set(self._raw["verdict"])
+            if stray:
+                raise ConfigError(
+                    f"[[instrument]] {isin} verdict override sets unknown key(s): "
+                    f"{', '.join(sorted(stray))}."
+                )
 
         if self.get("agent.mode") == "auto-trade" and not self.get("safety.allow_trading"):
             raise ConfigError(
@@ -179,6 +164,16 @@ class Config:
             node = node[part]
         return node
 
+    def secret(self, name: str, default: str = "") -> str:
+        """A credential from the git-ignored config/secrets.toml [secrets] table.
+
+        Only credentials belong here — never behavioural flags. Missing is not an
+        error (the channel that needs it decides how to degrade); it returns the
+        default so an unconfigured relay simply stays silent.
+        """
+        value = self._secrets.get(name, default)
+        return str(value if value is not None else default)
+
     def section(self, name: str) -> dict[str, Any]:
         value = self.get(name)
         if not isinstance(value, dict):
@@ -191,41 +186,17 @@ class Config:
     def instrument_note(self, isin: str) -> str | None:
         return self._instruments.get(isin, {}).get("note")
 
-    def rule(self, name: str, isin: str | None = None) -> ResolvedRule:
-        """Resolve a rule for an instrument: globals, then per-instrument overrides."""
-        if name not in IMPLEMENTED_RULES:
-            raise ConfigError(f"Unknown rule {name!r}.")
-        rules = self._raw["rules"]
-        if name not in rules:
-            raise ConfigError(
-                f"[rules.{name}] is not configured in {self.path}. Add it, or the "
-                f"engine cannot know what you consider significant."
-            )
-
-        values = dict(rules[name])
-        suppressed = False
-        reason: str | None = None
-
+    def verdict(self, isin: str | None = None) -> ResolvedVerdict:
+        """Resolve [verdict] for an instrument: globals, then per-instrument overrides."""
+        values = dict(self._raw["verdict"])
+        muted = False
+        note: str | None = None
         if isin:
             entry = self._instruments.get(isin, {})
-            if name in entry.get("suppress_rules", []):
-                suppressed = True
-                reason = entry.get("note") or f"suppressed for {isin} in agent.toml"
-            values.update(entry.get(name, {}))
-
-        return ResolvedRule(
-            name=name, isin=isin, values=values,
-            suppressed=suppressed, suppressed_reason=reason,
-        )
-
-    def enabled_rules(self, isin: str | None = None) -> list[ResolvedRule]:
-        """Every configured rule, resolved for this instrument, enabled ones only."""
-        resolved = (self.rule(n, isin) for n in self._raw["rules"])
-        return [r for r in resolved if r.enabled]
-
-    def all_rules(self, isin: str | None = None) -> list[ResolvedRule]:
-        """Every configured rule including suppressed/disabled — for `why`."""
-        return [self.rule(n, isin) for n in self._raw["rules"]]
+            values.update(entry.get("verdict", {}))
+            muted = bool(entry.get("mute", False))
+            note = entry.get("note")
+        return ResolvedVerdict(isin=isin, values=values, muted=muted, note=note)
 
     # ── convenience for values read all over the codebase ────────────────────
 

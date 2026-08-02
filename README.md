@@ -1,11 +1,11 @@
 # Scalable Portfolio Monitoring Agent
 
-Watches a real Scalable Capital account, tracks every purchase as its own lot, and
-suggests when one is worth acting on:
+Watches a real Scalable Capital account and gives each holding a single, plain verdict
+from its blended average cost:
 
-> **SELL — Apple (AAPL)** · lot `AAPL-20250112-01`
-> You bought 5 shares on 12.01.2025 at EUR 231.60. Now EUR 292.40 — up 26.3%
-> (+304.00 EUR), held 564 days.
+> **SELL — Apple (AAPL)**
+> 12 shares, bought around EUR 259.19 — now EUR 292.40, up 12.8% (+398.52 EUR).
+> Past your +10% take-profit line.
 
 It **never places or cancels an order**, and it **never logs in**. It monitors and
 tells you.
@@ -28,16 +28,28 @@ Against your real account, once `sc login --local-read-only` has been run **by y
 
 | | |
 |---|---|
-| `./sc-agent status` | portfolio, day change, everything firing |
-| `./sc-agent signals` | firing signals with full evidence |
-| `./sc-agent lots [TICKER]` | every open lot: date, entry, now, gain, distance to trigger |
-| `./sc-agent why TICKER` | every rule for one instrument — fired *and* not fired |
-| `./sc-agent activity` | trades detected since the last sync |
-| `./sc-agent report` | build today's HTML brief into `output/` |
-| `./sc-agent monitor` | one intraday cycle (what launchd runs) |
+| `./sc-agent status` | portfolio value, day change, and a SELL/BUY/HOLD verdict per holding |
+| `./sc-agent why TICKER` | the arithmetic behind one holding — avg cost, price, P/L, sell/buy lines, distance |
+| `./sc-agent report` | build today's HTML brief into `output/` (`--with-news` adds the skill's news/earnings) |
+| `./sc-agent monitor` | one intraday cycle (what launchd runs); `--start` / `--stop` / `--status` control scheduling |
 | `./sc-agent logout` | end the session; `--purge` also wipes the local mirror |
 
 Add `--offline` to any of them to use sample data.
+
+## The verdict
+
+Each holding gets one verdict from its blended average cost:
+
+| Verdict | When | Default |
+|---|---|---|
+| **SELL** | profit ≥ `sell_profit_pct` (and worth ≥ `min_abs_gain`) | +10%, ≥ €50 |
+| **BUY** | loss ≤ `buy_dip_pct` — consider averaging down | −15% |
+| **HOLD** | anywhere in between | — |
+
+The average cost comes straight from the broker's `holdings` call, so there is no lot
+ledger and no transaction sync to keep — the number the agent judges is the number
+Scalable reports. `why` shows the sell and buy **prices** and how far the holding is
+from the nearer line.
 
 ## Configuration
 
@@ -45,53 +57,72 @@ Add `--offline` to any of them to use sample data.
 cooldown or window is hardcoded anywhere in `scripts/` — a test enforces it. Change
 behaviour there, or describe it in plain language and let the `instruct` skill route it.
 
-Per-instrument overrides and suppressions live in the same file:
+```toml
+[verdict]
+sell_profit_pct = 10.0
+buy_dip_pct     = -15.0
+min_abs_gain    = 50.0
+cooldown_hours  = 24
+```
+
+Per-holding overrides and mutes live in the same file:
 
 ```toml
 [[instrument]]
 isin = "IE00BK5BQT80"
-note = "core holding — never flag for concentration"
-suppress_rules = ["concentration"]
-lot_gain.threshold_pct = 35.0
+note = "long-term core — higher bar to sell"
+verdict.sell_profit_pct = 35.0
+mute = true          # still shown in the report, never alerts
 ```
 
 `config/instructions.md` holds standing preferences about *how briefs are written* —
 emphasis and framing, never numbers.
 
-## Rules
+## Reports
 
-Lot-scoped rules evaluate each purchase separately, so a position that looks flat on
-average can still contain a lot worth selling.
+- **`./sc-agent report`** — deterministic HTML brief in `output/`: holdings (logo, avg
+  cost, price, P/L €/%, verdict), a "what to look at" section, and the watchlist. No web,
+  no tokens, works offline.
+- **`/portfolio-report` skill** — runs that report, then adds recent **news** and
+  **last/next earnings dates** per holding via WebSearch (`report --with-news`). The
+  numbers still come only from the engine; the skill adds words and dates.
+- **`/market-report` skill** — a same-day markets brief (indices incl. SOX, "what's
+  moving", watchlist news, sentiment, upcoming earnings) in a fixed two-column style,
+  saved as `output/YYYYMMDD - Daily Stock Report.html`.
 
-| Rule | Fires when | Default |
-|---|---|---|
-| `lot_gain` | a single lot is up ≥ threshold since its own entry | +20%, ≥ €50 |
-| `lot_loss` | a single lot is down ≤ threshold | −15% |
-| `lot_milestone` | a lot clears a fresh round step | every 25% |
-| `take_profit` / `stop_loss` | blended position P/L past threshold | +25% / −15% |
-| `move` | absolute day move vs previous close | 3% |
-| `drawdown` | price this far below its 3-month high | 10% |
-| `sma_cross` | 20/50-day crossover within the last 10 sessions | — |
-| `concentration` | one position exceeds this share of the portfolio | 20% |
-| `cash_drag` | cash exceeds this share of the portfolio | 15% |
+## Alerts
 
-Every rule is evaluated for every instrument, **including the ones that don't fire** —
-that is what makes `why` able to say "15.2 points away, needs €334.68".
+An alert is a payload; delivery is a channel. Each channel has its own on/off in
+`[alerts]`, so **macOS notifications** and **WhatsApp** run independently — one, both, or
+neither. Credentials live in a git-ignored `config/secrets.toml` (see
+`config/secrets.toml.example`), never in `agent.toml`. The WhatsApp text is hardcoded to
+ticker + percent only — no euro amounts, share counts, or full names — because it
+transits a third-party relay.
 
-Cooldowns stop a rule repeating on an unchanged fact. The first run establishes a
-baseline silently rather than opening with a wall of alerts about things that have been
-true for months.
+## Scheduling
+
+Intraday monitor (pure Python, no tokens). The CLI renders the launchd agent from the
+template — filling the interval from `monitor.interval_minutes` — and loads it:
+
+```bash
+./sc-agent monitor --start      # --stop, --status
+```
+
+The interval is whatever `monitor.interval_minutes` says in `config/agent.toml`; change
+it there and re-run `--start`. Logs stream to `data/monitor.log`. The report skills run
+locally too — the keychain session is machine-bound, so a cloud routine cannot reach `sc`.
 
 ## Safety
 
-Four independent layers, in order of who has to fail for a trade to happen:
+Layers, in order of who has to fail for a trade to happen:
 
 1. `sc login --local-read-only` — the CLI itself refuses writes.
 2. `[trade_controls]` in `~/.config/scalable-cli/config.toml`.
-3. `scripts/sc_client.py` — a denylist checked *before* the allowlist, so adding a
-   trade command to the allowlist by accident is not enough to enable it. `trade` never
-   reaches a subprocess.
-4. `.claude/settings.json` — denies the commands at the harness level.
+3. `scripts/sc_client.py` — a denylist checked *before* the allowlist, so adding a trade
+   command to the allowlist by accident is not enough to enable it. `trade` never reaches
+   a subprocess.
+4. `.claude/settings.json` and `.claude/hooks/block-trading.py` — deny trading/auth
+   commands at the harness level, even when shell-composed.
 
 **Login and logout are deliberately asymmetric.** Logging in grants a brokerage session
 and is never something the agent initiates — not even to recover from an expired token.
@@ -100,28 +131,16 @@ Logging out only ever reduces access, so it stays one command away.
 Every brief and alert carries a badge stating the CLI session mode and the agent mode.
 When the mode cannot be determined it reports `UNKNOWN`, never the reassuring answer.
 
-## Scheduling
-
-Intraday monitor (pure Python, no tokens):
-
-```bash
-sed "s|__PROJECT_DIR__|$PWD|g" launchd/com.scalable-agent.monitor.plist.template > ~/Library/LaunchAgents/com.scalable-agent.monitor.plist && launchctl load ~/Library/LaunchAgents/com.scalable-agent.monitor.plist
-```
-
-The daily brief is a scheduled Claude Code task invoking the `daily-brief` skill. It
-must run locally — the keychain session is machine-bound, so a cloud routine cannot
-reach `sc`.
-
 ## Development
 
 ```bash
 cd tests && python3 -m unittest discover .
 ```
 
-Stdlib only, no dependencies. Regenerate the deterministic chart fixtures with
-`python3 tests/make_chart_fixtures.py`.
+Stdlib only, no dependencies. Regenerate the deterministic fixtures with
+`python3 tests/make_fixtures.py`.
 
 ## Not investment advice
 
-These are mechanical threshold rules over your own position data. They surface *"look
+These are mechanical threshold verdicts over your own average cost. They surface *"look
 at this now"*, not *"this is correct"*.

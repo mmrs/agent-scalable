@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
-"""sc-agent — read your portfolio, see what the engine thinks, ask it why.
+"""sc-agent — read your Scalable portfolio and see what to do about it.
 
-    ./sc-agent status            how you're doing, in plain English
-    ./sc-agent status --buy      just the buying opportunities
-    ./sc-agent signals           everything firing, with evidence
-    ./sc-agent lots [TICKER]     every open lot and its distance to trigger
-    ./sc-agent activity          trades detected since the last sync
-    ./sc-agent why TICKER        the arithmetic behind every rule, fired or not
+    ./sc-agent status            how you're doing + SELL/BUY/HOLD per holding
+    ./sc-agent why TICKER        the arithmetic behind one holding's verdict
     ./sc-agent report            build today's HTML brief
     ./sc-agent monitor           one intraday cycle (what launchd runs)
+    ./sc-agent monitor --start   turn on scheduled monitoring   (--stop / --status)
     ./sc-agent logout            end the Scalable session (--purge wipes local data)
 
-No LLM, no tokens. Every number comes from the same signal engine that feeds
-the daily brief, so this and the report can never disagree.
+No LLM, no tokens. Every number comes from the broker's own figures through the
+same verdict engine that feeds the daily brief, so this and the report agree.
 
 Add --offline to run against tests/fixtures instead of the live CLI.
 """
@@ -20,30 +17,29 @@ Add --offline to run against tests/fixtures instead of the live CLI.
 from __future__ import annotations
 
 import argparse
-import os
 import sys
-from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import mode as mode_mod                                    # noqa: E402
-import plain                                               # noqa: E402
 import sc_client                                           # noqa: E402
 import signals as sig                                      # noqa: E402
 import snapshot as snapshot_mod                            # noqa: E402
-import state as state_mod                                  # noqa: E402
 import term as t                                           # noqa: E402
-import transactions as tx_mod                              # noqa: E402
 from config import ConfigError, load as load_config        # noqa: E402
+
+_ADVICE = {
+    "SELL": ("Consider taking profit", "red"),
+    "BUY": ("Consider averaging down", "green"),
+    "HOLD": ("Hold", "grey"),
+}
 
 
 def resolve(args) -> tuple:
     cfg = load_config()
-    fixture_dir = None
-    if args.offline:
-        fixture_dir = ROOT / "tests" / "fixtures"
+    fixture_dir = ROOT / "tests" / "fixtures" if args.offline else None
     client = sc_client.ScClient(cfg, fixture_dir=fixture_dir)
     return cfg, client
 
@@ -66,404 +62,91 @@ def banner(cfg, client, *, quiet: bool = False):
     return status
 
 
-def load_everything(cfg, client, *, with_charts: bool, sync: bool = True):
-    snap = snapshot_mod.take(cfg, client, with_charts=with_charts, sync_txs=sync)
-    signals = sig.evaluate(snap.context)
-    return snap, signals
-
-
 # ── commands ─────────────────────────────────────────────────────────────────
 
 def cmd_status(args) -> int:
-    """Plain English by default. `--technical` gives the engine's own view."""
     cfg, client = resolve(args)
-    status = banner(cfg, client, quiet=not args.technical)
-    snap, signals = load_everything(cfg, client, with_charts=False)
+    status = banner(cfg, client)
+    snap = snapshot_mod.take(cfg, client)
     ctx, cur = snap.context, cfg.currency
     pf = ctx.portfolio
+    verdicts = sig.rank(sig.evaluate(ctx))
 
-    if args.technical:
-        return status_technical(args, cfg, snap, signals, status)
-
-    # ── the money, in a sentence ─────────────────────────────────────────────
-    total = pf.total_value or 0.0
     print(f"\n  {t.paint('Your portfolio', 'bold')}"
-          f"{t.paint(f'   {snap.taken_at:%A %d %B, %H:%M}', 'grey')}")
-    print()
-    headline = t.paint(plain.money(total, cur), "bold")
+          f"{t.paint(f'   {snap.taken_at:%A %d %B, %H:%M}', 'grey')}\n")
+    headline = t.paint(t.money(pf.total_value, cur), "bold")
     if pf.day_change_abs is not None:
-        move = "up" if pf.day_change_abs >= 0 else "down"
         colour = "green" if pf.day_change_abs >= 0 else "red"
-        print(f"  {headline}      today it's {t.paint(move, colour)} "
-              f"{t.paint(plain.money(abs(pf.day_change_abs), cur), colour)} "
-              f"{t.paint(f'({pf.day_change_pct:+.1f}%)', 'grey')}")
+        print(f"  {headline}   today {t.signed_money(pf.day_change_abs, cur)} "
+              f"{t.paint(f'({pf.day_change_pct:+.1f}%)', colour)}")
     else:
         print(f"  {headline}")
-
-    # Derive from the broker's own figures, not the lot ledger: the ledger
-    # cannot express transfers or corporate actions, so its total can
-    # contradict the profit figure sitting right next to it.
-    invested = (total - pf.unrealized_abs) if pf.unrealized_abs is not None else None
-    if invested and pf.unrealized_abs is not None:
-        direction = "up" if pf.unrealized_abs >= 0 else "down"
-        colour = "green" if pf.unrealized_abs >= 0 else "red"
-        print(t.paint(f"  You paid about {plain.money(invested, cur)} in total — "
-                      f"overall you're ", "grey")
-              + t.paint(f"{direction} {plain.money(abs(pf.unrealized_abs), cur)} "
-                        f"({pf.unrealized_pct:+.0f}%)", colour) + t.paint(".", "grey"))
+    if pf.unrealized_abs is not None:
+        print(t.paint("  overall ", "grey") + t.signed_money(pf.unrealized_abs, cur)
+              + t.paint(f"  ({pf.unrealized_pct:+.0f}%)" if pf.unrealized_pct is not None else "",
+                        "green" if pf.unrealized_abs >= 0 else "red"))
     if pf.cash:
-        print(t.paint(f"  {plain.money(pf.cash, cur)} is sitting in cash.", "grey"))
+        print(t.paint(f"  {t.money(pf.cash, cur)} in cash.", "grey"))
 
-    # ── what's worth looking at ──────────────────────────────────────────────
-    firing = [s for s in signals if s.fired and not s.suppressed and s.action != "INFO"]
-    owned, watching = plain.split(plain.gather(sig.collapse(firing), ctx))
-    limit = args.limit
-
-    if not owned and not watching:
-        print(t.paint("\n  ✓  Nothing needs your attention right now.\n", "green"))
-        return 0 if status.ok else 1
-
-    # ── things you own ───────────────────────────────────────────────────────
-    if owned and not args.buy:
-        shown, rest = owned[:limit], owned[limit:]
-        word = "holding" if len(owned) == 1 else "holdings"
-        print(f"\n  {t.paint(f'{len(owned)} {word} worth a look', 'bold')}"
-              + t.paint("   — biggest amounts of money first", "grey"))
-        for n, item in enumerate(shown, 1):
-            tag = plain.ADVICE.get(item.action, "")
-            colour = {"SELL": "red", "TRIM": "yellow",
-                      "BUY": "green"}.get(item.action, "blue")
-            print(f"\n  {t.paint(f'{n}.', 'grey')} {t.paint(item.name, 'bold')}"
-                  f"   {t.paint(tag, colour)}")
-            print(f"     {plain.describe(item, cur)}")
-            for line in (plain.reason(item), plain.lot_note(item, cur)):
-                if line:
-                    print(t.paint(f"     {line}", "grey"))
-        if rest:
-            names = ", ".join(i.name for i in rest[:6])
-            more = f" and {len(rest) - 6} more" if len(rest) > 6 else ""
-            print(t.paint(f"\n  Also: {names}{more}.", "grey"))
-            print(t.paint(f"  All of them:  ./sc-agent status --limit {len(owned)}", "grey"))
-
-    # ── things you might buy ─────────────────────────────────────────────────
-    if watching:
-        buys = [i for i in watching if i.action == "BUY"]
-        shown = (buys or watching)[:limit]
-        print(f"\n  {t.paint(f'{len(buys)} on your watchlist look cheap', 'bold')}"
-              + t.paint("   — biggest discount first", "grey"))
-        for n, item in enumerate(shown, 1):
-            print(f"\n  {t.paint(f'{n}.', 'grey')} {t.paint(item.name, 'bold')}"
-                  f"   {t.paint(plain.ADVICE.get(item.action, ''), 'green')}")
-            print(f"     {plain.describe_opportunity(item, cur)}")
-            why = plain.reason(item)
-            if why:
-                print(t.paint(f"     {why}", "grey"))
-        if len(buys) > len(shown):
-            names = ", ".join(i.name for i in buys[len(shown):len(shown) + 6])
-            more = f" and {len(buys) - len(shown) - 6} more" if len(buys) - len(shown) > 6 else ""
-            print(t.paint(f"\n  Also cheap: {names}{more}.", "grey"))
-            print(t.paint(f"  All of them:  ./sc-agent status --buy --limit {len(buys)}",
-                          "grey"))
-
-    mismatches = [i for i in snap.reconciliation if i.kind == "quantity_mismatch"]
-    unpriced = [i for i in snap.reconciliation if i.kind == "unpriced_holding"]
-    if mismatches:
-        print(t.paint(
-            f"\n  ⚠️  For {len(mismatches)} position(s) my record of your individual "
-            f"purchases doesn't\n      add up to what the broker says you hold. "
-            f"Totals above are the broker's\n      and are right; the per-purchase "
-            f"breakdown for those may not be.", "yellow"))
-    if unpriced:
-        print(t.paint(
-            f"  ⚠️  {len(unpriced)} holding(s) have no price from the broker and are "
-            f"not being watched.", "yellow"))
-
-    print(t.paint("\n  Nothing here is a recommendation — these are the levels you set.", "grey"))
-    hint = (owned or watching)[0].name.split()[0].lower()
-    print(t.paint(f"  Ask why:  ./sc-agent why {hint}\n", "grey"))
-    return 0 if status.ok else 1
-
-
-def status_technical(args, cfg, snap, signals, status) -> int:
-    ctx, cur = snap.context, cfg.currency
-    pf = ctx.portfolio
-    total = pf.total_value or 0.0
-    cash_pct = (pf.cash or 0.0) / total * 100.0 if total else None
-
-    print(t.paint(
-        f"\n  synced {snap.taken_at:%H:%M:%S} · {snap.calls} CLI calls · "
-        f"{len(ctx.holdings)} positions · {len(ctx.ledger.open_lots())} open lots",
-        "grey"))
-    print()
-    for label, value, trailing in (
-        ("PORTFOLIO", t.paint(t.money(total, cur), "bold"),
-         f"day {t.signed(pf.day_change_pct)} ({t.signed_money(pf.day_change_abs, cur)})"),
-        ("UNREALISED", t.signed_money(pf.unrealized_abs, cur),
-         t.signed(pf.unrealized_pct)),
-        ("CASH", t.money(pf.cash, cur),
-         t.paint(f"({cash_pct:.1f}% of portfolio)" if cash_pct is not None else "", "grey")),
-    ):
-        print(f"  {label:<12}{t.pad(value, 22, '>')}   {trailing}")
-
-    firing = [s for s in signals if s.fired and not s.suppressed]
-    suppressed = [s for s in signals if s.suppressed and s.value is not None]
-    shown = sig.collapse(firing if args.all
-                         else [s for s in firing if s.action != "INFO"])
-
-    print(t.heading("  Signals", f"{len(firing)} firing · {len(suppressed)} suppressed"))
-    print(signal_table(sig.rank(shown), cfg))
-
-    for s in suppressed:
-        print("  " + t.paint(f"muted · {s.rule} on {s.subject} — {s.suppressed_reason}",
-                             "grey"))
-    if snap.reconciliation:
-        print(t.heading("Reconciliation"))
-        for issue in snap.reconciliation:
-            print("  " + t.paint(f"⚠️  {issue.message}", "yellow"))
-    print()
-    return 0 if status.ok else 1
-
-
-def signal_table(signals, cfg) -> str:
-    rows = []
-    for s in signals:
-        where = s.lot_id or s.scope.lower()
-        if s.group_count > 1:
-            where = f"{s.group_count} lots (worst {s.lot_id})"
-        rows.append([
-            t.action_tag(s.action), s.name[:26],
-            t.paint(s.ticker or "", "grey"), where,
-            t.paint(s.rule, "grey"), s.reading(),
-            t.paint(f"vs {s.threshold_label()}", "grey"),
-        ])
-    return t.table(
-        ["", "instrument", "", "scope", "rule", "reading", ""],
-        rows, ["<", "<", "<", "<", "<", ">", "<"],
-    )
-
-
-def cmd_signals(args) -> int:
-    cfg, client = resolve(args)
-    banner(cfg, client)
-    _, signals = load_everything(cfg, client, with_charts=False)
-    firing = sig.rank([s for s in signals if s.fired and not s.suppressed])
-
-    if not firing:
-        print(t.paint("\n  Nothing is firing right now.\n", "grey"))
-        return 0
-
-    for s in firing:
-        print(t.heading(f"{s.action} · {s.subject}", s.rule))
-        if s.lot_id:
-            print("  " + t.paint(f"lot {s.lot_id}", "grey"))
-        print(f"  {s.headline}")
-        if s.evidence:
-            print("  " + t.paint(evidence_line(s, cfg), "grey"))
-    print()
-    return 0
-
-
-def evidence_line(s, cfg) -> str:
-    cur = cfg.currency
-    skip = {"held"}
-    parts = []
-    for key, value in s.evidence.items():
-        if key in skip or value is None:
-            continue
-        if isinstance(value, float):
-            text = (f"{value:,.2f}" if abs(value) >= 1 or value == 0 else f"{value:.4f}")
-        else:
-            text = str(value)
-        parts.append(f"{key.replace('_', ' ')} {text}")
-    if s.needs and not s.fired:
-        parts.append(f"needs {s.needs}")
-    return " · ".join(parts)
-
-
-def cmd_lots(args) -> int:
-    cfg, client = resolve(args)
-    banner(cfg, client)
-    snap, signals = load_everything(cfg, client, with_charts=False)
-    ctx, cur = snap.context, cfg.currency
-
-    holdings = ctx.holdings
-    if args.ticker:
-        needle = args.ticker.upper()
-        holdings = [h for h in holdings
-                    if needle in {(h.ticker or "").upper(), h.isin.upper()}
-                    or needle in h.name.upper()]
-        if not holdings:
-            print(t.paint(f"\n  Nothing held matching {args.ticker!r}.\n", "yellow"))
-            return 1
-
-    # A lot can trip several rules at once; show the most consequential one.
-    fired: dict[tuple, object] = {}
-    for s in signals:
-        if not (s.fired and not s.suppressed and s.lot_id):
-            continue
-        key = (s.isin, s.lot_id)
-        current = fired.get(key)
-        if current is None or sig.ACTION_ORDER[s.action] < sig.ACTION_ORDER[current.action]:
-            fired[key] = s
-
-    for h in holdings:
-        views = ctx.ledger.views(h.isin, h.price, ctx.as_of)
-        if not views:
-            continue
-        day = h.day_change_pct
-        print(t.heading(f"{h.name}", f"{h.ticker or h.isin} · {t.money(h.price, cur)} "
-                                     f"({day:+.2f}% today)" if day is not None else ""))
-        # The broker's quantity and the ledger's reconstruction are separate
-        # facts. Printing one beside the other as if they agreed is how
-        # "150 shares at EUR 11.89" got said out loud when the broker held 150
-        # at 11.84 and the ledger held 167 at 11.89.
-        tracked = ctx.ledger.open_quantity(h.isin)
-        tolerance = float(cfg.get("lots.reconcile_tolerance"))
-        agrees = abs(tracked - h.quantity) <= tolerance
-
-        print("  " + t.paint(
-            f"broker: {h.quantity:g} shares · avg cost "
-            f"{t.money(h.avg_cost, cur)}", "grey"))
-        line = (f"  lots below: {len(views)} purchase"
-                f"{'s' if len(views) != 1 else ''} · {tracked:g} shares · avg cost "
-                f"{t.money(ctx.ledger.average_cost(h.isin), cur)}")
-        print(t.paint(line, "grey") if agrees else t.paint(line, "yellow"))
-        if not agrees:
-            print(t.paint(
-                f"  ⚠️  these disagree by {abs(tracked - h.quantity):g} shares — the "
-                f"broker's figures are the ones to trust.\n"
-                f"      Transfers and corporate actions can't be expressed as buys "
-                f"and sells, so the\n      per-purchase breakdown below is incomplete "
-                f"for this position.", "yellow"))
-        rows = []
-        for v in sorted(views, key=lambda x: x.gain_pct, reverse=True):
-            signal = fired.get((h.isin, v.lot.lot_id))
-            if signal:
-                status = t.action_tag(signal.action) + " " + t.paint(signal.rule, "grey")
-            else:
-                # Report the threshold this lot is actually heading towards.
-                # Always measuring against the take-profit line told a falling
-                # lot how far it was from a profit it is moving away from, and
-                # hid the sell line it was about to cross.
-                candidates = [
-                    s for s in signals
-                    if s.lot_id == v.lot.lot_id
-                    and s.rule in ("lot_gain", "lot_loss")
-                    and s.distance is not None
-                ]
-                nearest = min(candidates, key=lambda s: abs(s.distance), default=None)
-                if nearest:
-                    label = "from the sell line" if nearest.rule == "lot_loss" \
-                        else "from take-profit"
-                    status = t.paint(
-                        f"— {abs(nearest.distance):.1f}% {label}", "grey")
-                else:
-                    status = ""
-            rows.append([
-                v.lot.lot_id, v.lot.when.strftime(cfg.date_format),
-                f"{v.lot.qty_open:g}", f"{v.lot.price:,.2f}", f"{v.price:,.2f}",
-                t.signed(v.gain_pct), t.signed_money(v.gain_abs, cur),
-                f"{v.days_held}d", status,
-            ])
-        print(t.table(
-            ["lot", "bought", "qty", "entry", "now", "gain", "", "held", "status"],
-            rows, ["<", "<", ">", ">", ">", ">", ">", ">", "<"]))
-    print()
-    return 0
-
-
-def cmd_activity(args) -> int:
-    cfg, client = resolve(args)
-    banner(cfg, client)
-    snap, _ = load_everything(cfg, client, with_charts=False)
-    cur = cfg.currency
-
-    recent = snap.sync.all[-args.limit:]
-    print(t.heading("Recent activity", f"{len(snap.sync.new)} new this sync"))
-    rows = []
-    for tx in reversed(recent):
-        fresh = any(n.tx_id == tx.tx_id for n in snap.sync.new)
-        rows.append([
-            t.paint("NEW", "on_blue", "bold") if fresh else "   ",
-            tx.when.strftime(cfg.date_format),
-            t.paint(tx.kind.upper(), "green" if tx.kind == "buy"
-                    else "red" if tx.kind == "sell" else "grey"),
-            (tx.name or tx.isin or "")[:30],
-            f"{tx.quantity:g}" if tx.quantity else "",
-            f"{tx.price:,.2f}" if tx.price else "",
-            t.money(tx.total, cur) if tx.total is not None else "",
-        ])
-    print(t.table(["", "date", "type", "instrument", "qty", "price", "total"],
-                  rows, ["<", "<", "<", "<", ">", ">", ">"]))
-
-    if snap.reconciliation:
-        print(t.heading("Reconciliation"))
-        for issue in snap.reconciliation:
-            print("  " + t.paint(f"⚠️  {issue.message}", "yellow"))
+    acting = [v for v in verdicts if v.action in ("SELL", "BUY") and not v.muted]
+    if acting:
+        print(f"\n  {t.paint(f'{len(acting)} worth a look', 'bold')}"
+              + t.paint("   — biggest amounts first", "grey"))
+        for n, v in enumerate(acting, 1):
+            label, colour = _ADVICE[v.action]
+            print(f"\n  {t.paint(f'{n}.', 'grey')} {t.paint(v.name, 'bold')}"
+                  f"   {t.paint(f' {v.action} ', colour, 'bold')} {t.paint(label, 'grey')}")
+            print(f"     {v.headline}")
     else:
-        print("\n  " + t.paint("✓ lots reconcile with broker holdings", "green"))
-    print()
-    return 0
+        print(t.paint("\n  ✓  Nothing crossed a line — every holding is where you'd hold.",
+                      "green"))
+
+    holds = [v for v in verdicts if v.action == "HOLD" or v.muted]
+    if holds:
+        names = ", ".join(v.name for v in holds[:6])
+        more = f" and {len(holds) - 6} more" if len(holds) > 6 else ""
+        print(t.paint(f"\n  Holding: {names}{more}.", "grey"))
+    if snap.issues:
+        print(t.paint(f"  ⚠️  {len(snap.issues)} holding(s) have no price and are not evaluated.",
+                      "yellow"))
+    hint = verdicts[0].ticker or verdicts[0].name.split()[0] if verdicts else "TICKER"
+    print(t.paint(f"\n  Ask why:  ./sc-agent why {hint}\n", "grey"))
+    return 0 if status.ok else 1
 
 
 def cmd_why(args) -> int:
     cfg, client = resolve(args)
     banner(cfg, client)
-    snap, signals = load_everything(cfg, client, with_charts=False)
+    snap = snapshot_mod.take(cfg, client)
     ctx, cur = snap.context, cfg.currency
-
     needle = args.ticker.upper()
-    matches = [x for x in [*ctx.holdings, *ctx.watchlist]
-               if needle in {(x.ticker or "").upper(), x.isin.upper()}
-               or needle in x.name.upper()]
-    if not matches:
-        print(t.paint(f"\n  Nothing held or watched matching {args.ticker!r}.\n", "yellow"))
+
+    match = next((v for v in sig.evaluate(ctx)
+                  if needle in {(v.ticker or "").upper(), v.isin.upper()}
+                  or needle in v.name.upper()), None)
+    if not match:
+        print(t.paint(f"\n  Nothing held matching {args.ticker!r}.\n", "yellow"))
         return 1
 
-    subject = matches[0]
-    mine = [s for s in signals if s.isin == subject.isin]
-    print(t.heading(subject.name, f"{subject.ticker or subject.isin} · "
-                                  f"{t.money(subject.price, cur)}"))
-
-    firing = [s for s in mine if s.fired and not s.suppressed]
-    if firing:
-        print("\n  " + t.paint("FIRING", "bold"))
-        for s in firing:
-            head = f"{t.paint('●', 'green')} {t.paint(s.rule, 'bold'):<22}"
-            print(f"  {head} {s.lot_id or 'position'}")
-            print(f"      {s.headline}")
-            print("      " + t.paint(evidence_line(s, cfg), "grey"))
-            print("      " + t.action_tag(s.action))
-
-    quiet = [s for s in mine if not s.fired and not s.suppressed and s.evaluated]
-    if quiet:
-        print("\n  " + t.paint("NOT FIRING", "bold"))
-        rows = []
-        for s in quiet:
-            rows.append([
-                t.paint("○", "grey"), s.rule, s.lot_id or "position",
-                s.reading(), t.paint(s.distance_label(), "grey"),
-                t.paint(s.needs or "", "grey"),
-            ])
-        print(t.table(["", "rule", "scope", "reading", "distance", "needs"],
-                      rows, ["<", "<", "<", ">", "<", "<"], indent="    "))
-
-    skipped = [s for s in mine if not s.evaluated]
-    if skipped:
-        print("\n  " + t.paint("NOT EVALUATED", "bold"))
-        for s in skipped:
-            print(f"    {t.paint('~', 'grey')} {s.rule:<16} "
-                  f"{t.paint(s.skipped_reason or '', 'grey')}")
-
-    muted = [s for s in mine if s.suppressed]
-    if muted:
-        print("\n  " + t.paint("SUPPRESSED", "bold"))
-        for s in muted:
-            print(f"    {t.paint('⊘', 'yellow')} {s.rule:<16} "
-                  f"{t.paint(s.suppressed_reason or '', 'grey')}")
-
-    note = cfg.instrument_note(subject.isin)
-    print("\n  " + t.paint(f"overrides  {note or 'none'}", "grey"))
+    v = match
+    print(t.heading(v.name, f"{v.ticker or v.isin} · {t.money(v.price, cur)}"))
+    label, colour = _ADVICE.get(v.action, (v.action, "grey"))
+    print("\n  " + t.paint(f" {v.action} ", colour, "bold") + " " + t.paint(label, "grey"))
+    print(f"  {v.headline}")
+    rows = [
+        ["quantity", f"{v.quantity:g}"],
+        ["average cost", t.money(v.avg_cost, cur)],
+        ["current price", t.money(v.price, cur)],
+        ["profit / loss", t.signed_money(v.pnl_abs, cur) + (
+            f"  ({v.pnl_pct:+.2f}%)" if v.pnl_pct is not None else "")],
+        ["sell line", f"{t.money(v.sell_at, cur)}  ({v.sell_pct:+g}%)"],
+        ["buy line", f"{t.money(v.buy_at, cur)}  ({v.buy_pct:+g}%)"],
+    ]
+    if v.distance_pct is not None:
+        rows.append(["distance", f"{abs(v.distance_pct):.1f} pts {v.toward}"])
+    if v.muted:
+        rows.append(["muted", v.note or "muted in agent.toml"])
+    print(t.table(["", ""], rows, ["<", ">"], indent="    "))
     print()
     return 0
 
@@ -473,9 +156,34 @@ def cmd_report(args) -> int:
     banner(cfg, client)
     import render_report
 
-    path = render_report.build(cfg, client, open_browser=not args.no_open)
+    path = render_report.build(cfg, client, open_browser=not args.no_open,
+                               with_narrative=args.with_news)
     print(f"\n  wrote {t.paint(str(path), 'bold')}\n")
     return 0
+
+
+def cmd_monitor(args) -> int:
+    cfg = load_config()
+    if args.start or args.stop or args.status:
+        import scheduler
+        action = scheduler.start if args.start else \
+            scheduler.stop if args.stop else scheduler.status
+        result = action(cfg)
+        style = "green" if result.ok else "red"
+        print("\n  " + t.paint(result.message, style))
+        if result.detail:
+            print(t.paint("".join(f"  {line}\n" for line in result.detail.splitlines()),
+                          "grey"))
+        if args.start and result.ok:
+            print(t.paint("  Turn it off with:  ./sc-agent monitor --stop", "grey"))
+            print(t.paint("  Watch it:          tail -f data/monitor.log\n", "grey"))
+        else:
+            print()
+        return 0 if result.ok else 1
+
+    _, client = resolve(args)
+    import monitor
+    return monitor.run(cfg, client, force=args.force, quiet=args.quiet)
 
 
 def cmd_logout(args) -> int:
@@ -493,11 +201,8 @@ def cmd_logout(args) -> int:
           + (f"  ({status.subject})" if status.subject else ""))
 
     if args.purge:
-        print(t.paint("  --purge will also delete the local mirror: snapshots, cached\n"
-                      "  series, the lot ledger and cooldown state. Past briefs and\n"
-                      "  alerts in output/ are kept.", "yellow"))
-        print(t.paint("  The lot ledger rebuilds from broker history on the next login.",
-                      "grey"))
+        print(t.paint("  --purge will also delete the local mirror: snapshots and\n"
+                      "  cooldown state. Past briefs and alerts in output/ are kept.", "yellow"))
 
     if not args.yes and not session_mod.confirm("\n  End the Scalable session?"):
         print(t.paint("  Cancelled — nothing changed.\n", "grey"))
@@ -516,13 +221,6 @@ def cmd_logout(args) -> int:
     return 0 if result.logged_out else 1
 
 
-def cmd_monitor(args) -> int:
-    cfg, client = resolve(args)
-    import monitor
-
-    return monitor.run(cfg, client, force=args.force, quiet=args.quiet)
-
-
 # ── entry ────────────────────────────────────────────────────────────────────
 
 def main(argv=None) -> int:
@@ -533,32 +231,25 @@ def main(argv=None) -> int:
                         help="use tests/fixtures instead of the live CLI")
     subparsers = parser.add_subparsers(dest="command")
 
-    status = subparsers.add_parser("status", help="how you're doing, in plain English")
-    status.add_argument("--technical", action="store_true",
-                        help="the engine's own view: rules, thresholds, readings")
-    status.add_argument("--buy", action="store_true",
-                        help="only the buying opportunities on your watchlist")
-    status.add_argument("--limit", type=int, default=5,
-                        help="how many instruments to describe in full")
-    status.add_argument("--all", action="store_true",
-                        help="with --technical, include informational signals")
-    subparsers.add_parser("signals", help="firing signals with full evidence")
+    subparsers.add_parser("status", help="how you're doing + a verdict per holding")
 
-    lots = subparsers.add_parser("lots", help="open lots per position")
-    lots.add_argument("ticker", nargs="?", help="limit to one instrument")
-
-    activity = subparsers.add_parser("activity", help="detected trades")
-    activity.add_argument("--limit", type=int, default=15)
-
-    why = subparsers.add_parser("why", help="every rule for one instrument")
+    why = subparsers.add_parser("why", help="the arithmetic behind one holding's verdict")
     why.add_argument("ticker")
 
     report = subparsers.add_parser("report", help="build the HTML brief")
     report.add_argument("--no-open", action="store_true")
+    report.add_argument("--with-news", action="store_true",
+                        help="include news + earnings dates from data/narrative.json "
+                             "(written by the /portfolio-report skill)")
 
-    mon = subparsers.add_parser("monitor", help="one intraday cycle")
+    mon = subparsers.add_parser("monitor", help="one cycle, or turn scheduling on/off")
     mon.add_argument("--force", action="store_true", help="ignore market hours")
     mon.add_argument("--quiet", action="store_true")
+    mon.add_argument("--start", action="store_true",
+                     help="turn the monitor on (launchd, every interval_minutes)")
+    mon.add_argument("--stop", action="store_true", help="turn the monitor off")
+    mon.add_argument("--status", action="store_true",
+                     help="is the monitor running? show the last log lines")
 
     out = subparsers.add_parser("logout", help="end the Scalable session")
     out.add_argument("--yes", "-y", action="store_true", help="skip the confirmation")
@@ -571,8 +262,7 @@ def main(argv=None) -> int:
         return 0
 
     handlers = {
-        "status": cmd_status, "signals": cmd_signals, "lots": cmd_lots,
-        "activity": cmd_activity, "why": cmd_why, "report": cmd_report,
+        "status": cmd_status, "why": cmd_why, "report": cmd_report,
         "monitor": cmd_monitor, "logout": cmd_logout,
     }
     try:

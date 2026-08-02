@@ -98,130 +98,56 @@ close = "22:00"
 days  = ["mon", "tue", "wed", "thu", "fri"]
 
 [monitor]
-interval_minutes                = 30
-transaction_sync_every_n_cycles = 4      # ~every 2h at a 30min interval
-chart_refresh_hour              = 7      # daily SMA / drawdown series refresh
-max_chart_fetches_per_run       = 20     # charts cost one call each and the backend
-                                         # rate-limits; holdings go first, and anything
-                                         # skipped is reported, never silent. Series are
-                                         # cached, so successive runs fill in the rest.
-chart_fetch_delay_ms            = 250    # pace chart calls to stay under the limit
-baseline_chart_fetches          = 300    # first run only: fetch the lot, so the
-                                         # baseline covers everything at once
-snapshot_retention_days         = 90
-notify                          = true   # macOS notification on new signals
-
-
-#───────────────────────────────────────────────────────────────────────────────
-#  LOT ACCOUNTING
-#───────────────────────────────────────────────────────────────────────────────
-[lots]
-method                 = "fifo"   # "fifo" — matches German tax treatment
-transaction_page_size  = 100
-resync_overlap_days    = 7        # re-fetch this far back; settlement can restate
-reconcile_tolerance    = 0.0001   # qty mismatch below this is floating-point noise
+interval_minutes        = 5      # ← testing cadence. `./sc-agent monitor --start`
+                                 # reads this and sets the launchd interval to match.
+                                 # Raise back to 30 for normal use.
+snapshot_retention_days = 90
 
 
 #═══════════════════════════════════════════════════════════════════════════════
-#  SIGNAL RULES
+#  VERDICT — the one rule that matters
 #═══════════════════════════════════════════════════════════════════════════════
-#  Every rule supports:
-#     enabled          bool
-#     action           "BUY" | "SELL" | "TRIM" | "WATCH" | "INFO"
-#     cooldown_hours   how long before the same rule may re-fire for the same subject
-#     escalate_pct     re-fire early if the reading worsens/improves by this much
+#  Each holding gets a single verdict from its blended average cost:
+#     profit ≥ sell_profit_pct   → SELL  (consider taking profit)
+#     loss  ≤ buy_dip_pct        → BUY   (consider averaging down)
+#     otherwise                  → HOLD
+#  Per-instrument overrides go in [[instrument]] as `verdict.sell_profit_pct = …`.
 #───────────────────────────────────────────────────────────────────────────────
-
-# ─── Lot-scoped: evaluated per individual purchase ───────────────────────────
-
-[rules.lot_gain]
-enabled        = true
-threshold_pct  = 10.0      # a single lot up ≥ this since ITS OWN purchase price
-min_abs_gain   = 50.0      # ...and worth at least this much, to avoid trivia
-action         = "SELL"
-cooldown_hours = 24
-escalate_pct   = 10.0
-
-[rules.lot_loss]
-enabled        = true
-threshold_pct  = -15.0
-min_abs_loss   = 50.0
-action         = "SELL"
-cooldown_hours = 24
-escalate_pct   = 10.0
-
-[rules.lot_milestone]
-enabled        = true
-step_pct       = 25.0      # informational ping each time a lot clears +25/50/75%
-action         = "INFO"
-cooldown_hours = 168
-
-# ─── Position-scoped: evaluated on the blended position ─────────────────────
-
-[rules.take_profit]
-enabled        = true
-threshold_pct  = 10.0
-action         = "TRIM"
-cooldown_hours = 48
-escalate_pct   = 10.0
-
-[rules.stop_loss]
-enabled        = true
-threshold_pct  = -15.0
-action         = "SELL"
-cooldown_hours = 24
-escalate_pct   = 5.0
-
-[rules.move]
-enabled        = true
-threshold_pct  = 3.0       # absolute day move vs previous close
-action         = "WATCH"
-cooldown_hours = 6
-escalate_pct   = 3.0
-
-[rules.drawdown]
-enabled        = true
-threshold_pct  = 10.0      # this far below the high in `lookback`
-lookback       = "3m"      # 1d | 7d | 1m | 3m | 6m | ytd | 1y | max
-action         = "BUY"
-cooldown_hours = 72
-escalate_pct   = 5.0
-
-[rules.sma_cross]
-enabled        = true
-fast_days      = 20
-slow_days      = 50
-series         = "6m"
-confirm_days   = 2         # bars the cross must hold before it counts
-max_age_days   = 10        # a cross older than this is history, not a signal
-action         = "BUY"     # golden cross → BUY; death cross inverts to SELL
-cooldown_hours = 168
-
-# ─── Portfolio-scoped ───────────────────────────────────────────────────────
-
-[rules.concentration]
-enabled        = true
-threshold_pct  = 20.0      # single position above this share of portfolio value
-action         = "TRIM"
-cooldown_hours = 168
-
-[rules.cash_drag]
-enabled        = true
-threshold_pct  = 15.0      # cash above this share of portfolio value
-action         = "WATCH"
-cooldown_hours = 168
+[verdict]
+sell_profit_pct = 10.0     # up ≥ this % vs avg cost → SELL
+buy_dip_pct     = -15.0    # down ≤ this % vs avg cost → BUY (average down)
+min_abs_gain    = 50.0     # ignore a SELL worth less than this, to avoid trivia
+cooldown_hours  = 24       # how long before the same holding re-alerts
+refire_up_pct   = 1.0      # after alerting, only re-alert if it runs this much further
+refire_down_pct = 0.5      # ...or falls back this much toward the line
 
 
 #───────────────────────────────────────────────────────────────────────────────
-#  WHAT COUNTS AS NOTEWORTHY ACTIVITY
+#  ALERTS — one payload, independently selectable delivery channels
 #───────────────────────────────────────────────────────────────────────────────
-[activity]
-alert_on_buy            = true
-alert_on_sell           = true
-alert_on_dividend       = false
-alert_on_savings_plan   = false
-alert_on_fee            = false
-reconciliation_warnings = true
+#  An alert is just a payload; delivery is a channel. Each channel has its OWN
+#  enabled switch, so macOS and WhatsApp turn on/off separately — one, both, or
+#  neither. When neither is on, alerts are still written to the markdown log.
+[alerts]
+enabled = true
+kinds   = ["sell", "buy"]   # verdict classes to deliver
+
+[alerts.macos]
+enabled          = true                  # ← macOS banner, independent of WhatsApp
+sender           = "com.apple.Terminal"  # attribution, so a click doesn't open Script Editor
+open_target      = "alerts_md"           # alerts_md | none — click opens that day's alert log
+prefer_terminal_notifier = true          # clickable banner; falls back to osascript if absent
+
+[alerts.whatsapp]
+enabled = true                           # ← WhatsApp, independent of macOS
+timeout_seconds = 6
+# Credentials are NOT here. The number and apikey live in config/secrets.toml
+# (git-ignored) under [secrets] as CALLMEBOT_WHATSAPP_NO / CALLMEBOT_API_KEY.
+# See config/secrets.toml.example. Only the flags above belong in this file.
+# Privacy: the WhatsApp text is the short company name + action + percent (e.g.
+# "SELL Canadian Solar +11%"). Euro amounts and share counts are NEVER sent —
+# CallMeBot is a third-party relay. That money/quantity redaction is hardcoded in
+# Alert.whatsapp_text() and has no config flag.
 
 
 #───────────────────────────────────────────────────────────────────────────────
@@ -230,29 +156,37 @@ reconciliation_warnings = true
 [report]
 output_dir          = "output"
 filename_format     = "%Y%m%d - Portfolio Brief.html"
+market_report_format = "%Y%m%d - Daily Stock Report.html"  # the /market-report skill's file
 alerts_dir          = "output/alerts"
 open_in_browser     = true
-signals_shown       = "actionable"   # "actionable" (BUY/SELL/TRIM/WATCH) | "all" (adds INFO)
-lots_shown          = "signalling"   # "signalling" | "all" | "none"
 watchlist_shown     = true
-market_context      = true           # indices + macro via web research
-earnings_calendar   = true
-max_news_per_holding = 2
+max_news_per_holding = 2              # used by the /portfolio-report skill
+
+# Company logos in the brief. The broker returns none, so they're fetched once
+# by ISIN from a keyless CDN and cached under data/logos/ — reused forever after,
+# re-resolved only when missing. A name-initials tile is drawn locally whenever a
+# logo can't be resolved, so the report never shows a broken image and never
+# blocks on the network. Offline runs never fetch; they use the cache or the tile.
+logos_enabled       = true
+logo_url_template   = "https://assets.parqet.com/logos/isin/{isin}"
+logo_timeout_seconds = 6
+logo_max_bytes      = 262144         # refuse anything larger than 256 KB
 
 
 #═══════════════════════════════════════════════════════════════════════════════
 #  PER-INSTRUMENT OVERRIDES
 #═══════════════════════════════════════════════════════════════════════════════
-#  Any key from any [rules.*] block can be overridden for one ISIN by prefixing
-#  it with the rule name. `suppress_rules` mutes rules entirely.
+#  Any [verdict] key can be overridden for one ISIN by prefixing it with
+#  `verdict.`. `mute = true` silences a holding's verdict entirely (still shown in
+#  the report, never alerted).
 #
 #  [[instrument]]
-#  isin                     = "XX0000000000"
-#  name                     = "Example Core ETF"
-#  note                     = "core holding — never flag for concentration"
-#  suppress_rules           = ["concentration", "take_profit"]
-#  lot_gain.threshold_pct   = 35.0
-#  stop_loss.threshold_pct  = -25.0
+#  isin                      = "XX0000000000"
+#  name                      = "Example Core ETF"
+#  note                      = "long-term core — higher bar to sell"
+#  verdict.sell_profit_pct   = 35.0
+#  verdict.buy_dip_pct       = -25.0
+#  mute                      = true
 #═══════════════════════════════════════════════════════════════════════════════
 
-# (none configured yet — add yours below, or let /instruct write them for you)
+# (none configured yet)

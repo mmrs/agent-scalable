@@ -1,18 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Intraday monitor — one cycle every 30 minutes, no LLM, no tokens.
+  Intraday monitor — one cycle every `monitor.interval_minutes`, no LLM, no tokens.
 
   The script exits immediately outside market hours (configured in
   config/agent.toml), so a fixed interval is fine; launchd does not need to know
   the trading calendar.
 
-  Install:
-    cp launchd/com.scalable-agent.monitor.plist ~/Library/LaunchAgents/
-    launchctl load ~/Library/LaunchAgents/com.scalable-agent.monitor.plist
+  Don't install this by hand — let the CLI render it (it fills the interval from
+  config and loads it):
+    ./sc-agent monitor --start     turn the monitor on
+    ./sc-agent monitor --stop      turn it off
+    ./sc-agent monitor --status    is it running? last log lines
 
-  Check:    launchctl list | grep scalable-agent
-  Logs:     tail -f data/monitor.log
-  Remove:   launchctl unload ~/Library/LaunchAgents/com.scalable-agent.monitor.plist
+  Logs: tail -f data/monitor.log
+
+  __INTERVAL_SECONDS__ and __PROJECT_DIR__ are substituted at --start time.
 -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -38,10 +40,10 @@
   </dict>
 
   <key>StartInterval</key>
-  <integer>1800</integer>
+  <integer>__INTERVAL_SECONDS__</integer>
 
   <key>RunAtLoad</key>
-  <false/>
+  <true/>
 
   <key>StandardOutPath</key>
   <string>__PROJECT_DIR__/data/monitor.log</string>

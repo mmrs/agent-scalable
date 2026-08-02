@@ -24,9 +24,8 @@ from pathlib import Path
 
 from config import Config, load as load_config
 
-PURGEABLE = ("snapshots", "series")
-PURGEABLE_FILES = ("transactions.json", "lots.json", "state.json", "cycle.json",
-                   "narrative.json")
+PURGEABLE = ("snapshots", "logos")
+PURGEABLE_FILES = ("state.json", "cycle.json")
 
 
 @dataclass
@@ -41,7 +40,7 @@ def is_permitted(cfg: Config) -> bool:
 
 
 def purge_local(cfg: Config) -> list[str]:
-    """Delete the local mirror: snapshots, cached series, lots, cooldown state.
+    """Delete the local mirror: snapshots, cached logos, cooldown state.
 
     Deliberately leaves `output/` alone — past briefs and alerts are the user's
     records, not session data.

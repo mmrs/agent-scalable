@@ -57,21 +57,18 @@ def client(cfg=None):
     return ScClient(cfg or config(), fixture_dir=FIXTURES)
 
 
-def snapshot(cfg=None, *, with_charts: bool = True):
+def snapshot(cfg=None):
     import snapshot as snap_mod
 
     cfg = cfg or config()
-    return snap_mod.take(cfg, client(cfg), with_charts=with_charts, as_of=AS_OF)
+    return snap_mod.take(cfg, client(cfg), as_of=AS_OF)
 
 
-def signals_for(snap, cfg):
+def verdicts_for(snap, cfg=None):
     import signals as sig_mod
 
     return sig_mod.evaluate(snap.context)
 
 
-def find(signals, rule: str, isin: str, lot_id: str | None = None):
-    for s in signals:
-        if s.rule == rule and s.isin == isin and (lot_id is None or s.lot_id == lot_id):
-            return s
-    return None
+def find(verdicts, isin: str):
+    return next((v for v in verdicts if v.isin == isin), None)

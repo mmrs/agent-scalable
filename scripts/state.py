@@ -72,13 +72,35 @@ class State:
         *,
         cooldown_hours: float,
         escalate_pct: float | None,
+        refire_up_pct: float | None = None,
+        refire_down_pct: float | None = None,
+        direction: str = "above",
         now: datetime | None = None,
     ) -> tuple[bool, str]:
-        """May this signal be emitted? Returns (decision, reason)."""
+        """May this signal be emitted? Returns (decision, reason).
+
+        The re-alert floor (`refire_up_pct` / `refire_down_pct`) is a movement gate
+        that must be cleared for *any* re-fire, cooldown-elapsed included. Without
+        it a flat, unchanged reading (+10% today, +10% tomorrow) would re-fire every
+        time the cooldown lapses. `moved` is measured in the *trigger direction*, so
+        for a loss rule ("below") a reading falling further past its threshold counts
+        as moving "up" past it.
+        """
         now = now or datetime.now()
         previous = self._fired.get(key)
         if previous is None:
             return True, "first time"
+
+        if refire_up_pct is not None or refire_down_pct is not None:
+            delta = value - previous.value
+            moved = delta if direction == "above" else -delta
+            further = refire_up_pct is not None and moved >= refire_up_pct
+            back = refire_down_pct is not None and moved <= -refire_down_pct
+            if not (further or back):
+                return False, (
+                    f"unchanged since last alert ({previous.value:+.2f}%, "
+                    f"moved {moved:+.2f} < +{refire_up_pct or 0:g}/-{refire_down_pct or 0:g})"
+                )
 
         elapsed = now - previous.when
         if elapsed >= timedelta(hours=cooldown_hours):

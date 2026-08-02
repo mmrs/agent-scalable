@@ -12,7 +12,7 @@ this file then means editing the candidate tuples below, nothing else.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Iterable, Sequence
 
@@ -186,42 +186,11 @@ UNREALIZED_PCT_PATHS = (
     "unrealizedPnlPercent", "profitLossPercent", "totalReturnPercent",
 )
 
-TX_ID_PATHS = ("id", "transactionId", "reference", "uuid", "externalId")
-TX_SIDE_PATHS = ("side", "direction")
-TX_TYPE_PATHS = ("type", "transactionType", "kind", "category")
-TX_DATE_PATHS = ("last_event_datetime", "date", "executedAt", "timestamp",
-                 "tradeDate", "settlementDate", "createdAt")
-TX_QTY_PATHS = ("quantity", "shares", "units")
-# No per-share execution price is reported; it is derived from amount/quantity,
-# which has the useful property of already including fees.
-TX_PRICE_PATHS = ("price", "executionPrice", "pricePerShare", "unitPrice")
-TX_FEE_PATHS = ("fee", "fees", "commission", "totalFees")
-TX_TOTAL_PATHS = ("amount", "total", "totalAmount", "grossAmount", "netAmount")
-TX_STATUS_PATHS = ("status", "state")
-TX_CANCELLED_PATHS = ("is_cancellation", "isCancellation", "cancelled")
-
-SERIES_PATHS = ("data_points", "data", "points", "series", "candles", "prices",
-                "chart", "values")
-POINT_DATE_PATHS = ("timestamp_utc", "date", "time", "timestamp", "t", "x")
-POINT_CLOSE_PATHS = ("mid_price", "close", "price", "value", "c", "y")
-
 CASH_PATHS = ("cash_balance", "cash", "cashBalance", "availableCash", "totalCash",
               "liquidity", "balance")
 TOTAL_VALUE_PATHS = ("valuation.total", "totalValue", "portfolioValue", "netWorth",
                      "totalPortfolioValue", "value")
 SECURITIES_VALUE_PATHS = ("valuation.securities", "securitiesValue")
-
-# `status` values that mean the transaction really happened. A CANCELLED order
-# that still appears in history must never open a lot.
-SETTLED_STATUSES = {"settled", "executed", "filled", "completed", "done"}
-PENDING_STATUSES = {"pending", "open", "in_progress", "submitted"}
-DEAD_STATUSES = {"cancelled", "canceled", "rejected", "failed", "expired"}
-
-BUY_WORDS = {"buy", "purchase", "bought", "savings_plan_execution", "savingsplan",
-             "subscription"}
-SELL_WORDS = {"sell", "sale", "sold", "redemption", "disposal"}
-DIVIDEND_WORDS = {"dividend", "distribution", "coupon", "interest"}
-FEE_WORDS = {"fee", "commission", "charge", "tax", "withholding", "subscription"}
 
 
 # ── model ────────────────────────────────────────────────────────────────────
@@ -274,61 +243,6 @@ class WatchItem:
         if self.prev_close and self.prev_close > 0:
             return (self.price / self.prev_close - 1.0) * 100.0
         return None
-
-
-@dataclass
-class Transaction:
-    tx_id: str
-    isin: str | None
-    name: str | None
-    kind: str            # buy | sell | transfer | dividend | fee | deposit | other
-    when: date
-    quantity: float | None
-    price: float | None
-    fees: float
-    total: float | None
-    currency: str
-    status: str | None = None
-    raw_type: str | None = None
-    # Full timestamp, kept because FIFO depends on it. Ordering same-day events
-    # by id instead of clock time let a sell run before the buy that supplied
-    # it; the shares were then dropped and the buy left open. That alone
-    # accounted for the last three positions that would not reconcile.
-    at: datetime | None = None
-
-    @property
-    def sort_key(self) -> tuple:
-        return (self.at or datetime(self.when.year, self.when.month, self.when.day),
-                self.tx_id)
-
-
-@dataclass
-class Series:
-    isin: str
-    timeframe: str
-    points: list[tuple[date, float]] = field(default_factory=list)
-
-    @property
-    def closes(self) -> list[float]:
-        return [c for _, c in self.points]
-
-    def high(self) -> float | None:
-        closes = self.closes
-        return max(closes) if closes else None
-
-    def sma(self, days: int) -> float | None:
-        closes = self.closes
-        if len(closes) < days:
-            return None
-        return sum(closes[-days:]) / days
-
-    def sma_at(self, days: int, offset: int) -> float | None:
-        """SMA as of `offset` bars ago — used to detect a crossover."""
-        closes = self.closes
-        end = len(closes) - offset
-        if end < days or end <= 0:
-            return None
-        return sum(closes[end - days:end]) / days
 
 
 @dataclass
@@ -415,151 +329,6 @@ def normalize_watchlist(raw: Any, *, base_currency: str) -> list[WatchItem]:
             stale_quote=bool(pick(record, *STALE_QUOTE_PATHS, default=False)),
         ))
     return out
-
-
-def classify_transaction(side: str, raw_type: str, description: str,
-                         quantity: float | None, amount: float | None) -> str:
-    """buy | sell | transfer | dividend | fee | deposit | other.
-
-    `side` is authoritative when present (BUY/SELL on security transactions);
-    everything else has to be read from type and description.
-    """
-    if side:
-        text = side.strip().lower()
-        if "buy" in text:
-            return "buy"
-        if "sell" in text:
-            return "sell"
-
-    blob = f"{raw_type} {description}".strip().lower().replace("-", "_")
-
-    # A NON_TRADE_SECURITY_TRANSACTION moves shares without buying or selling
-    # them: transfers in and out, settlement corrections, corporate actions.
-    # These carry a quantity and no `side`, so the "positive quantity means a
-    # buy" fallback below used to swallow them — one matched out-and-back pair
-    # of 466 shares became 932 phantom GoPro purchases, and the same fallback
-    # inflated eight other positions.
-    if "non_trade" in blob:
-        return "transfer"
-    if any(w in blob for w in DIVIDEND_WORDS):
-        return "dividend"
-    if any(w in blob for w in SELL_WORDS):
-        return "sell"
-    if any(w in blob for w in BUY_WORDS):
-        return "buy"
-    if any(w in blob for w in FEE_WORDS):
-        return "fee"
-    if quantity:
-        return "buy" if quantity > 0 else "sell"
-    if amount is not None and "cash" in blob:
-        return "deposit" if amount > 0 else "fee"
-    return "other"
-
-
-def transaction_state(record: dict) -> str:
-    """settled | pending | dead — only settled transactions may move a lot."""
-    if pick(record, *TX_CANCELLED_PATHS, default=False) is True:
-        return "dead"
-    status = str(pick(record, *TX_STATUS_PATHS, default="") or "").strip().lower()
-    if status in DEAD_STATUSES:
-        return "dead"
-    if status in PENDING_STATUSES:
-        return "pending"
-    if status in SETTLED_STATUSES:
-        return "settled"
-    return "settled" if not status else "pending"
-
-
-def normalize_transactions(raw: Any, *, base_currency: str,
-                           include_unsettled: bool = False) -> list[Transaction]:
-    """Cancelled and pending transactions are dropped by default.
-
-    A cancelled order still appears in history. Letting one open a lot would
-    invent a purchase that never happened and then price suggestions against it.
-    """
-    out: list[Transaction] = []
-    for record in unwrap(raw, "items", "transactions", "data", "results"):
-        state = transaction_state(record)
-        if state == "dead" or (state == "pending" and not include_unsettled):
-            continue
-
-        when = as_date(pick(record, *TX_DATE_PATHS))
-        if when is None:
-            raise FieldMappingError(
-                f"No date on transaction {pick(record, *TX_ID_PATHS, default='?')}. "
-                f"Tried: {', '.join(TX_DATE_PATHS)}. Keys: {', '.join(sorted(record))}"
-            )
-        side = str(pick(record, *TX_SIDE_PATHS, default="") or "")
-        raw_type = str(pick(record, *TX_TYPE_PATHS, default="") or "")
-        description = str(pick(record, "description", default="") or "")
-        quantity = as_number(pick(record, *TX_QTY_PATHS))
-        total = as_number(pick(record, *TX_TOTAL_PATHS))
-        price = as_number(pick(record, *TX_PRICE_PATHS))
-
-        # No per-share execution price is reported. |amount| / quantity recovers
-        # it — and since `amount` is what actually left the account, the result
-        # already includes fees, which is the number a cost basis wants.
-        if price is None and quantity and total is not None:
-            price = abs(total) / abs(quantity)
-
-        out.append(Transaction(
-            tx_id=str(require(record, "transaction id", *TX_ID_PATHS)),
-            isin=_opt_str(pick(record, *ISIN_PATHS)),
-            name=_opt_str(pick(record, *NAME_PATHS)),
-            kind=classify_transaction(side, raw_type, description, quantity, total),
-            when=when,
-            quantity=abs(quantity) if quantity is not None else None,
-            price=price,
-            fees=as_number(pick(record, *TX_FEE_PATHS)) or 0.0,
-            total=total,
-            currency=_currency(record, base_currency),
-            status=_opt_str(pick(record, *TX_STATUS_PATHS)),
-            raw_type=f"{raw_type}/{side}".strip("/") or None,
-            at=as_datetime(pick(record, *TX_DATE_PATHS)),
-        ))
-    return out
-
-
-def next_cursor(raw: Any) -> str | None:
-    value = pick(body(raw), "cursor", "nextCursor", "paging.nextCursor",
-                 "pageInfo.endCursor", "next")
-    return value if isinstance(value, str) and value else None
-
-
-def prev_close_from_series(series: Series, today: date) -> float | None:
-    """Previous daily close, derived from the cached series.
-
-    Neither `holdings` nor `watchlist` reports a previous close, and fetching a
-    1d chart per instrument every cycle would cost ~90 calls. The daily series
-    is already cached for SMA and drawdown, so the prior close is free: the last
-    bar if it predates today, otherwise the one before it.
-    """
-    points = series.points
-    if len(points) < 2:
-        return None
-    return points[-2][1] if points[-1][0] >= today else points[-1][1]
-
-
-def normalize_chart(raw: Any, *, isin: str, timeframe: str) -> Series:
-    raw = body(raw)
-    records = unwrap(raw, *SERIES_PATHS)
-    points: list[tuple[date, float]] = []
-    for record in records:
-        when = as_date(pick(record, *POINT_DATE_PATHS))
-        close = as_number(pick(record, *POINT_CLOSE_PATHS))
-        if when is not None and close is not None:
-            points.append((when, close))
-    if not points and isinstance(raw, dict):
-        # Some APIs return parallel arrays instead of a list of objects.
-        times = pick(raw, "timestamps", "times", "dates")
-        closes = pick(raw, "closes", "prices", "values")
-        if isinstance(times, list) and isinstance(closes, list):
-            for t, c in zip(times, closes):
-                when, close = as_date(t), as_number(c)
-                if when is not None and close is not None:
-                    points.append((when, close))
-    points.sort(key=lambda p: p[0])
-    return Series(isin=isin, timeframe=timeframe, points=points)
 
 
 DAY_CHANGE_ABS_PATHS = ("dayChange", "changeAbsolute", "todayChange", "dayPnl")

@@ -93,7 +93,7 @@
   .sig-TRIM { border-left-color: var(--amber-text); }
   .sig-WATCH { border-left-color: var(--blue-text); }
   .sig-INFO { border-left-color: var(--border); }
-  .sig-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; margin-bottom: 8px; }
+  .sig-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
   .tag {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-size: 10px; font-weight: 700; letter-spacing: .07em; padding: 3px 8px; border-radius: 4px;
@@ -110,7 +110,32 @@
     font-size: 11px; color: var(--muted);
   }
   .tick { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .03em; }
-  .sig-body { margin: 0 0 10px; font-size: 15px; line-height: 1.55; }
+  .logo { width: 30px; height: 30px; border-radius: 7px; vertical-align: middle;
+    object-fit: contain; background: #fff; border: 1px solid var(--border); flex: none; padding: 2px; }
+  .sig-top .logo { width: 40px; height: 40px; border-radius: 9px; }
+  td.named { white-space: nowrap; }
+  td.named .logo { margin-right: 10px; }
+  td.named > span { vertical-align: middle; white-space: normal; }
+  .sig-body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
+    margin: 0 0 8px; font-size: 16px; line-height: 1.5; font-weight: 500;
+    letter-spacing: -0.01em; color: #1c1a17;
+    font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
+  }
+  .sig-pl {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 15px; font-weight: 700; margin: 0 0 8px;
+  }
+  .sig-pl .pos, .sig-pl .neg { font-weight: 700; }
+  .sig-why { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: #55504a; }
+  details.numbers { margin: 4px 0 0; }
+  details.numbers > summary {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 11px; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--muted); cursor: pointer; list-style: revert; user-select: none;
+  }
+  details.numbers > summary:hover { color: var(--accent); }
+  details.numbers[open] > summary { margin-bottom: 8px; }
   .evidence {
     display: flex; flex-wrap: wrap; gap: 6px 18px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -144,6 +169,11 @@
   th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em;
        color: var(--muted); font-weight: 700; padding: 0 12px 9px 0;
        border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th.sortable { cursor: pointer; user-select: none; }
+  th.sortable:hover { color: var(--accent); }
+  th.sortable::after { content: '\2195'; opacity: .35; margin-left: 4px; font-size: 9px; }
+  th.sortable.asc::after { content: '\2191'; opacity: .9; }
+  th.sortable.desc::after { content: '\2193'; opacity: .9; }
   td { padding: 9px 12px 9px 0; border-bottom: 1px solid #f0efec; white-space: nowrap; }
   td.r, th.r { text-align: right; }
   tr.hi td { background: #fdfcf8; }
@@ -151,6 +181,11 @@
                      font-size: 11.5px; color: var(--muted); }
   .dim { color: var(--muted); font-size: 12px; }
   .note { margin-top: 10px; font-size: 12px; color: var(--muted); }
+  ul.news { margin: 8px 0 2px; padding-left: 18px; line-height: 1.5; }
+  ul.news li { padding: 3px 0; border: 0; font-size: 14.5px; }
+  ul.news a { color: var(--accent); text-decoration: none;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 12px; }
+  ul.news a:hover { text-decoration: underline; }
   p.body { font-size: 14.5px; line-height: 1.6; margin: 0 0 12px; }
   .source { display: block; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
             font-size: 11px; color: var(--muted); margin-top: 5px; }
@@ -188,5 +223,54 @@
 </footer>
 
 </div>
+<script>
+(function () {
+  // Click a column header to sort its table. Numeric-aware: money, percentages,
+  // share counts and "565d" sort as numbers; names and tickers sort as text.
+  // Blank / "—" cells always sink to the bottom, whichever direction you pick.
+  function text(row, i) {
+    var c = row.cells[i];
+    return c ? c.textContent.replace(/ /g, ' ').trim() : '';
+  }
+  function num(t) {
+    if (!/\d/.test(t)) return NaN;
+    var v = parseFloat(t.replace(/[^0-9.+-]/g, ''));
+    return isFinite(v) ? v : NaN;
+  }
+  function sort(tbody, ths, idx, th) {
+    var rows = Array.prototype.slice.call(tbody.rows);
+    var nonEmpty = rows.filter(function (r) { return text(r, idx) !== ''; }).length;
+    var numericHits = rows.filter(function (r) { return !isNaN(num(text(r, idx))); }).length;
+    var numeric = numericHits >= Math.max(1, nonEmpty / 2);
+    var dir = th.classList.contains('asc') ? 'desc' : 'asc';
+    Array.prototype.forEach.call(ths, function (h) { h.classList.remove('asc', 'desc'); });
+    th.classList.add(dir);
+    var sign = dir === 'asc' ? 1 : -1;
+    rows.sort(function (a, b) {
+      var ta = text(a, idx), tb = text(b, idx);
+      if (numeric) {
+        var va = num(ta), vb = num(tb), na = isNaN(va), nb = isNaN(vb);
+        if (na && nb) return 0;
+        if (na) return 1;            // blanks and — sink, regardless of direction
+        if (nb) return -1;
+        return sign * (va - vb);
+      }
+      if (ta === '' && tb === '') return 0;
+      if (ta === '') return 1;
+      if (tb === '') return -1;
+      return sign * ta.toLowerCase().localeCompare(tb.toLowerCase());
+    });
+    rows.forEach(function (r) { tbody.appendChild(r); });
+  }
+  document.querySelectorAll('table').forEach(function (table) {
+    if (!table.tHead || !table.tBodies[0] || !table.tHead.rows[0]) return;
+    var ths = table.tHead.rows[0].cells, tbody = table.tBodies[0];
+    Array.prototype.forEach.call(ths, function (th, idx) {
+      th.classList.add('sortable');
+      th.addEventListener('click', function () { sort(tbody, ths, idx, th); });
+    });
+  });
+})();
+</script>
 </body>
 </html>
