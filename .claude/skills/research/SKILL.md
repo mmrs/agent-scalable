@@ -1,0 +1,54 @@
+---
+name: research
+description: Answer a chat question about a ticker's news, earnings/financial-report dates, corporate events, or analyst takes — with live web research, cited, in short plain text. Use for "what's the latest on NVDA", "when does Apple report earnings", "why did TSLA drop today", "any analyst take on MSFT", "did Shopify have news this week". For verdicts and your own holdings' numbers, use the `portfolio` skill instead.
+---
+
+# Answer a research question
+
+This is the web-research counterpart to `portfolio`. Where `portfolio` reads verdicts
+and figures from the engine, this one reaches the internet for the things Scalable
+cannot know: current news, why a name moved, when it reports, and what analysts are
+saying. The answer is a short chat reply — not an HTML file. (For a full styled brief,
+that is `portfolio-report` or `market-report`.)
+
+## What this answers
+
+- **Recent news** — earnings surprises, guidance changes, major contracts,
+  regulatory/legal action, M&A, executive departures, a clear-catalyst move.
+- **Why a holding moved** — the specific catalyst, or "sector-wide, not company-specific".
+- **Earnings / financial-report dates** — last and next. **Confirmed dates only.**
+- **Analyst takes and notable events** — material, non-routine items with a source.
+
+## How to answer
+
+1. **Load `WebSearch` via ToolSearch first** (and `WebFetch` if you need to open a page).
+2. **Search — do not answer from memory.** Prices, news and dates must be current.
+   Batch tickers into one query where you can (e.g. `"NVDA AMD earnings date 2026"`).
+3. **Cite every claim** with a source URL. No source → don't say it. A bare URL on its
+   own line is fine over Telegram.
+4. **Keep it phone-sized.** Lead with the answer in a few short lines, then the source.
+   No preamble, no restating the question, no headings or tables.
+
+## Optional portfolio context
+
+If the question is about *the user's own* holdings ("any news on my stuff", "what's
+moving in my portfolio"), get the ticker set fresh — never guess what they hold:
+
+```bash
+./sc-agent report --no-open
+```
+
+Then read the newest `data/snapshots/*.json` and use its `holdings` / `watchlist`
+`ticker` values as the names to research. Research only names that appear there.
+
+## Rules
+
+- **Confirmed dates only.** Never guess an earnings date — if it isn't confirmed, say
+  the next date isn't confirmed rather than inventing one.
+- **Numbers about the user's position come from the engine, not the web.** Average cost,
+  profit/loss and the SELL/BUY/HOLD verdict are `portfolio`'s job. This skill supplies
+  market prices, news and dates — never the user's own P&L figures.
+- **This is market context, not investment advice.** Report what happened and why; don't
+  editorialise it into a recommendation.
+- **Never trade. Never log in.** See CLAUDE.md. If the session is stale, print the login
+  command (`sc login --local-read-only`) and stop — do not run it.

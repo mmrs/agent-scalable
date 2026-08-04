@@ -46,9 +46,10 @@ Thresholds live in `config/agent.toml`; a holding can carry its own via an
 
 ## Adding value beyond the numbers
 
-Once the figures are on the table, useful context includes why the instrument moved
-(WebSearch, cited) and whether earnings are imminent. Read `config/instructions.md`
-and honour any standing preferences about framing.
+Once the figures are on the table, read `config/instructions.md` and honour any standing
+preferences about framing. If the question turns to *why* a holding moved, its recent
+news, or when it next reports, that is the `research` skill's job — hand off to it rather
+than half-answering from memory; every such claim needs a cited source.
 
 Keep answers short. Lead with the answer, then the evidence. These are mechanical
 threshold verdicts over the user's own average cost — they surface *"look at this

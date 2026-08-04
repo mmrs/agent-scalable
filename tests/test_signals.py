@@ -112,7 +112,8 @@ mute = true
 
 
 class TestRealertGate(unittest.TestCase):
-    """Re-alert only when the reading moves >= sell_realert_delta_pct (default 5), no clock."""
+    """Re-alert only when the reading moves past the direction-specific threshold
+    (sell_realert_up_pct / sell_realert_down_pct), no clock."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -126,14 +127,14 @@ class TestRealertGate(unittest.TestCase):
         st.is_new = False   # skip baseline seeding
         return st
 
-    def _emit(self, st, price):
-        ctx = context(holdings=[holding(price=price)])   # avg 100 → pnl = price-100 %
+    def _emit(self, st, price, cfg=None):
+        ctx = context(cfg, holdings=[holding(price=price)])   # avg 100 → pnl = price-100 %
         return sig.apply_cooldowns(sig.evaluate(ctx), st, ctx.cfg)
 
-    def _n(self):
+    def _n(self, direction="up"):
         # Moves are expressed relative to the configured delta, so the shipped
         # default can change without rewriting these tests.
-        return float(config().verdict().get("sell_realert_delta_pct"))
+        return float(config().verdict().get(f"sell_realert_{direction}_pct"))
 
     def test_first_alert_fires(self):
         st = self._state()
@@ -145,19 +146,33 @@ class TestRealertGate(unittest.TestCase):
         self.assertEqual(self._emit(st, 130.0), [])        # +30% again → quiet
 
     def test_small_move_stays_quiet(self):
-        st, n = self._state(), self._n()
+        st, n = self._state(), self._n("up")
         self._emit(st, 130.0)                              # +30%
-        self.assertEqual(self._emit(st, 130.0 + n * 0.4), [])   # moved 0.4n < n → quiet
+        self.assertEqual(self._emit(st, 130.0 + n * 0.4), [])   # up 0.4n < up-threshold → quiet
 
     def test_move_beyond_delta_realerts(self):
-        st, n = self._state(), self._n()
+        st, n = self._state(), self._n("up")
         self._emit(st, 130.0)                              # +30%
-        self.assertEqual(len(self._emit(st, 130.0 + n * 1.5)), 1)   # moved 1.5n >= n
+        self.assertEqual(len(self._emit(st, 130.0 + n * 1.5)), 1)   # up 1.5n >= up-threshold
 
     def test_reversal_beyond_delta_realerts(self):
-        st, n = self._state(), self._n()
+        st, n = self._state(), self._n("down")
         self._emit(st, 130.0)                              # +30%
-        self.assertEqual(len(self._emit(st, 130.0 - n * 1.5)), 1)   # down 1.5n >= n
+        self.assertEqual(len(self._emit(st, 130.0 - n * 1.5)), 1)   # down 1.5n >= down-threshold
+
+    def test_directions_are_independent(self):
+        # Tiny up-threshold, large down-threshold: an equal-sized move re-alerts on a
+        # climb but stays quiet on a pullback — proving the two gates are separate.
+        cfg = config(self.dir, f"""
+[[instrument]]
+isin = "{AAPL}"
+verdict.sell_realert_up_pct = 0.5
+verdict.sell_realert_down_pct = 5.0
+""")
+        st = self._state()
+        self._emit(st, 130.0, cfg)                         # +30% baseline
+        self.assertEqual(self._emit(st, 129.0, cfg), [])       # down 1.0 < 5.0 → quiet
+        self.assertEqual(len(self._emit(st, 131.0, cfg)), 1)   # up 1.0 >= 0.5 → re-alert
 
     def test_seeding_records_without_emitting(self):
         ctx = context(holdings=[holding(price=130.0)])

@@ -23,6 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import usage_events
 from config import Config, load as load_config
 
 FIXTURE_ENV = "SC_FIXTURE_DIR"
@@ -171,6 +172,7 @@ class ScClient:
         `client.run("broker chart", isin="US0378331005", timeframe="6m")`
         """
         self._check(command)
+        usage_events.record("cli", command, offline=self.offline or None)
 
         if command.startswith("broker "):
             pid = self.cfg.get("cli.portfolio_id")

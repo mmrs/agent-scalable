@@ -173,11 +173,14 @@ def apply_cooldowns(verdicts: Sequence[Verdict], state, cfg: Config, now=None,
     """Decide which actionable verdicts are actually emitted, and remember them.
 
     Pure movement gate, no clock: after a holding alerts at reading V, it stays
-    quiet until the reading moves at least `sell_realert_delta_pct` points away from V
-    (up OR down) — so a position sitting flat at +11% never re-alerts, but one
-    running to +16% or slipping back to +6% does. `seed` records every currently-
-    true verdict without emitting any, so a first run establishes the baseline
-    quietly instead of opening with a wall of alerts.
+    quiet until the reading moves far enough away from V — with a SEPARATE threshold
+    per direction. "up" means the P&L reading rose (a SELL gaining more, a BUY
+    recovering out of its dip); "down" means it fell (a SELL slipping back, a BUY
+    dipping deeper). So a SELL at +11% can re-alert on a small climb to +12% while
+    staying quiet on a wobble down to +10%, or vice versa — the thresholds are
+    `{sell,buy}_realert_{up,down}_pct`. `seed` records every currently-true verdict
+    without emitting any, so a first run establishes the baseline quietly instead of
+    opening with a wall of alerts.
     """
     seeding = state.is_new if seed is None else seed
     emitted: list[Verdict] = []
@@ -185,15 +188,22 @@ def apply_cooldowns(verdicts: Sequence[Verdict], state, cfg: Config, now=None,
         if not v.actionable or v.pnl_pct is None:
             continue
         verdict_cfg = cfg.verdict(v.isin)
-        delta_key = "buy_sell_realert_delta_pct" if v.action == "BUY" else "sell_realert_delta_pct"
-        delta = float(verdict_cfg.get(delta_key))
         key = v.state_key()
         if seeding:
             state.record(key, v.pnl_pct, now)
             continue
         prev = state.last(key)
-        if prev is None or abs(v.pnl_pct - prev.value) >= delta - _EPSILON:
-            v.prev_pct = prev.value if prev is not None else None
+        if prev is None:
+            v.prev_pct = None
+            state.record(key, v.pnl_pct, now)
+            emitted.append(v)
+            continue
+        move = v.pnl_pct - prev.value
+        prefix = "buy" if v.action == "BUY" else "sell"
+        direction = "up" if move >= 0 else "down"
+        threshold = float(verdict_cfg.get(f"{prefix}_realert_{direction}_pct"))
+        if abs(move) >= threshold - _EPSILON:
+            v.prev_pct = prev.value
             state.record(key, v.pnl_pct, now)
             emitted.append(v)
     state.is_new = False

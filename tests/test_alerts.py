@@ -79,7 +79,7 @@ class TestPrivacy(unittest.TestCase):
 
     def _assert_clean(self, text: str):
         lowered = text.lower()
-        for leak in ["€", "eur", "2,488", "760", "share", "bought"]:
+        for leak in ["eur", "2,488", "760", "share", "bought"]:
             self.assertNotIn(leak, lowered, f"leaked {leak!r} into {text!r}")
 
     def test_sell_carries_name_and_percent(self):
@@ -165,7 +165,7 @@ class TestTelegramPayload(unittest.TestCase):
 
     def _clean(self, text):
         low = text.lower()
-        for leak in ["€", "eur", "2,488", "426", "share", "bought"]:
+        for leak in ["eur", "2,488", "426", "share", "bought"]:
             self.assertNotIn(leak, low, f"leaked {leak!r} into {text!r}")
 
     def test_redacted_name_and_percent_only(self):
@@ -181,14 +181,33 @@ class TestTelegramPayload(unittest.TestCase):
         self.assertIn("🟢", up)
         self.assertIn("🔴", down)
 
-    def test_two_line_card_with_ticker_inline(self):
+    def test_card_structure_first_alert(self):
+        """No prior reading: line 1 is the title, line 2 the current reading, and
+        the last line carries the 🎯 threshold — no move row, no 'was'/'target'."""
         t = alerts_mod.Alert.from_verdict(sell_verdict(ticker="AAPL"), self.cfg).telegram_text()
         lines = t.split("\n")
-        self.assertEqual(len(lines), 2)
+        self.assertEqual(len(lines), 3)
         self.assertIn("SELL", lines[0])
         self.assertIn("Apple", lines[0])
-        self.assertIn("$AAPL", lines[0])   # ticker is inline on the action line
-        self.assertIn("%", lines[1])
+        self.assertIn("$AAPL", lines[0])   # ticker inline on action line
+        self.assertIn("%", lines[1])        # current reading on line 2
+        self.assertIn("🎯", lines[-1])       # threshold as icon, not the word
+        self.assertNotIn("←", t)            # no trajectory without a prior point
+        for word in ("was", "target", "dip line", "pts"):
+            self.assertNotIn(word, t)
+
+    def test_card_carries_all_four_values(self):
+        """With a prior reading the card shows current ← previous (line 2) and the
+        move delta + 🎯 threshold (line 3): current, change, previous, target."""
+        v = sell_verdict(ticker="AAPL", pnl=18.5)
+        v.prev_pct = 11.0
+        lines = alerts_mod.Alert.from_verdict(v, self.cfg).telegram_text().split("\n")
+        self.assertEqual(len(lines), 3)
+        self.assertLess(lines[1].index("+18.5%"), lines[1].index("+11.0%"))  # current first
+        self.assertIn("←", lines[1])
+        self.assertIn("+11.0%", lines[1])   # previous
+        self.assertIn("↑7.5", lines[2])     # change since last alert
+        self.assertIn("🎯", lines[2])        # target
 
 
 def _fake_tg_urlopen(body='{"ok":true,"result":{}}'):
@@ -203,7 +222,7 @@ class TestTelegramChannel(unittest.TestCase):
     def test_posts_to_send_message_with_html(self):
         cfg = cfg_with(telegram=True, tg_token="TOK", tg_chat="555")
         alert = alerts_mod.Alert.from_verdict(sell_verdict(), cfg)
-        with mock.patch("alerts.urllib.request.urlopen", _fake_tg_urlopen()) as urlopen:
+        with mock.patch("telegram_api.urllib.request.urlopen", _fake_tg_urlopen()) as urlopen:
             alerts_mod.TelegramChannel().deliver(alert, cfg)
             req = urlopen.call_args[0][0]
             self.assertIn("/botTOK/sendMessage", req.full_url)
@@ -214,7 +233,7 @@ class TestTelegramChannel(unittest.TestCase):
     def test_ok_true_is_silent(self):
         cfg = cfg_with(telegram=True)
         alert = alerts_mod.Alert.from_verdict(sell_verdict(), cfg)
-        with mock.patch("alerts.urllib.request.urlopen", _fake_tg_urlopen()), \
+        with mock.patch("telegram_api.urllib.request.urlopen", _fake_tg_urlopen()), \
              mock.patch("builtins.print") as printed:
             alerts_mod.TelegramChannel().deliver(alert, cfg)
             self.assertFalse(printed.called)
@@ -223,7 +242,7 @@ class TestTelegramChannel(unittest.TestCase):
         cfg = cfg_with(telegram=True)
         alert = alerts_mod.Alert.from_verdict(sell_verdict(), cfg)
         body = '{"ok":false,"error_code":403,"description":"bot was blocked by the user"}'
-        with mock.patch("alerts.urllib.request.urlopen", _fake_tg_urlopen(body)), \
+        with mock.patch("telegram_api.urllib.request.urlopen", _fake_tg_urlopen(body)), \
              mock.patch("builtins.print") as printed:
             alerts_mod.TelegramChannel().deliver(alert, cfg)
             logged = " ".join(str(c.args[0]) for c in printed.call_args_list)
@@ -233,7 +252,7 @@ class TestTelegramChannel(unittest.TestCase):
     def test_skips_when_creds_missing(self):
         cfg = cfg_with(telegram=True, tg_token="")
         alert = alerts_mod.Alert.from_verdict(sell_verdict(), cfg)
-        with mock.patch("alerts.urllib.request.urlopen") as urlopen:
+        with mock.patch("telegram_api.urllib.request.urlopen") as urlopen:
             alerts_mod.TelegramChannel().deliver(alert, cfg)
             self.assertFalse(urlopen.called)
 

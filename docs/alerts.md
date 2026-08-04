@@ -104,8 +104,11 @@ The change takes effect on the next monitor cycle — no restart needed.
 ## Re-alert logic
 
 The agent does not use a time-based cooldown. Instead, it re-alerts when the
-reading has moved by at least `sell_realert_delta_pct` (for SELL) or
-`buy_sell_realert_delta_pct` (for BUY) since the last delivered alert.
+reading has moved far enough since the last delivered alert, with a separate
+threshold per direction. "up" means the reading rose (a SELL gaining more, a BUY
+recovering out of its dip); "down" means it fell (a SELL slipping back, a BUY
+dipping deeper). SELL uses `sell_realert_up_pct` / `sell_realert_down_pct`; BUY uses
+`buy_realert_up_pct` / `buy_realert_down_pct`.
 
 This means:
 - A holding sitting flat never re-alerts regardless of how long it has been there.

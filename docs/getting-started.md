@@ -1,13 +1,17 @@
 # Getting Started
 
-## Prerequisites
+## Dependencies
 
-| Requirement | Notes |
-|---|---|
-| **Python 3.10+** | Standard library only — no pip install needed |
-| **Scalable Capital account** | The agent reads your live portfolio via the broker's CLI |
-| **Scalable Capital CLI (`sc`)** | [github.com/ScalableCapital/scalable-cli](https://github.com/ScalableCapital/scalable-cli) |
-| **macOS or Linux/WSL** | Windows is not supported (the `sc` CLI is not available there) |
+| Dependency | Required for | How to get it |
+|---|---|---|
+| **Python 3.10+** | Everything | Pre-installed on macOS/Linux; `sudo apt install python3` on WSL |
+| **Scalable Capital CLI (`sc`)** | All broker reads | [github.com/ScalableCapital/scalable-cli](https://github.com/ScalableCapital/scalable-cli) |
+| **Claude CLI (`claude`)** | Telegram bot (`./sc-agent bot`) | [claude.ai/code](https://claude.ai/code) — requires a Claude Pro/Max subscription |
+| **macOS, Linux, or WSL** | Scheduler (`launchd` / `cron`) | Windows users: install WSL, then follow the Linux path |
+| **`terminal-notifier`** | macOS banner alerts (optional) | `brew install terminal-notifier` |
+| **Telegram bot token + chat id** | Telegram alerts and bot (optional) | [Alerts → Telegram setup](alerts.md#telegram-push-notifications) |
+
+The Python standard library is the only runtime library used — no `pip install`, no virtual environment.
 
 ## Installation
 

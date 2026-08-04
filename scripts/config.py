@@ -23,7 +23,9 @@ REQUIRED_SECTIONS = frozenset({
 
 # Every key the [verdict] block must carry. No threshold is ever defaulted in code.
 REQUIRED_VERDICT_KEYS = frozenset({
-    "sell_profit_pct", "buy_dip_pct", "sell_realert_delta_pct", "buy_sell_realert_delta_pct",
+    "sell_profit_pct", "buy_dip_pct",
+    "sell_realert_up_pct", "sell_realert_down_pct",
+    "buy_realert_up_pct", "buy_realert_down_pct",
 })
 
 # Keys an [[instrument]] block may set (besides its `verdict` sub-table).

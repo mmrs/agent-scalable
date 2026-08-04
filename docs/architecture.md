@@ -67,10 +67,13 @@ really constraints.
 ### Re-alert is delta-based, not time-based
 
 `state.py` stores the last alerted percentage reading per holding. Re-alerting
-happens when the reading moves by at least `sell_realert_delta_pct` or
-`buy_sell_realert_delta_pct` from that stored value. A holding stuck at exactly 7.1%
-never re-alerts; a holding that climbs to 8% does. This prevents alert storms on
-volatile days while still notifying on genuine moves.
+happens when the reading moves far enough from that stored value, with a separate
+threshold per direction: `sell_realert_up_pct` / `sell_realert_down_pct` for SELL and
+`buy_realert_up_pct` / `buy_realert_down_pct` for BUY ("up" = the reading rose, "down"
+= it fell). A holding stuck at exactly 7.1% never re-alerts; one that climbs past its
+up-threshold — or slips past its down-threshold — does. This prevents alert storms on
+volatile days while still notifying on genuine moves, and lets a climb and a pullback
+be gated independently.
 
 ### FIFO realized P/L uses an allow-list on transaction status
 

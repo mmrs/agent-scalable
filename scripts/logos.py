@@ -21,6 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import usage_events
 from config import Config
 
 _SLUG = re.compile(r"[^A-Za-z0-9]")
@@ -75,6 +76,7 @@ def _fetch(cfg: Config, isin: str) -> bytes | None:
     timeout = float(cfg.get("report.logo_timeout_seconds"))
     max_bytes = int(cfg.get("report.logo_max_bytes"))
     url = template.format(isin=isin)
+    usage_events.record("http", "logo")
     req = urllib.request.Request(url, headers={"User-Agent": "sc-agent/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:

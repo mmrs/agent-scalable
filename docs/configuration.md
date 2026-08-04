@@ -92,12 +92,16 @@ The core rules:
 sell_profit_pct            = 7.0   # profit ≥ this % vs avg cost → SELL
 buy_dip_pct                = -10.0 # loss ≤ this % vs avg cost → BUY
 min_abs_gain               = 50.0  # minimum absolute gain (€) for a SELL to fire
-sell_realert_delta_pct     = 0.5   # SELL: re-alert once the reading moves this many pts
-buy_sell_realert_delta_pct = 3.0   # BUY: separate gate (dip positions move slowly)
+sell_realert_up_pct        = 1.1   # SELL: reading rose ≥ this many pts → re-alert
+sell_realert_down_pct      = 1.1   # SELL: reading fell ≥ this many pts → re-alert
+buy_realert_up_pct         = 3.0   # BUY: reading rose (recovering) ≥ this → re-alert
+buy_realert_down_pct       = 3.0   # BUY: reading fell (deeper dip) ≥ this → re-alert
 ```
 
 There is no time-based cooldown. A holding sitting flat never re-alerts; one that
-keeps moving (up or down) speaks up again once it crosses the delta.
+keeps moving speaks up again once it crosses the threshold for that direction — so a
+climb and a pullback can be gated independently (chase gains, ignore small dips, or
+the reverse).
 
 ### `[alerts]`
 

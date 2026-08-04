@@ -19,13 +19,11 @@ from __future__ import annotations
 import html
 import shutil
 import subprocess
-import urllib.error
-import urllib.parse
-import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Sequence
 
+import telegram_api
 from config import Config
 
 # Kind → emoji + human noun for the title line.
@@ -96,6 +94,7 @@ class Alert:
     value: float | None = None
     threshold: float | None = None
     prev: float | None = None     # last alerted percent, so the card can show the move since
+    price: float | None = None    # current market price
     held: bool = True
     link: Path | None = None
 
@@ -113,7 +112,7 @@ class Alert:
             kind=kind, action=v.action, subject=v.subject, name=v.name,
             ticker=v.ticker, title=title, body=body, detail=v.headline,
             value=v.pnl_pct, threshold=threshold, prev=getattr(v, "prev_pct", None),
-            held=True, link=link,
+            price=getattr(v, "price", None), held=True, link=link,
         )
 
     def local_text(self) -> tuple[str, str]:
@@ -122,34 +121,46 @@ class Alert:
 
     def telegram_text(self) -> str:
         """Remote text for Telegram — HTML-formatted, under a strict privacy
-        boundary: short name, action and percentage only. A Telegram bot chat is
-        not end-to-end encrypted (it transits Telegram's servers), so euro amounts
-        and share counts are redacted here. Formatting is presentation, not extra
-        disclosure.
+        boundary: short name, action, percentage, and market price only.
+        Position values, cost basis, and share counts are redacted because
+        Telegram is a third-party relay and the message text transits their
+        server. Market price is public data and safe to include.
+        Formatting is presentation, not extra disclosure.
         """
         who = _short_name(self.name) or self.ticker or "a holding"
-        reading = f"{self.value:+.0f}%" if self.value is not None else ""
         emoji, _ = _KIND_TITLES.get(self.kind, ("•", self.kind))
         up = (self.value or 0) >= 0
         dot = "🟢" if up else "🔴"
 
-        # Line 1: action + name + ticker inline (saves a line vs separate ticker row)
-        ticker_part = f"  <code>${html.escape(self.ticker)}</code>" if self.ticker else ""
-        lines = [f"{emoji} <b>{html.escape(self.action)}</b>  ·  <b>{html.escape(who)}</b>{ticker_part}"]
+        # A three-line card sized for a smart-watch banner: no filler words, each
+        # value carried by position or an icon so nothing wraps on a small screen.
 
-        # Line 2: current reading + threshold that fired
-        if reading:
-            threshold_part = ""
-            if self.threshold is not None:
-                label = "target" if self.kind == "sell" else "dip line"
-                threshold_part = f"  ·  {label} {self.threshold:+.0f}%"
-            lines.append(f"{dot} <b>{reading}</b>{threshold_part}")
+        # Line 1: action + name (bold) + ticker (monospace) — the title.
+        ticker_part = f" <code>${html.escape(self.ticker)}</code>" if self.ticker else ""
+        price_part = f" · €{self.price:,.2f}" if self.price is not None else ""
+        lines = [f"{emoji} <b>{html.escape(self.action)} {html.escape(who)}</b>{ticker_part}{price_part}"]
 
-        # Line 3: move since last alert — omitted on the first-ever alert
+        # Line 2: trajectory, current ← previous. Current (bold) leads so the eye
+        # lands on it first; the ← points back at where it came from, standing in
+        # for "was". First-ever alert (no prior point) collapses to current alone.
+        if self.value is not None:
+            now = f"{self.value:+.1f}%"
+            if self.prev is not None:
+                lines.append(f"{dot} <b>{now}</b> ← {self.prev:+.1f}%")
+            else:
+                lines.append(f"{dot} <b>{now}</b>")
+
+        # Line 3: momentum + the line it crossed. "↑7.5" is the move since the last
+        # alert (omitted on the first); 🎯 is the sell target / buy dip line, icon
+        # in place of the word. Emitted only when it carries something.
+        third = []
         if self.prev is not None and self.value is not None and self.value != self.prev:
             d = self.value - self.prev
-            mv_arrow = "↑" if d > 0 else "↓"
-            lines.append(f"<i>{mv_arrow} {abs(d):.1f} pts  ·  was {self.prev:+.0f}%</i>")
+            third.append(f"{'↑' if d > 0 else '↓'}{abs(d):.1f}")
+        if self.threshold is not None:
+            third.append(f"🎯 {self.threshold:+.0f}%")
+        if third:
+            lines.append("  ".join(third))
 
         return "\n".join(lines)
 
@@ -223,7 +234,8 @@ class MacChannel(Channel):
 class TelegramChannel(Channel):
     """Push to a private Telegram bot chat. Free, no rate cap worth worrying about,
     and rich (emoji + HTML formatting) — but still a third-party relay, so it
-    carries redacted text: name + action + percent only, never money or shares."""
+    carries redacted text: name, action, percentage, and market price only.
+    Position values, cost basis, and share counts are never included."""
 
     name = "telegram"
 
@@ -240,41 +252,13 @@ class TelegramChannel(Channel):
             print("alerts: telegram enabled but TELEGRAM_BOT_TOKEN / "
                   "TELEGRAM_CHAT_ID missing from config/secrets.toml — skipping.")
             return
-        text = alert.telegram_text()
-        data = urllib.parse.urlencode({
-            "chat_id": chat, "text": text, "parse_mode": "HTML",
-            "disable_web_page_preview": "true",
-        }).encode("utf-8")
-        url = f"https://api.telegram.org/bot{token}/sendMessage"
         timeout = float(cfg.get("alerts.telegram.timeout_seconds"))
         try:
-            req = urllib.request.Request(url, data=data)
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                body = resp.read().decode("utf-8", "replace")
-        except urllib.error.HTTPError as exc:
-            # Telegram puts the real cause in the JSON body (e.g. chat not found,
-            # bot blocked, bad token) even on a 4xx — read it, don't just show code.
-            try:
-                detail = _tg_reason(exc.read().decode("utf-8", "replace"))
-            except Exception:  # noqa: BLE001
-                detail = ""
-            print(f"alerts: telegram delivery failed — HTTP {exc.code}.{detail}")
-            return
+            telegram_api.send_message(token, chat, alert.telegram_text(), timeout=timeout)
+        except telegram_api.TelegramError as exc:
+            print(f"alerts: telegram not delivered. {exc}")
         except Exception as exc:  # noqa: BLE001 — best-effort; never break the cycle
             print(f"alerts: telegram delivery failed — {exc}")
-            return
-        if not _tg_ok(body):
-            print(f"alerts: telegram not delivered.{_tg_reason(body)}")
-
-
-def _tg_ok(body: str) -> bool:
-    """Telegram replies with JSON {"ok":true,...} on success."""
-    return '"ok":true' in (body or "").replace(" ", "").lower()
-
-
-def _tg_reason(body: str) -> str:
-    text = " ".join((body or "").split())
-    return f" Telegram: {text[:180]}" if text else " (empty response)"
 
 
 CHANNELS: dict[str, type[Channel]] = {

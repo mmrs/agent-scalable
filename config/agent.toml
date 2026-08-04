@@ -117,8 +117,16 @@ snapshot_retention_days = 90
 sell_profit_pct            = 7.0    # up ≥ this % vs avg cost → SELL
 buy_dip_pct                = -10.0  # down ≤ this % vs avg cost → BUY (average down)
 min_abs_gain               = 50.0   # ignore a SELL worth less than this, to avoid trivia
-sell_realert_delta_pct     = 0.5    # SELL: re-alert after the reading moves this many pts
-buy_sell_realert_delta_pct = 3.0    # BUY: separate gate — dip positions move slowly
+# Re-alert gate (pure movement, no clock): after a holding alerts at reading V it
+# stays quiet until the reading moves far enough AWAY from V — with a SEPARATE
+# threshold per direction. "up" = the P&L reading rose (a SELL gaining more, a BUY
+# recovering out of its dip); "down" = it fell (a SELL slipping back, a BUY dipping
+# deeper). Set the two directions differently to, say, chase gains but ignore small
+# pullbacks. Per-instrument overrides go in [[instrument]] as `verdict.<key> = …`.
+sell_realert_up_pct        = 1.3    # SELL: reading rose ≥ this many pts → re-alert
+sell_realert_down_pct      = 0.9    # SELL: reading fell ≥ this many pts → re-alert
+buy_realert_up_pct         = 3.0    # BUY: reading rose (recovering) ≥ this → re-alert
+buy_realert_down_pct       = 5.0    # BUY: reading fell (deeper dip) ≥ this → re-alert
 
 
 #───────────────────────────────────────────────────────────────────────────────
@@ -148,6 +156,60 @@ timeout_seconds = 6
 # Privacy: name + action + percent only, HTML-formatted with emoji. Euro amounts
 # and share counts are redacted in Alert.telegram_text() because a bot chat still
 # transits Telegram's servers (not end-to-end encrypted).
+
+
+#───────────────────────────────────────────────────────────────────────────────
+#  CHAT — the inbound Telegram bot (ask a question, get an answer)
+#───────────────────────────────────────────────────────────────────────────────
+#  Turns the same bot into a two-way channel: you message it, it answers. It
+#  replies ONLY to the TELEGRAM_CHAT_ID in secrets.toml and never runs `sc`
+#  itself — questions go to a pluggable backend. The default backend is Claude
+#  Code headless (`claude -p`) run in this repo, so the /portfolio skill,
+#  CLAUDE.md rules and the block-trading hook all apply. Covered by a Claude
+#  subscription; no metered API. Run it with `./sc-agent bot` (--start/--stop).
+[chat]
+enabled                = true             # master switch for the inbound bot
+backend                = "claude"          # "claude" (default) | "ollama" (not wired yet)
+model                  = "claude-haiku-4-5-20251001" # backend-specific: claude --model, or the ollama tag
+redact                 = true              # omit euro amounts + share counts in replies
+audit                  = true              # log every full question + answer to data/bot_audit.log (JSONL)
+poll_timeout_seconds   = 30                # getUpdates long-poll window
+answer_timeout_seconds = 120               # cap on one backend answer
+reply_timeout_seconds  = 10                # cap on sending the reply back
+error_backoff_seconds  = 5                 # wait before retrying after a poll error
+
+[chat.claude]
+command    = "claude"                      # the Claude Code CLI on PATH
+# Flags appended to `claude -p`. In headless mode a tool that isn't pre-allowed is
+# denied without a prompt, so the bot can't search the web or read snapshots until
+# the tools are listed here. `--allowedTools` takes space-separated tool names and
+# must stay LAST (it is variadic — it swallows the tokens that follow it).
+#
+# Bash is allow-listed so the model can run `./sc-agent`; that is still safe —
+# .claude/hooks/block-trading.py denies any `sc` trade/login on every Bash call,
+# and ScClient's allow-list rejects it again. Verify with a "sell …" message
+# before leaving the bot running. Add "Write" if you want the /portfolio-report
+# skill to cache news into data/narrative.json.
+extra_args = [
+  "--allowedTools",
+  "Bash", "Read", "Glob", "Grep", "Skill", "WebSearch", "WebFetch",
+]
+
+[chat.ollama]
+url = "http://localhost:11434"             # local Ollama server (future backend)
+
+
+#───────────────────────────────────────────────────────────────────────────────
+#  USAGE — per-day tally of the calls the agent makes
+#───────────────────────────────────────────────────────────────────────────────
+#  When on, every outbound call is appended to data/usage_events.log, tagged with
+#  the running subcommand (status, monitor, bot, report, …): `cli` for a `sc`
+#  broker read, `api` for a Claude answer (with its token counts), `http` for a
+#  Telegram or logo request. `./sc-agent stats` rolls the log up per day — a grand
+#  total across cli/api/http plus a line per feature — and writes
+#  data/usage_stats.json. Turn it off and nothing is recorded.
+[usage]
+track = true
 
 
 #───────────────────────────────────────────────────────────────────────────────

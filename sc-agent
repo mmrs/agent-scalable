@@ -7,6 +7,8 @@
     ./sc-agent pnl               realized profit/loss on positions you've sold
     ./sc-agent monitor           one intraday cycle (what launchd runs)
     ./sc-agent monitor --start   turn on scheduled monitoring   (--stop / --status)
+    ./sc-agent bot               answer Telegram questions       (--start / --stop / --status)
+    ./sc-agent stats             per-day tally of cli/api/http calls the agent made
     ./sc-agent logout            end the Scalable session (--purge wipes local data)
 
 No LLM, no tokens. Every number comes from the broker's own figures through the
@@ -29,6 +31,7 @@ import sc_client                                           # noqa: E402
 import signals as sig                                      # noqa: E402
 import snapshot as snapshot_mod                            # noqa: E402
 import term as t                                           # noqa: E402
+import usage_events                                        # noqa: E402
 from config import ConfigError, load as load_config        # noqa: E402
 
 _ADVICE = {
@@ -200,6 +203,78 @@ def cmd_monitor(args) -> int:
                        reset=args.reset)
 
 
+def cmd_bot(args) -> int:
+    """Answer Telegram questions, or turn the bot service on/off.
+
+    The bot never trades and never runs `sc` itself: each question goes to Claude
+    Code headless in this repo, so the skills, CLAUDE.md rules and block-trading
+    hook apply exactly as in an interactive session."""
+    cfg = load_config()
+    if args.start or args.stop or args.status:
+        import bot_service
+        action = bot_service.start if args.start else \
+            bot_service.stop if args.stop else bot_service.status
+        result = action(cfg)
+        style = "green" if result.ok else "red"
+        print("\n  " + t.paint(result.message, style))
+        if result.detail:
+            print(t.paint("".join(f"  {line}\n" for line in result.detail.splitlines()),
+                          "grey"))
+        if args.start and result.ok:
+            print(t.paint("  Turn it off with:  ./sc-agent bot --stop", "grey"))
+            print(t.paint("  Watch it:          tail -f data/bot.log\n", "grey"))
+        else:
+            print()
+        return 0 if result.ok else 1
+
+    if not cfg.get("chat.enabled"):
+        print(t.paint("\n  The bot is disabled. Set chat.enabled = true in "
+                      "config/agent.toml to run it.\n", "yellow"))
+        return 1
+
+    cfg, client = resolve(args)
+    banner(cfg, client)
+    import telegram_bot
+    print(t.paint("  bot listening — Ctrl-C to stop\n", "grey"))
+    return telegram_bot.Bot(cfg).run()
+
+
+def cmd_stats(args) -> int:
+    """Per-day tally of every cli / api / http call the agent made.
+
+    Reads data/usage_events.log (written when [usage] track = true) and rolls it
+    up per day: a grand total across cli/api/http plus a line per feature
+    (status, monitor, bot, report, …). Also writes data/usage_stats.json.
+    """
+    cfg = load_config()
+    report = usage_events.rollup(cfg)
+    path = usage_events.write_stats(cfg, report)
+    days = report["days"]
+    if not days:
+        print(t.paint("\n  No usage recorded yet. Run the agent (status, monitor, "
+                      "bot, …) with [usage] track = true, then check back.\n", "grey"))
+        return 0
+
+    def line(label: str, b: dict, *, bold: bool = False) -> None:
+        cells = "  ".join(f"{k} {b[k]}" for k in usage_events.KINDS if b.get(k))
+        toks = (t.paint(f"   {b['tokens_in']:,}↓ {b['tokens_out']:,}↑ tok", "grey")
+                if b.get("tokens_in") or b.get("tokens_out") else "")
+        cost = t.paint(f"   ${b['cost_usd']:.4f}", "grey") if b.get("cost_usd") else ""
+        name = t.paint(f"{label:<9}", "bold") if bold else t.paint(f"{label:<9}", "grey")
+        print(f"    {name} {cells or t.paint('—', 'grey')}{toks}{cost}")
+
+    print()
+    for day in sorted(days, reverse=True):
+        entry = days[day]
+        print(t.paint(f"  {day}", "bold"))
+        line("total", entry["totals"], bold=True)
+        for feature in sorted(entry["by_feature"]):
+            line(feature, entry["by_feature"][feature])
+        print()
+    print(t.paint(f"  wrote {path}\n", "grey"))
+    return 0
+
+
 def cmd_logout(args) -> int:
     """End the Scalable session. Reachable only by typing it — see scripts/session.py."""
     cfg = load_config()
@@ -271,6 +346,15 @@ def main(argv=None) -> int:
                      help="forget past alerts and re-fire every current SELL/BUY now "
                           "(ignores market hours; does not re-seed a silent baseline)")
 
+    bot = subparsers.add_parser("bot", help="answer Telegram questions (--start/--stop/--status)")
+    bot.add_argument("--start", action="store_true",
+                     help="run the bot as a background service (launchd, KeepAlive)")
+    bot.add_argument("--stop", action="store_true", help="turn the bot service off")
+    bot.add_argument("--status", action="store_true",
+                     help="is the bot running? show the last log lines")
+
+    subparsers.add_parser("stats", help="per-day tally of cli/api/http calls the agent made")
+
     out = subparsers.add_parser("logout", help="end the Scalable session")
     out.add_argument("--yes", "-y", action="store_true", help="skip the confirmation")
     out.add_argument("--purge", action="store_true",
@@ -280,10 +364,12 @@ def main(argv=None) -> int:
     if not args.command:
         parser.print_help()
         return 0
+    usage_events.set_feature(args.command)
 
     handlers = {
         "status": cmd_status, "why": cmd_why, "report": cmd_report,
-        "pnl": cmd_pnl, "monitor": cmd_monitor, "logout": cmd_logout,
+        "pnl": cmd_pnl, "monitor": cmd_monitor, "bot": cmd_bot,
+        "stats": cmd_stats, "logout": cmd_logout,
     }
     try:
         return handlers[args.command](args)

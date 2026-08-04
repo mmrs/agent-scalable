@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Inbound Telegram bot — a long-running poller that answers your questions.
+
+  Unlike the monitor (a periodic cycle), this stays up: KeepAlive tells launchd
+  to relaunch it if it exits. It answers only your TELEGRAM_CHAT_ID and never
+  runs `sc` itself — questions go to Claude Code headless in this repo, so the
+  same skills, CLAUDE.md rules and block-trading hook apply.
+
+  Don't install this by hand — let the CLI render and load it:
+    ./sc-agent bot --start     turn the bot on
+    ./sc-agent bot --stop      turn it off
+    ./sc-agent bot --status    is it running? last log lines
+
+  Logs: tail -f data/bot.log
+
+  __PROJECT_DIR__ is substituted at --start time.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.scalable-agent.bot</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PROJECT_DIR__/sc-agent</string>
+    <string>bot</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__PROJECT_DIR__</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- Homebrew's bin must be on PATH so launchd can find `sc` and `claude`. -->
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>__PROJECT_DIR__/data/bot.log</string>
+  <key>StandardErrorPath</key>
+  <string>__PROJECT_DIR__/data/bot.log</string>
+</dict>
+</plist>

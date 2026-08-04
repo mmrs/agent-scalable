@@ -36,11 +36,14 @@ portfolio-aware alerts based on your own entry prices.
 | [Configuration](configuration.md) | `config/agent.toml` reference, secrets, per-holding overrides |
 | [Commands](commands.md) | Every CLI command with examples and flags |
 | [Alerts](alerts.md) | macOS banners, Telegram bot setup, privacy model |
+| [Telegram bot](bot.md) | Two-way Telegram Q&A, answered by Claude Code under the project's skills and rules |
+| [Usage stats](usage.md) | Per-day tally of the cli / api / http calls the agent makes, per feature and in total |
 | [Scheduling](scheduling.md) | Automated intraday monitoring on macOS (launchd) and Linux/WSL (cron) |
 | [Safety Model](safety.md) | How trading and login are blocked — the full trust chain |
 | [Architecture](architecture.md) | Codebase tour, module responsibilities, design decisions |
 | [Contributing](contributing.md) | Development setup, running tests, fixture generation, PR conventions |
 | [Limitations](limitations.md) | Honest list of what this tool does not do |
+| [Privacy](privacy.md) | Where data lives, what leaves your machine, and the redaction boundary |
 | [Legal & Disclaimer](legal.md) | No investment advice, no affiliation, liability notice |
 
 ---

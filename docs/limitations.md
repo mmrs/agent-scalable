@@ -12,8 +12,9 @@ abstraction layer for other brokers. Adapting it to another platform would requi
 reimplementing `scripts/sc_client.py` and `scripts/normalize.py` for that broker's
 API shape.
 
-The `sc` CLI is not available on Windows. macOS and Linux/WSL are the only supported
-platforms.
+The `sc` CLI is not available on Windows natively. macOS and Linux are the
+supported platforms; Windows users can run the agent under WSL (Windows
+Subsystem for Linux), which is the recommended path.
 
 The keychain session that `sc login` creates is **machine-bound**. You cannot run
 the agent in a cloud environment or on a remote server against a local account —
@@ -120,8 +121,9 @@ whatever currency the broker returns — no conversion is performed.
 
 ---
 
-## No Windows support
+## No native Windows support
 
-The `sc` CLI is not available for Windows. The scheduler uses macOS `launchd` or
-Linux `cron`; neither is present on Windows. The agent is not tested or supported
-on Windows.
+The `sc` CLI is not available for Windows natively, and macOS `launchd` is not
+present there. Windows users should run the agent under **WSL** (Windows
+Subsystem for Linux) — `cron` and the full Linux path work normally inside WSL.
+The agent is not tested on native Windows outside of WSL.
