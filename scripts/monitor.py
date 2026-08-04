@@ -93,13 +93,19 @@ def append_alerts(cfg: Config, status, emitted, issues) -> Path:
 
 
 def run(cfg: Config | None = None, client: ScClient | None = None,
-        *, force: bool = False, quiet: bool = False) -> int:
+        *, force: bool = False, quiet: bool = False, reset: bool = False) -> int:
     cfg = cfg or load_config()
     client = client or ScClient(cfg)
 
     def say(text: str = "") -> None:
         if not quiet:
             print(text)
+
+    # A reset re-fires every current SELL/BUY now: it ignores market hours and
+    # forgets the remembered readings, but — unlike deleting state.json — it does
+    # NOT re-seed a silent baseline. It's the "make it shout again" switch.
+    if reset:
+        force = True
 
     open_now, reason = within_market_hours(cfg)
     if not open_now and not force:
@@ -110,7 +116,7 @@ def run(cfg: Config | None = None, client: ScClient | None = None,
     say(status.console())
 
     cycle = _bump_cycle(cfg)
-    seeding = state_mod.State(cfg.data_dir / "state.json").is_new
+    seeding = state_mod.State(cfg.data_dir / "state.json").is_new and not reset
 
     snap = snapshot_mod.take(cfg, client)
     snapshot_mod.persist(snap, cfg)
@@ -118,7 +124,10 @@ def run(cfg: Config | None = None, client: ScClient | None = None,
 
     verdicts = sig.evaluate(snap.context)
     st = state_mod.State(cfg.data_dir / "state.json")
-    emitted = sig.apply_cooldowns(verdicts, st, cfg)
+    if reset:
+        st.forget("")           # drop every remembered reading
+        st.is_new = False       # ...but do not treat this as a first-run baseline
+    emitted = sig.apply_cooldowns(verdicts, st, cfg, seed=False if reset else None)
     st.save()
 
     if seeding:

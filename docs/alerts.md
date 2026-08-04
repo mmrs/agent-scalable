@@ -1,0 +1,135 @@
+# Alerts
+
+An alert is a structured payload; delivery is a channel. The two are independent:
+enabling or disabling one channel has no effect on the other, and a new channel can
+be added without touching the monitor loop.
+
+Each channel has its own `kinds` list so you can control which verdict classes it
+receives. macOS might carry everything; Telegram might take SELL only.
+
+---
+
+## macOS banners
+
+Enabled by default. No setup required.
+
+```toml
+[alerts.macos]
+enabled = true
+kinds   = ["sell", "buy"]
+sound   = "default"           # "" = silent; try "Ping", "Glass", "Hero"
+```
+
+Banners are delivered via `terminal-notifier` if it is installed (gives you a
+clickable notification that opens the day's alert log), otherwise via `osascript`
+(simpler, non-clickable). Both respect the `sound` setting.
+
+Install `terminal-notifier` with Homebrew if you want clickable banners:
+
+```bash
+brew install terminal-notifier
+```
+
+The `prefer_terminal_notifier` flag in `[alerts.macos]` must be `true` (the default)
+for this to take effect.
+
+---
+
+## Telegram
+
+Free, reliable, no meaningful rate cap. Alerts arrive as push notifications on any
+device where you have Telegram installed.
+
+### Privacy model
+
+A Telegram bot message transits Telegram's servers and is **not end-to-end encrypted**.
+For that reason, the Telegram text is strictly redacted:
+
+- ✅ Short company name, ticker, action (SELL/BUY), percentage reading
+- ✅ The configured threshold that fired
+- ✅ Move since the last alerted reading (e.g. `↑ 1.5 pts`)
+- ❌ Euro amounts — never sent
+- ❌ Share counts — never sent
+- ❌ Average cost or current price — never sent
+
+The full picture (amounts, quantities) is available in the macOS banner, which never
+leaves your device.
+
+### Setup
+
+**1. Create a bot**
+
+Open Telegram and message [@BotFather](https://t.me/BotFather):
+
+```
+/newbot
+```
+
+Follow the prompts. BotFather gives you a token like `123456789:AAF...`.
+
+**2. Find your chat ID**
+
+Open your new bot in Telegram and send it any message. Then fetch:
+
+```
+https://api.telegram.org/bot<TOKEN>/getUpdates
+```
+
+Look for `"chat":{"id": 123456789}` in the response. That number is your chat ID.
+
+**3. Add credentials**
+
+In `config/secrets.toml`:
+
+```toml
+[secrets]
+TELEGRAM_BOT_TOKEN = "123456789:AAF..."
+TELEGRAM_CHAT_ID   = "123456789"
+```
+
+**4. Enable the channel**
+
+In `config/agent.toml`:
+
+```toml
+[alerts.telegram]
+enabled = true
+kinds   = ["sell"]    # adjust as you like
+```
+
+The change takes effect on the next monitor cycle — no restart needed.
+
+---
+
+## Re-alert logic
+
+The agent does not use a time-based cooldown. Instead, it re-alerts when the
+reading has moved by at least `sell_realert_delta_pct` (for SELL) or
+`buy_sell_realert_delta_pct` (for BUY) since the last delivered alert.
+
+This means:
+- A holding sitting flat never re-alerts regardless of how long it has been there.
+- A holding that keeps running (or reverses) speaks up again as soon as it moves
+  enough.
+
+Each alert shows the move since the last one (e.g. `↑ 2.0 pts  ·  was +11%`) so
+you can see at a glance whether the situation is developing.
+
+---
+
+## Per-channel kinds
+
+Each channel independently controls which verdict classes it receives:
+
+```toml
+[alerts]
+kinds = ["sell", "buy"]       # the default for channels that don't override
+
+[alerts.macos]
+kinds = ["sell", "buy"]       # macOS shows everything
+
+[alerts.telegram]
+kinds = ["sell"]              # Telegram shows SELL only (lower volume)
+```
+
+A channel with no `kinds` key inherits the global `alerts.kinds`.

@@ -4,6 +4,7 @@
     ./sc-agent status            how you're doing + SELL/BUY/HOLD per holding
     ./sc-agent why TICKER        the arithmetic behind one holding's verdict
     ./sc-agent report            build today's HTML brief
+    ./sc-agent pnl               realized profit/loss on positions you've sold
     ./sc-agent monitor           one intraday cycle (what launchd runs)
     ./sc-agent monitor --start   turn on scheduled monitoring   (--stop / --status)
     ./sc-agent logout            end the Scalable session (--purge wipes local data)
@@ -139,11 +140,12 @@ def cmd_why(args) -> int:
         ["current price", t.money(v.price, cur)],
         ["profit / loss", t.signed_money(v.pnl_abs, cur) + (
             f"  ({v.pnl_pct:+.2f}%)" if v.pnl_pct is not None else "")],
-        ["sell line", f"{t.money(v.sell_at, cur)}  ({v.sell_pct:+g}%)"],
-        ["buy line", f"{t.money(v.buy_at, cur)}  ({v.buy_pct:+g}%)"],
+        ["sell above", f"{t.money(v.sell_at, cur)}  ({v.sell_pct:+g}%)"],
+        ["buy below", f"{t.money(v.buy_at, cur)}  ({v.buy_pct:+g}%)"],
     ]
     if v.distance_pct is not None:
-        rows.append(["distance", f"{abs(v.distance_pct):.1f} pts {v.toward}"])
+        label = "to trigger" if v.action == "HOLD" else "past trigger"
+        rows.append([label, f"{v.distance_pct:.1f}% {v.toward}"])
     if v.muted:
         rows.append(["muted", v.note or "muted in agent.toml"])
     print(t.table(["", ""], rows, ["<", ">"], indent="    "))
@@ -158,6 +160,17 @@ def cmd_report(args) -> int:
 
     path = render_report.build(cfg, client, open_browser=not args.no_open,
                                with_narrative=args.with_news)
+    print(f"\n  wrote {t.paint(str(path), 'bold')}\n")
+    return 0
+
+
+def cmd_pnl(args) -> int:
+    """Realized profit/loss on the positions you've sold — an interactive HTML report."""
+    cfg, client = resolve(args)
+    banner(cfg, client)
+    import render_pnl
+
+    path = render_pnl.build(cfg, client, open_browser=not args.no_open)
     print(f"\n  wrote {t.paint(str(path), 'bold')}\n")
     return 0
 
@@ -183,7 +196,8 @@ def cmd_monitor(args) -> int:
 
     _, client = resolve(args)
     import monitor
-    return monitor.run(cfg, client, force=args.force, quiet=args.quiet)
+    return monitor.run(cfg, client, force=args.force, quiet=args.quiet,
+                       reset=args.reset)
 
 
 def cmd_logout(args) -> int:
@@ -242,6 +256,9 @@ def main(argv=None) -> int:
                         help="include news + earnings dates from data/narrative.json "
                              "(written by the /portfolio-report skill)")
 
+    pnl = subparsers.add_parser("pnl", help="realized profit/loss on positions you've sold")
+    pnl.add_argument("--no-open", action="store_true")
+
     mon = subparsers.add_parser("monitor", help="one cycle, or turn scheduling on/off")
     mon.add_argument("--force", action="store_true", help="ignore market hours")
     mon.add_argument("--quiet", action="store_true")
@@ -250,6 +267,9 @@ def main(argv=None) -> int:
     mon.add_argument("--stop", action="store_true", help="turn the monitor off")
     mon.add_argument("--status", action="store_true",
                      help="is the monitor running? show the last log lines")
+    mon.add_argument("--reset", action="store_true",
+                     help="forget past alerts and re-fire every current SELL/BUY now "
+                          "(ignores market hours; does not re-seed a silent baseline)")
 
     out = subparsers.add_parser("logout", help="end the Scalable session")
     out.add_argument("--yes", "-y", action="store_true", help="skip the confirmation")
@@ -263,7 +283,7 @@ def main(argv=None) -> int:
 
     handlers = {
         "status": cmd_status, "why": cmd_why, "report": cmd_report,
-        "monitor": cmd_monitor, "logout": cmd_logout,
+        "pnl": cmd_pnl, "monitor": cmd_monitor, "logout": cmd_logout,
     }
     try:
         return handlers[args.command](args)

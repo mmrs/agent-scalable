@@ -47,6 +47,7 @@ class Verdict:
     buy_at: float | None = None      # price at which BUY would trigger
     distance_pct: float | None = None  # signed pts to the line that matters
     toward: str = ""                 # "to sell line" | "to buy line" | "past …"
+    prev_pct: float | None = None    # last alerted reading, so an alert can show the move since
     muted: bool = False
     note: str | None = None
     headline: str = ""
@@ -104,16 +105,17 @@ def _verdict_for(holding: Holding, cfg: Config) -> Verdict:
         clears_floor = (min_abs is None or pnl_abs is None
                         or abs(pnl_abs) >= float(min_abs))
         if pnl_pct >= sell_pct - _EPSILON and clears_floor:
-            action, distance, toward = "SELL", sell_pct - pnl_pct, "past the sell line"
+            action, distance, toward = "SELL", pnl_pct - sell_pct, "past your sell level"
         elif pnl_pct <= buy_pct + _EPSILON:
-            action, distance, toward = "BUY", pnl_pct - buy_pct, "past the buy line"
+            action, distance, toward = "BUY", buy_pct - pnl_pct, "past your buy level"
         else:
-            # HOLD: report the nearer of the two lines it's sitting between.
+            # HOLD: how much further it must move to become an action. `distance`
+            # is always a positive magnitude; `toward` names the action it heads to.
             to_sell, to_buy = sell_pct - pnl_pct, pnl_pct - buy_pct
             if to_sell <= to_buy:
-                distance, toward = to_sell, "to the sell line"
+                distance, toward = to_sell, "gain from a SELL"
             else:
-                distance, toward = to_buy, "to the buy line"
+                distance, toward = to_buy, "drop from a BUY"
 
     sell_at = avg * (1.0 + sell_pct / 100.0) if avg else None
     buy_at = avg * (1.0 + buy_pct / 100.0) if avg else None
@@ -142,7 +144,7 @@ def _headline(v: Verdict, currency: str) -> str:
     if v.action == "BUY":
         return base + f" Past your {v.buy_pct:+g}% dip line — could average down."
     if v.distance_pct is not None:
-        return base + f" {abs(v.distance_pct):.1f} pts {v.toward}."
+        return base + f" {v.distance_pct:.1f}% {v.toward}."
     return base
 
 
@@ -170,30 +172,28 @@ def apply_cooldowns(verdicts: Sequence[Verdict], state, cfg: Config, now=None,
                     *, seed: bool | None = None) -> list[Verdict]:
     """Decide which actionable verdicts are actually emitted, and remember them.
 
-    `seed` records every currently-true verdict without emitting any — a first
-    run establishes the baseline quietly instead of opening with a wall of alerts
-    about things that have been true for weeks.
+    Pure movement gate, no clock: after a holding alerts at reading V, it stays
+    quiet until the reading moves at least `sell_realert_delta_pct` points away from V
+    (up OR down) — so a position sitting flat at +11% never re-alerts, but one
+    running to +16% or slipping back to +6% does. `seed` records every currently-
+    true verdict without emitting any, so a first run establishes the baseline
+    quietly instead of opening with a wall of alerts.
     """
     seeding = state.is_new if seed is None else seed
     emitted: list[Verdict] = []
     for v in verdicts:
         if not v.actionable or v.pnl_pct is None:
             continue
-        rv = cfg.verdict(v.isin)
-        direction = "above" if v.action == "SELL" else "below"
+        verdict_cfg = cfg.verdict(v.isin)
+        delta_key = "buy_sell_realert_delta_pct" if v.action == "BUY" else "sell_realert_delta_pct"
+        delta = float(verdict_cfg.get(delta_key))
         key = v.state_key()
         if seeding:
             state.record(key, v.pnl_pct, now)
             continue
-        ok, _ = state.should_emit(
-            key, v.pnl_pct,
-            cooldown_hours=rv.cooldown_hours,
-            escalate_pct=rv.get_optional("escalate_pct"),
-            refire_up_pct=rv.get_optional("refire_up_pct"),
-            refire_down_pct=rv.get_optional("refire_down_pct"),
-            direction=direction, now=now,
-        )
-        if ok:
+        prev = state.last(key)
+        if prev is None or abs(v.pnl_pct - prev.value) >= delta - _EPSILON:
+            v.prev_pct = prev.value if prev is not None else None
             state.record(key, v.pnl_pct, now)
             emitted.append(v)
     state.is_new = False

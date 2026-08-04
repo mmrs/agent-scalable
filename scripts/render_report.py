@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 import json
 import subprocess
+import webbrowser
 from datetime import date, datetime
 from pathlib import Path
 from typing import Sequence
@@ -106,9 +107,34 @@ def section_snapshot(ctx, cfg: Config) -> str:
 
 
 def _distance_note(v: sig.Verdict) -> str:
-    if v.distance_pct is None:
+    # Only the "how far to a trigger" hint on a HOLD; a fired SELL/BUY is explained
+    # by its badge and headline already.
+    if v.action != "HOLD" or v.distance_pct is None:
         return ""
-    return f'<span class="dim">{abs(v.distance_pct):.1f} pts {esc(v.toward)}</span>'
+    return f'<span class="dim">{v.distance_pct:.1f}% {esc(v.toward)}</span>'
+
+
+def _verdict_body_html(v: sig.Verdict, cur: str) -> str:
+    """The plain sentence, with the figures highlighted: bold prices, red/green P/L."""
+    if v.pnl_pct is None or v.pnl_abs is None:
+        return (f'You own <span class="amt">{v.quantity:g}</span> shares at '
+                f'<span class="amt">{money(v.price, cur)}</span> — no cost basis reported.')
+    verb = "up" if v.pnl_abs >= 0 else "down"
+    css = "pos" if v.pnl_abs >= 0 else "neg"
+    s = "s" if v.quantity != 1 else ""
+    return (f'You own <span class="amt">{v.quantity:g}</span> share{s}, bought around '
+            f'<span class="amt">{money(v.avg_cost, cur)}</span> — now '
+            f'<span class="amt">{money(v.price, cur)}</span>, '
+            f'<span class="pnl {css}">{verb} {abs(v.pnl_pct):.1f}% '
+            f'({v.pnl_abs:+,.2f}&nbsp;{cur})</span>.')
+
+
+def _verdict_why_html(v: sig.Verdict, cur: str) -> str:
+    if v.action == "SELL":
+        return (f'Past your {v.sell_pct:+g}% take-profit line — take-profit at '
+                f'<span class="amt">{money(v.sell_at, cur)}</span>.')
+    return (f'Past your {v.buy_pct:+g}% dip line — could average down; buy line at '
+            f'<span class="amt">{money(v.buy_at, cur)}</span>.')
 
 
 def section_actions(ctx, verdicts: Sequence[sig.Verdict], cfg: Config,
@@ -124,8 +150,6 @@ def section_actions(ctx, verdicts: Sequence[sig.Verdict], cfg: Config,
         for v in acting:
             tag, label = _ADVICE[v.action]
             logo = logo_img(cfg, v.isin, v.name, v.ticker, allow_fetch=allow_fetch, size=40)
-            line = (f"Take-profit at {money(v.sell_at, cur)}" if v.action == "SELL"
-                    else f"Dip line at {money(v.buy_at, cur)}")
             cards.append(f"""
 <article class="signal sig-{esc(v.action)}">
   <div class="sig-top">
@@ -134,8 +158,8 @@ def section_actions(ctx, verdicts: Sequence[sig.Verdict], cfg: Config,
     <span class="sig-name">{esc(v.name)}</span>
     <span class="tick">{esc(v.ticker or '')}</span>
   </div>
-  <p class="sig-body">{esc(v.headline)}</p>
-  <p class="sig-why">{esc(line)}.</p>
+  <p class="sig-body">{_verdict_body_html(v, cur)}</p>
+  <p class="sig-why">{_verdict_why_html(v, cur)}</p>
 </article>""")
         body = "".join(cards)
     return f"""
@@ -250,6 +274,15 @@ def section_watchlist(ctx, cfg: Config, allow_fetch: bool = True) -> str:
 
 # ── assembly ─────────────────────────────────────────────────────────────────
 
+def _open_report(path: Path) -> None:
+    try:
+        win = subprocess.run(["wslpath", "-w", str(path)], capture_output=True, text=True, check=True)
+        subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                        f"Start-Process '{win.stdout.strip()}'"], check=False, capture_output=True)
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        webbrowser.open(path.as_uri())
+
+
 def build(cfg: Config | None = None, client: ScClient | None = None,
           *, open_browser: bool = False, as_of: date | None = None,
           with_narrative: bool = False) -> Path:
@@ -306,7 +339,7 @@ def build(cfg: Config | None = None, client: ScClient | None = None,
     write_index(cfg, out_dir)
 
     if open_browser and cfg.get("report.open_in_browser") and not status.offline:
-        subprocess.run(["open", str(path)], check=False, capture_output=True)
+        _open_report(path)
     return path
 
 

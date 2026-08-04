@@ -55,9 +55,7 @@ denied_commands = [
   "broker trade buy",
   "broker trade sell",
   "broker trade cancel",
-  "broker watchlist add",
   "broker watchlist remove",
-  "broker price-alerts add",
   "broker price-alerts remove",
   "broker savings-plans add",
   "broker savings-plans remove",
@@ -75,6 +73,8 @@ allowed_commands = [
   "broker chart",
   "broker transactions",
   "broker cash-breakdown",
+  "broker watchlist add",
+  "broker price-alerts add",
 ]
 
 
@@ -93,12 +93,12 @@ portfolio_id          = ""     # blank → CLI default portfolio
 #  WHEN THE MONITOR RUNS
 #───────────────────────────────────────────────────────────────────────────────
 [market_hours]
-open  = "09:00"                # gettex / Xetra — where Scalable routes
-close = "22:00"
+open  = "07:30"                # Berlin local time — the monitor only runs in this window
+close = "23:00"
 days  = ["mon", "tue", "wed", "thu", "fri"]
 
 [monitor]
-interval_minutes        = 5      # ← testing cadence. `./sc-agent monitor --start`
+interval_minutes        = 1      # ← testing cadence. `./sc-agent monitor --start`
                                  # reads this and sets the launchd interval to match.
                                  # Raise back to 30 for normal use.
 snapshot_retention_days = 90
@@ -114,40 +114,40 @@ snapshot_retention_days = 90
 #  Per-instrument overrides go in [[instrument]] as `verdict.sell_profit_pct = …`.
 #───────────────────────────────────────────────────────────────────────────────
 [verdict]
-sell_profit_pct = 10.0     # up ≥ this % vs avg cost → SELL
-buy_dip_pct     = -15.0    # down ≤ this % vs avg cost → BUY (average down)
-min_abs_gain    = 50.0     # ignore a SELL worth less than this, to avoid trivia
-cooldown_hours  = 24       # how long before the same holding re-alerts
-refire_up_pct   = 1.0      # after alerting, only re-alert if it runs this much further
-refire_down_pct = 0.5      # ...or falls back this much toward the line
+sell_profit_pct            = 7.0    # up ≥ this % vs avg cost → SELL
+buy_dip_pct                = -10.0  # down ≤ this % vs avg cost → BUY (average down)
+min_abs_gain               = 50.0   # ignore a SELL worth less than this, to avoid trivia
+sell_realert_delta_pct     = 0.5    # SELL: re-alert after the reading moves this many pts
+buy_sell_realert_delta_pct = 3.0    # BUY: separate gate — dip positions move slowly
 
 
 #───────────────────────────────────────────────────────────────────────────────
 #  ALERTS — one payload, independently selectable delivery channels
 #───────────────────────────────────────────────────────────────────────────────
 #  An alert is just a payload; delivery is a channel. Each channel has its OWN
-#  enabled switch, so macOS and WhatsApp turn on/off separately — one, both, or
+#  enabled switch, so macOS and Telegram turn on/off separately — one, both, or
 #  neither. When neither is on, alerts are still written to the markdown log.
 [alerts]
 enabled = true
-kinds   = ["sell", "buy"]   # verdict classes to deliver
+kinds   = ["sell", "buy"]   # verdict classes to deliver (the default for every channel)
 
 [alerts.macos]
-enabled          = true                  # ← macOS banner, independent of WhatsApp
+enabled          = false                 # ← macOS banner, independent of Telegram
+kinds            = ["sell", "buy"]       # which verdict classes this channel shows; omit
+                                         # to inherit the global alerts.kinds default
 sender           = "com.apple.Terminal"  # attribution, so a click doesn't open Script Editor
 open_target      = "alerts_md"           # alerts_md | none — click opens that day's alert log
 prefer_terminal_notifier = true          # clickable banner; falls back to osascript if absent
+sound            = "default"             # banner sound name (e.g. Ping, Glass, Hero); "" = silent
 
-[alerts.whatsapp]
-enabled = true                           # ← WhatsApp, independent of macOS
+[alerts.telegram]
+enabled = true                           # ← Telegram bot push, independent of macOS
+kinds   = ["sell", "buy"]                # SELL and BUY alerts via Telegram
 timeout_seconds = 6
-# Credentials are NOT here. The number and apikey live in config/secrets.toml
-# (git-ignored) under [secrets] as CALLMEBOT_WHATSAPP_NO / CALLMEBOT_API_KEY.
-# See config/secrets.toml.example. Only the flags above belong in this file.
-# Privacy: the WhatsApp text is the short company name + action + percent (e.g.
-# "SELL Canadian Solar +11%"). Euro amounts and share counts are NEVER sent —
-# CallMeBot is a third-party relay. That money/quantity redaction is hardcoded in
-# Alert.whatsapp_text() and has no config flag.
+# Credentials live in config/secrets.toml as TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID.
+# Privacy: name + action + percent only, HTML-formatted with emoji. Euro amounts
+# and share counts are redacted in Alert.telegram_text() because a bot chat still
+# transits Telegram's servers (not end-to-end encrypted).
 
 
 #───────────────────────────────────────────────────────────────────────────────
@@ -157,6 +157,7 @@ timeout_seconds = 6
 output_dir          = "output"
 filename_format     = "%Y%m%d - Portfolio Brief.html"
 market_report_format = "%Y%m%d - Daily Stock Report.html"  # the /market-report skill's file
+pnl_format          = "%Y%m%d - Realized P&L.html"         # the `./sc-agent pnl` report
 alerts_dir          = "output/alerts"
 open_in_browser     = true
 watchlist_shown     = true

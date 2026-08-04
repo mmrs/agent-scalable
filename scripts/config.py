@@ -23,7 +23,7 @@ REQUIRED_SECTIONS = frozenset({
 
 # Every key the [verdict] block must carry. No threshold is ever defaulted in code.
 REQUIRED_VERDICT_KEYS = frozenset({
-    "sell_profit_pct", "buy_dip_pct", "cooldown_hours",
+    "sell_profit_pct", "buy_dip_pct", "sell_realert_delta_pct", "buy_sell_realert_delta_pct",
 })
 
 # Keys an [[instrument]] block may set (besides its `verdict` sub-table).
@@ -42,10 +42,6 @@ class ResolvedVerdict:
     values: dict[str, Any]
     muted: bool
     note: str | None
-
-    @property
-    def cooldown_hours(self) -> float:
-        return float(self.values["cooldown_hours"])
 
     def get(self, key: str) -> Any:
         """Fetch a verdict setting. Missing keys are an error, never a default."""

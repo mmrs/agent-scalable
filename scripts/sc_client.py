@@ -17,7 +17,9 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -140,6 +142,27 @@ class ScClient:
                 f"read-only and cannot run it. Allowed: {', '.join(sorted(self._allowed))}"
             )
 
+    # ── logging ──────────────────────────────────────────────────────────────
+
+    def _log_call(self, command: str, flags: dict[str, Any], *, offline: bool) -> float:
+        parts = ["sc", command]
+        for key, value in flags.items():
+            if value is None or value is False:
+                continue
+            parts.append(_flag(key))
+            if value is not True:
+                parts.append(str(value))
+        label = " [fixture]" if offline else ""
+        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        print(f"[{ts}][scalable-cli] {' '.join(parts)}{label} ...", end="", flush=True, file=sys.stderr)
+        return time.monotonic()
+
+    def _log_done(self, t0: float, *, ok: bool = True) -> None:
+        ms = (time.monotonic() - t0) * 1000
+        duration = f"{ms:.0f}ms" if ms < 1000 else f"{ms / 1000:.1f}s"
+        mark = "✓" if ok else "✗"
+        print(f" {mark} {duration}", file=sys.stderr)
+
     # ── invocation ───────────────────────────────────────────────────────────
 
     def run(self, command: str, **flags: Any) -> Any:
@@ -162,20 +185,31 @@ class ScClient:
         """Fixtures carry the same envelope as the real CLI, and are unwrapped the
         same way — otherwise offline runs would exercise a shape live runs never see."""
         assert self.fixture_dir is not None
-        tried = _fixture_slug(command, flags)
-        for name in tried:
-            candidate = self.fixture_dir / name
-            if candidate.exists():
-                with candidate.open(encoding="utf-8") as fh:
-                    body = json.load(fh)
-                if isinstance(body, dict) and "ok" in body:
-                    if body.get("ok") is True:
-                        return body.get("data", body)
-                    self._raise_for_envelope(command, body, EXIT_AUTH_OR_CONFIG)
-                return body
-        raise ScError(
-            f"No fixture for `sc {command}` in {self.fixture_dir}. Tried: {', '.join(tried)}"
-        )
+        t0 = self._log_call(command, flags, offline=True)
+        try:
+            tried = _fixture_slug(command, flags)
+            for name in tried:
+                candidate = self.fixture_dir / name
+                if candidate.exists():
+                    with candidate.open(encoding="utf-8") as fh:
+                        body = json.load(fh)
+                    if isinstance(body, dict) and "ok" in body:
+                        if body.get("ok") is True:
+                            self._log_done(t0)
+                            return body.get("data", body)
+                        self._log_done(t0, ok=False)
+                        self._raise_for_envelope(command, body, EXIT_AUTH_OR_CONFIG)
+                    self._log_done(t0)
+                    return body
+            self._log_done(t0, ok=False)
+            raise ScError(
+                f"No fixture for `sc {command}` in {self.fixture_dir}. Tried: {', '.join(tried)}"
+            )
+        except ScError:
+            raise
+        except Exception:
+            self._log_done(t0, ok=False)
+            raise
 
     def _argv(self, command: str, flags: dict[str, Any]) -> list[str]:
         argv = [self.cfg.get("cli.binary"), *command.split()]
@@ -190,6 +224,7 @@ class ScClient:
         return argv
 
     def _exec(self, command: str, flags: dict[str, Any]) -> Any:
+        t0 = self._log_call(command, flags, offline=False)
         argv = self._argv(command, flags)
         attempts = int(self.cfg.get("cli.retries")) + 1
         backoff = float(self.cfg.get("cli.retry_backoff_seconds"))
@@ -202,6 +237,7 @@ class ScClient:
                     argv, capture_output=True, text=True, timeout=timeout, check=False,
                 )
             except FileNotFoundError as exc:
+                self._log_done(t0, ok=False)
                 raise ScNotInstalled(
                     f"`{argv[0]}` is not on PATH. Install it with:\n"
                     f"  brew tap ScalableCapital/tap && brew install scalable-cli\n"
@@ -212,10 +248,12 @@ class ScClient:
                 if attempt < attempts - 1:
                     time.sleep(backoff)
                     continue
+                self._log_done(t0, ok=False)
                 raise last from exc
 
             envelope = self._parse(command, proc.stdout, proc.stderr, proc.returncode)
             if envelope.get("ok") is True:
+                self._log_done(t0)
                 return envelope.get("data", envelope)
 
             code = str((envelope.get("error") or {}).get("code") or "").lower()
@@ -235,8 +273,10 @@ class ScClient:
                 time.sleep(backoff)
                 continue
 
+            self._log_done(t0, ok=False)
             self._raise_for_envelope(command, envelope, proc.returncode)
 
+        self._log_done(t0, ok=False)
         raise last or ScError(f"`sc {command}` failed")
 
     @staticmethod

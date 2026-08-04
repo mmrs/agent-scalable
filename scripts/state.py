@@ -1,18 +1,18 @@
-"""Cooldown ledger — why a stop-loss doesn't shout at you every 30 minutes.
+"""Alert memory — why a holding doesn't shout at you every 5 minutes.
 
-A rule that keeps firing on the same unchanged fact is noise, and noise gets
-muted, which is how a real signal ends up ignored. So each (instrument, lot,
-rule) remembers when it last fired and at what reading. It re-fires only when
-the cooldown has elapsed, or when the reading has moved materially further in
-the direction that triggered it — a lot at +21% stays quiet, one running to
-+35% speaks up again.
+A verdict that keeps firing on the same unchanged reading is noise, and noise
+gets muted, which is how a real alert ends up ignored. So each alerting subject
+remembers the reading it last alerted at. The re-alert decision lives in
+`signals.apply_cooldowns`: it speaks up again only once the reading has moved a
+configured number of points away from that remembered value — no clock involved.
+This module just stores and returns that last reading.
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 
@@ -60,60 +60,10 @@ class State:
         }
         self.path.write_text(json.dumps(body, indent=2), encoding="utf-8")
 
-    # ── cooldown ─────────────────────────────────────────────────────────────
+    # ── last-alerted reading ─────────────────────────────────────────────────
 
     def last(self, key: str) -> Firing | None:
         return self._fired.get(key)
-
-    def should_emit(
-        self,
-        key: str,
-        value: float,
-        *,
-        cooldown_hours: float,
-        escalate_pct: float | None,
-        refire_up_pct: float | None = None,
-        refire_down_pct: float | None = None,
-        direction: str = "above",
-        now: datetime | None = None,
-    ) -> tuple[bool, str]:
-        """May this signal be emitted? Returns (decision, reason).
-
-        The re-alert floor (`refire_up_pct` / `refire_down_pct`) is a movement gate
-        that must be cleared for *any* re-fire, cooldown-elapsed included. Without
-        it a flat, unchanged reading (+10% today, +10% tomorrow) would re-fire every
-        time the cooldown lapses. `moved` is measured in the *trigger direction*, so
-        for a loss rule ("below") a reading falling further past its threshold counts
-        as moving "up" past it.
-        """
-        now = now or datetime.now()
-        previous = self._fired.get(key)
-        if previous is None:
-            return True, "first time"
-
-        if refire_up_pct is not None or refire_down_pct is not None:
-            delta = value - previous.value
-            moved = delta if direction == "above" else -delta
-            further = refire_up_pct is not None and moved >= refire_up_pct
-            back = refire_down_pct is not None and moved <= -refire_down_pct
-            if not (further or back):
-                return False, (
-                    f"unchanged since last alert ({previous.value:+.2f}%, "
-                    f"moved {moved:+.2f} < +{refire_up_pct or 0:g}/-{refire_down_pct or 0:g})"
-                )
-
-        elapsed = now - previous.when
-        if elapsed >= timedelta(hours=cooldown_hours):
-            return True, f"cooldown elapsed ({elapsed.total_seconds() / 3600:.1f}h)"
-
-        if escalate_pct is not None and abs(value - previous.value) >= escalate_pct:
-            return True, (
-                f"escalated {previous.value:+.2f} → {value:+.2f} "
-                f"(≥ {escalate_pct:g} pts)"
-            )
-
-        remaining = timedelta(hours=cooldown_hours) - elapsed
-        return False, f"cooling down, {remaining.total_seconds() / 3600:.1f}h left"
 
     def record(self, key: str, value: float, now: datetime | None = None) -> None:
         self._fired[key] = Firing(when=now or datetime.now(), value=value)

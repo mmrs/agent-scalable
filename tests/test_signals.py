@@ -36,37 +36,37 @@ class TestVerdict(unittest.TestCase):
         return sig.evaluate(ctx)[0]
 
     def test_sell_when_profit_clears_the_line(self):
-        v = self._one(price=110.0)          # +10% vs 100, sell line is +10%
+        v = self._one(price=107.0)          # +7% vs 100, sell line is +7%
         self.assertEqual(v.action, "SELL")
 
     def test_hold_just_below_the_sell_line(self):
-        v = self._one(price=109.0)          # +9%
+        v = self._one(price=106.0)          # +6%
         self.assertEqual(v.action, "HOLD")
 
     def test_buy_when_loss_clears_the_dip_line(self):
-        v = self._one(price=85.0)           # -15% vs 100, buy line is -15%
+        v = self._one(price=90.0)           # -10% vs 100, buy line is -10%
         self.assertEqual(v.action, "BUY")
 
     def test_hold_just_above_the_dip_line(self):
-        v = self._one(price=86.0)           # -14%
+        v = self._one(price=91.0)           # -9%
         self.assertEqual(v.action, "HOLD")
 
     def test_sell_respects_the_absolute_floor(self):
-        # +10% but only €1 of gain (0.1 shares) — below the min_abs_gain floor.
-        ctx = context(holdings=[holding(qty=0.1, price=110.0, avg=100.0)])
+        # +7% but only €0.70 of gain (0.1 shares) — below the min_abs_gain floor.
+        ctx = context(holdings=[holding(qty=0.1, price=107.0, avg=100.0)])
         self.assertEqual(sig.evaluate(ctx)[0].action, "HOLD")
 
     def test_pnl_and_lines_are_computed_from_avg_cost(self):
         v = self._one(price=130.0, avg=100.0)
         self.assertAlmostEqual(v.pnl_pct, 30.0)
-        self.assertAlmostEqual(v.sell_at, 110.0)   # +10%
-        self.assertAlmostEqual(v.buy_at, 85.0)     # -15%
+        self.assertAlmostEqual(v.sell_at, 107.0)   # +7%
+        self.assertAlmostEqual(v.buy_at, 90.0)     # -10%
 
     def test_hold_reports_distance_to_the_nearer_line(self):
-        v = self._one(price=105.0)          # +5%: 5 pts to sell, 20 to buy
+        v = self._one(price=105.0)          # +5%: 2 to sell, 20 to buy
         self.assertEqual(v.action, "HOLD")
-        self.assertAlmostEqual(v.distance_pct, 5.0)
-        self.assertIn("sell", v.toward)
+        self.assertAlmostEqual(v.distance_pct, 2.0)
+        self.assertIn("SELL", v.toward)
 
     def test_no_cost_basis_is_hold_not_a_guess(self):
         h = Holding(isin=AAPL, name="X", ticker="X", quantity=5, price=100.0,
@@ -111,7 +111,9 @@ mute = true
         self.assertFalse(v.actionable)         # ...but never alerts
 
 
-class TestCooldown(unittest.TestCase):
+class TestRealertGate(unittest.TestCase):
+    """Re-alert only when the reading moves >= sell_realert_delta_pct (default 5), no clock."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
@@ -124,23 +126,43 @@ class TestCooldown(unittest.TestCase):
         st.is_new = False   # skip baseline seeding
         return st
 
-    def test_emits_then_stays_quiet_when_unchanged(self):
-        ctx = context(holdings=[holding(price=130.0)])   # +30% SELL
-        verdicts = sig.evaluate(ctx)
+    def _emit(self, st, price):
+        ctx = context(holdings=[holding(price=price)])   # avg 100 → pnl = price-100 %
+        return sig.apply_cooldowns(sig.evaluate(ctx), st, ctx.cfg)
+
+    def _n(self):
+        # Moves are expressed relative to the configured delta, so the shipped
+        # default can change without rewriting these tests.
+        return float(config().verdict().get("sell_realert_delta_pct"))
+
+    def test_first_alert_fires(self):
         st = self._state()
-        now = datetime(2026, 7, 30, 10, 0)
-        first = sig.apply_cooldowns(verdicts, st, ctx.cfg, now=now)
-        self.assertEqual(len(first), 1)
-        # Same reading, well past cooldown → the re-alert floor keeps it quiet.
-        later = datetime(2026, 8, 5, 10, 0)
-        second = sig.apply_cooldowns(sig.evaluate(ctx), st, ctx.cfg, now=later)
-        self.assertEqual(second, [])
+        self.assertEqual(len(self._emit(st, 130.0)), 1)   # +30%, first time
+
+    def test_unchanged_stays_quiet(self):
+        st = self._state()
+        self._emit(st, 130.0)                              # alert at +30%
+        self.assertEqual(self._emit(st, 130.0), [])        # +30% again → quiet
+
+    def test_small_move_stays_quiet(self):
+        st, n = self._state(), self._n()
+        self._emit(st, 130.0)                              # +30%
+        self.assertEqual(self._emit(st, 130.0 + n * 0.4), [])   # moved 0.4n < n → quiet
+
+    def test_move_beyond_delta_realerts(self):
+        st, n = self._state(), self._n()
+        self._emit(st, 130.0)                              # +30%
+        self.assertEqual(len(self._emit(st, 130.0 + n * 1.5)), 1)   # moved 1.5n >= n
+
+    def test_reversal_beyond_delta_realerts(self):
+        st, n = self._state(), self._n()
+        self._emit(st, 130.0)                              # +30%
+        self.assertEqual(len(self._emit(st, 130.0 - n * 1.5)), 1)   # down 1.5n >= n
 
     def test_seeding_records_without_emitting(self):
         ctx = context(holdings=[holding(price=130.0)])
         st = state_mod.State(self.dir / "state.json")  # is_new True
-        emitted = sig.apply_cooldowns(sig.evaluate(ctx), st, ctx.cfg)
-        self.assertEqual(emitted, [])
+        self.assertEqual(sig.apply_cooldowns(sig.evaluate(ctx), st, ctx.cfg), [])
 
 
 if __name__ == "__main__":
