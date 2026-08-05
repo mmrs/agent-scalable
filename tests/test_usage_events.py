@@ -7,8 +7,8 @@ import unittest
 
 import helpers
 
-import config as config_mod
-import usage_events
+from core import config as config_mod
+from core import usage_events
 
 
 class UsageBase(unittest.TestCase):

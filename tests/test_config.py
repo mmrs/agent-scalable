@@ -10,8 +10,8 @@ from pathlib import Path
 import helpers
 from helpers import PROJECT_ROOT, config
 
-import config as config_mod
-from config import ConfigError
+from core import config as config_mod
+from core.config import ConfigError
 
 
 class TestSingleSourceOfTruth(unittest.TestCase):
@@ -23,14 +23,20 @@ class TestSingleSourceOfTruth(unittest.TestCase):
         )
         strings = re.compile(r"""(['"]).*?\1""")
         offenders: list[str] = []
-        for path in (PROJECT_ROOT / "scripts").glob("*.py"):
+        # rglob, not glob: the engine lives in domain subpackages now, and a
+        # scan that silently covered nothing would retire this guarantee without
+        # anyone noticing.
+        scanned = 0
+        for path in (PROJECT_ROOT / "scripts").rglob("*.py"):
+            scanned += 1
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 code = strings.sub("''", line.split("#")[0]).strip()
                 if not code or "None" in code:
                     continue
                 if suspicious.search(code):
-                    offenders.append(f"{path.name}:{number}: {line.strip()}")
+                    offenders.append(f"{path.parent.name}/{path.name}:{number}: {line.strip()}")
         self.assertEqual(offenders, [], "hardcoded tunables found:\n" + "\n".join(offenders))
+        self.assertGreater(scanned, 20, "the scan found almost no modules — did the tree move?")
 
     def test_missing_key_raises_rather_than_defaults(self):
         cfg = config()

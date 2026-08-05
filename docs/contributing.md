@@ -55,7 +55,7 @@ If you add a new rule that uses a percentage or a monetary amount, read it from
 
 ## Adding a new alert channel
 
-1. Add a `Channel` subclass in `scripts/alerts.py`:
+1. Add a `Channel` subclass in `scripts/chat/alerts.py`:
    - Set `name = "yourname"` (also the key under `[alerts.yourname]` in toml)
    - Implement `enabled()`, `dedup_key()`, and `deliver()`
 2. Register it in `CHANNELS = {..., "yourname": YourChannel}`
@@ -64,6 +64,19 @@ If you add a new rule that uses a percentage or a monetary amount, read it from
    network calls; ensure the test `cfg_with()` disables your channel by default)
 
 `monitor.py` and `dispatch()` never need to change.
+
+## Where a new module goes
+
+`scripts/` is grouped by domain — `core`, `broker`, `engine`, `market`, `chat`,
+`reports`, `runners` — one package per concern, each with an `__init__.py` that
+says in a line what belongs in it. Read that line before adding a file; if the
+new module doesn't fit any of them, it probably wants its own package rather than
+a home in the closest one.
+
+Imports cross packages explicitly (`from broker import sc_client`,
+`from engine.signals import …`). `scripts/` itself is on `sys.path` — set once in
+`sc-agent` and once in `tests/helpers.py` — so packages are imported as
+top-level names, not as `scripts.broker`.
 
 ## Code style
 

@@ -3,11 +3,20 @@
 
     ./sc-agent status            how you're doing + SELL/BUY/HOLD per holding
     ./sc-agent why TICKER        the arithmetic behind one holding's verdict
-    ./sc-agent report            build today's HTML brief
-    ./sc-agent pnl               realized profit/loss on positions you've sold
-    ./sc-agent monitor           one intraday cycle (what launchd runs)
-    ./sc-agent monitor --start   turn on scheduled monitoring   (--stop / --status)
-    ./sc-agent bot               answer Telegram questions       (--start / --stop / --status)
+    ./sc-agent monitor           one intraday P&L cycle (what the pnl bot runs)
+    ./sc-agent earnings          who reports today + last-day move, no LLM
+    ./sc-agent chat              answer Telegram questions, one foreground run
+
+    ./sc-agent report                 every report at a glance (alias: report list)
+    ./sc-agent report portfolio       today's HTML brief (--no-open / --with-news)
+    ./sc-agent report pnl             realized profit/loss on positions you've sold
+    ./sc-agent report market          fresh market brief via headless Claude (--no-open)
+
+
+    ./sc-agent bot                          every bot at a glance (alias: bot list)
+    ./sc-agent bot <name> start|stop|status one bot: pnl | telegram | calendar
+    ./sc-agent bot all start|stop           every enabled bot at once
+
     ./sc-agent stats             per-day tally of cli/api/http calls the agent made
     ./sc-agent logout            end the Scalable session (--purge wipes local data)
 
@@ -21,18 +30,19 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import mode as mode_mod                                    # noqa: E402
-import sc_client                                           # noqa: E402
-import signals as sig                                      # noqa: E402
-import snapshot as snapshot_mod                            # noqa: E402
-import term as t                                           # noqa: E402
-import usage_events                                        # noqa: E402
-from config import ConfigError, load as load_config        # noqa: E402
+from broker import mode as mode_mod                                    # noqa: E402
+from broker import sc_client                                           # noqa: E402
+from engine import signals as sig                                      # noqa: E402
+from broker import snapshot as snapshot_mod                            # noqa: E402
+from core import term as t                                           # noqa: E402
+from core import usage_events                                        # noqa: E402
+from core.config import ConfigError, load as load_config        # noqa: E402
 
 _ADVICE = {
     "SELL": ("Consider taking profit", "red"),
@@ -67,6 +77,92 @@ def banner(cfg, client, *, quiet: bool = False):
 
 
 # ── commands ─────────────────────────────────────────────────────────────────
+
+def _dispatch_service(cfg, action: str, name: str) -> int:
+    """start/stop/status for one registered bot — the guts of `./sc-agent bot`."""
+    from runners import services
+    fn = {"start": services.start, "stop": services.stop,
+          "status": services.status}[action]
+    result = fn(cfg, name)
+    style = "green" if result.ok else "red"
+    print("\n  " + t.paint(result.message, style))
+    if result.detail:
+        print(t.paint("".join(f"  {line}\n" for line in result.detail.splitlines()),
+                      "grey"))
+    if action == "start" and result.ok:
+        spec = services.spec_for(cfg, name)
+        print(t.paint(f"  Turn it off with:  ./sc-agent bot {name} stop", "grey"))
+        print(t.paint(f"  Watch it:          tail -f data/{spec.log}\n", "grey"))
+    else:
+        print()
+    return 0 if result.ok else 1
+
+
+def _bot_fleet(cfg) -> int:
+    """Every registered bot at a glance — state, and last log lines."""
+    from runners import services
+
+    print(f"\n  {t.paint('Bots', 'bold')}\n")
+    for name, spec in services.registry(cfg).items():
+        enabled = services.is_enabled(cfg, spec)
+        running = services.is_loaded(cfg, name)
+        if running:
+            tag = t.paint("ON", "green")
+        elif not enabled:
+            tag = t.paint("disabled", "yellow")
+        else:
+            tag = t.paint("OFF", "grey")
+        print(f"  {t.paint(name, 'bold')} ({spec.shape})  {tag}")
+        detail = services.status(cfg, name).detail
+        if detail:
+            print(t.paint("".join(f"    {line}\n" for line in detail.splitlines()), "grey"))
+    print(t.paint("  Manage one:  ./sc-agent bot <name> start | stop | status\n", "grey"))
+    return 0
+
+
+_REPORT_TYPES = {
+    "portfolio": ("report.filename_format",
+                  "holdings, P/L, verdicts, watchlist"),
+    "pnl": ("report.pnl_format",
+            "realized profit/loss on positions you've sold"),
+    "market": ("report.market_report_format",
+               "indices, mega-caps, news, sentiment, upcoming earnings"),
+}
+
+
+def _report_fleet(cfg) -> int:
+    """Every report type at a glance — its latest file, if one exists."""
+    from reports import render_report
+
+    print(f"\n  {t.paint('Reports', 'bold')}\n")
+    for name, (format_key, desc) in _REPORT_TYPES.items():
+        latest = render_report.latest_report(cfg, format_key)
+        print(f"  {t.paint(name, 'bold')}  {t.paint(desc, 'grey')}")
+        if latest:
+            when = datetime.fromtimestamp(latest.stat().st_mtime).strftime("%d.%m.%Y %H:%M")
+            print(t.paint(f"    {latest.name}  ({when})\n", "grey"))
+        else:
+            print(t.paint("    none yet\n", "grey"))
+    print(t.paint("  Build one:  ./sc-agent report <type> [--no-open]\n", "grey"))
+    return 0
+
+
+def _bot_bulk(cfg, action: str) -> int:
+    from runners import services
+
+    fn = services.start if action == "start" else services.stop
+    any_failed = False
+    for name, spec in services.registry(cfg).items():
+        if action == "start" and not services.is_enabled(cfg, spec):
+            print(f"  {t.paint(name, 'bold')}: " + t.paint("skipped (disabled)", "grey"))
+            continue
+        result = fn(cfg, name)
+        style = "green" if result.ok else "red"
+        print(f"  {t.paint(name, 'bold')}: " + t.paint(result.message, style))
+        any_failed = any_failed or not result.ok
+    print()
+    return 1 if any_failed else 0
+
 
 def cmd_status(args) -> int:
     cfg, client = resolve(args)
@@ -157,86 +253,118 @@ def cmd_why(args) -> int:
 
 
 def cmd_report(args) -> int:
+    """Build a report, or list the available ones.
+
+    `./sc-agent report` (or `report list`) lists all three types with their
+    latest file. `./sc-agent report <type>` builds a fresh one: `portfolio`
+    (the daily brief) or `pnl` (realized profit/loss) run instantly and
+    offline-safe like every other command here; `market` (indices, news,
+    sentiment, upcoming earnings) runs the /market-report skill via a
+    headless Claude call, so — unlike the other two — it costs real usage and
+    can take a few minutes."""
+    report_type = args.type
+    if report_type in (None, "list"):
+        return _report_fleet(load_config())
+
+    if report_type == "market":
+        cfg = load_config()
+        from reports import market_report
+        print(t.paint("\n  researching the market — this can take a few minutes...\n",
+                      "grey"))
+        try:
+            path = market_report.generate(cfg, offline=args.offline)
+        except market_report.MarketReportError as exc:
+            print(t.paint(f"  {exc}\n", "yellow"))
+            return 1
+        print(f"  wrote {t.paint(str(path), 'bold')}\n")
+        if not args.no_open and cfg.get("report.open_in_browser"):
+            from reports import render_report
+            render_report.open_report(path)
+        return 0
+
     cfg, client = resolve(args)
     banner(cfg, client)
-    import render_report
-
-    path = render_report.build(cfg, client, open_browser=not args.no_open,
-                               with_narrative=args.with_news)
-    print(f"\n  wrote {t.paint(str(path), 'bold')}\n")
-    return 0
-
-
-def cmd_pnl(args) -> int:
-    """Realized profit/loss on the positions you've sold — an interactive HTML report."""
-    cfg, client = resolve(args)
-    banner(cfg, client)
-    import render_pnl
-
-    path = render_pnl.build(cfg, client, open_browser=not args.no_open)
+    if report_type == "portfolio":
+        from reports import render_report
+        path = render_report.build(cfg, client, open_browser=not args.no_open,
+                                   with_narrative=args.with_news)
+    else:  # "pnl"
+        from reports import render_pnl
+        path = render_pnl.build(cfg, client, open_browser=not args.no_open)
     print(f"\n  wrote {t.paint(str(path), 'bold')}\n")
     return 0
 
 
 def cmd_monitor(args) -> int:
-    cfg = load_config()
-    if args.start or args.stop or args.status:
-        import scheduler
-        action = scheduler.start if args.start else \
-            scheduler.stop if args.stop else scheduler.status
-        result = action(cfg)
-        style = "green" if result.ok else "red"
-        print("\n  " + t.paint(result.message, style))
-        if result.detail:
-            print(t.paint("".join(f"  {line}\n" for line in result.detail.splitlines()),
-                          "grey"))
-        if args.start and result.ok:
-            print(t.paint("  Turn it off with:  ./sc-agent monitor --stop", "grey"))
-            print(t.paint("  Watch it:          tail -f data/monitor.log\n", "grey"))
-        else:
-            print()
-        return 0 if result.ok else 1
-
-    _, client = resolve(args)
-    import monitor
+    """One intraday P&L cycle — what the `pnl` bot runs on a schedule."""
+    cfg, client = resolve(args)
+    from runners import monitor
     return monitor.run(cfg, client, force=args.force, quiet=args.quiet,
                        reset=args.reset)
 
 
-def cmd_bot(args) -> int:
-    """Answer Telegram questions, or turn the bot service on/off.
+def cmd_chat(args) -> int:
+    """Answer Telegram questions, one foreground run (Ctrl-C to stop).
 
     The bot never trades and never runs `sc` itself: each question goes to Claude
     Code headless in this repo, so the skills, CLAUDE.md rules and block-trading
-    hook apply exactly as in an interactive session."""
-    cfg = load_config()
-    if args.start or args.stop or args.status:
-        import bot_service
-        action = bot_service.start if args.start else \
-            bot_service.stop if args.stop else bot_service.status
-        result = action(cfg)
-        style = "green" if result.ok else "red"
-        print("\n  " + t.paint(result.message, style))
-        if result.detail:
-            print(t.paint("".join(f"  {line}\n" for line in result.detail.splitlines()),
-                          "grey"))
-        if args.start and result.ok:
-            print(t.paint("  Turn it off with:  ./sc-agent bot --stop", "grey"))
-            print(t.paint("  Watch it:          tail -f data/bot.log\n", "grey"))
-        else:
-            print()
-        return 0 if result.ok else 1
-
+    hook apply exactly as in an interactive session. Run as a background service
+    via `./sc-agent bot telegram start`."""
+    cfg, client = resolve(args)
     if not cfg.get("chat.enabled"):
         print(t.paint("\n  The bot is disabled. Set chat.enabled = true in "
                       "config/agent.toml to run it.\n", "yellow"))
         return 1
 
-    cfg, client = resolve(args)
     banner(cfg, client)
-    import telegram_bot
+    from chat import telegram_bot
     print(t.paint("  bot listening — Ctrl-C to stop\n", "grey"))
     return telegram_bot.Bot(cfg).run()
+
+
+def cmd_earnings(args) -> int:
+    """One earnings-digest pass — who reports today and their last-day move.
+
+    No LLM: which held/watchlist tickers report today and their last trading
+    day's move, from the broker snapshot plus a public finance API for the
+    earnings calendar. See scripts/earnings.py. Run as a scheduled service via
+    `./sc-agent bot calendar start`."""
+    cfg, client = resolve(args)
+    if not cfg.get("earnings.enabled") and not args.force:
+        print(t.paint("\n  The earnings bot is disabled. Set earnings.enabled = true "
+                      "in config/agent.toml to run it, or pass --force to run once "
+                      "anyway.\n", "yellow"))
+        return 1
+
+    banner(cfg, client)
+    from runners import earnings as earnings_mod
+    from market import finance as finance_mod
+    fixture_dir = (ROOT / "tests" / "fixtures" / "finance") if args.offline else None
+    finance_client = finance_mod.FinanceClient(cfg, fixture_dir=fixture_dir)
+    return earnings_mod.run(cfg, client, finance_client, force=args.force, quiet=args.quiet)
+
+
+def cmd_bot(args) -> int:
+    """Start/stop/check one bot, or list every registered bot.
+
+    `./sc-agent bot` (or `bot list`) lists all of them. `./sc-agent bot <name>`
+    with no action shows that one's status. `./sc-agent bot all start|stop`
+    acts on every enabled bot at once."""
+    cfg = load_config()
+    from runners import services
+
+    name, action = args.name, args.action
+    if name in (None, "list"):
+        return _bot_fleet(cfg)
+    if name == "all":
+        if action in ("start", "stop"):
+            return _bot_bulk(cfg, action)
+        return _bot_fleet(cfg)
+    if name not in services.registry(cfg):
+        known = ", ".join(sorted(services.registry(cfg)))
+        print(t.paint(f"\n  No such bot: {name!r}. Known: {known}, or 'all'.\n", "yellow"))
+        return 1
+    return _dispatch_service(cfg, action or "status", name)
 
 
 def cmd_stats(args) -> int:
@@ -278,7 +406,7 @@ def cmd_stats(args) -> int:
 def cmd_logout(args) -> int:
     """End the Scalable session. Reachable only by typing it — see scripts/session.py."""
     cfg = load_config()
-    import session as session_mod
+    from broker import session as session_mod
 
     if not session_mod.is_permitted(cfg):
         print(t.paint("\n  Logout is disabled by safety.allow_manual_logout "
@@ -325,33 +453,36 @@ def main(argv=None) -> int:
     why = subparsers.add_parser("why", help="the arithmetic behind one holding's verdict")
     why.add_argument("ticker")
 
-    report = subparsers.add_parser("report", help="build the HTML brief")
-    report.add_argument("--no-open", action="store_true")
-    report.add_argument("--with-news", action="store_true",
-                        help="include news + earnings dates from data/narrative.json "
-                             "(written by the /portfolio-report skill)")
+    rep = subparsers.add_parser(
+        "report", help="build a report (portfolio, pnl, market), or list them all")
+    rep.add_argument("type", nargs="?", choices=["portfolio", "pnl", "market", "list"],
+                     help="portfolio | pnl | market | list (omit to list every report)")
+    rep.add_argument("--no-open", action="store_true")
+    rep.add_argument("--with-news", action="store_true",
+                     help="portfolio only: include news + earnings dates from "
+                          "data/narrative.json (written by the /portfolio-report skill)")
 
-    pnl = subparsers.add_parser("pnl", help="realized profit/loss on positions you've sold")
-    pnl.add_argument("--no-open", action="store_true")
-
-    mon = subparsers.add_parser("monitor", help="one cycle, or turn scheduling on/off")
+    mon = subparsers.add_parser("monitor", help="one intraday P&L cycle")
     mon.add_argument("--force", action="store_true", help="ignore market hours")
     mon.add_argument("--quiet", action="store_true")
-    mon.add_argument("--start", action="store_true",
-                     help="turn the monitor on (launchd, every interval_minutes)")
-    mon.add_argument("--stop", action="store_true", help="turn the monitor off")
-    mon.add_argument("--status", action="store_true",
-                     help="is the monitor running? show the last log lines")
     mon.add_argument("--reset", action="store_true",
                      help="forget past alerts and re-fire every current SELL/BUY now "
                           "(ignores market hours; does not re-seed a silent baseline)")
 
-    bot = subparsers.add_parser("bot", help="answer Telegram questions (--start/--stop/--status)")
-    bot.add_argument("--start", action="store_true",
-                     help="run the bot as a background service (launchd, KeepAlive)")
-    bot.add_argument("--stop", action="store_true", help="turn the bot service off")
-    bot.add_argument("--status", action="store_true",
-                     help="is the bot running? show the last log lines")
+    subparsers.add_parser("chat", help="answer Telegram questions, one foreground run")
+
+    earn = subparsers.add_parser("earnings", help="who reports today + last-day move, no LLM")
+    earn.add_argument("--force", action="store_true",
+                      help="run once even if earnings.enabled is false")
+    earn.add_argument("--quiet", action="store_true")
+
+    bot = subparsers.add_parser(
+        "bot", help="start/stop/check a bot (pnl, telegram, calendar), or list them all")
+    bot.add_argument("name", nargs="?",
+                     help="pnl | telegram | calendar | all | list (omit to list every bot)")
+    bot.add_argument("action", nargs="?", choices=["start", "stop", "status"],
+                     help="start | stop | status (omit to show status; "
+                          "with 'all', start/stop only)")
 
     subparsers.add_parser("stats", help="per-day tally of cli/api/http calls the agent made")
 
@@ -368,7 +499,8 @@ def main(argv=None) -> int:
 
     handlers = {
         "status": cmd_status, "why": cmd_why, "report": cmd_report,
-        "pnl": cmd_pnl, "monitor": cmd_monitor, "bot": cmd_bot,
+        "monitor": cmd_monitor, "chat": cmd_chat,
+        "earnings": cmd_earnings, "bot": cmd_bot,
         "stats": cmd_stats, "logout": cmd_logout,
     }
     try:

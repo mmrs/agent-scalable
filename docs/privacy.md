@@ -84,7 +84,7 @@ still contains real figures regardless of that flag.
 
 ### 4. Logo fetches → a third-party CDN
 
-`scripts/logos.py` fetches company logo images from a public CDN (Clearbit /
+`scripts/market/logos.py` fetches company logo images from a public CDN (Clearbit /
 similar). Only the ticker symbol is sent in the URL. Logos are cached locally
 after the first fetch and not re-fetched until the cache is cleared.
 
@@ -110,12 +110,12 @@ own terms of service and privacy policy.
 
 ## Redaction boundary in code
 
-The redaction is enforced in `scripts/alerts.py` by two separate rendering
+The redaction is enforced in `scripts/chat/alerts.py` by two separate rendering
 methods on the `Alert` class:
 
 - `local_text()` — full detail; used only for macOS banners, which never leave
   the machine
 - `telegram_text()` — redacted; used for every outbound Telegram message
 
-The bot's redaction instruction lives in `scripts/chat_backends.py` as part of
+The bot's redaction instruction lives in `scripts/chat/chat_backends.py` as part of
 the system prompt passed to `claude -p`.

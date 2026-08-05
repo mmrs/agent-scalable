@@ -12,6 +12,10 @@
 data/
 *.snapshot.json
 
+# Resolved-but-reusable lookups from third parties: logos, finance-symbol
+# search results. No account data — safe to delete, just costs a re-fetch.
+cache/
+
 # Generated deliverables: daily briefs and alert logs contain real figures.
 output/
 

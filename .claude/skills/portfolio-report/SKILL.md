@@ -1,6 +1,6 @@
 ---
 name: portfolio-report
-description: Build the enriched daily portfolio brief — the deterministic Scalable report plus recent news and earnings dates per holding. Use for "portfolio report", "portfolio brief with news", "generate my portfolio report", "what's the news on my holdings". For quick numbers only, `./sc-agent report` is enough and needs no skill.
+description: Build the enriched daily portfolio brief — the deterministic Scalable report plus recent news and earnings dates per holding. Use for "portfolio report", "portfolio brief with news", "generate my portfolio report", "what's the news on my holdings". For quick numbers only, `./sc-agent report portfolio` is enough and needs no skill.
 ---
 
 # Build the enriched portfolio brief
@@ -13,7 +13,7 @@ percentage is already in the deterministic report.
 
 1. **Base report + fresh snapshot.** Run:
    ```bash
-   ./sc-agent report --no-open
+   ./sc-agent report portfolio --no-open
    ```
    This writes today's numbers-only brief and a fresh snapshot to `data/snapshots/`.
    If it errors with a stale/expired session, stop and tell the user to run
@@ -55,7 +55,7 @@ percentage is already in the deterministic report.
 
 5. **Re-render with the enrichment:**
    ```bash
-   ./sc-agent report --with-news
+   ./sc-agent report portfolio --with-news
    ```
    This reads `narrative.json`, adds the **Last/Next report** columns to the holdings
    table and a **News & what's changed** section, and opens the brief.

@@ -14,7 +14,7 @@ watchlist contains. Prices and news must be current; do not rely on training kno
 The WATCHLIST is the user's **Scalable holdings + watchlist**. Get it fresh:
 
 ```bash
-./sc-agent report --no-open
+./sc-agent report portfolio --no-open
 ```
 
 Then read the newest `data/snapshots/*.json` — use its `holdings` and `watchlist`

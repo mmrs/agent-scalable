@@ -6,8 +6,8 @@
 |---|---|---|
 | **Python 3.10+** | Everything | Pre-installed on macOS/Linux; `sudo apt install python3` on WSL |
 | **Scalable Capital CLI (`sc`)** | All broker reads | [github.com/ScalableCapital/scalable-cli](https://github.com/ScalableCapital/scalable-cli) |
-| **Claude CLI (`claude`)** | Telegram bot (`./sc-agent bot`) | [claude.ai/code](https://claude.ai/code) — requires a Claude Pro/Max subscription |
-| **macOS, Linux, or WSL** | Scheduler (`launchd` / `cron`) | Windows users: install WSL, then follow the Linux path |
+| **Claude CLI (`claude`)** | Telegram bot (`./sc-agent chat`) | [claude.ai/code](https://claude.ai/code) — requires a Claude Pro/Max subscription |
+| **macOS, Linux, or WSL** | Scheduler (`cron`) | Windows users: install WSL, then follow the Linux path |
 | **`terminal-notifier`** | macOS banner alerts (optional) | `brew install terminal-notifier` |
 | **Telegram bot token + chat id** | Telegram alerts and bot (optional) | [Alerts → Telegram setup](alerts.md#telegram-push-notifications) |
 
@@ -87,8 +87,9 @@ To receive Telegram push notifications on your phone, follow the steps in
 To run the agent automatically during market hours:
 
 ```bash
-./sc-agent monitor --start
+./sc-agent bot pnl start
 ```
 
-This installs a LaunchAgent on macOS or a cron entry on Linux/WSL. See
-[Scheduling](scheduling.md).
+This installs a cron entry (macOS and Linux/WSL alike). See
+[Scheduling](scheduling.md) for the other bots (`telegram`, `calendar`) and the
+fleet view (`./sc-agent bot`).

@@ -98,8 +98,8 @@ close = "23:00"
 days  = ["mon", "tue", "wed", "thu", "fri"]
 
 [monitor]
-interval_minutes        = 1      # ← testing cadence. `./sc-agent monitor --start`
-                                 # reads this and sets the launchd interval to match.
+interval_minutes        = 1      # ← testing cadence. `./sc-agent bot pnl start`
+                                 # reads this and sets the cron interval to match.
                                  # Raise back to 30 for normal use.
 snapshot_retention_days = 90
 
@@ -123,8 +123,8 @@ min_abs_gain               = 50.0   # ignore a SELL worth less than this, to avo
 # recovering out of its dip); "down" = it fell (a SELL slipping back, a BUY dipping
 # deeper). Set the two directions differently to, say, chase gains but ignore small
 # pullbacks. Per-instrument overrides go in [[instrument]] as `verdict.<key> = …`.
-sell_realert_up_pct        = 1.3    # SELL: reading rose ≥ this many pts → re-alert
-sell_realert_down_pct      = 0.9    # SELL: reading fell ≥ this many pts → re-alert
+sell_realert_up_pct        = 0.9    # SELL: reading rose ≥ this many pts → re-alert
+sell_realert_down_pct      = 0.7    # SELL: reading fell ≥ this many pts → re-alert
 buy_realert_up_pct         = 3.0    # BUY: reading rose (recovering) ≥ this → re-alert
 buy_realert_down_pct       = 5.0    # BUY: reading fell (deeper dip) ≥ this → re-alert
 
@@ -141,7 +141,7 @@ kinds   = ["sell", "buy"]   # verdict classes to deliver (the default for every 
 
 [alerts.macos]
 enabled          = false                 # ← macOS banner, independent of Telegram
-kinds            = ["sell", "buy"]       # which verdict classes this channel shows; omit
+kinds            = ["sell", "buy", "earnings"]  # which alert kinds this channel shows; omit
                                          # to inherit the global alerts.kinds default
 sender           = "com.apple.Terminal"  # attribution, so a click doesn't open Script Editor
 open_target      = "alerts_md"           # alerts_md | none — click opens that day's alert log
@@ -150,7 +150,7 @@ sound            = "default"             # banner sound name (e.g. Ping, Glass, 
 
 [alerts.telegram]
 enabled = true                           # ← Telegram bot push, independent of macOS
-kinds   = ["sell", "buy"]                # SELL and BUY alerts via Telegram
+kinds   = ["sell", "buy", "earnings"]    # SELL, BUY, and earnings-today alerts via Telegram
 timeout_seconds = 6
 # Credentials live in config/secrets.toml as TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID.
 # Privacy: name + action + percent only, HTML-formatted with emoji. Euro amounts
@@ -166,12 +166,29 @@ timeout_seconds = 6
 #  itself — questions go to a pluggable backend. The default backend is Claude
 #  Code headless (`claude -p`) run in this repo, so the /portfolio skill,
 #  CLAUDE.md rules and the block-trading hook all apply. Covered by a Claude
-#  subscription; no metered API. Run it with `./sc-agent bot` (--start/--stop).
+#  subscription; no metered API. Run it in the foreground with `./sc-agent
+#  chat`, or as a service with `./sc-agent bot telegram start`.
 [chat]
 enabled                = true             # master switch for the inbound bot
 backend                = "claude"          # "claude" (default) | "ollama" (not wired yet)
 model                  = "claude-haiku-4-5-20251001" # backend-specific: claude --model, or the ollama tag
 redact                 = true              # omit euro amounts + share counts in replies
+format                 = "html"            # "html" → bold/links rendered | "plain" → flat text
+header                 = true              # prepend the checked "Mode: … · Model: …" line
+header_cache_seconds   = 300               # re-check the session mode at most this often
+
+# Self-deleting replies. 0 keeps every reply in the chat (the default). Set a
+# number of seconds and the bot deletes its OWN reply that long after sending —
+# useful if the phone is shared or shoulder-surfed. Three caveats, all real:
+#   · your question stays. Telegram does not let a bot delete a message you typed
+#     in a private chat, only its own.
+#   · timing is approximate. Deletion happens on the next poll tick, so a reply
+#     can outlive the TTL by up to poll_timeout_seconds.
+#   · it is a real deletion (both sides, every synced device), but not a shred:
+#     cloud chats are not end-to-end encrypted, so server-side erasure is
+#     Telegram's policy rather than something we can verify — and the full
+#     question + answer remain in data/bot_audit.log while chat.audit = true.
+expire_replies_after_seconds = 7200        # 2 hours
 audit                  = true              # log every full question + answer to data/bot_audit.log (JSONL)
 poll_timeout_seconds   = 30                # getUpdates long-poll window
 answer_timeout_seconds = 120               # cap on one backend answer
@@ -200,6 +217,78 @@ url = "http://localhost:11434"             # local Ollama server (future backend
 
 
 #───────────────────────────────────────────────────────────────────────────────
+#  EARNINGS (the "calendar" bot) — a deterministic, no-LLM digest three times a day
+#───────────────────────────────────────────────────────────────────────────────
+#  A third bot, alongside pnl (the P&L monitor) and telegram (the chat bot). It
+#  reads your holdings + watchlist tickers (the same snapshot the monitor uses),
+#  asks a public finance API which of them report earnings on a given day and how
+#  each moved on the last trading day, and pushes a short Telegram card per name.
+#  Every number comes from the API — none is invented. Non-US listings whose
+#  broker ticker isn't the finance-API symbol get a `finance_symbol = "…"`
+#  override on their [[instrument]] block. Delivery is the same channel seam as
+#  SELL/BUY (alerts.py) — this only builds the "earnings" kind and fires it
+#  through `alerts.dispatch`, so turn it on/off per channel by adding or removing
+#  "earnings" from `alerts.<channel>.kinds` above, same as any other kind.
+#
+#  Three runs a day, all checking TODAY, timed around the US session (most
+#  holdings are US-listed) rather than the Berlin clock:
+#    07:30  early heads-up — before either BMO or AMC reporters are out yet,
+#           so anything reporting today shows ⏳ pending.
+#    15:15  ≈ 09:15 ET, just before the US open — BMO reporters (typically
+#           out 6-9am ET) now show ✅ with actual EPS; AMC names stay ⏳.
+#    22:15  ≈ 16:15 ET, just after the US close — AMC reporters are now ✅ too.
+#  A candidate alerts once per *stage* per date, not once per date: a ⏳
+#  pending card the first time it's seen, and a separate ✅ card once
+#  `eps_actual` actually lands — so 15:15 and 22:15 only speak up for names
+#  whose status just changed, not every candidate on every run.
+#
+#  `tomorrow_from` is unused by this schedule (all three times are well
+#  before it) but stays available: a run added after this boundary would
+#  evaluate TOMORROW's calendar instead, for advance notice a day ahead —
+#  the boundary is decided purely by wall-clock time against `tomorrow_from`,
+#  not by which configured time fired it.
+#  Manage the schedule with `./sc-agent bot calendar start`, or see every bot
+#  with `./sc-agent bot`.
+[earnings]
+enabled          = true                            # master switch for the earnings bot
+times            = ["07:30", "15:15", "22:15"]     # Berlin local — heads-up, pre-US-open, post-US-close
+days             = ["mon", "tue", "wed", "thu", "fri"]  # companies report on trading days, so the digest
+                                                    # only runs then. This is the cron day-of-week field:
+                                                    # a run that would land on Sat/Sun never fires at all.
+                                                    # List all seven to go back to running daily.
+tomorrow_from    = "23:45"                          # Berlin local — a run at/after this time checks TOMORROW;
+                                          # before it, checks today. Sits after every configured time above,
+                                          # so today's three runs all evaluate TODAY.
+timeout_seconds  = 8                     # per HTTP request to the finance API
+min_request_interval_seconds = 1.1       # pace requests so a full pass (dozens of symbols)
+                                          # stays under Finnhub's free-tier 60/min cap instead
+                                          # of losing tail-end tickers to silent 429s
+move_alert_pct   = 0.0                   # only card a last-day move whose |%| ≥ this (0 = every reporter)
+watchlist        = true                  # include watchlist names, not just held ones
+price_lookback_days   = 1                # "previous (-1)" price offset, in trading days. 1 = previous
+                                          # close (free, from the broker snapshot already in hand). Any
+                                          # larger value fetches historical closes from the finance API
+                                          # instead — one extra HTTP call, and only for confirmed hits.
+include_portfolio_pnl = true             # append the holding's current unrealized % to the card —
+                                          # held candidates only, never watchlist-only names (no cost basis)
+
+[earnings.source]
+# The finance data source. Paths live here so swapping providers is a config
+# edit, not a code change. {symbol} is one instrument's finance-API symbol;
+# {from_date}/{to_date} are today's date (ISO), scoping the earnings-calendar
+# lookup to "does this report today". Requires a free FINNHUB_API_KEY in
+# config/secrets.toml — sign up at https://finnhub.io/register (no card).
+base_url      = "https://finnhub.io/api/v1"
+quote_path    = "/quote?symbol={symbol}"
+earnings_path = "/calendar/earnings?from={from_date}&to={to_date}&symbol={symbol}"
+# Daily candles, used only when earnings.price_lookback_days > 1. {from_ts}/{to_ts}
+# are unix seconds. Note: Finnhub gates /stock/candle to paid plans on some
+# account tiers — a failed call here must degrade (drop the previous-price
+# line), never break the pass.
+candle_path   = "/stock/candle?symbol={symbol}&resolution=D&from={from_ts}&to={to_ts}"
+
+
+#───────────────────────────────────────────────────────────────────────────────
 #  USAGE — per-day tally of the calls the agent makes
 #───────────────────────────────────────────────────────────────────────────────
 #  When on, every outbound call is appended to data/usage_events.log, tagged with
@@ -217,9 +306,12 @@ track = true
 #───────────────────────────────────────────────────────────────────────────────
 [report]
 output_dir          = "output"
-filename_format     = "%Y%m%d - Portfolio Brief.html"
-market_report_format = "%Y%m%d - Daily Stock Report.html"  # the /market-report skill's file
-pnl_format          = "%Y%m%d - Realized P&L.html"         # the `./sc-agent pnl` report
+filename_format     = "%Y%m%d - Portfolio Brief.html"       # the `./sc-agent report portfolio` report
+market_report_format = "%Y%m%d - Daily Stock Report.html"   # the `./sc-agent report market` report —
+                                                             # written by the /market-report skill; this
+                                                             # pattern is what render_report.latest_report()
+                                                             # globs for, so it's the one place to change it
+pnl_format          = "%Y%m%d - Realized P&L.html"          # the `./sc-agent report pnl` report
 alerts_dir          = "output/alerts"
 open_in_browser     = true
 watchlist_shown     = true
@@ -234,6 +326,18 @@ logos_enabled       = true
 logo_url_template   = "https://assets.parqet.com/logos/isin/{isin}"
 logo_timeout_seconds = 6
 logo_max_bytes      = 262144         # refuse anything larger than 256 KB
+
+# `./sc-agent report market` — headless Claude generation (scripts/market_report.py).
+# Unlike the two reports above this isn't deterministic script output: it runs the
+# /market-report skill via `claude -p`, the same headless pattern the Telegram bot
+# uses (chat.claude.command / chat.model pick *which* Claude; this section is just
+# the market-report-specific run parameters).
+[report.market]
+timeout_seconds = 300   # web research runs long; chat.answer_timeout_seconds (120s) is too short
+extra_args = [
+  "--allowedTools",
+  "Bash", "Read", "Glob", "Grep", "Skill", "WebSearch", "WebFetch", "Write",
+]
 
 
 #═══════════════════════════════════════════════════════════════════════════════
@@ -252,4 +356,421 @@ logo_max_bytes      = 262144         # refuse anything larger than 256 KB
 #  mute                      = true
 #═══════════════════════════════════════════════════════════════════════════════
 
-# (none configured yet)
+[[instrument]]
+isin = "US02079K3059"
+name = "Alphabet A"
+finance_symbol = "GOOGL"
+
+[[instrument]]
+isin = "US19260Q1076"
+name = "Coinbase Global A"
+finance_symbol = "COIN"
+
+[[instrument]]
+isin = "US30303M1027"
+name = "Meta Platforms A"
+finance_symbol = "META"
+
+[[instrument]]
+isin = "US38268T1034"
+name = "GoPro"
+finance_symbol = "GPRO"
+
+[[instrument]]
+isin = "US4581401001"
+name = "Intel Corp"
+finance_symbol = "INTC"
+
+[[instrument]]
+isin = "US4592001014"
+name = "IBM"
+finance_symbol = "IBM"
+
+[[instrument]]
+isin = "US60937P1066"
+name = "MongoDB A"
+finance_symbol = "MDB"
+
+[[instrument]]
+isin = "US68389X1054"
+name = "Oracle"
+finance_symbol = "ORCL"
+
+[[instrument]]
+isin = "US79466L3024"
+name = "Salesforce"
+finance_symbol = "CRM"
+
+[[instrument]]
+isin = "US8010561020"
+name = "Sanmina Co"
+finance_symbol = "SANM"
+
+[[instrument]]
+isin = "US81762P1021"
+name = "ServiceNow"
+finance_symbol = "NOW"
+
+[[instrument]]
+isin = "US90353T1007"
+name = "Uber Technologies"
+finance_symbol = "UBER"
+
+#───────────────────────────────────────────────────────────────────────────────
+#  finance_symbol — resolved 2026-08-05 for the earnings bot. sc broker
+#  holdings/watchlist never return a ticker field (confirmed against a live
+#  account), so a holding or watchlist name with no override here is simply
+#  never checked — it isn't skipped by policy, it has nothing to look up.
+#  Every symbol below was cross-checked against a real Finnhub /quote or
+#  /calendar/earnings response before being added — none is a plausible guess.
+#  A few ISINs are deliberately left unmapped rather than guessed:
+#    - SpaceX (US84615Q1031): privately held, no public earnings or quote —
+#      the reference ticker "SPCX" is a DIFFERENT real reporting company, not
+#      SpaceX, confirmed by pulling its live earnings-calendar entry.
+#    - Volkswagen Vz. (DE0007664039): a preference share; the two candidate
+#      OTC ADRs (VWAGY / VWAPY) both return real, different quotes and
+#      Finnhub's API gives no way to tell which is which — left out rather
+#      than risk pricing the wrong share class.
+#    - Foxconn Interconnect Tech, Samsung Electronics GDR, Scout24, Delivery
+#      Hero, SK Hynix GDR (US78392B1070 — a different ISIN from the SK Hynix
+#      ADR below): no working symbol on Finnhub's free tier (403 on the
+#      primary listing, no OTC ticker found).
+#    - Adyen (NL0012969182, primary Amsterdam listing), plus three unnamed
+#      instruments the broker itself returns with no name at all
+#      (US6837121291/374/457): nothing to map.
+#    - Two ETFs (Xtrackers Physical Gold, Scalable MSCI AC World): no issuer
+#      to report earnings.
+#  BYD (BYDDY) and Alibaba (BABA) map to that company's US OTC/NYSE ADR, a
+#  different specific listing from the H-share ISIN actually held/watched —
+#  same parent company and earnings date, but not the identical instrument.
+#───────────────────────────────────────────────────────────────────────────────
+
+[[instrument]]
+isin = "CNE100000296"
+name = "BYD Co H"
+finance_symbol = "BYDDY"          # US OTC ADR — proxy for the H-share actually held
+
+[[instrument]]
+isin = "DE000A1EWWW0"
+name = "adidas"
+finance_symbol = "ADDYY"
+
+[[instrument]]
+isin = "IE00BKVD2N49"
+name = "Seagate Technology Hldgs"
+finance_symbol = "STX"
+
+[[instrument]]
+isin = "KYG070341048"
+name = "Baidu A"
+finance_symbol = "BIDU"
+
+[[instrument]]
+isin = "KYG9830T1067"
+name = "Xiaomi"
+finance_symbol = "XIACY"
+
+[[instrument]]
+isin = "US6837121036"
+name = "Opendoor Technologies"
+finance_symbol = "OPEN"
+
+[[instrument]]
+isin = "US7223041028"
+name = "Pinduoduo ADR A"
+finance_symbol = "PDD"
+
+[[instrument]]
+isin = "US78392B2060"
+name = "SK HYNIX INC."
+finance_symbol = "SKHY"
+
+[[instrument]]
+isin = "CA1366351098"
+name = "Canadian Solar"
+finance_symbol = "CSIQ"
+
+[[instrument]]
+isin = "CA53229C1077"
+name = "Lightspeed Commerce"
+finance_symbol = "LSPD"
+
+[[instrument]]
+isin = "CA82509L1076"
+name = "Shopify A"
+finance_symbol = "SHOP"
+
+[[instrument]]
+isin = "DE0005552004"
+name = "DHL"
+finance_symbol = "DHLGY"
+
+[[instrument]]
+isin = "DE0005557508"
+name = "Deutsche Telekom"
+finance_symbol = "DTEGY"
+
+[[instrument]]
+isin = "DE0006969603"
+name = "PUMA"
+finance_symbol = "PMMAF"
+
+[[instrument]]
+isin = "DE0007030009"
+name = "Rheinmetall"
+finance_symbol = "RNMBY"
+
+[[instrument]]
+isin = "DE000ZAL1111"
+name = "Zalando"
+finance_symbol = "ZLNDY"
+
+[[instrument]]
+isin = "GB00B7KR2P84"
+name = "EasyJet"
+finance_symbol = "ESYJY"
+
+[[instrument]]
+isin = "GB00BP6MXD84"
+name = "Shell"
+finance_symbol = "SHEL"
+
+[[instrument]]
+isin = "HK0992009065"
+name = "Lenovo Group"
+finance_symbol = "LNVGY"
+
+[[instrument]]
+isin = "IE000IVNQZ81"
+name = "TE Connectivity"
+finance_symbol = "TEL"
+
+[[instrument]]
+isin = "IE00BYTBXV33"
+name = "Ryanair Holdings"
+finance_symbol = "RYAAY"
+
+[[instrument]]
+isin = "JP3435000009"
+name = "Sony Group"
+finance_symbol = "SONY"
+
+[[instrument]]
+isin = "JP3633400001"
+name = "Toyota Motor"
+finance_symbol = "TOYOF"
+
+[[instrument]]
+isin = "JP3732000009"
+name = "SoftBank"
+finance_symbol = "SFTBY"
+
+[[instrument]]
+isin = "JP3818000006"
+name = "Fujitsu"
+finance_symbol = "FJTSY"
+
+[[instrument]]
+isin = "JP3866800000"
+name = "Panasonic Holdings"
+finance_symbol = "PCRFF"
+
+[[instrument]]
+isin = "KYG017191142"
+name = "Alibaba Group Hldg"
+finance_symbol = "BABA"          # NYSE ADR — proxy for the HK-primary ISIN actually watched
+
+[[instrument]]
+isin = "NL0000235190"
+name = "Airbus"
+finance_symbol = "EADSY"
+
+[[instrument]]
+isin = "NL0010273215"
+name = "ASML Holding"
+finance_symbol = "ASML"
+
+[[instrument]]
+isin = "US00724F1012"
+name = "Adobe"
+finance_symbol = "ADBE"
+
+[[instrument]]
+isin = "US00783V1044"
+name = "Adyen ADR"
+finance_symbol = "ADYEY"
+
+[[instrument]]
+isin = "US0079031078"
+name = "Advanced Micro Devices"
+finance_symbol = "AMD"
+
+[[instrument]]
+isin = "US0231351067"
+name = "Amazon.com"
+finance_symbol = "AMZN"
+
+[[instrument]]
+isin = "US0378331005"
+name = "Apple"
+finance_symbol = "AAPL"
+
+[[instrument]]
+isin = "US09857L1089"
+name = "Booking Holdings"
+finance_symbol = "BKNG"
+
+[[instrument]]
+isin = "US11135F1012"
+name = "Broadcom"
+finance_symbol = "AVGO"
+
+[[instrument]]
+isin = "US17275R1023"
+name = "Cisco Systems"
+finance_symbol = "CSCO"
+
+[[instrument]]
+isin = "US18915M1071"
+name = "Cloudflare A"
+finance_symbol = "NET"
+
+[[instrument]]
+isin = "US20717M1036"
+name = "Confluent A"
+finance_symbol = "CFLT"
+
+[[instrument]]
+isin = "US22788C1053"
+name = "Crowdstrike Holdings A"
+finance_symbol = "CRWD"
+
+[[instrument]]
+isin = "US23804L1035"
+name = "Datadog A"
+finance_symbol = "DDOG"
+
+[[instrument]]
+isin = "US24703L2025"
+name = "Dell Technologies C"
+finance_symbol = "DELL"
+
+[[instrument]]
+isin = "US25809K1051"
+name = "DoorDash A"
+finance_symbol = "DASH"
+
+[[instrument]]
+isin = "US3364331070"
+name = "First Solar"
+finance_symbol = "FSLR"
+
+[[instrument]]
+isin = "US3453708600"
+name = "Ford Motor"
+finance_symbol = "F"
+
+[[instrument]]
+isin = "US40434L1052"
+name = "HP Inc"
+finance_symbol = "HPQ"
+
+[[instrument]]
+isin = "US4330001060"
+name = "Hims & Hers Health A"
+finance_symbol = "HIMS"
+
+[[instrument]]
+isin = "US4435731009"
+name = "HubSpot"
+finance_symbol = "HUBS"
+
+[[instrument]]
+isin = "US5949181045"
+name = "Microsoft"
+finance_symbol = "MSFT"
+
+[[instrument]]
+isin = "US5951121038"
+name = "Micron Technology"
+finance_symbol = "MU"
+
+[[instrument]]
+isin = "US6541061031"
+name = "NIKE B"
+finance_symbol = "NKE"
+
+[[instrument]]
+isin = "US67066G1040"
+name = "NVIDIA"
+finance_symbol = "NVDA"
+
+[[instrument]]
+isin = "US6792951054"
+name = "Okta Inc"
+finance_symbol = "OKTA"
+
+[[instrument]]
+isin = "US69608A1088"
+name = "Palantir Technologies"
+finance_symbol = "PLTR"
+
+[[instrument]]
+isin = "US6974351057"
+name = "Palo Alto Networks"
+finance_symbol = "PANW"
+
+[[instrument]]
+isin = "US70450Y1038"
+name = "PayPal Holdings"
+finance_symbol = "PYPL"
+
+[[instrument]]
+isin = "US7475251036"
+name = "Qualcomm"
+finance_symbol = "QCOM"
+
+[[instrument]]
+isin = "US8030542042"
+name = "SAP ADR"
+finance_symbol = "SAP"
+
+[[instrument]]
+isin = "US8334451098"
+name = "Snowflake A"
+finance_symbol = "SNOW"
+
+[[instrument]]
+isin = "US8740391003"
+name = "Taiwan Semiconductor Manufact. ADR"
+finance_symbol = "TSM"
+
+[[instrument]]
+isin = "US88160R1014"
+name = "Tesla"
+finance_symbol = "TSLA"
+
+[[instrument]]
+isin = "US8969452015"
+name = "Tripadvisor"
+finance_symbol = "TRIP"
+
+[[instrument]]
+isin = "US91324P1021"
+name = "UnitedHealth Group"
+finance_symbol = "UNH"
+
+[[instrument]]
+isin = "US9224751084"
+name = "Veeva System"
+finance_symbol = "VEEV"
+
+[[instrument]]
+isin = "US92826C8394"
+name = "Visa"
+finance_symbol = "V"
+
+[[instrument]]
+isin = "US98980G1022"
+name = "Zscaler"
+finance_symbol = "ZS"

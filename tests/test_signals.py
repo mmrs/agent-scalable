@@ -10,9 +10,9 @@ from pathlib import Path
 import helpers
 from helpers import AAPL, config
 
-import signals as sig
-import state as state_mod
-from normalize import Holding, Portfolio, WatchItem
+from engine import signals as sig
+from engine import state as state_mod
+from broker.normalize import Holding, Portfolio, WatchItem
 
 
 def holding(isin=AAPL, *, qty=10.0, price=110.0, avg=100.0, name="Test Co"):
@@ -123,7 +123,7 @@ class TestRealertGate(unittest.TestCase):
         self.tmp.cleanup()
 
     def _state(self):
-        st = state_mod.State(self.dir / "state.json")
+        st = state_mod.State(self.dir / "alert_state.json")
         st.is_new = False   # skip baseline seeding
         return st
 
@@ -176,7 +176,7 @@ verdict.sell_realert_down_pct = 5.0
 
     def test_seeding_records_without_emitting(self):
         ctx = context(holdings=[holding(price=130.0)])
-        st = state_mod.State(self.dir / "state.json")  # is_new True
+        st = state_mod.State(self.dir / "alert_state.json")  # is_new True
         self.assertEqual(sig.apply_cooldowns(sig.evaluate(ctx), st, ctx.cfg), [])
 
 

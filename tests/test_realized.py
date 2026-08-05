@@ -7,8 +7,8 @@ from datetime import date
 
 import helpers
 
-import realized
-import transactions as txmod
+from engine import realized
+from engine import transactions as txmod
 
 
 def T(kind, when, qty, amount, isin="X", name="X"):
@@ -83,7 +83,7 @@ class TestAggregation(unittest.TestCase):
 
 class TestAgainstFixture(unittest.TestCase):
     def test_fetch_and_compute_end_to_end(self):
-        import sc_client
+        from broker import sc_client
 
         cfg = helpers.config()
         client = sc_client.ScClient(cfg, fixture_dir=helpers.FIXTURES)

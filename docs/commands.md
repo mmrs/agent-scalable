@@ -36,47 +36,48 @@ and how far the holding is from the line that matters.
 ## `report`
 
 ```bash
-./sc-agent report
-./sc-agent report --with-news
-./sc-agent report --no-open
+./sc-agent report                         # every report: type, latest file
+./sc-agent report list                    # same as above, explicit
+
+./sc-agent report portfolio               # today's HTML brief
+./sc-agent report portfolio --with-news   # + news/earnings dates from data/narrative.json
+./sc-agent report portfolio --no-open     # write the file, skip the browser
+
+./sc-agent report pnl                     # realized profit/loss
+./sc-agent report pnl --no-open
+
+./sc-agent report market                  # fresh market brief — costs real Claude usage
+./sc-agent report market --no-open        # and can take a few minutes; see below
 ```
 
-Builds an HTML portfolio brief in `output/` and opens it in the browser. The report
-includes all holdings (logo, avg cost, current price, P/L, verdict), a "what to look
-at" section listing SELL/BUY candidates, and the watchlist.
+One command builds every report. Bare `report` (or `report list`) shows all three
+types with their most recent file — nothing is built until you name one.
 
-`--with-news` adds news and earnings dates per holding from `data/narrative.json`,
-which is written by the `/portfolio-report` Claude skill. Without `--with-news` the
-report is fully offline.
+**`portfolio`** — an HTML brief in `output/`: all holdings (logo, avg cost, current
+price, P/L, verdict), a "what to look at" section listing SELL/BUY candidates, and
+the watchlist. `--with-news` adds news and earnings dates per holding from
+`data/narrative.json`, written by the `/portfolio-report` Claude skill — without it
+the report is fully offline. Deterministic Python, `scripts/reports/render_report.py`.
 
-`--no-open` writes the file but does not launch the browser.
+**`pnl`** — an interactive realized profit/loss report from your transaction
+history: monthly/yearly toggle, a bar chart overlaid with a cumulative P/L line,
+date-range pickers, sortable by-period and by-instrument tables. FIFO with fees
+included; current unsold holdings are excluded (realized P/L only). Deterministic
+Python, entirely offline, `scripts/reports/render_pnl.py`.
 
----
+**`market`** — indices, mega-caps, "what's moving", watchlist news, sentiment, and
+upcoming watchlist earnings. Unlike the other two this is **not deterministic
+Python** — it runs the `/market-report` Claude skill's live web research headlessly
+(`claude -p`, the same mechanism the [Telegram bot](bot.md) uses), so every run
+costs real Claude usage and can take a few minutes. Refuses under `--offline` —
+there's no way to fake live market research. See `scripts/reports/market_report.py` and
+`[report.market]` in `config/agent.toml` for the timeout and allowed tools.
 
-## `pnl`
-
-```bash
-./sc-agent pnl
-./sc-agent pnl --no-open
-```
-
-Builds an interactive realized profit/loss report from your transaction history and
-opens it in the browser. The report features:
-
-- Monthly and yearly view with a toggle
-- A bar chart (period gain) overlaid with a cumulative P/L line
-- Date-range pickers defaulting to the last two years
-- Sortable by-period and by-instrument tables
-
-Gains are computed FIFO with fees included. Current, unsold holdings are excluded —
-this is realized P/L only. The report is built entirely offline from the broker's
-transaction history; no estimation or rounding is performed.
+`--no-open` writes the file but does not launch the browser, for all three types.
 
 ---
 
 ## `monitor`
-
-### Single cycle
 
 ```bash
 ./sc-agent monitor
@@ -85,30 +86,66 @@ transaction history; no estimation or rounding is performed.
 ./sc-agent monitor --reset    # forget past alerts; re-fire all current SELL/BUY
 ```
 
-Runs one monitoring cycle: fetches the portfolio, evaluates verdicts, fires alerts
-for any holding that crossed a threshold and has moved enough since the last alert.
-This is what the scheduler runs on every tick.
+Runs one P&L monitoring cycle: fetches the portfolio, evaluates verdicts, fires
+alerts for any holding that crossed a threshold and has moved enough since the
+last alert. This is what the `pnl` bot runs on every tick — see `./sc-agent bot`
+below to schedule it.
 
 `--reset` clears the cooldown state and immediately re-alerts everything that
 currently crosses a threshold. Useful after a config change where you want to see
 the effect straight away.
 
-### Scheduling
+---
+
+## `chat`
 
 ```bash
-./sc-agent monitor --start    # install LaunchAgent (macOS) or cron entry (Linux)
-./sc-agent monitor --stop     # remove it
-./sc-agent monitor --status   # is it running? show last log lines
+./sc-agent chat    # foreground; Ctrl-C to stop
 ```
 
-The interval is `monitor.interval_minutes` in `config/agent.toml`. Change it there
-and re-run `--start` to apply.
+Two-way Telegram Q&A — you message it, it answers, using the same `./sc-agent`
+figures as every other command. Never runs `sc` itself. See
+[Telegram bot](bot.md) for the backend, safety model, and audit log. Run as a
+background service with `./sc-agent bot telegram start`.
 
-Logs stream to `data/monitor.log`:
+---
+
+## `earnings`
 
 ```bash
-tail -f data/monitor.log
+./sc-agent earnings
+./sc-agent earnings --force    # run even if earnings.enabled is false
+./sc-agent earnings --quiet
 ```
+
+No LLM: checks your held and watched tickers for two things — does it report
+earnings today (or tomorrow, for a run past `earnings.tomorrow_from`), and how
+did it move on the last trading day — and delivers a short card per name through
+the same alert channels the monitor uses. See [Earnings digest](earnings.md).
+Run as a scheduled service with `./sc-agent bot calendar start` — weekdays only,
+at `earnings.times`.
+
+---
+
+## `bot`
+
+```bash
+./sc-agent bot                          # every registered bot: shape, enabled, running, log tail
+./sc-agent bot list                     # same as above, explicit
+
+./sc-agent bot <name>                   # that bot's status (name: pnl | telegram | calendar)
+./sc-agent bot <name> start
+./sc-agent bot <name> stop
+./sc-agent bot <name> status
+
+./sc-agent bot all start                # start every bot that's enabled in config
+./sc-agent bot all stop                 # stop everything
+```
+
+One command manages every bot: `pnl` (the P&L monitor, `./sc-agent monitor` on a
+schedule), `telegram` (the chat bot, `./sc-agent chat` as a background service),
+and `calendar` (the earnings digest, `./sc-agent earnings` at `earnings.times`).
+See [Scheduling](scheduling.md).
 
 ---
 
@@ -122,7 +159,7 @@ tail -f data/monitor.log
 
 Ends the Scalable Capital session. Asks for confirmation unless `--yes` is passed.
 
-`--purge` also removes `data/snapshots/` and `data/state.json`. Reports and alert
+`--purge` also removes `data/snapshots/` and `data/alert_state.json`. Reports and alert
 logs in `output/` are always kept.
 
 After logging out, use `--offline` until you log in again yourself:

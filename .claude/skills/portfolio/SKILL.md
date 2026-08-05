@@ -14,7 +14,7 @@ explain it — never to compute a figure yourself.
 |---|---|
 | Where do I stand? | `./sc-agent status` |
 | Why this verdict? How far from the line? | `./sc-agent why TICKER` |
-| A full HTML brief (numbers only) | `./sc-agent report` |
+| A full HTML brief (numbers only) | `./sc-agent report portfolio` |
 | A brief with news + earnings dates | invoke the `portfolio-report` skill |
 
 `why` is the important one: for a holding it prints the average cost, current price,

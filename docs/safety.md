@@ -20,7 +20,7 @@ at the CLI configuration level, independently of the login flag.
 
 ### Layer 3 — `sc_client.py` allowlist and denylist
 
-`scripts/sc_client.py` is the only module that shells out to `sc`. Before spawning
+`scripts/broker/sc_client.py` is the only module that shells out to `sc`. Before spawning
 any subprocess it checks the requested command against two lists in `config/agent.toml`:
 
 - `denied_commands` — checked first; takes precedence unconditionally. `broker trade`,

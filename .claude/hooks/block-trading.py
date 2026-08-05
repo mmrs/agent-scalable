@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Refuse any shell command that could place, cancel or authorise a trade.
 
-`scripts/sc_client.py` already makes trading unreachable *through the agent*.
+`scripts/broker/sc_client.py` already makes trading unreachable *through the agent*.
 This closes the other door: a shell command that skips the agent entirely.
 Permission globs match a command's prefix, so `sc broker trade buy` is caught
 but `cd /tmp && sc broker trade buy` is not. A hook sees the whole string, in

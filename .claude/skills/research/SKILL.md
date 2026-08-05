@@ -35,7 +35,7 @@ If the question is about *the user's own* holdings ("any news on my stuff", "wha
 moving in my portfolio"), get the ticker set fresh — never guess what they hold:
 
 ```bash
-./sc-agent report --no-open
+./sc-agent report portfolio --no-open
 ```
 
 Then read the newest `data/snapshots/*.json` and use its `holdings` / `watchlist`

@@ -77,11 +77,11 @@ days  = ["mon", "tue", "wed", "thu", "fri"]
 
 ```toml
 [monitor]
-interval_minutes        = 1     # how often launchd/cron fires
+interval_minutes        = 1     # how often the cron entry fires
 snapshot_retention_days = 90
 ```
 
-Change `interval_minutes` and re-run `./sc-agent monitor --start` to apply.
+Change `interval_minutes` and re-run `./sc-agent bot pnl start` to apply.
 
 ### `[verdict]`
 
@@ -142,19 +142,83 @@ TELEGRAM_CHAT_ID   = "123456789"
 
 See [Alerts](alerts.md) for setup instructions.
 
+### `[chat]`
+
+```toml
+[chat]
+enabled                = true
+backend                = "claude"          # "claude" (default) | "ollama" (not wired yet)
+model                  = "claude-haiku-4-5-20251001"
+redact                 = true              # omit euro amounts + share counts in replies
+format                 = "html"            # "html" → bold/links rendered | "plain" → flat text
+header                 = true              # prepend the checked "Mode: … · Model: …" line
+header_cache_seconds   = 300               # re-check the session mode at most this often
+expire_replies_after_seconds = 7200        # >0 → bot deletes its own reply after N seconds (0 = keep)
+audit                  = true              # log every question + answer to data/bot_audit.log
+poll_timeout_seconds   = 30
+answer_timeout_seconds = 120
+reply_timeout_seconds  = 10
+error_backoff_seconds  = 5
+
+[chat.claude]
+command    = "claude"
+extra_args = ["--allowedTools", "Bash", "Read", "Glob", "Grep", "Skill", "WebSearch", "WebFetch"]
+```
+
+See [Telegram bot](bot.md) for the backend model, safety chain, and audit log.
+
+### `[earnings]`
+
+```toml
+[earnings]
+enabled          = true
+times            = ["07:30", "15:15", "22:15"]  # Berlin local — heads-up, pre-US-open, post-US-close
+days             = ["mon", "tue", "wed", "thu", "fri"]   # cron day-of-week; weekends never fire
+tomorrow_from    = "23:45"                # a run at/after this checks TOMORROW's calendar;
+                                          # before it, today's. Every shipped time is before
+                                          # it, so all three runs evaluate today — see
+                                          # Earnings digest
+timeout_seconds  = 8
+min_request_interval_seconds = 1.1       # paces Finnhub calls under its free-tier rate limit
+move_alert_pct   = 0.0                   # only card a move whose |%| ≥ this
+watchlist        = true
+
+[earnings.source]
+base_url      = "https://finnhub.io/api/v1"
+quote_path    = "/quote?symbol={symbol}"
+earnings_path = "/calendar/earnings?from={from_date}&to={to_date}&symbol={symbol}"
+```
+
+Requires a free `FINNHUB_API_KEY` in `config/secrets.toml`. Delivery is gated the
+same way as SELL/BUY — add `"earnings"` to `alerts.<channel>.kinds` to receive it.
+See [Earnings digest](earnings.md).
+
 ### `[report]`
 
 ```toml
 [report]
 output_dir             = "output"
-filename_format        = "%Y%m%d - Portfolio Brief.html"
-pnl_format             = "%Y%m%d - Realized P&L.html"
+filename_format        = "%Y%m%d - Portfolio Brief.html"        # ./sc-agent report portfolio
+market_report_format   = "%Y%m%d - Daily Stock Report.html"     # ./sc-agent report market
+pnl_format             = "%Y%m%d - Realized P&L.html"           # ./sc-agent report pnl
+alerts_dir             = "output/alerts"
 open_in_browser        = true
+watchlist_shown        = true
+max_news_per_holding   = 2         # used by the /portfolio-report skill
 logos_enabled          = true
 logo_url_template      = "https://assets.parqet.com/logos/isin/{isin}"
 logo_timeout_seconds   = 6
-logo_max_bytes         = 262144   # refuse logos larger than 256 KB
+logo_max_bytes         = 262144    # refuse logos larger than 256 KB
+
+[report.market]
+timeout_seconds = 300              # headless Claude run for `report market` — web
+                                    # research takes longer than a chat answer
+extra_args = ["--allowedTools", "Bash", "Read", "Glob", "Grep", "Skill",
+              "WebSearch", "WebFetch", "Write"]
 ```
+
+`[report.market]` config is used only by `./sc-agent report market`
+(`scripts/reports/market_report.py`) — see [Commands](commands.md#report).
 
 ---
 
@@ -175,7 +239,16 @@ verdict.buy_dip_pct     = -25.0
 isin = "US0231351067"
 name = "Amazon"
 mute = true   # still shown in reports, never alerts
+
+[[instrument]]
+isin           = "CA82509L1076"
+name           = "Shopify"
+finance_symbol = "SHOP"   # sc broker holdings/watchlist return no ticker at all,
+                          # so this is the only way the earnings bot checks an instrument
 ```
 
 `mute = true` suppresses alerts for a holding entirely. It still appears in every
 report and still gets a verdict — the verdict is just never delivered.
+
+`finance_symbol` is used only by the [earnings digest](earnings.md), to resolve an
+instrument to a finance-API (Finnhub) symbol.

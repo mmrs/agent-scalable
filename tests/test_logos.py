@@ -8,7 +8,7 @@ import unittest
 import helpers
 from helpers import AAPL, config
 
-import logos
+from market import logos
 
 
 class TestFallback(unittest.TestCase):

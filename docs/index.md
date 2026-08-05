@@ -37,8 +37,9 @@ portfolio-aware alerts based on your own entry prices.
 | [Commands](commands.md) | Every CLI command with examples and flags |
 | [Alerts](alerts.md) | macOS banners, Telegram bot setup, privacy model |
 | [Telegram bot](bot.md) | Two-way Telegram Q&A, answered by Claude Code under the project's skills and rules |
+| [Earnings digest](earnings.md) | Who reports today/tomorrow + last trading day's move, no LLM |
 | [Usage stats](usage.md) | Per-day tally of the cli / api / http calls the agent makes, per feature and in total |
-| [Scheduling](scheduling.md) | Automated intraday monitoring on macOS (launchd) and Linux/WSL (cron) |
+| [Scheduling](scheduling.md) | How every bot (pnl, telegram, calendar) gets started, stopped, and scheduled on macOS and Linux/WSL |
 | [Safety Model](safety.md) | How trading and login are blocked — the full trust chain |
 | [Architecture](architecture.md) | Codebase tour, module responsibilities, design decisions |
 | [Contributing](contributing.md) | Development setup, running tests, fixture generation, PR conventions |
@@ -52,7 +53,8 @@ portfolio-aware alerts based on your own entry prices.
 
 ```
 sc-agent            ← CLI entry point (one file, no install)
-scripts/            ← all logic; every module is independently testable
+scripts/            ← all logic, grouped by domain: core, broker, engine,
+                      market, chat, reports, runners (see Architecture)
 config/agent.toml   ← single source of truth for every tunable
 config/secrets.toml ← credentials only (git-ignored; see secrets.toml.example)
 tests/              ← stdlib unittest; fixtures are synthetic, no real data

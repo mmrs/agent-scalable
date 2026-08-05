@@ -8,8 +8,8 @@ from unittest import mock
 
 import helpers
 
-import alerts as alerts_mod
-from signals import Verdict
+from chat import alerts as alerts_mod
+from engine.signals import Verdict
 
 
 def sell_verdict(ticker="AAPL", pnl=11.0):
@@ -32,6 +32,30 @@ def buy_verdict(ticker="NVDA", pnl=-16.0):
         toward="past the buy line",
         headline="40 shares, down €760 (-16%) — could average down.",
     )
+
+
+class _FakeEarningsHit:
+    """Duck-typed like earnings.EarningsHit — see Alert.from_earnings."""
+
+    def __init__(self, *, name="Apple Inc", ticker="AAPL", horizon="today",
+                is_estimate=False, change_pct=2.5, held=True, reported=False,
+                eps_estimate=None, eps_actual=None, price=None, prev_price=None,
+                price_lookback_days=1, currency="EUR", portfolio_pnl_pct=None):
+        self.name = name
+        self.ticker = ticker
+        self.subject = f"{name} ({ticker})"
+        self.horizon = horizon
+        self.is_estimate = is_estimate
+        self.change_pct = change_pct
+        self.held = held
+        self.reported = reported
+        self.eps_estimate = eps_estimate
+        self.eps_actual = eps_actual
+        self.price = price
+        self.prev_price = prev_price
+        self.price_lookback_days = price_lookback_days
+        self.currency = currency
+        self.portfolio_pnl_pct = portfolio_pnl_pct
 
 
 def cfg_with(*, macos=None, telegram=None,
@@ -69,6 +93,153 @@ class TestPayload(unittest.TestCase):
         self.assertEqual(a.kind, "buy")
         self.assertIn("BUY", a.title)
         self.assertIn("NVDA", a.title)
+
+    def test_earnings_today_says_today_not_tomorrow(self):
+        a = alerts_mod.Alert.from_earnings(_FakeEarningsHit(horizon="today"), self.cfg)
+        self.assertIn("today", a.title.lower())
+        self.assertIn("Reports today", a.body)
+        self.assertNotIn("tomorrow", a.body.lower())
+
+    def test_earnings_tomorrow_says_tomorrow_not_today(self):
+        a = alerts_mod.Alert.from_earnings(_FakeEarningsHit(horizon="tomorrow"), self.cfg)
+        self.assertIn("tomorrow", a.title.lower())
+        self.assertIn("Reports tomorrow", a.body)
+        self.assertNotIn("reports today", a.body.lower())
+
+    def test_pending_report_shows_hourglass(self):
+        a = alerts_mod.Alert.from_earnings(_FakeEarningsHit(reported=False), self.cfg)
+        self.assertIn("⏳", a.title)
+        self.assertNotIn("✅", a.title)
+
+    def test_published_report_shows_checkmark(self):
+        a = alerts_mod.Alert.from_earnings(_FakeEarningsHit(reported=True), self.cfg)
+        self.assertIn("✅", a.title)
+        self.assertNotIn("⏳", a.title)
+
+    def test_pending_report_uses_present_tense(self):
+        """'Reports today' reads as still-upcoming — must not be paired with
+        an actual EPS figure (that's only known once it's already out)."""
+        a = alerts_mod.Alert.from_earnings(_FakeEarningsHit(reported=False, horizon="today"),
+                                           self.cfg)
+        self.assertIn("Reports today", a.body)
+        self.assertNotIn("Reported today", a.body)
+
+    def test_published_report_uses_past_tense(self):
+        a = alerts_mod.Alert.from_earnings(_FakeEarningsHit(reported=True, horizon="today"),
+                                           self.cfg)
+        self.assertIn("Reported today", a.body)
+        self.assertNotIn("Reports today", a.body)
+
+    def test_status_marker_is_in_the_body_not_only_the_title(self):
+        """`_telegram_earnings_text` never reads `title` — a marker parked
+        only there would silently never reach Telegram."""
+        a = alerts_mod.Alert.from_earnings(_FakeEarningsHit(reported=True), self.cfg)
+        self.assertIn("✅", a.body)
+
+    def test_eps_estimate_only_line_omits_actual(self):
+        a = alerts_mod.Alert.from_earnings(
+            _FakeEarningsHit(reported=False, eps_estimate=4.0, eps_actual=None), self.cfg)
+        self.assertIn("EPS estimate", a.body)
+        self.assertIn("4.00", a.body)
+        self.assertNotIn("actual", a.body)
+
+    def test_eps_actual_shown_once_reported(self):
+        a = alerts_mod.Alert.from_earnings(
+            _FakeEarningsHit(reported=True, eps_estimate=4.0, eps_actual=4.3), self.cfg)
+        self.assertIn("actual", a.body)
+        self.assertIn("4.30", a.body)
+
+    def test_eps_actual_withheld_even_if_set_when_not_reported(self):
+        """Belt-and-suspenders: `reported` is the single gate for showing the
+        actual figure, even if a caller somehow set eps_actual without it."""
+        a = alerts_mod.Alert.from_earnings(
+            _FakeEarningsHit(reported=False, eps_estimate=4.0, eps_actual=4.3), self.cfg)
+        self.assertNotIn("actual", a.body)
+
+    def test_no_eps_data_omits_the_eps_line(self):
+        a = alerts_mod.Alert.from_earnings(
+            _FakeEarningsHit(eps_estimate=None, eps_actual=None), self.cfg)
+        self.assertNotIn("EPS", a.body)
+
+    def test_price_line_shows_both_prices_and_lookback_offset(self):
+        a = alerts_mod.Alert.from_earnings(
+            _FakeEarningsHit(price=123.45, prev_price=120.10, price_lookback_days=1,
+                             currency="EUR"), self.cfg)
+        self.assertIn("123.45", a.body)
+        self.assertIn("120.10", a.body)
+        self.assertIn("-1", a.body)
+
+    def test_missing_prev_price_omits_the_price_line(self):
+        a = alerts_mod.Alert.from_earnings(
+            _FakeEarningsHit(price=123.45, prev_price=None), self.cfg)
+        self.assertNotIn("123.45", a.body)
+
+    def test_portfolio_pnl_line_present_when_set(self):
+        a = alerts_mod.Alert.from_earnings(
+            _FakeEarningsHit(portfolio_pnl_pct=10.0), self.cfg)
+        self.assertIn("Portfolio", a.body)
+        self.assertIn("+10.0%", a.body)
+
+    def test_portfolio_pnl_line_absent_when_none(self):
+        a = alerts_mod.Alert.from_earnings(
+            _FakeEarningsHit(portfolio_pnl_pct=None), self.cfg)
+        self.assertNotIn("Portfolio", a.body)
+
+
+class TestEarningsTelegramPrivacy(unittest.TestCase):
+    """The richer earnings card still carries only price and percentages —
+    never an absolute money amount or a share count — on the Telegram relay."""
+
+    def setUp(self):
+        self.cfg = helpers.config()
+
+    def test_full_card_carries_no_share_count_or_bought_language(self):
+        hit = _FakeEarningsHit(reported=True, eps_estimate=4.0, eps_actual=4.3,
+                               price=123.45, prev_price=120.10, price_lookback_days=1,
+                               currency="EUR", portfolio_pnl_pct=10.0)
+        text = alerts_mod.Alert.from_earnings(hit, self.cfg).telegram_text()
+        lowered = text.lower()
+        for leak in ["share", "bought", "quantity"]:
+            self.assertNotIn(leak, lowered, f"leaked {leak!r} into {text!r}")
+
+    def test_status_marker_reaches_telegram_for_both_states(self):
+        pending = alerts_mod.Alert.from_earnings(_FakeEarningsHit(reported=False), self.cfg)
+        published = alerts_mod.Alert.from_earnings(_FakeEarningsHit(reported=True), self.cfg)
+        self.assertIn("⏳", pending.telegram_text())
+        self.assertNotIn("✅", pending.telegram_text())
+        self.assertIn("✅", published.telegram_text())
+        self.assertNotIn("⏳", published.telegram_text())
+
+    def test_numbers_are_bold_on_telegram(self):
+        hit = _FakeEarningsHit(reported=True, eps_estimate=4.0, eps_actual=4.3,
+                               price=123.45, prev_price=120.10, price_lookback_days=1,
+                               currency="EUR", portfolio_pnl_pct=10.0)
+        text = alerts_mod.Alert.from_earnings(hit, self.cfg).telegram_text()
+        for number in ["123.45", "120.10", "+4.00", "+4.30", "+10.0%"]:
+            self.assertIn(f"<b>{number}</b>", text, f"{number!r} not bolded in {text!r}")
+
+    def test_move_percentage_is_bold_on_telegram(self):
+        hit = _FakeEarningsHit(change_pct=2.5)
+        text = alerts_mod.Alert.from_earnings(hit, self.cfg).telegram_text()
+        self.assertIn("<b>+2.5%</b>", text)
+
+    def test_plain_macos_body_has_no_html_tags(self):
+        """The macOS card is plain text — HTML markup there would show up as
+        literal '<b>' in the notification instead of being rendered."""
+        hit = _FakeEarningsHit(reported=True, eps_estimate=4.0, eps_actual=4.3,
+                               price=123.45, prev_price=120.10, portfolio_pnl_pct=10.0)
+        a = alerts_mod.Alert.from_earnings(hit, self.cfg)
+        self.assertNotIn("<b>", a.body)
+        self.assertNotIn("<", a.body)
+
+    def test_price_and_pnl_percentage_are_present_not_redacted(self):
+        """Unlike SELL/BUY money amounts, price and PnL% are explicitly
+        allowed on the earnings card — same policy already applied to
+        SELL/BUY telegram cards elsewhere in this file."""
+        hit = _FakeEarningsHit(price=123.45, prev_price=120.10, portfolio_pnl_pct=10.0)
+        text = alerts_mod.Alert.from_earnings(hit, self.cfg).telegram_text()
+        self.assertIn("123.45", text)
+        self.assertIn("+10.0%", text)
 
 
 class TestPrivacy(unittest.TestCase):
@@ -222,7 +393,7 @@ class TestTelegramChannel(unittest.TestCase):
     def test_posts_to_send_message_with_html(self):
         cfg = cfg_with(telegram=True, tg_token="TOK", tg_chat="555")
         alert = alerts_mod.Alert.from_verdict(sell_verdict(), cfg)
-        with mock.patch("telegram_api.urllib.request.urlopen", _fake_tg_urlopen()) as urlopen:
+        with mock.patch("chat.telegram_api.urllib.request.urlopen", _fake_tg_urlopen()) as urlopen:
             alerts_mod.TelegramChannel().deliver(alert, cfg)
             req = urlopen.call_args[0][0]
             self.assertIn("/botTOK/sendMessage", req.full_url)
@@ -233,7 +404,7 @@ class TestTelegramChannel(unittest.TestCase):
     def test_ok_true_is_silent(self):
         cfg = cfg_with(telegram=True)
         alert = alerts_mod.Alert.from_verdict(sell_verdict(), cfg)
-        with mock.patch("telegram_api.urllib.request.urlopen", _fake_tg_urlopen()), \
+        with mock.patch("chat.telegram_api.urllib.request.urlopen", _fake_tg_urlopen()), \
              mock.patch("builtins.print") as printed:
             alerts_mod.TelegramChannel().deliver(alert, cfg)
             self.assertFalse(printed.called)
@@ -242,7 +413,7 @@ class TestTelegramChannel(unittest.TestCase):
         cfg = cfg_with(telegram=True)
         alert = alerts_mod.Alert.from_verdict(sell_verdict(), cfg)
         body = '{"ok":false,"error_code":403,"description":"bot was blocked by the user"}'
-        with mock.patch("telegram_api.urllib.request.urlopen", _fake_tg_urlopen(body)), \
+        with mock.patch("chat.telegram_api.urllib.request.urlopen", _fake_tg_urlopen(body)), \
              mock.patch("builtins.print") as printed:
             alerts_mod.TelegramChannel().deliver(alert, cfg)
             logged = " ".join(str(c.args[0]) for c in printed.call_args_list)
@@ -252,7 +423,7 @@ class TestTelegramChannel(unittest.TestCase):
     def test_skips_when_creds_missing(self):
         cfg = cfg_with(telegram=True, tg_token="")
         alert = alerts_mod.Alert.from_verdict(sell_verdict(), cfg)
-        with mock.patch("telegram_api.urllib.request.urlopen") as urlopen:
+        with mock.patch("chat.telegram_api.urllib.request.urlopen") as urlopen:
             alerts_mod.TelegramChannel().deliver(alert, cfg)
             self.assertFalse(urlopen.called)
 
@@ -289,8 +460,8 @@ class TestMacChannel(unittest.TestCase):
 
     def test_falls_back_to_osascript_when_terminal_notifier_absent(self):
         alert = alerts_mod.Alert.from_verdict(sell_verdict(), self.cfg)
-        with mock.patch("alerts.shutil.which", return_value=None), \
-             mock.patch("alerts.subprocess.run") as run:
+        with mock.patch("chat.alerts.shutil.which", return_value=None), \
+             mock.patch("chat.alerts.subprocess.run") as run:
             alerts_mod.MacChannel().deliver(alert, self.cfg)
             args = run.call_args[0][0]
             self.assertEqual(args[0], "osascript")
@@ -298,8 +469,8 @@ class TestMacChannel(unittest.TestCase):
     def test_uses_terminal_notifier_with_open_link(self):
         link = Path(self.cfg.project_root) / "output" / "alerts" / "2026-07-31.md"
         alert = alerts_mod.Alert.from_verdict(sell_verdict(), self.cfg, link=link)
-        with mock.patch("alerts.shutil.which", return_value="/usr/local/bin/terminal-notifier"), \
-             mock.patch("alerts.subprocess.run") as run:
+        with mock.patch("chat.alerts.shutil.which", return_value="/usr/local/bin/terminal-notifier"), \
+             mock.patch("chat.alerts.subprocess.run") as run:
             alerts_mod.MacChannel().deliver(alert, self.cfg)
             args = run.call_args[0][0]
             self.assertIn("-open", args)
@@ -307,8 +478,8 @@ class TestMacChannel(unittest.TestCase):
 
     def test_terminal_notifier_passes_configured_sound(self):
         alert = alerts_mod.Alert.from_verdict(sell_verdict(), self.cfg)
-        with mock.patch("alerts.shutil.which", return_value="/usr/local/bin/terminal-notifier"), \
-             mock.patch("alerts.subprocess.run") as run:
+        with mock.patch("chat.alerts.shutil.which", return_value="/usr/local/bin/terminal-notifier"), \
+             mock.patch("chat.alerts.subprocess.run") as run:
             alerts_mod.MacChannel().deliver(alert, self.cfg)
             args = run.call_args[0][0]
             self.assertIn("-sound", args)
@@ -318,15 +489,15 @@ class TestMacChannel(unittest.TestCase):
     def test_empty_sound_stays_silent(self):
         self.cfg._raw.setdefault("alerts", {}).setdefault("macos", {})["sound"] = ""
         alert = alerts_mod.Alert.from_verdict(sell_verdict(), self.cfg)
-        with mock.patch("alerts.shutil.which", return_value="/usr/local/bin/terminal-notifier"), \
-             mock.patch("alerts.subprocess.run") as run:
+        with mock.patch("chat.alerts.shutil.which", return_value="/usr/local/bin/terminal-notifier"), \
+             mock.patch("chat.alerts.subprocess.run") as run:
             alerts_mod.MacChannel().deliver(alert, self.cfg)
             self.assertNotIn("-sound", run.call_args[0][0])
 
     def test_osascript_fallback_includes_sound(self):
         alert = alerts_mod.Alert.from_verdict(sell_verdict(), self.cfg)
-        with mock.patch("alerts.shutil.which", return_value=None), \
-             mock.patch("alerts.subprocess.run") as run:
+        with mock.patch("chat.alerts.shutil.which", return_value=None), \
+             mock.patch("chat.alerts.subprocess.run") as run:
             alerts_mod.MacChannel().deliver(alert, self.cfg)
             script = run.call_args[0][0][-1]
             self.assertIn("sound name", script)

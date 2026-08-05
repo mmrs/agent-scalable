@@ -67,7 +67,7 @@ class TestDoesNotOverBlock(unittest.TestCase):
         "sc whoami --json",
         "sc broker holdings --json && echo done",
         "./sc-agent status",
-        "./sc-agent report --no-open",
+        "./sc-agent report portfolio --no-open",
         "./sc-agent logout",                       # the user's own escape hatch
         "python3 -m unittest discover tests",
         'git commit -m "cancel the old buy logic"',  # the words, but no `sc`

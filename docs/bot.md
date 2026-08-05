@@ -29,7 +29,7 @@ There is nothing to re-implement, and no way for the bot to place an order.
 - **Easy to swap.** Change `chat.model` to use a different model, or
   `chat.backend` to use a different brain, with no code change.
 - **Ollama (future).** A free, local `ollama` backend is stubbed in
-  `scripts/chat_backends.py`. It refuses to answer until it has a read-only tool
+  `scripts/chat/chat_backends.py`. It refuses to answer until it has a read-only tool
   loop, because a local model with no access to `./sc-agent` would have to invent
   numbers — which [rule 3](safety.md) forbids.
 
@@ -57,6 +57,88 @@ a real brokerage account — so it is deliberately locked down:
 
 ---
 
+## What a reply looks like
+
+Every answer opens with a header block — one fact per line — then a rule, then
+the answer:
+
+```
+🔐 CLI session: READ-ONLY ✅
+🤖 Agent mode: MONITOR — suggests, never trades
+🧠 Model: Haiku 4.5
+──────────────
+🔴 SELL Apple (AAPL) — +26.4% vs your 20% sell line.
+🔎 You bought 5 on 12.01.2025 at EUR 231.60; now EUR 292.70.
+📰 Reuters — Apple guides Q4 above consensus.
+```
+
+- **Two modes, two lines.** They answer different questions and are never merged
+  into one badge: **CLI session** is what your `sc` login is permitted to do at
+  the broker (`READ-ONLY` / `READ-WRITE` / `UNKNOWN` / no session); **agent mode**
+  is what this agent does with that access — `MONITOR`, i.e. it reads and
+  suggests and cannot place an order. See [Modes](safety.md).
+- **The header is built by the bot, not the model.** The session mode comes from
+  `mode.detect()` — the same check `./sc-agent status` prints — so it is a
+  *checked* badge, never an assumed one. A session that cannot be confirmed reads
+  `UNKNOWN ⚠️` — the ⚠️ alone, because the explanation is a standing condition
+  and repeating it on every reply doubles the header to say nothing new; run
+  `./sc-agent status` for the sentence. A fixture run adds
+  `🧪 Data: fixtures — not live`. The model is told not to write its own mode
+  line, and one written anyway is stripped, so the badge can never contradict
+  itself. To keep a burst of questions from re-running `sc whoami` each time, the
+  check is cached for `chat.header_cache_seconds` (default 300).
+- **The model name** is the configured `chat.model`, shortened for a phone
+  (`claude-haiku-4-5-20251001` → `Haiku 4.5`). A non-Claude model id is shown
+  exactly as configured.
+- **Markup.** Replies go out as Telegram HTML. `scripts/chat/telegram_format.py`
+  translates the Markdown the model writes — `**bold**`, `` `code` ``, links,
+  bullets, headings — into the tags Telegram renders, escaping everything else so
+  a stray `<` in an answer stays text. If Telegram ever refuses the markup, the
+  bot immediately resends the same answer flattened to plain text: a formatting
+  bug must not cost you the answer. Set `chat.format = "plain"` to skip the
+  markup entirely.
+- **Emoji** are the model's, guided by the standing prompt in
+  `scripts/chat/chat_backends.py`: at most one per line, and only where it carries
+  meaning (🔴 SELL, 🟢 BUY, ⚪ HOLD, 📈/📉 moves, ⚠️ risk or a muted rule,
+  📅 dates, 📰 news, 💡 takeaway). They match the vocabulary the
+  [alerts](alerts.md) already use, so both halves of the chat read alike.
+
+---
+
+## Self-deleting replies
+
+Off by default. Give `chat.expire_replies_after_seconds` a number and the bot
+deletes **its own** reply that long after sending it — useful if the phone is
+shared, or you'd rather your holdings weren't sitting in a chat history:
+
+```toml
+[chat]
+expire_replies_after_seconds = 300     # replies vanish after 5 minutes
+```
+
+Sent message ids are queued in memory and swept once per poll tick. Three
+honest caveats:
+
+- **Your question stays.** Telegram only lets a bot delete messages *it* sent;
+  a message you typed in a private chat cannot be removed by the bot at all.
+- **Timing is approximate.** The sweep runs per poll tick, so a reply can
+  outlive its TTL by up to `chat.poll_timeout_seconds` (30s). Deletion is also
+  impossible more than 48 hours after sending — Telegram's limit, not ours. A
+  restart drops the queue, so anything pending at that moment simply stays.
+- **Real deletion, unverifiable erasure.** `deleteMessage` removes the message
+  for both sides on every synced device — it is not a "delete for me" — and
+  Telegram's stated behaviour is to drop it server-side. But cloud chats are not
+  end-to-end encrypted (bots cannot use Secret Chats), so Telegram held the
+  plaintext while it existed and erasure is their policy, not something the API
+  proves. A client that has been offline since the deletion may still show a
+  cached copy until it syncs, and notification previews the OS already recorded
+  are untouched. Good against someone picking up your phone later; not a shred.
+- **Your own copies survive.** The full question and answer remain in
+  `data/bot_audit.log` while `chat.audit = true`. Turn that off too if the chat
+  is the only copy you want.
+
+---
+
 ## Audit log
 
 Every message is recorded to `data/bot_audit.log`, one JSON object per line
@@ -66,9 +148,10 @@ Every message is recorded to `data/bot_audit.log`, one JSON object per line
 
 ```json
 {"at":"2026-08-04T12:47:35","backend":"claude","model":"claude-haiku-4-5-20251001",
- "redacted":true,"authorised":true,"chat":"123456789",
+ "redacted":true,"authorised":true,"chat":"123456789","mode":"READ-ONLY",
  "question":"why are you telling me to sell Apple?",
- "answer":"READ-ONLY · MONITOR. Apple is +12.8% ...","delivered":true,
+ "answer":"🔐 CLI session: READ-ONLY ✅\n🤖 Agent mode: MONITOR ...\n🔴 SELL Apple ...",
+ "delivered":true,
  "error":null,"duration_ms":8421,
  "usage":{"tokens_in":1200,"tokens_out":340,"cache_read_tokens":800,
           "cost_usd":0.0123,"model_turns":3}}
@@ -100,7 +183,8 @@ On a subscription login `cost_usd` is typically `0` (the run is covered by your
 plan, not billed per token) — the token counts are still the meaningful figure
 for watching how much of your plan the bot is using.
 
-> The answer stored is exactly what was sent — so with `chat.redact = true` the
+> The answer stored is what was sent, minus the HTML tags (and with `mode`
+> recording the session badge that went out) — so with `chat.redact = true` the
 > log is redacted too. Set `chat.redact = false` if you want full figures in the
 > audit trail. For tool-level detail (which `sc` reads the model ran to reach a
 > number), the Claude backend also keeps Claude Code's own session transcripts;
@@ -127,18 +211,28 @@ for watching how much of your plan the bot is using.
 4. Run it:
 
    ```bash
-   ./sc-agent bot            # foreground; Ctrl-C to stop
-   ./sc-agent bot --start    # background service (macOS launchd, KeepAlive)
-   ./sc-agent bot --stop
-   ./sc-agent bot --status
+   ./sc-agent chat                    # foreground; Ctrl-C to stop
+   ./sc-agent bot telegram start      # background service (nohup + pidfile,
+   ./sc-agent bot telegram stop       # same on macOS and Linux/WSL)
+   ./sc-agent bot telegram status
    ```
 
-   Logs: `tail -f data/bot.log`. On Linux, run `./sc-agent bot` under systemd or a
-   process manager — the bot is long-running, not a cron job.
+   Logs: `tail -f data/chat.log`. See every bot at once with `./sc-agent bot`.
 
 If a question needs headless permission flags for read-only tools to run
 unattended, add them to `chat.claude.extra_args` — no code change. Keep the
 block-trading hook in place; it denies trades regardless of permission mode.
+
+The standing prompt in `scripts/chat/chat_backends.py` also fixes two failure modes
+worth knowing about, because both produced a useless reply in practice:
+
+- **Routing.** *"What's happening with X"* is the `research` skill, not
+  `portfolio-report` — the report skills build an HTML file and take minutes,
+  which no phone question wants. They are named and ruled out explicitly.
+- **No mid-answer permission.** A headless run has nobody to approve a tool, so
+  the model is told never to ask for one, never to narrate what it is about to
+  do, and never to promise a follow-up: the one reply *is* the answer. If a
+  source or a write is out of reach it says which part it could not get.
 
 ---
 

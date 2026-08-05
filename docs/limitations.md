@@ -9,7 +9,7 @@ do, and where its output should be treated with caution.
 
 **Only works with Scalable Capital via the official `sc` CLI.** The agent has no
 abstraction layer for other brokers. Adapting it to another platform would require
-reimplementing `scripts/sc_client.py` and `scripts/normalize.py` for that broker's
+reimplementing `scripts/broker/sc_client.py` and `scripts/broker/normalize.py` for that broker's
 API shape.
 
 The `sc` CLI is not available on Windows natively. macOS and Linux are the
@@ -63,7 +63,7 @@ not mean you should sell.
 
 ## Realized P/L is not a tax statement
 
-The `./sc-agent pnl` report computes FIFO realized gains from the broker's
+The `./sc-agent report pnl` report computes FIFO realized gains from the broker's
 transaction history. This figure:
 
 - Is not your taxable gain under German law (Abgeltungsteuer applies different
@@ -123,7 +123,8 @@ whatever currency the broker returns — no conversion is performed.
 
 ## No native Windows support
 
-The `sc` CLI is not available for Windows natively, and macOS `launchd` is not
-present there. Windows users should run the agent under **WSL** (Windows
-Subsystem for Linux) — `cron` and the full Linux path work normally inside WSL.
+The `sc` CLI is not available for Windows natively, and native Windows has no
+`cron` or POSIX process model for the resident bot to use. Windows users should
+run the agent under **WSL** (Windows Subsystem for Linux) — `cron` and the full
+scheduling path work normally inside WSL, the same as on macOS or native Linux.
 The agent is not tested on native Windows outside of WSL.

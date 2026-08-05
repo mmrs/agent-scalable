@@ -6,9 +6,9 @@ Claude bot, how many tokens it spent.
 
 | Kind | What it is | Where it's counted |
 |---|---|---|
-| `cli` | a `sc` broker read | [`ScClient.run`](../scripts/sc_client.py) — the one place that shells out to `sc` |
-| `api` | a Claude LLM answer (carries token counts + cost) | [`ClaudeBackend.answer`](../scripts/chat_backends.py) |
-| `http` | an outbound HTTP request (Telegram, logo CDN) | [`telegram_api`](../scripts/telegram_api.py), [`logos`](../scripts/logos.py) |
+| `cli` | a `sc` broker read | [`ScClient.run`](../scripts/broker/sc_client.py) — the one place that shells out to `sc` |
+| `api` | a Claude LLM answer (carries token counts + cost) | [`ClaudeBackend.answer`](../scripts/chat/chat_backends.py) |
+| `http` | an outbound HTTP request (Telegram, logo CDN) | [`telegram_api`](../scripts/chat/telegram_api.py), [`logos`](../scripts/market/logos.py) |
 
 Each call is appended as one JSON line to `data/usage_events.log`, tagged with
 the **feature** that made it — the `sc-agent` subcommand running at the time

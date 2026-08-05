@@ -12,7 +12,7 @@ import unittest
 import helpers
 from helpers import config, client
 
-import sc_client
+from broker import sc_client
 
 
 class TestCannotTrade(unittest.TestCase):
@@ -25,12 +25,34 @@ class TestCannotTrade(unittest.TestCase):
                     c.run(command, isin=helpers.AAPL, amount=100)
 
     def test_write_commands_are_refused(self):
+        """Every command in safety.denied_commands beyond the trade/login
+        cases above — the destructive/mutating ones, not the two additive
+        reads (watchlist add, price-alerts add) the config deliberately
+        allows; see test_additive_write_commands_are_allowed below."""
         c = client()
-        for command in ("broker watchlist add", "broker watchlist remove",
-                        "broker price-alerts add", "broker savings-plans add"):
+        for command in ("broker watchlist remove", "broker price-alerts remove",
+                        "broker savings-plans add", "broker savings-plans remove"):
             with self.subTest(command=command):
                 with self.assertRaises(sc_client.ForbiddenCommand):
                     c.run(command, isin=helpers.AAPL)
+
+    def test_additive_write_commands_are_allowed(self):
+        """`broker watchlist add` / `broker price-alerts add` are a deliberate
+        exception, not an oversight: adding a ticker to the watchlist or
+        setting a price alert isn't a trade and isn't destructive, unlike
+        every other write command here — config/agent.toml's safety.
+        allowed_commands lists them explicitly. This only asserts the
+        config's own allow/deny boundary (a change here is a real change to
+        [safety], which CLAUDE.md reserves for the user to make by hand) —
+        it doesn't exercise a live/fixture call, which would need its own
+        recorded fixture for a command this project never actually runs."""
+        cfg = config()
+        denied = set(cfg.get("safety.denied_commands"))
+        allowed = set(cfg.get("safety.allowed_commands"))
+        for command in ("broker watchlist add", "broker price-alerts add"):
+            with self.subTest(command=command):
+                self.assertNotIn(command, denied)
+                self.assertIn(command, allowed)
 
     def test_unknown_command_is_refused(self):
         with self.assertRaises(sc_client.ForbiddenCommand):
