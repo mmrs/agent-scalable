@@ -16,10 +16,20 @@ There are four kinds, produced by two different bots:
 | `watch` | a watchlist name | its reading moves past `[monitor.watch]`'s band | monitor |
 | `earnings` | either | the name reports today | calendar |
 
-`sell`, `buy` and `watch` all render as the same three-line card — price, current
-reading, previous reading, the change, and the line crossed. Only what the reading
-measures differs: P&L against average cost for a holding, move against the baseline
-price for a watchlist name (see [Configuration](configuration.md#monitor)).
+`sell`, `buy` and `watch` share one card layout — price, current reading, a
+reference to compare it against, and the line crossed — but what fills the
+reference line differs. A holding shows its previous percentage reading
+(`← +6.0%`); a watchlist name has no cost basis for a percentage to mean
+anything against, so it shows the anchor price instead (`← €12.30`, the price
+it last had something to say at), and skips the redundant "change since"
+line a holding card carries below it (see
+[Configuration](configuration.md#monitor)).
+
+Any of the three also carries a 🔺/🔻 marker right after the price on line 1, when
+`[monitor.extremes]` is on and that price is a new high/low since tracking began —
+not a true all-time figure, see [Configuration](configuration.md#monitor). It never
+fires an alert on its own; it only decorates a `sell`/`buy`/`watch` alert that was
+already going out.
 
 ---
 

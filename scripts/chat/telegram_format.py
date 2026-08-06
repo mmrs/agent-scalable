@@ -1,20 +1,10 @@
 """Turning a model's answer into a Telegram message that reads well on a phone.
 
-Telegram understands a small HTML subset — <b>, <i>, <u>, <s>, <code>, <pre>,
-<a> — and nothing else. The model writes CommonMark. Historically the bot
-resolved that mismatch by *flattening* Markdown to plain text (`to_plain_text`),
-so a reply arrived as an unbroken wall of characters with literal markers
-stripped out.
-
-`to_html` does the opposite and better thing: it translates. Escape first, then
-convert the handful of constructs the model actually emits (emphasis, links,
-code, headings, bullets) into the tags Telegram renders. Anything it cannot
-translate is escaped, never passed through — a stray `<` in an answer must not
-become markup, and must not make Telegram reject the whole message.
-
-`to_plain_text` stays as the fallback: if Telegram refuses the HTML for any
-reason, the caller re-sends the same answer flattened, so a formatting problem
-can never cost the user their answer.
+Telegram understands only a small HTML subset (<b>, <i>, <u>, <s>, <code>,
+<pre>, <a>); the model writes CommonMark. `to_html` translates the constructs
+it actually emits into that subset — anything untranslatable is escaped, never
+passed through, so a stray `<` can't become markup or reject the message.
+`to_plain_text` is the fallback if Telegram refuses the HTML.
 """
 
 from __future__ import annotations
@@ -35,14 +25,10 @@ _MD_BULLET = re.compile(r"(?m)^(\s*)[-*+]\s+")
 _MD_QUOTE = re.compile(r"(?m)^\s{0,3}>\s?")
 _MD_RULE = re.compile(r"(?m)^\s{0,3}([-*_])(?:\s*\1){2,}\s*$")
 
-# A mode badge the model wrote itself. The bot prepends a *checked* one, so its
-# guess is redundant at best; dropping it also stops a stale "READ-ONLY" from
-# the model's memory sitting under a header that says otherwise.
-#
-# The line must consist of NOTHING BUT badge vocabulary — mode words, separators,
-# status emoji. An earlier version matched any line that merely *started* with
-# one of those words, which silently ate real answers: "Monitor means the agent
-# only suggests; it never trades." is the reply to a fair question, not a badge.
+# A mode badge the model wrote itself (redundant — the bot prepends a checked
+# one). Matches only a line of PURE badge vocabulary: an earlier version matched
+# any line merely starting with one of these words and ate real answers like
+# "Monitor means the agent only suggests; it never trades."
 _MODE_WORD = r"(?:read[-\s]?only|read[-\s]?write|monitor|auto[-\s]?trade|not logged in|unknown)"
 _BADGE_FILLER = r"[\s·|,:\-–—✅⚠️⛔🔐🤖🧠🧪*_`]*"
 _LEADING_MODE = re.compile(
@@ -128,11 +114,8 @@ def to_plain_text(text: str) -> str:
 
 
 def html_to_plain(text: str) -> str:
-    """Strip the tags `to_html` produced, keeping the link URLs visible.
-
-    Used for the plain-text retry and for the audit log, so what is recorded
-    reads the same as what was sent, minus the markup.
-    """
+    """Strip the tags `to_html` produced, keeping link URLs visible. Used for
+    the plain-text retry and the audit log."""
     if not text:
         return text
     text = re.sub(r'<a href="([^"]+)">(.*?)</a>', r"\2 (\1)", text, flags=re.DOTALL)
@@ -148,11 +131,8 @@ def _tidy(text: str) -> str:
 
 
 def model_label(model: str) -> str:
-    """A phone-sized name for the answering model.
-
-    `claude-haiku-4-5-20251001` → `Haiku 4.5`. Anything that is not a Claude
-    model id is shown exactly as configured rather than guessed at.
-    """
+    """A phone-sized name: `claude-haiku-4-5-20251001` → `Haiku 4.5`. A
+    non-Claude id is shown exactly as configured, never guessed at."""
     raw = (model or "").strip()
     if not raw:
         return "unknown"

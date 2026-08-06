@@ -4,6 +4,7 @@
     ./sc-agent status            how you're doing + SELL/BUY/HOLD per holding
     ./sc-agent why TICKER        the arithmetic behind one holding's verdict
     ./sc-agent monitor           one intraday cycle (what the monitor bot runs)
+    ./sc-agent monitor --seed-extremes   one-time: seed high/low from broker history
     ./sc-agent earnings          who reports today + last-day move, no LLM
     ./sc-agent chat              answer Telegram questions, one foreground run
 
@@ -253,15 +254,9 @@ def cmd_why(args) -> int:
 
 
 def cmd_report(args) -> int:
-    """Build a report, or list the available ones.
-
-    `./sc-agent report` (or `report list`) lists all three types with their
-    latest file. `./sc-agent report <type>` builds a fresh one: `portfolio`
-    (the daily brief) or `pnl` (realized profit/loss) run instantly and
-    offline-safe like every other command here; `market` (indices, news,
-    sentiment, upcoming earnings) runs the /market-report skill via a
-    headless Claude call, so — unlike the other two — it costs real usage and
-    can take a few minutes."""
+    """Build a report, or list the available ones. `portfolio`/`pnl` run
+    instantly and offline-safe; `market` runs the /market-report skill via a
+    headless Claude call, so it costs real usage and can take minutes."""
     report_type = args.type
     if report_type in (None, "list"):
         return _report_fleet(load_config())
@@ -300,7 +295,7 @@ def cmd_monitor(args) -> int:
     cfg, client = resolve(args)
     from runners import monitor
     return monitor.run(cfg, client, force=args.force, quiet=args.quiet,
-                       reset=args.reset)
+                       reset=args.reset, seed_extremes=args.seed_extremes)
 
 
 def cmd_chat(args) -> int:
@@ -368,12 +363,8 @@ def cmd_bot(args) -> int:
 
 
 def cmd_stats(args) -> int:
-    """Per-day tally of every cli / api / http call the agent made.
-
-    Reads data/usage_events.log (written when [usage] track = true) and rolls it
-    up per day: a grand total across cli/api/http plus a line per feature
-    (status, monitor, bot, report, …). Also writes data/usage_stats.json.
-    """
+    """Per-day tally of every cli/api/http call, rolled up from
+    data/usage_events.log with a line per feature. Writes usage_stats.json."""
     cfg = load_config()
     usage_events.prune(cfg)            # keep the log to usage.retention_days
     report = usage_events.rollup(cfg)
@@ -469,6 +460,10 @@ def main(argv=None) -> int:
     mon.add_argument("--reset", action="store_true",
                      help="forget past alerts and re-fire every current SELL/BUY now "
                           "(ignores market hours; does not re-seed a silent baseline)")
+    mon.add_argument("--seed-extremes", action="store_true",
+                     help="one-time: seed each instrument's high/low from the broker's "
+                          "own chart history, instead of starting cold from today's "
+                          "price. Real broker account only, not --offline.")
 
     subparsers.add_parser("chat", help="answer Telegram questions, one foreground run")
 

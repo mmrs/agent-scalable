@@ -1,14 +1,9 @@
 """What mode are we actually in? Stamped on every artifact the agent produces.
 
-Two independent facts, never conflated:
-
-  CLI session mode — is the `sc` session read-only, read-write, or absent?
-                     Determined from the CLI, never assumed.
-  Agent mode       — MONITOR or AUTO-TRADE, from config/agent.toml.
-
-When the session mode cannot be determined it reports UNKNOWN. It never
-defaults to the reassuring answer, because a badge that says READ-ONLY when
-nobody checked is worse than no badge.
+Two independent facts: **CLI session mode** (read-only/read-write/absent,
+determined from `sc`, never assumed) and **agent mode** (MONITOR/AUTO-TRADE,
+from config). An undeterminable session reports UNKNOWN — never the
+reassuring default, since a false READ-ONLY badge is worse than none.
 """
 
 from __future__ import annotations
@@ -31,12 +26,9 @@ SUBJECT_PATHS = ("subject", "user", "userId", "sub", "email", "clientId", "name"
 
 _WRITE_SCOPE_HINTS = ("trade", "write", "order", "execute")
 
-# UNKNOWN has two very different causes, and they deserve different words.
-# This one means the CLI answered fine and simply does not carry session scope
-# (true of `sc` 0.5.0: `whoami` returns person details, `capabilities` describes
-# the build). Nothing is wrong; read-only just cannot be *proven* from here. The
-# other cause — the call failed, the shape was unreadable — keeps the older,
-# more cautious wording.
+# UNKNOWN has two causes: the CLI answered fine but `sc` 0.5.0 just doesn't
+# report scope (this constant), vs. the call itself failing (older, more
+# cautious wording elsewhere).
 NO_SCOPE_REPORTED = ("`sc whoami` did not expose a read-only flag — this CLI has no "
                      "read command that reports session scope")
 
@@ -100,18 +92,8 @@ class Status:
         return line
 
     def telegram(self) -> str:
-        """The mode block for a Telegram card — HTML, the subset Telegram renders.
-
-        One labelled line per fact, because they are genuinely different
-        questions: what the *CLI session* is allowed to do at the broker, and
-        what the *agent* does with that access. Merged onto one line they read as
-        a single badge, which is exactly the confusion this module exists to
-        prevent.
-
-        Same rule as every other surface: the mode shown is the mode that was
-        checked. UNKNOWN says UNKNOWN and carries its ⚠️, rather than reading as
-        a clean bill of health.
-        """
+        """The mode block for a Telegram card — one labelled line per fact
+        (session vs. agent), so they never merge into a single misleading badge."""
         agent = f"🤖 <b>Agent mode:</b> {self.agent.value}"
         if self.agent is AgentMode.MONITOR:
             agent += " — suggests, never trades"

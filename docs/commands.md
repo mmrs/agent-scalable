@@ -84,9 +84,10 @@ there's no way to fake live market research. See `scripts/reports/market_report.
 ./sc-agent monitor --force    # ignore market hours
 ./sc-agent monitor --quiet    # suppress terminal output
 ./sc-agent monitor --reset    # forget past alerts; re-fire all current SELL/BUY
+./sc-agent monitor --seed-extremes   # one-time: seed high/low from broker chart history
 ```
 
-Runs one monitoring cycle: takes a single broker snapshot, then applies two
+Runs one monitoring cycle: takes a single broker snapshot, then applies three
 independent rules to it. This is what the `monitor` bot runs on every tick — see
 `./sc-agent bot` below to schedule it.
 
@@ -96,14 +97,23 @@ independent rules to it. This is what the `monitor` bot runs on every tick — s
 2. **Watchlist** — a price move against the name's baseline, alerting when that
    reading moves a further band. No action is implied; these names aren't held.
    Gated by `[monitor.watch]`.
+3. **Extremes** — tracks each instrument's highest/lowest price since tracking
+   began, and marks a new one (🔺/🔻) on a SELL/BUY/WATCH alert's first line.
+   Never fires an alert by itself. Gated by `[monitor.extremes]`.
 
-Either can be switched off without affecting the other. With both off the cycle
-still snapshots and persists, just silently. The watchlist rule costs no extra
-broker calls — the watchlist is in the snapshot either way.
+Any can be switched off without affecting the others. With all off the cycle
+still snapshots and persists, just silently. Neither the watchlist nor the
+extremes rule costs extra broker calls per cycle — both read from the same
+snapshot the holdings rule already takes.
 
 `--reset` clears the remembered readings and immediately re-alerts everything that
 currently crosses a threshold. Useful after a config change where you want to see
 the effect straight away.
+
+`--seed-extremes` is a one-time bootstrap against the real broker account only
+(refuses to run under `--offline`) — see
+[Configuration](configuration.md#monitor) for what it fetches and why it's real
+but sparse history, not a true all-time figure.
 
 ---
 

@@ -1,14 +1,8 @@
-"""Generate the market report — indices, mega-caps, news, sentiment, upcoming
-watchlist earnings — by running the `/market-report` Claude skill headlessly.
-
-Unlike render_report.py / render_pnl.py this isn't deterministic: the report
-is live web research an LLM does, so there's no scripts-only path to build it.
-This module only owns the *invocation* — the same headless `claude -p`
-pattern chat_backends.ClaudeBackend already uses for the Telegram bot — and
-confirms the skill actually produced a file. It never writes report content
-itself, and it never asks the skill to *deliver* the file (there's no live
-chat pane in a headless run to deliver to) — writing it to output/ is the
-whole job; `sc-agent report market` handles opening it afterward.
+"""Generate the market report by running the `/market-report` Claude skill
+headlessly. Unlike render_report.py/render_pnl.py this isn't deterministic —
+live web research an LLM does. This module only owns the invocation (the same
+pattern ClaudeBackend uses) and confirms the skill actually produced a file;
+`sc-agent report market` handles opening it afterward.
 """
 
 from __future__ import annotations
@@ -52,13 +46,8 @@ def _command(cfg: Config) -> list[str]:
 
 def generate(cfg: Config, *, offline: bool = False) -> Path:
     """Run the market-report skill headlessly and return the file it wrote.
-
-    Raises MarketReportError short of a genuinely fresh file: offline mode, a
-    missing `claude` binary, a timeout, a non-zero exit with no usable output,
-    or a "success" that produced no new file at all — a subprocess exiting 0
-    is not proof it actually wrote anything, so that gets checked explicitly
-    rather than trusted.
-    """
+    Raises short of a genuinely fresh file — exit 0 is not proof anything
+    was actually written, so that's checked explicitly."""
     if offline:
         raise MarketReportError(
             "the market report needs a live broker session and live web "
@@ -94,10 +83,7 @@ def generate(cfg: Config, *, offline: bool = False) -> Path:
             "claude finished but no market report file appeared in "
             f"{cfg.path_for('report.output_dir')} — check data/ for what went "
             "wrong rather than trusting a stale file.")
-    # A different filename (a new date) is proof enough on its own — only a
-    # same-day rerun, which overwrites the *same* filename, needs the mtime
-    # check, since two different files can share a coarse (same-second)
-    # timestamp and a bare mtime comparison would miss that they differ.
+    # A same-day rerun overwrites the same filename, so mtime is the only signal.
     if before is not None and after == before and after.stat().st_mtime == before_mtime:
         raise MarketReportError(
             "claude finished but the market report file wasn't actually "

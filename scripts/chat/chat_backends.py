@@ -1,15 +1,11 @@
 """Pluggable 'brains' for the Telegram bot — one question in, one answer out.
 
-The default brain is Claude Code headless (`claude -p`) run *inside this repo*,
-so the project's skills, the CLAUDE.md rules and the block-trading hook all apply
-with no re-implementation: the bot inherits the exact guardrails of an
-interactive session. Numbers still come from `./sc-agent` (the /portfolio skill
-enforces that), never from the model.
+The default brain is Claude Code headless (`claude -p`), run inside this repo
+so the project's skills, CLAUDE.md rules and block-trading hook all apply with
+no re-implementation. Numbers still come from `./sc-agent`, never the model.
 
-Swapping the model, or the whole backend, is a one-line change in
-config/agent.toml — `[chat] backend` picks the class, `model` picks the model.
-A free, local Ollama backend can be dropped in the same way once it has a
-read-only tool loop (see OllamaBackend).
+`[chat] backend`/`model` in agent.toml pick the class/model — swapping either
+is a one-line config change.
 """
 
 from __future__ import annotations
@@ -32,10 +28,8 @@ class AgentBackend(Protocol):
     def answer(self, question: str) -> str: ...
 
 
-# Standing instructions for every question. The hard guarantees (read-only, no
-# invented numbers) are enforced by CLAUDE.md and the hook regardless; this
-# restates them so a fresh headless session leads with the right posture and
-# keeps the reply phone-sized.
+# Restates the hard guarantees (already enforced by CLAUDE.md/the hook) so a
+# fresh headless session leads with the right posture, and keeps replies phone-sized.
 _STANDING = (
     "You are the Scalable portfolio monitoring agent, answering a question over "
     "Telegram. Follow CLAUDE.md and the project skills exactly. Pick the skill "
@@ -89,13 +83,10 @@ def system_prompt(cfg: Config) -> str:
 
 
 class ClaudeBackend:
-    """Answer via Claude Code headless, run in the project root so skills, rules
-    and the block-trading hook load exactly as in an interactive session.
-
-    Output is requested as JSON (`--output-format json`) so each run reports its
-    own token counts and cost; the answer text is the `result` field and the
-    per-answer usage is stashed on `last_usage` for the audit log.
-    """
+    """Answer via Claude Code headless, run in the project root so skills,
+    rules and the block-trading hook load as in an interactive session.
+    Output is JSON so each run reports its own token counts and cost,
+    stashed on `last_usage` for the audit log."""
 
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -113,13 +104,8 @@ class ClaudeBackend:
         extra = self.cfg.get("chat.claude.extra_args")
         if extra:
             cmd.extend(str(arg) for arg in extra)
-        # shell_env.wrap: a plain subprocess call inherits whatever PATH the
-        # *calling* process happened to have — fine when a human runs
-        # `./sc-agent chat` from their own already-configured terminal, not
-        # fine for the scheduled/resident path (services.py already wraps
-        # that whole process too, so this is belt-and-braces there, but the
-        # only fix for a foreground run invoked from a script or unusual shell).
-        return shell_wrap(cmd)
+        return shell_wrap(cmd)   # PATH fix — belt-and-braces for the resident path,
+                                 # the only fix for an unusual foreground shell
 
     def answer(self, question: str) -> str:
         timeout = float(self.cfg.get("chat.answer_timeout_seconds"))
@@ -147,10 +133,7 @@ class ClaudeBackend:
 
 def _parse_result(stdout: str) -> tuple[str, dict | None]:
     """Pull (answer, usage) out of `claude -p --output-format json` stdout.
-
-    Falls back to treating stdout as the raw answer if it is not the expected
-    JSON envelope, so an unexpected CLI version still yields a reply.
-    """
+    Falls back to raw stdout as the answer if the envelope is unexpected."""
     if not stdout:
         return "", None
     try:
@@ -187,14 +170,9 @@ def _usage_summary(data: dict) -> dict | None:
 
 
 class OllamaBackend:
-    """Free, local, offline brain via Ollama.
-
-    Deferred by design: a local model must not answer portfolio questions until
-    it can reach real figures through a read-only tool loop — otherwise it would
-    invent numbers, breaking CLAUDE.md rule 3. Until that loop exists this backend
-    refuses rather than guesses. The interface is here so switching is one config
-    line the day it lands.
-    """
+    """Free, local, offline brain via Ollama. Deferred: without a read-only
+    tool loop it would invent numbers (CLAUDE.md rule 3), so it refuses
+    rather than guesses until that loop exists."""
 
     def __init__(self, cfg: Config):
         self.cfg = cfg

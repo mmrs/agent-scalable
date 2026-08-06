@@ -1,15 +1,12 @@
 """Print the real shape of `sc --json` responses, to reconcile normalize.py.
 
-The candidate paths in normalize.py were written before broker access existed.
-This runs each read command once and reports the key paths that actually come
-back, plus which of the expected fields resolved and which did not.
+Runs each read command once and reports which candidate paths actually
+resolve. Values are redacted by default — reconciling field names never
+requires printing portfolio figures. Pass --raw for samples.
 
-Values are redacted by default — reconciling field *names* never requires
-printing portfolio figures to a terminal. Pass --raw if you need samples.
-
-    python3 scripts/discover.py                 # structure only
-    python3 scripts/discover.py --raw           # include sample values
-    python3 scripts/discover.py --command "broker holdings"
+    python3 scripts/broker/discover.py                 # structure only
+    python3 scripts/broker/discover.py --raw           # include sample values
+    python3 scripts/broker/discover.py --command "broker holdings"
 """
 
 from __future__ import annotations
@@ -34,7 +31,7 @@ PROBES = [
     ("broker transactions", {"page_size": 3}),
 ]
 
-# What each command must yield for the agent to work, and the candidates tried.
+# Fields each command must yield, and the candidates tried for each.
 EXPECTATIONS = {
     "broker holdings": [
         ("isin", nz.ISIN_PATHS), ("name", nz.NAME_PATHS), ("ticker", nz.TICKER_PATHS),
@@ -177,7 +174,7 @@ def main() -> int:
 
     print("\n" + "═" * 76)
     print("  Reconcile any ✗ above by adding the real path to the corresponding")
-    print("  *_PATHS tuple in scripts/normalize.py, then re-run this.")
+    print("  *_PATHS tuple in scripts/broker/normalize.py, then re-run this.")
     return 0
 
 

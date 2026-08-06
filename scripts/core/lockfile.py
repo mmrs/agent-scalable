@@ -1,19 +1,11 @@
 """One-at-a-time protection for cron-triggered runs.
 
-Cron does not care whether the previous run finished. The monitor fires every
-minute, and a degraded cycle can take far longer than that — four broker reads,
-each with `cli.timeout_seconds` and two retries behind it. Two monitors then
-overlap, and because each loads `alert_state.json` at start and writes it at
-end, the later save silently discards the earlier one's record of what it just
-alerted about. The alert that state existed to suppress fires again.
+Overlapping monitor cycles both load and save alert_state.json, so the later
+save drops what the earlier recorded and a suppressed alert fires again. A run
+takes a lock; one that can't exits quietly (the next tick is a minute away).
 
-So a run takes a lock, and a run that cannot take it exits quietly rather than
-queueing: the next tick is a minute away, and a skipped cycle is invisible where
-a duplicated alert is not.
-
-The lock is a file holding a pid. A lock left behind by a killed process is
-detected (its pid no longer exists) and taken over, so a crash can never wedge
-the bot permanently — the failure mode a naive lock file usually introduces.
+The lock is a pidfile. A lock from a dead process is detected and taken over, so
+a crash can't wedge the bot permanently.
 """
 
 from __future__ import annotations
@@ -49,10 +41,10 @@ def holder(path: Path) -> int | None:
 
 @contextmanager
 def exclusive(path: Path):
-    """Yield True if this process took the lock, False if someone else holds it.
+    """Yield True if this process took the lock, False otherwise.
 
-    Always yields — the caller decides what skipping means — and only releases a
-    lock it actually took, so a concurrent run can never delete the holder's.
+    Only releases a lock it actually took, so a concurrent run can't delete
+    the holder's.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     owner = holder(path)

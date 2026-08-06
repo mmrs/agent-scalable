@@ -1,12 +1,9 @@
 """The one place that speaks HTTP to Telegram — both directions.
 
-Outbound, `send_message` pushes text to a chat (used by the alert channel and by
-the bot's own replies). Inbound, `get_updates` long-polls for messages the user
-typed. Everything is stdlib `urllib`; there is nothing to install.
-
-Failure is raised, not swallowed: a bad token, a blocked bot or a `ok:false`
-body all surface as `TelegramError` carrying Telegram's own description, so each
-caller decides whether that is fatal (the bot) or best-effort (the alert cycle).
+Outbound `send_message` pushes text; inbound `get_updates` long-polls for
+messages typed. Failure is raised, not swallowed — a bad token, blocked bot,
+or `ok:false` surfaces as `TelegramError`, and each caller decides whether
+that's fatal or best-effort.
 """
 
 from __future__ import annotations
@@ -33,13 +30,8 @@ class TelegramError(Exception):
 
 
 class PartialSend(TelegramError):
-    """A multi-part send failed part-way through.
-
-    Carries what already reached the chat (`sent_ids`) and what did not
-    (`unsent`), because both matter to the caller: the delivered parts still
-    need to be tracked for expiry, and a retry must resume rather than send the
-    whole answer again on top of what the user can already see.
-    """
+    """A multi-part send failed part-way through — `sent_ids` (needs expiry
+    tracking) and `unsent` (a retry resumes rather than repeats)."""
 
     def __init__(self, message: str, *, sent_ids: list[int], unsent: str):
         super().__init__(message)
@@ -66,9 +58,7 @@ def _post(token: str, method: str, params: dict, *, timeout: float) -> str:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
-        # Even on a 4xx Telegram puts the real cause in the JSON body
-        # (bad token, chat not found, bot blocked) — read it, don't just
-        # show the status code.
+        # Even a 4xx body carries the real cause (bad token, chat not found).
         try:
             detail = reason(exc.read().decode("utf-8", "replace"))
         except Exception:  # noqa: BLE001
@@ -95,23 +85,16 @@ def chunk(text: str, limit: int = MAX_LEN) -> list[str]:
     return parts
 
 
-# Tags Telegram understands and that may legally wrap a run of text. A cut inside
-# one of these has to close it and reopen it in the next part, or Telegram
-# rejects the half it receives ("can't parse entities") and the reply is lost to
-# a retry — the whole answer resent on top of the parts already delivered.
+# A cut inside one of these tags must close and reopen it, or Telegram rejects
+# the half it receives ("can't parse entities").
 _TAG = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9-]*)([^>]*)>")
 _ENTITY = re.compile(r"&[#a-zA-Z0-9]*;?$")
 _REOPEN_BUDGET = 96          # room reserved in each part for closing/reopening tags
 
 
 def chunk_html(text: str, limit: int = MAX_LEN) -> list[str]:
-    """Split HTML into parts Telegram will each accept on their own.
-
-    Unlike `chunk`, this never cuts inside a tag or a character entity, and it
-    closes whatever spans are open at the cut, reopening them at the head of the
-    next part — so `<b>` crossing the boundary arrives as `<b>…</b>` + `<b>…</b>`
-    rather than as an unclosed opener followed by an orphan closer.
-    """
+    """Split HTML into parts Telegram will each accept. Unlike `chunk`, never
+    cuts inside a tag/entity, and closes+reopens spans crossing the boundary."""
     text = text or ""
     if len(text) <= limit:
         return [text]
@@ -133,8 +116,7 @@ def chunk_html(text: str, limit: int = MAX_LEN) -> list[str]:
         open_tags = _open_tags(prefix + head)
         parts.append(prefix + head.rstrip("\n")
                      + "".join(f"</{name}>" for name, _raw in reversed(open_tags)))
-        # Reopen with the ORIGINAL tag text: `<a href="…">` reopened as a bare
-        # `<a>` is not a link Telegram will accept.
+        # Reopen with the original tag text — a bare `<a>` isn't a link Telegram accepts.
         prefix = "".join(raw for _name, raw in open_tags)
         remaining = remaining.lstrip("\n")
         if not remaining:
@@ -174,14 +156,8 @@ def _open_tags(fragment: str) -> list[tuple[str, str]]:
 def send_message(token: str, chat: str, text: str, *, timeout: float,
                  parse_mode: str = "HTML", preview: bool = False) -> list[int]:
     """Deliver `text` to `chat`, split across as many messages as MAX_LEN needs.
-
-    `parse_mode` empty sends plain text — the safe choice for free-form model
-    output that may contain stray '<' or '&'. Raises `TelegramError` on failure.
-
-    Returns the id of every message sent, in order — what a caller needs to
-    delete them again later (see `delete_message`). A reply that was split into
-    three parts yields three ids; callers that don't care can ignore the list.
-    """
+    Empty `parse_mode` sends plain text. Returns every message id sent, in
+    order, for later deletion (`delete_message`)."""
     parts = chunk_html(text) if parse_mode == "HTML" else chunk(text)
     ids: list[int] = []
     for index, part in enumerate(parts):
@@ -194,8 +170,6 @@ def send_message(token: str, chat: str, text: str, *, timeout: float,
             params["parse_mode"] = parse_mode
 
         def fail(detail: str) -> PartialSend:
-            # What already landed cannot be unsent — hand both halves back so the
-            # caller can track the delivered ids and retry only the rest.
             return PartialSend(detail, sent_ids=[i for i in ids if i is not None],
                                unsent="\n".join(parts[index:]))
 
@@ -219,13 +193,8 @@ def _message_id(body: str) -> int | None:
 
 
 def delete_message(token: str, chat: str, message_id: int, *, timeout: float) -> None:
-    """Remove one message the bot itself sent.
-
-    Telegram only permits this for the bot's *own* outgoing messages, and only
-    within 48 hours of sending — a message the user typed in a private chat can
-    never be deleted this way. Raises `TelegramError` if Telegram refuses (most
-    often because the message is already gone, which the caller may ignore).
-    """
+    """Remove one message the bot sent — its own outgoing messages only,
+    within 48 hours. Raises if Telegram refuses (often already gone)."""
     body = _post(token, "deleteMessage",
                  {"chat_id": chat, "message_id": message_id}, timeout=timeout)
     if not ok(body):

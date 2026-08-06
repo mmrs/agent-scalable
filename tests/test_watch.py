@@ -1,15 +1,16 @@
-"""Watchlist move alerts — the reading, the ratchet, and staying quiet.
+"""Watchlist move alerts — one anchor, and staying quiet between crossings.
 
-A watchlist name has no cost basis, so the P&L machinery does not apply. It gets
-the same *shape* of evidence anyway, from two reference points: a **baseline**
-price fixed at first sighting (so the reading means "up X% since I started
-watching"), and the **reading at the last alert** (so the card can show where it
-came from, and so the re-alert gate has something to compare against).
+A watchlist name has no cost basis, so the P&L machinery doesn't apply. Instead
+of a fixed baseline, there's one anchor per name: the price it last had
+something to say at — either the first-sighting price (silent) or the price at
+its last real alert. Every move is measured straight from that anchor, so the
+headline reading and the number that crossed the gate are always the same
+figure, not two different percentages that need reconciling.
 
-Both are easy to break by accident. The last-alert reading must advance only when
-an alert actually fires, or a slow drift is absorbed and never speaks. And a name
-must be baselined silently, or adding one to the watchlist alerts immediately on a
-reading that has moved nowhere.
+Two things worth breaking accidentally: the anchor must move only when an
+alert actually fires (a quiet cycle must not reset it, or a slow drift never
+adds up), and a new name must be anchored silently (or adding one to the
+watchlist alerts immediately on a reading that hasn't moved at all).
 """
 
 from __future__ import annotations
@@ -53,11 +54,7 @@ class WatchBase(unittest.TestCase):
     def moves(self, items, **kw):
         return sig.watch_moves(self.ctx(items), self.state, seed=False, **kw)
 
-    def baseline(self, isin=helpers.AAPL):
-        f = self.state.last(sig.watch_base_key(isin))
-        return None if f is None else f.value
-
-    def last_alert(self, isin=helpers.AAPL):
+    def anchor(self, isin=helpers.AAPL):
         f = self.state.last(sig.watch_key(isin))
         return None if f is None else f.value
 
@@ -67,20 +64,19 @@ class TestFirstSighting(WatchBase):
         """Adding a name to the watchlist must not fire on its opening price."""
         self.assertEqual(self.moves([item(price=100.0)]), [])
 
-    def test_but_its_baseline_is_recorded(self):
+    def test_but_its_anchor_is_recorded(self):
         self.moves([item(price=100.0)])
-        self.assertEqual(self.baseline(), 100.0)
-        self.assertIsNone(self.last_alert())
+        self.assertEqual(self.anchor(), 100.0)
 
-    def test_seeding_records_baselines_without_alerting(self):
+    def test_seeding_records_anchors_without_alerting(self):
         out = sig.watch_moves(self.ctx([item(price=100.0),
                                         item(isin=helpers.MU, price=50.0)]),
                               self.state, seed=True)
         self.assertEqual(out, [])
-        self.assertEqual(self.baseline(), 100.0)
-        self.assertEqual(self.baseline(helpers.MU), 50.0)
+        self.assertEqual(self.anchor(), 100.0)
+        self.assertEqual(self.anchor(helpers.MU), 50.0)
 
-    def test_a_seeding_run_does_not_alert_on_an_existing_baseline(self):
+    def test_a_seeding_run_does_not_alert_on_an_existing_anchor(self):
         self.moves([item(price=100.0)])
         out = sig.watch_moves(self.ctx([item(price=200.0)]), self.state, seed=True)
         self.assertEqual(out, [])
@@ -89,40 +85,39 @@ class TestFirstSighting(WatchBase):
 class TestTheReading(WatchBase):
     def setUp(self):
         super().setUp()
-        self.moves([item(price=100.0)])          # baseline at 100
+        self.moves([item(price=100.0)])          # anchor at 100
 
     def test_a_move_inside_the_band_stays_quiet(self):
         self.assertEqual(self.moves([item(price=103.0)]), [])
 
-    def test_the_first_alert_is_measured_from_the_baseline(self):
+    def test_the_first_alert_is_measured_from_the_anchor(self):
         out = self.moves([item(price=106.0)])
         self.assertEqual(len(out), 1)
         m = out[0]
-        self.assertAlmostEqual(m.pct, 6.0)
-        self.assertAlmostEqual(m.change_pct, 6.0)   # from baseline, so equal
-        self.assertIsNone(m.prev_pct)
-        self.assertEqual(m.baseline, 100.0)
+        self.assertAlmostEqual(m.move_pct, 6.0)
+        self.assertEqual(m.anchor, 100.0)
         self.assertEqual(m.price, 106.0)
         self.assertEqual(m.action, "WATCH")
 
     def test_a_fall_past_down_pct_alerts(self):
         out = self.moves([item(price=94.0)])
         self.assertEqual(len(out), 1)
-        self.assertAlmostEqual(out[0].pct, -6.0)
+        self.assertAlmostEqual(out[0].move_pct, -6.0)
 
     def test_exactly_on_the_line_counts_as_crossing(self):
         """Floating point must not make a 5.0% move fail a 5.0% gate."""
         self.assertEqual(len(self.moves([item(price=105.0)])), 1)
 
-    def test_the_reading_stays_cumulative_across_alerts(self):
-        """`pct` is always measured from the baseline, never re-based — so the
-        card's headline number keeps meaning 'since I started watching'."""
-        self.moves([item(price=106.0)])
-        out = self.moves([item(price=112.0)])
-        self.assertEqual(len(out), 1)
-        self.assertAlmostEqual(out[0].pct, 12.0)          # vs baseline 100
-        self.assertAlmostEqual(out[0].prev_pct, 6.0)
-        self.assertAlmostEqual(out[0].change_pct, 6.0)    # 12 − 6
+    def test_the_reading_resets_after_each_alert(self):
+        """`move_pct` is always measured from the anchor, and the anchor moves
+        to wherever the last alert fired — so back-to-back alerts each report
+        the move since the PREVIOUS alert, never a cumulative figure."""
+        out1 = self.moves([item(price=106.0)])
+        self.assertAlmostEqual(out1[0].move_pct, 6.0)
+        out2 = self.moves([item(price=112.0)])
+        # From the new anchor (106), not from the original 100.
+        self.assertAlmostEqual(out2[0].move_pct, (112.0 - 106.0) / 106.0 * 100.0)
+        self.assertEqual(out2[0].anchor, 106.0)
 
 
 class TestTheRatchet(WatchBase):
@@ -130,28 +125,23 @@ class TestTheRatchet(WatchBase):
         super().setUp()
         self.moves([item(price=100.0)])
 
-    def test_a_quiet_cycle_does_not_move_the_reference(self):
+    def test_a_quiet_cycle_does_not_move_the_anchor(self):
         """The whole point: two 3% steps must add up to a crossing."""
         self.assertEqual(self.moves([item(price=103.0)]), [])
-        self.assertIsNone(self.last_alert())
+        self.assertEqual(self.anchor(), 100.0)
         self.assertEqual(len(self.moves([item(price=106.0)])), 1)
 
-    def test_alerting_advances_the_reference_so_the_next_needs_a_fresh_move(self):
+    def test_alerting_moves_the_anchor_so_the_next_needs_a_fresh_move(self):
         self.moves([item(price=106.0)])
-        self.assertAlmostEqual(self.last_alert(), 6.0)
-        self.assertEqual(self.moves([item(price=108.0)]), [])   # only +1.9 points
+        self.assertEqual(self.anchor(), 106.0)
+        self.assertEqual(self.moves([item(price=108.0)]), [])   # only +1.9% from 106
 
     def test_a_round_trip_through_the_band_alerts_twice(self):
         self.assertEqual(len(self.moves([item(price=106.0)])), 1)
         out = self.moves([item(price=100.0)])
         self.assertEqual(len(out), 1)
-        self.assertAlmostEqual(out[0].pct, 0.0)
-        self.assertAlmostEqual(out[0].change_pct, -6.0)
-
-    def test_the_baseline_never_moves(self):
-        self.moves([item(price=106.0)])
-        self.moves([item(price=112.0)])
-        self.assertEqual(self.baseline(), 100.0)
+        self.assertAlmostEqual(out[0].move_pct, (100.0 - 106.0) / 106.0 * 100.0)
+        self.assertEqual(self.anchor(), 100.0)
 
 
 class TestDirectionsAreIndependent(WatchBase):
@@ -174,7 +164,7 @@ class TestSuppression(WatchBase):
     def test_a_stale_quote_is_skipped_entirely(self):
         """It unfreezes in one jump, which is not a move that happened."""
         self.assertEqual(self.moves([item(price=100.0, stale=True)]), [])
-        self.assertIsNone(self.baseline())
+        self.assertIsNone(self.anchor())
 
     def test_a_zero_price_is_skipped(self):
         self.assertEqual(self.moves([item(price=0.0)]), [])
@@ -245,22 +235,21 @@ watch.up_pct = 25.0
 
 
 class TestPruning(WatchBase):
-    def test_a_removed_name_loses_both_memories(self):
+    def test_a_removed_name_loses_its_anchor(self):
         self.moves([item(price=100.0), item(isin=helpers.MU, price=50.0)])
         self.moves([item(price=106.0), item(isin=helpers.MU, price=53.0)])
         dropped = sig.prune_watch_state(self.state, [item(price=106.0)])
-        self.assertEqual(dropped, 2)          # MU's baseline and last-alert
-        self.assertEqual(self.baseline(), 100.0)
-        self.assertIsNone(self.baseline(helpers.MU))
-        self.assertIsNone(self.last_alert(helpers.MU))
+        self.assertEqual(dropped, 1)
+        self.assertEqual(self.anchor(), 106.0)   # AAPL's alert already moved it
+        self.assertIsNone(self.anchor(helpers.MU))
 
     def test_an_empty_watchlist_prunes_nothing(self):
         """A successful-but-empty broker response is far likelier than the user
         having cleared the whole watchlist, and wiping on it would silently
-        reset every baseline to whatever the price happens to be next cycle."""
+        reset every anchor to whatever the price happens to be next cycle."""
         self.moves([item(price=100.0)])
         self.assertEqual(sig.prune_watch_state(self.state, []), 0)
-        self.assertEqual(self.baseline(), 100.0)
+        self.assertEqual(self.anchor(), 100.0)
 
     def test_holding_memories_are_never_touched(self):
         """Pruning watch state must not disturb SELL/BUY re-alert readings."""
@@ -269,41 +258,7 @@ class TestPruning(WatchBase):
         # A non-empty list that simply excludes AAPL — an empty one is guarded.
         sig.prune_watch_state(self.state, [item(isin=helpers.CRWD, price=50.0)])
         self.assertIsNotNone(self.state.last(f"{helpers.MU}|SELL"))
-        self.assertIsNone(self.baseline())
-
-
-class TestLegacyKeys(WatchBase):
-    """The reading key once held a PRICE under the name `|WATCH`, before the
-    rule grew a separate baseline. A stored number carries no unit, so a
-    leftover price read as a percentage produced a confident, entirely wrong
-    alert: €96.10 became "+96.1%", a −95.9 point move, and a card claiming it
-    had crossed the −5% band. This happened in production.
-    """
-
-    def test_a_legacy_value_is_never_read_as_a_percentage(self):
-        self.state.record(f"{helpers.AAPL}|WATCH", 96.10)   # a PRICE, old layout
-        self.moves([item(price=125.62)])                    # baseline only
-        # +0.16% — nowhere near the band. The old layout would have computed
-        # 0.16 − 96.10 = −95.9 and fired.
-        self.assertEqual(self.moves([item(price=125.82)]), [])
-
-    def test_a_legacy_key_is_deleted_on_sight(self):
-        self.state.record(f"{helpers.AAPL}|WATCH", 96.10)
-        sig.prune_watch_state(self.state, [item(price=100.0)])
-        self.assertIsNone(self.state.last(f"{helpers.AAPL}|WATCH"))
-
-    def test_deleted_even_when_the_watchlist_comes_back_empty(self):
-        """The empty-list guard protects live keys, not garbage ones."""
-        self.state.record(f"{helpers.AAPL}|WATCH", 96.10)
-        self.assertEqual(sig.prune_watch_state(self.state, []), 1)
-        self.assertIsNone(self.state.last(f"{helpers.AAPL}|WATCH"))
-
-    def test_current_keys_are_not_mistaken_for_legacy_ones(self):
-        self.moves([item(price=100.0)])
-        self.moves([item(price=106.0)])
-        sig.prune_watch_state(self.state, [item(price=106.0)])
-        self.assertEqual(self.baseline(), 100.0)
-        self.assertAlmostEqual(self.last_alert(), 6.0)
+        self.assertIsNone(self.anchor())
 
 
 class TestFixtureRunsAreQuarantined(unittest.TestCase):
@@ -334,13 +289,13 @@ class TestFixtureRunsAreQuarantined(unittest.TestCase):
 
 
 class TestSeparationFromVerdicts(WatchBase):
-    def test_a_watch_baseline_and_a_holding_reading_coexist(self):
+    def test_a_watch_anchor_and_a_holding_reading_coexist(self):
         """The same instrument can be both held and watched; the memories are
         different quantities and must not share a key."""
         self.state.record(f"{helpers.AAPL}|SELL", 11.0)
         self.moves([item(price=100.0)])
         self.assertEqual(self.state.last(f"{helpers.AAPL}|SELL").value, 11.0)
-        self.assertEqual(self.baseline(), 100.0)
+        self.assertEqual(self.anchor(), 100.0)
 
     def test_a_watch_move_is_not_a_verdict(self):
         self.moves([item(price=100.0)])
@@ -351,8 +306,9 @@ class TestSeparationFromVerdicts(WatchBase):
 
 
 class TestTheCard(WatchBase):
-    """The payload must carry the same fields a SELL/BUY alert does, so the
-    Telegram renderer produces one card shape for both."""
+    """The card shows a price reference (`← €…`), not a second percentage —
+    a watchlist name has no cost basis for a percentage to mean anything
+    against, unlike a holding's `prev`."""
 
     def setUp(self):
         super().setUp()
@@ -360,22 +316,21 @@ class TestTheCard(WatchBase):
         self.alerts = alerts_mod
         self.moves([item(price=100.0)])
 
-    def test_the_first_card_shows_price_reading_and_target(self):
+    def test_the_first_card_shows_price_reading_and_anchor(self):
         m = self.moves([item(price=106.0)])[0]
         text = self.alerts.Alert.from_watch(m, self.cfg).telegram_text()
-        self.assertIn("€106.00", text)
-        self.assertIn("+6.0%", text)
+        self.assertIn("€106.00", text)         # current price, line 1
+        self.assertIn("+6.0%", text)           # current reading
+        self.assertIn("← €100.00", text)       # the anchor it moved from
         self.assertIn("🎯 +5%", text)
-        self.assertNotIn("←", text)          # nothing to come from yet
+        self.assertNotIn("↑", text)            # no redundant delta line
 
-    def test_a_later_card_shows_the_previous_reading_and_the_change(self):
+    def test_a_later_card_shows_the_new_anchor_not_a_cumulative_figure(self):
         self.moves([item(price=106.0)])
         m = self.moves([item(price=112.0)])[0]
         text = self.alerts.Alert.from_watch(m, self.cfg).telegram_text()
-        self.assertIn("+12.0%", text)        # current reading
-        self.assertIn("← +6.0%", text)       # where it came from
-        self.assertIn("↑6.0", text)          # the change between them
-        self.assertIn("🎯 +5%", text)
+        self.assertIn("← €106.00", text)       # the PREVIOUS alert's price, not 100
+        self.assertNotIn("+12.0%", text)       # not the cumulative-since-100 figure
 
     def test_a_downward_crossing_shows_the_negative_band(self):
         m = self.moves([item(price=93.0)])[0]
@@ -388,6 +343,7 @@ class TestTheCard(WatchBase):
         m = self.moves([item(isin=helpers.MU, price=120.0, currency="USD")])[0]
         text = self.alerts.Alert.from_watch(m, self.cfg).telegram_text()
         self.assertIn("USD 120.00", text)
+        self.assertIn("← USD 100.00", text)
         self.assertNotIn("€120.00", text)
 
 

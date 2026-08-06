@@ -1,15 +1,8 @@
 """Resolve and cache a small company logo per instrument.
 
-The broker returns no logo, so one is fetched once by ISIN from a keyless CDN and
-cached under ``data/logos/``. After that it is reused from disk; a miss is only
-re-resolved when the cached file is absent. Whatever happens on the network, the
-report must never show a broken image and must never block — so any failure falls
-back to a locally-drawn initials tile, and offline runs never touch the network
-at all.
-
-Nothing here is a threshold or a tunable in the money-path sense; the URL
-template, the toggle and the limits all live in ``[report]`` in agent.toml, so
-this module reads them from there rather than defining any of its own.
+Fetched once by ISIN from a keyless CDN, cached under ``data/logos/``, reused
+from disk after that. Any network failure falls back to a locally-drawn
+initials tile — the report must never show a broken image or block on it.
 """
 
 from __future__ import annotations
@@ -54,9 +47,7 @@ def _initials(name: str) -> str:
 
 def _monogram_svg(name: str) -> bytes:
     """A deterministic initials tile — same name, same colour, every time."""
-    # Escaped: the fallback branch of _initials can return the name's first
-    # character verbatim, and this string is written into SVG markup.
-    initials = html.escape(_initials(name))
+    initials = html.escape(_initials(name))  # _initials can return a raw char, written into SVG
     hue = int(hashlib.md5((name or "").encode("utf-8")).hexdigest(), 16) % 360
     size = "16" if len(initials) > 1 else "20"
     return (
@@ -79,9 +70,8 @@ def _fetch(cfg: Config, isin: str) -> bytes | None:
     template = cfg.get("report.logo_url_template")
     timeout = float(cfg.get("report.logo_timeout_seconds"))
     max_bytes = int(cfg.get("report.logo_max_bytes"))
-    # Sanitised and percent-encoded, matching the slug used for the cache file:
-    # the ISIN is broker-supplied, and interpolating it raw let it add path
-    # segments or a query to the CDN URL.
+    # Sanitised and percent-encoded — the ISIN is broker-supplied, raw would
+    # let it inject path segments or a query into the CDN URL.
     url = template.format(isin=urllib.parse.quote(_slug(isin), safe=""))
     usage_events.record("http", "logo")
     req = urllib.request.Request(url, headers={"User-Agent": "sc-agent/1.0"})
@@ -99,12 +89,8 @@ def _fetch(cfg: Config, isin: str) -> bytes | None:
 
 def resolve(cfg: Config, isin: str, name: str, ticker: str | None = None,
             *, allow_fetch: bool = True) -> Path:
-    """Path to a cached logo for this instrument — real if resolvable, else a tile.
-
-    Always returns a readable file. The real logo (``<isin>.svg``) is preferred
-    and, once fetched, never re-fetched. A tile (``<isin>.mono.svg``) is written
-    when a real one can't be had, so callers never deal with a missing file.
-    """
+    """Path to a cached logo — real if resolvable, else a tile. Always returns
+    a readable file; the real logo is never re-fetched once cached."""
     directory = cache_dir(cfg)
     directory.mkdir(parents=True, exist_ok=True)
     slug = _slug(isin) or _slug(ticker or "") or "unknown"

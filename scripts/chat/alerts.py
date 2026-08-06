@@ -1,17 +1,13 @@
 """The channel seam — one alert, many ways to deliver it.
 
-An *alert* is a structured payload (`Alert`); *delivery* is a *channel*. The
-monitor builds alerts from fired signals and hands them to `dispatch`, which asks
-every registered channel whether it is enabled and, if so, delivers to it. macOS
-and Telegram each carry their own on/off switch, so either, both, or neither can
-be live at once. A new provider is one `Channel` subclass, one `CHANNELS` entry
-and one config table — `monitor.py` never changes.
+An *alert* is a structured payload (`Alert`); *delivery* is a *channel*, each
+with its own on/off switch. A new provider is one `Channel` subclass, one
+`CHANNELS` entry, one config table — `monitor.py` never changes.
 
 Two rendering methods enforce a privacy boundary: `local_text()` is the full
-picture (amounts, names) for the on-device banner; `telegram_text()` carries the
-short company name, action and percentage only — never a euro amount or a share
-count, because Telegram is a third-party relay and the message text transits
-their server. The money/quantity redaction lives in the formatter, not in config.
+picture for the on-device banner; `telegram_text()` carries name, action and
+percentage only — no euro amount or share count, since Telegram is a
+third-party relay.
 """
 
 from __future__ import annotations
@@ -53,12 +49,8 @@ def _short_name(name: str) -> str:
 
 
 def _move_phrase(now_pct: float | None, prev_pct: float | None) -> str:
-    """"↑ 2.3 pts (from +11.0%)" — the change since the last alert on this holding.
-
-    Empty when there's no prior reading (the first alert for a holding), so a
-    fresh alert doesn't imply a move it can't substantiate. Leads with an arrow so
-    it stays legible even where a macOS banner truncates the sentence that follows.
-    """
+    """"↑ 2.3 pts (from +11.0%)" — the change since the last alert. Empty on a
+    first alert, so it never implies a move it can't substantiate."""
     if now_pct is None or prev_pct is None:
         return ""
     delta = now_pct - prev_pct
@@ -69,14 +61,8 @@ def _move_phrase(now_pct: float | None, prev_pct: float | None) -> str:
 
 
 def _group_id(alert) -> str:
-    """A macOS notification group that is distinct per holding.
-
-    terminal-notifier treats same-group banners as *updates*, so keying on the
-    kind alone made every SELL collapse onto one banner. Keying on the holding
-    keeps different holdings as separate, persistent notifications, while a
-    re-alert on the same holding still updates in place (the latest reading, not
-    a growing stack of stale ones).
-    """
+    """A macOS notification group distinct per holding — keying on kind alone
+    made every SELL collapse onto one banner; a re-alert now updates in place."""
     ident = "".join(ch for ch in (alert.ticker or alert.name or "x") if ch.isalnum())
     return f"sc-agent.{alert.kind}.{ident[:24] or 'x'}"
 
@@ -99,9 +85,8 @@ class Alert:
     price: float | None = None    # current market price
     held: bool = True
     link: Path | None = None
-    # Earnings-only: kept alongside `body` (plain text, for the macOS card) so
-    # `_telegram_earnings_text` can build its own bold-numbers HTML rendering
-    # straight from the source figures instead of parsing the plain body.
+    # Earnings-only, kept alongside `body` so _telegram_earnings_text can
+    # bold-render the source figures rather than parse the plain body.
     horizon: str = ""
     is_estimate: bool = False
     reported: bool = False
@@ -111,9 +96,12 @@ class Alert:
     price_lookback_days: int = 1
     portfolio_pnl_pct: float | None = None
     currency: str | None = None
+    is_ath: bool = False   # new high/low since tracking began — mutually exclusive
+    is_atl: bool = False
 
     @classmethod
-    def from_verdict(cls, v, cfg: Config, link: Path | None = None) -> "Alert":
+    def from_verdict(cls, v, cfg: Config, link: Path | None = None, *,
+                     is_ath: bool = False, is_atl: bool = False) -> "Alert":
         kind = v.action.lower()
         emoji, noun = _KIND_TITLES.get(kind, ("•", kind))
         reading = f"{v.pnl_pct:+.1f}%" if v.pnl_pct is not None else ""
@@ -127,84 +115,59 @@ class Alert:
             ticker=v.ticker, title=title, body=body, detail=v.headline,
             value=v.pnl_pct, threshold=threshold, prev=getattr(v, "prev_pct", None),
             price=getattr(v, "price", None), held=True, link=link,
+            is_ath=is_ath, is_atl=is_atl,
         )
 
     @classmethod
-    def from_watch(cls, m, cfg: Config, link: Path | None = None) -> "Alert":
-        """Build an alert from one watchlist price move — see `signals.WatchMove`.
+    def from_watch(cls, m, cfg: Config, link: Path | None = None, *,
+                   is_ath: bool = False, is_atl: bool = False) -> "Alert":
+        """Build an alert from one watchlist price move (`signals.WatchMove`,
+        duck-typed — this module imports neither signals.py nor earnings.py).
 
-        `m` is duck-typed (isin, name, ticker, subject, price, anchor, move_pct,
-        threshold_pct, currency, headline), the same pattern `from_verdict` and
-        `from_earnings` use — this module imports neither signals.py nor
-        earnings.py.
-
-        The payload deliberately carries the *same* fields a SELL/BUY alert does,
-        so `telegram_text` renders one card shape for both and the reader learns a
-        single layout: `value` is the current reading, `prev` the reading at the
-        last alert (the renderer derives the change between them), `threshold` the
-        line that was crossed, `price` the current price.
-
-        What differs is only what the reading measures. A holding's is P&L against
-        average cost; a watchlist name has no cost, so its reading is the move
-        against the baseline price recorded when watching started. Only price and
-        percentages reach the payload — with no position there is no value or share
-        count to leak.
+        `value` is the move since the anchor (the price this name last had
+        something to say at); `prev_price` carries that anchor itself, so
+        `telegram_text` can show "← €12.30" instead of a second percentage —
+        a watchlist name has no cost basis for a percentage to be measured
+        against the way a holding's `prev` is.
         """
         kind = "watch"
         emoji, noun = _KIND_TITLES.get(kind, ("•", kind))
-        arrow = "▲" if m.pct >= 0 else "▼"
+        arrow = "▲" if m.move_pct >= 0 else "▼"
         title = f"{emoji} WATCH {arrow} {m.subject}"
-        body = f"{noun} — {m.pct:+.1f}% overall, {m.change_pct:+.1f} since the "
-        body += "last alert. " if m.prev_pct is not None else "baseline. "
-        body += m.headline
+        body = f"{noun} — {m.move_pct:+.1f}% since the last alert. {m.headline}"
         return cls(
             kind=kind, action="WATCH", subject=m.subject, name=m.name,
             ticker=m.ticker, title=title, body=body, detail=m.headline,
-            value=m.pct, prev=m.prev_pct,
+            value=m.move_pct, prev_price=m.anchor,
             # Signed so the card's 🎯 shows the band actually crossed, not just
             # its magnitude: a 5% drop crossed the −5% edge, not the +5% one.
-            threshold=m.threshold_pct if m.change_pct >= 0 else -m.threshold_pct,
+            threshold=m.threshold_pct if m.move_pct >= 0 else -m.threshold_pct,
             price=m.price, held=False, link=link,
             currency=m.currency,
+            is_ath=is_ath, is_atl=is_atl,
         )
 
     @classmethod
     def from_earnings(cls, hit, cfg: Config, link: Path | None = None) -> "Alert":
-        """Build an alert from one earnings-calendar hit — see earnings.py.
+        """Build an alert from one earnings-calendar hit (`earnings.EarningsHit`,
+        duck-typed). Only price and percentages ever land on `hit` — the privacy
+        boundary is satisfied by construction, not redaction.
 
-        `hit` is duck-typed (name, ticker, subject, is_estimate, change_pct, held,
-        horizon, reported, eps_estimate, eps_actual, price, prev_price,
-        price_lookback_days, currency, portfolio_pnl_pct), the same pattern
-        `from_verdict` uses for its `v` — this module never imports earnings.py,
-        just as it never imports signals.py. Only price and percentages ever
-        land on `hit` — never an absolute money value or a share count — so the
-        Telegram privacy boundary (see `telegram_text`) is satisfied by
-        construction rather than by redaction.
-
-        `horizon` ("today" | "tomorrow") says which the bot actually checked —
-        the two scheduled runs cover different calendar days, and the card must
-        say which one or an early-warning "tomorrow" hit would read as if it
-        already happened.
-
-        The status marker (✅ published / ⏳ pending) comes from `hit.reported`,
-        which earnings.py derives from Finnhub's `epsActual` field actually
-        being present — not from the calendar date, which only says a report is
-        *scheduled*, not that it has happened.
+        `horizon` ("today"/"tomorrow") says which calendar day the bot checked,
+        so an early-warning "tomorrow" hit never reads as already happened. The
+        ✅/⏳ status comes from `hit.reported` (Finnhub's `epsActual` present),
+        not the calendar date, which only says a report is scheduled.
         """
         kind = "earnings"
         emoji, _ = _KIND_TITLES.get(kind, ("•", kind))
         status = "✅" if hit.reported else "⏳"
-        # Past tense once the report is actually out — "Reports today" read as
-        # still-pending even while the card showed the actual EPS beside it.
-        verb = "Reported" if hit.reported else "Reports"
+        verb = "Reported" if hit.reported else "Reports"   # past tense once actually out
         noun = f"{verb} {hit.horizon}"
         when = hit.horizon + (" (estimated date)" if hit.is_estimate else "")
         move = (f"{hit.change_pct:+.1f}% last close" if hit.change_pct is not None
                else "last-close move unavailable")
         title = f"{emoji} {hit.subject} — {noun} {status}"
-        # The status marker also opens the first body line — `body` is what
-        # actually reaches Telegram (`_telegram_earnings_text` never reads
-        # `title`), so a marker parked only in the title would never appear there.
+        # Status repeated here since Telegram renders from `body`, not `title`.
         lines = [f"{status} {verb} {when}. {move}."]
         if hit.price is not None and hit.prev_price is not None:
             currency = f"{hit.currency} " if hit.currency else ""
@@ -234,13 +197,9 @@ class Alert:
         return self.title, self.body
 
     def telegram_text(self) -> str:
-        """Remote text for Telegram — HTML-formatted, under a strict privacy
-        boundary: short name, action, percentage, and market price only.
-        Position values, cost basis, and share counts are redacted because
-        Telegram is a third-party relay and the message text transits their
-        server. Market price is public data and safe to include.
-        Formatting is presentation, not extra disclosure.
-        """
+        """Remote text for Telegram, HTML-formatted: short name, action,
+        percentage, market price — position values, cost basis and share
+        counts stay off a third-party relay."""
         if self.kind == "earnings":
             return self._telegram_earnings_text()
         who = _short_name(self.name) or self.ticker or "a holding"
@@ -248,39 +207,46 @@ class Alert:
         up = (self.value or 0) >= 0
         dot = "🟢" if up else "🔴"
 
-        # A three-line card sized for a smart-watch banner: no filler words, each
-        # value carried by position or an icon so nothing wraps on a small screen.
+        # Three lines sized for a smart-watch banner: no filler, each value
+        # carried by position or an icon so nothing wraps.
 
-        # Line 1: action + name (bold) + ticker (monospace) — the title.
+        # Line 1: action + name (bold) + ticker (monospace).
         ticker_part = f" <code>${html.escape(self.ticker)}</code>" if self.ticker else ""
-        # Holdings are reported in the account's base currency and carry no
-        # `currency` of their own, so they keep the euro sign. A watchlist name
-        # can be quoted in its own currency (`normalize_watchlist` preserves it),
-        # and labelling a USD price "€" would be wrong — show the code instead of
-        # guessing a symbol.
+        # Holdings carry no `currency` (always base currency, €). A watchlist
+        # name keeps its own — labelling a USD price "€" would be wrong.
         price_part = ""
         if self.price is not None:
             code = (self.currency or "EUR").upper()
             money = (f"€{self.price:,.2f}" if code == "EUR"
                      else f"{html.escape(code)} {self.price:,.2f}")
             price_part = f" · {money}"
-        lines = [f"{emoji} <b>{html.escape(self.action)} {html.escape(who)}</b>{ticker_part}{price_part}"]
+        extreme_part = " 🔺" if self.is_ath else (" 🔻" if self.is_atl else "")
+        lines = [f"{emoji} <b>{html.escape(self.action)} {html.escape(who)}</b>"
+                f"{ticker_part}{price_part}{extreme_part}"]
 
-        # Line 2: trajectory, current ← previous. Current (bold) leads so the eye
-        # lands on it first; the ← points back at where it came from, standing in
-        # for "was". First-ever alert (no prior point) collapses to current alone.
+        # Line 2: current ← previous. A holding's "previous" is a percentage
+        # (P&L against cost, at the last alert); a watchlist name's is a price
+        # (`prev_price`, the anchor) — it has no cost for a percentage to mean
+        # anything against. Bold current leads; collapses to current alone on
+        # a first alert (no prior point for a holding, never the case for a
+        # watch move — the anchor always exists by the time one can fire).
         if self.value is not None:
             now = f"{self.value:+.1f}%"
-            if self.prev is not None:
+            if self.prev_price is not None:
+                code = (self.currency or "EUR").upper()
+                ref = (f"€{self.prev_price:,.2f}" if code == "EUR"
+                      else f"{html.escape(code)} {self.prev_price:,.2f}")
+                lines.append(f"{dot} <b>{now}</b> ← {ref}")
+            elif self.prev is not None:
                 lines.append(f"{dot} <b>{now}</b> ← {self.prev:+.1f}%")
             else:
                 lines.append(f"{dot} <b>{now}</b>")
 
-        # Line 3: momentum + the line it crossed. "↑7.5" is the move since the last
-        # alert (omitted on the first); 🎯 is the sell target / buy dip line, icon
-        # in place of the word. Emitted only when it carries something.
+        # Line 3: move since last alert + 🎯 target. Omitted for a watch move —
+        # `value` already *is* that move, nothing left to diff against.
         third = []
-        if self.prev is not None and self.value is not None and self.value != self.prev:
+        if (self.prev_price is None and self.prev is not None
+                and self.value is not None and self.value != self.prev):
             d = self.value - self.prev
             third.append(f"{'↑' if d > 0 else '↓'}{abs(d):.1f}")
         if self.threshold is not None:
@@ -291,16 +257,9 @@ class Alert:
         return "\n".join(lines)
 
     def _telegram_earnings_text(self) -> str:
-        """Earnings card: name + ticker header, then the same figures
-        `from_earnings` put in `self.body` (reporting status, price vs. the
-        lookback price, EPS, portfolio PnL%) — rebuilt here from the raw
-        fields (not by escaping `self.body`) so every number can be bolded
-        for the Telegram card, matching the `<b>` convention already used
-        above for SELL/BUY figures. All of it is price and percentage data —
-        market price is public and already shown for SELL/BUY alerts on this
-        channel (see `telegram_text` above); no absolute money value or share
-        count is ever put on an earnings `hit` (see `Alert.from_earnings`),
-        so the privacy boundary holds here too."""
+        """Earnings card: name + ticker, then the same figures `from_earnings`
+        put in `self.body`, rebuilt from the raw fields so every number can be
+        bolded (matching the `<b>` convention above)."""
         who = _short_name(self.name) or self.ticker or "a holding"
         ticker_part = f" <code>${html.escape(self.ticker)}</code>" if self.ticker else ""
         status = "✅" if self.reported else "⏳"
@@ -325,29 +284,22 @@ class Alert:
 
 
 class Channel:
-    # Set by each subclass; also the key under `alerts.<name>` and in CHANNELS.
-    # (Plain class attribute, not a dataclass field — a field default would be
-    # written onto every instance and shadow the subclass's value.)
-    name = ""
+    name = ""   # subclass's key under alerts.<name> and CHANNELS
 
     def enabled(self, cfg: Config) -> bool:
         raise NotImplementedError
 
     def kinds(self, cfg: Config) -> set[str]:
-        """Alert kinds this channel delivers.
-
-        Each channel is independently configurable: a `kinds` key under the
-        channel's own table (`alerts.<name>.kinds`) wins; absent that, the global
-        `alerts.kinds` is the default. So macOS can carry everything while Telegram
-        takes SELL only, and either can be re-tuned in config without code."""
+        """Alert kinds this channel delivers — its own `alerts.<name>.kinds`
+        if set, else the global `alerts.kinds` default."""
         section = cfg.get(f"alerts.{self.name}")
         if isinstance(section, dict) and "kinds" in section:
             return set(section["kinds"])
         return set(cfg.get("alerts.kinds"))
 
     def dedup_key(self, alert: Alert) -> str:
-        """Identity of an alert *as this channel renders it* — so two signals that
-        collapse to the same message are only delivered once."""
+        """Identity of an alert as this channel renders it, so two signals
+        that collapse to the same message deliver only once."""
         raise NotImplementedError
 
     def deliver(self, alert: Alert, cfg: Config) -> None:
@@ -379,7 +331,7 @@ class MacChannel(Channel):
                 args += ["-open", Path(alert.link).resolve().as_uri()]
             subprocess.run(args, capture_output=True, timeout=8, check=False)
             return
-        # Fallback: the old osascript banner. Not clickable, but never crashes.
+        # Fallback: non-clickable but never fails.
         import json as _json
         script = f"display notification {_json.dumps(body)} with title {_json.dumps(title)}"
         if sound:
@@ -391,10 +343,7 @@ class MacChannel(Channel):
 
 
 class TelegramChannel(Channel):
-    """Push to a private Telegram bot chat. Free, no rate cap worth worrying about,
-    and rich (emoji + HTML formatting) — but still a third-party relay, so it
-    carries redacted text: name, action, percentage, and market price only.
-    Position values, cost basis, and share counts are never included."""
+    """Push to a private Telegram bot chat — redacted text only (see `telegram_text`)."""
 
     name = "telegram"
 
@@ -427,9 +376,8 @@ CHANNELS: dict[str, type[Channel]] = {
 
 
 def dispatch(alerts: Sequence[Alert], cfg: Config, *, offline: bool = False) -> None:
-    """Deliver each alert to every enabled channel. Kind filtering is per channel
-    (Telegram may take a narrower set than macOS), so it happens inside the loop.
-    One channel failing never stops another, nor the monitor cycle."""
+    """Deliver each alert to every enabled channel. One channel failing never
+    stops another or the monitor cycle."""
     if not alerts:
         return
     for key, factory in CHANNELS.items():
@@ -437,8 +385,7 @@ def dispatch(alerts: Sequence[Alert], cfg: Config, *, offline: bool = False) -> 
         try:
             if not channel.enabled(cfg):
                 continue
-            # Remote channels stay hermetic offline, like logos.py.
-            if offline and key != "macos":
+            if offline and key != "macos":   # remote channels stay hermetic offline
                 continue
             kinds = channel.kinds(cfg)
             payloads = [a for a in alerts if a.kind in kinds]

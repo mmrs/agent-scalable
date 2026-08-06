@@ -1,11 +1,8 @@
 """Alert memory — why a holding doesn't shout at you every 5 minutes.
 
-A verdict that keeps firing on the same unchanged reading is noise, and noise
-gets muted, which is how a real alert ends up ignored. So each alerting subject
-remembers the reading it last alerted at. The re-alert decision lives in
-`signals.apply_cooldowns`: it speaks up again only once the reading has moved a
-configured number of points away from that remembered value — no clock involved.
-This module just stores and returns that last reading.
+Each alerting subject remembers the reading it last alerted at; the re-alert
+decision (`signals.apply_cooldowns`) speaks up again only once that reading has
+moved far enough, no clock involved. This module just stores and returns it.
 """
 
 from __future__ import annotations
@@ -30,14 +27,34 @@ class Firing:
         return cls(when=datetime.fromisoformat(body["when"]), value=float(body["value"]))
 
 
+@dataclass
+class Extreme:
+    """Highest/lowest price seen for one instrument since tracking began. Not
+    `Firing` — a high/low only ratchets outward, never gets overwritten
+    smaller, so it needs two values plus two timestamps."""
+
+    high: float          # highest price seen
+    when_high: datetime  # when THIS PROJECT recorded it — not the true all-time moment
+    low: float           # lowest price seen
+    when_low: datetime   # same caveat as when_high
+
+    def to_dict(self) -> dict:
+        return {"high": self.high, "when_high": self.when_high.isoformat(),
+                "low": self.low, "when_low": self.when_low.isoformat()}
+
+    @classmethod
+    def from_dict(cls, body: dict) -> Extreme:
+        return cls(high=float(body["high"]), when_high=datetime.fromisoformat(body["when_high"]),
+                   low=float(body["low"]), when_low=datetime.fromisoformat(body["when_low"]))
+
+
 class State:
     def __init__(self, path: Path):
         self.path = path
         self._fired: dict[str, Firing] = {}
         self._milestones: dict[str, float] = {}
-        # True on the very first run, before any history exists. Everything that
-        # is already true about the portfolio would otherwise fire at once — a
-        # 30-alert wall on day one, which teaches you to ignore alerts.
+        self._extremes: dict[str, Extreme] = {}
+        # True on the first run — otherwise every standing verdict fires at once.
         self.is_new = not path.exists()
         self._load()
 
@@ -47,21 +64,15 @@ class State:
 
     def _load(self) -> None:
         """Read the remembered readings, surviving a file that isn't readable.
-
-        A truncated or malformed state file used to raise here — and since the
-        monitor reloads it every cycle, one interrupted write meant a crash a
-        minute, forever, until someone deleted the file by hand. Instead the bad
-        file is set aside (kept, for diagnosis) and this run starts empty. The
-        run is then treated as a *first* run, so the day-one suppression applies
-        and the portfolio's whole standing truth doesn't arrive as one wall of
-        alerts.
-        """
+        A bad file is set aside (for diagnosis) and treated as a first run,
+        rather than crashing every cycle until someone deletes it by hand."""
         if not self.path.exists():
             return
         try:
             body = json.loads(self.path.read_text(encoding="utf-8"))
             self._fired = {k: Firing.from_dict(v) for k, v in body.get("fired", {}).items()}
             self._milestones = {k: float(v) for k, v in body.get("milestones", {}).items()}
+            self._extremes = {k: Extreme.from_dict(v) for k, v in body.get("extremes", {}).items()}
         except (ValueError, KeyError, TypeError, OSError) as exc:
             spoiled = self.path.with_suffix(".corrupt.json")
             try:
@@ -70,20 +81,17 @@ class State:
                 pass
             print(f"[state] {self.path.name} was unreadable ({exc}); "
                   f"kept a copy at {spoiled.name} and starting fresh.", flush=True)
-            self._fired, self._milestones = {}, {}
+            self._fired, self._milestones, self._extremes = {}, {}, {}
             self.is_new = True
 
     def save(self) -> None:
-        """Write atomically: a kill mid-write must not leave a half file.
-
-        `write_text` truncates first, so an interrupted save is exactly the
-        corruption `_load` now has to recover from. Writing a sibling temp file
-        and renaming it makes the swap atomic on POSIX and Windows alike.
-        """
+        """Write atomically via a sibling temp file + rename, so a kill
+        mid-write can't leave the half file `_load` has to recover from."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         body = {
             "fired": {k: v.to_dict() for k, v in self._fired.items()},
             "milestones": self._milestones,
+            "extremes": {k: v.to_dict() for k, v in self._extremes.items()},
             "saved_at": datetime.now().isoformat(timespec="seconds"),
         }
         temp = self.path.with_suffix(f".{os.getpid()}.tmp")
@@ -125,3 +133,19 @@ class State:
         for k in stale:
             del self._fired[k]
         return len(stale)
+
+    # ── extremes (high/low since tracking began) ────────────────────────────
+    # Keyed by plain ISIN, not `isin|RULE`: one record per instrument regardless
+    # of held/watched, unlike `_fired` which needs SELL/BUY/WATCH kept distinct.
+
+    def extreme(self, isin: str) -> Extreme | None:
+        return self._extremes.get(isin)
+
+    def set_extreme(self, isin: str, value: Extreme) -> None:
+        self._extremes[isin] = value
+
+    def extreme_keys(self) -> list[str]:
+        return list(self._extremes)
+
+    def drop_extreme(self, isin: str) -> bool:
+        return self._extremes.pop(isin, None) is not None

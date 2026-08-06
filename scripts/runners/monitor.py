@@ -51,19 +51,70 @@ def _cycle_path(cfg: Config) -> Path:
 
 
 def _state_path(cfg: Config, client: ScClient) -> Path:
-    """Where alert memory lives — separately for fixture runs.
-
-    `--offline` swaps the broker for fixtures, but everything downstream stayed
-    real, so a smoke test wrote fixture prices straight into the same
-    alert_state.json the scheduled bot reads. That is not a hypothetical: one
-    `--offline monitor --force` left a fixture price behind, and the next live
-    cycle read it as a percentage and fired three confidently wrong alerts.
-
-    Fixture data must never be able to reach a real alert. Different file.
-    """
+    """Where alert memory lives — separately for fixture runs, so fixture
+    data can never reach a real alert (`--offline monitor --force` once left
+    a fixture price behind, misread as a percentage on the next live cycle)."""
     if client.offline:
         return cfg.data_dir / "alert_state.offline.json"
     return cfg.data_dir / STATE_FILE
+
+
+def _chart_extreme(points: list[dict]) -> tuple[float, str, float, str] | None:
+    """(high, when_high, low, when_low) from a chart response's data_points.
+    Each point is `{"mid_price": ..., "timestamp_utc": ...}` — no OHLC, so this
+    is only ever as fine as the broker's own sampling (see --seed-extremes)."""
+    priced = [(p["mid_price"], p["timestamp_utc"]) for p in points
+             if p.get("mid_price") is not None]
+    if not priced:
+        return None
+    high_price, high_when = max(priced, key=lambda t: t[0])
+    low_price, low_when = min(priced, key=lambda t: t[0])
+    return high_price, high_when, low_price, low_when
+
+
+def _seed_extremes(cfg: Config, client: ScClient, say) -> int:
+    """One-time bootstrap: seed each instrument's high/low from the broker's
+    longest chart history (`--timeframe max`) instead of starting cold. Real
+    but sparse — ~120 points regardless of range, no intraday high/low.
+    Idempotent: only fills instruments with no record, never overwrites
+    backward. Refuses to run offline — no fixture for `broker chart`."""
+    if client.offline:
+        say("skipped — --seed-extremes needs the real broker, not fixtures")
+        return 0
+
+    state_path = _state_path(cfg, client)
+    st = state_mod.State(state_path)
+    snap = snapshot_mod.take(cfg, client)
+    isins = sorted({h.isin for h in snap.holdings} | {w.isin for w in snap.watchlist})
+
+    seeded = skipped = failed = 0
+    for isin in isins:
+        if st.extreme(isin) is not None:
+            skipped += 1
+            continue
+        try:
+            raw = client.chart(isin, "max")
+        except Exception as exc:  # noqa: BLE001 — one bad ISIN must not break the pass
+            say(f"  {isin}: chart lookup failed — {exc}")
+            failed += 1
+            continue
+        points = (raw.get("data") or {}).get("data_points") or []
+        extreme = _chart_extreme(points)
+        if extreme is None:
+            say(f"  {isin}: no chart data returned")
+            failed += 1
+            continue
+        high, high_when, low, low_when = extreme
+        st.set_extreme(isin, state_mod.Extreme(
+            high=high, when_high=datetime.fromisoformat(high_when.replace("Z", "+00:00")),
+            low=low, when_low=datetime.fromisoformat(low_when.replace("Z", "+00:00")),
+        ))
+        seeded += 1
+
+    st.save()
+    say(f"extremes bootstrap — seeded {seeded}, already tracked {skipped}, "
+        f"failed {failed} (of {len(isins)})")
+    return 0
 
 
 def _bump_cycle(cfg: Config) -> int:
@@ -98,8 +149,7 @@ def append_alerts(cfg: Config, status, emitted, issues, moves=()) -> Path:
     if emitted:
         lines.append("")
 
-    # Watchlist moves are listed separately, never mixed in with verdicts: these
-    # are names you don't own, so "SELL"/"BUY" would be nonsense beside them.
+    # Separate from verdicts — these are names you don't own, no SELL/BUY.
     for m in sig.rank_moves(moves):
         lines.append(f"- **WATCH** — {m.subject}  ")
         lines.append(f"  {m.headline}")
@@ -120,7 +170,8 @@ def append_alerts(cfg: Config, status, emitted, issues, moves=()) -> Path:
 
 
 def run(cfg: Config | None = None, client: ScClient | None = None,
-        *, force: bool = False, quiet: bool = False, reset: bool = False) -> int:
+        *, force: bool = False, quiet: bool = False, reset: bool = False,
+        seed_extremes: bool = False) -> int:
     cfg = cfg or load_config()
     client = client or ScClient(cfg)
 
@@ -128,12 +179,18 @@ def run(cfg: Config | None = None, client: ScClient | None = None,
         if not quiet:
             print(text)
 
-    # Cron fires this every minute regardless of whether the previous cycle
-    # finished, and a degraded one (retries × timeouts across four reads) can
-    # easily outlast the interval. Overlapping cycles both load alert_state.json
-    # and both save it, so the later write drops what the earlier one just
-    # recorded and the suppressed alert fires twice. Skip instead of queue: the
-    # next tick is a minute away.
+    # A one-off bootstrap, not a cycle: no market-hours gate, no verdicts, just
+    # seeds extreme records then stops. Still takes the lock — writes the same
+    # alert_state.json a concurrent live cycle might be saving.
+    if seed_extremes:
+        with lockfile.exclusive(cfg.data_dir / "monitor.lock") as acquired:
+            if not acquired:
+                say("skipped — a monitor cycle is currently running")
+                return 0
+            return _seed_extremes(cfg, client, say)
+
+    # Overlapping cycles both load+save alert_state.json, so the later write
+    # drops the earlier one's record. Skip instead of queue: next tick is a minute away.
     with lockfile.exclusive(cfg.data_dir / "monitor.lock") as acquired:
         if not acquired:
             say("skipped — the previous cycle is still running")
@@ -143,9 +200,8 @@ def run(cfg: Config | None = None, client: ScClient | None = None,
 
 def _cycle(cfg: Config, client: ScClient, say, *, force: bool, reset: bool) -> int:
 
-    # A reset re-fires every current SELL/BUY now: it ignores market hours and
-    # forgets the remembered readings, but — unlike deleting alert_state.json — it does
-    # NOT re-seed a silent baseline. It's the "make it shout again" switch.
+    # A reset re-fires every current SELL/BUY, forgetting readings but not
+    # re-seeding a silent baseline — the "make it shout again" switch.
     if reset:
         force = True
 
@@ -162,16 +218,14 @@ def _cycle(cfg: Config, client: ScClient, say, *, force: bool, reset: bool) -> i
     seeding = state_mod.State(state_path).is_new and not reset
 
     snap = snapshot_mod.take(cfg, client)
-    # Same reasoning as `_state_path`: a fixture snapshot in the real history is
-    # indistinguishable from a real one after the fact, and would misreport any
-    # figure read back from it.
-    if not client.offline:
+    if not client.offline:   # a fixture snapshot in real history is indistinguishable later
         snapshot_mod.persist(snap, cfg)
         snapshot_mod.prune_snapshots(cfg)
 
-    # Two independent rules over the one snapshot: P&L verdicts on holdings, and
-    # price moves on watchlist names. Either can be switched off without touching
-    # the other; with both off the cycle still snapshots, just silently.
+    # Three independent rules over the one snapshot: P&L verdicts on holdings,
+    # price moves on watchlist names, and a running price high/low. Any can be
+    # switched off without touching the others; with all off the cycle still
+    # snapshots, just silently.
     pnl_on = bool(cfg.get("monitor.pnl.enabled"))
 
     verdicts = sig.evaluate(snap.context) if pnl_on else []
@@ -179,26 +233,36 @@ def _cycle(cfg: Config, client: ScClient, say, *, force: bool, reset: bool) -> i
     if reset:
         st.forget("")           # drop every remembered reading
         st.is_new = False       # ...but do not treat this as a first-run baseline
+
+    # Runs every cycle regardless of whether an alert fires, so the record
+    # stays accurate on a quiet cycle. Never causes an alert itself — the
+    # flags below only decorate one already firing.
+    extremes_on = bool(cfg.get("monitor.extremes.enabled"))
+    extreme_flags: dict[str, tuple[bool, bool]] = {}
+    if extremes_on:
+        prices = {h.isin: h.price for h in snap.holdings}
+        prices.update({w.isin: w.price for w in snap.watchlist
+                      if not w.stale_quote and w.price})
+        extreme_flags = sig.update_extremes(st, prices, seed=False if reset else seeding)
+
     emitted = (sig.apply_cooldowns(verdicts, st, cfg, seed=False if reset else None)
                if pnl_on else [])
-    # `seed` is passed explicitly rather than left to `state.is_new`: apply_cooldowns
-    # clears that flag, so on a first run the watch rule would otherwise see False
-    # and alert on readings it has never seen before.
+    # `seed` passed explicitly: apply_cooldowns clears state.is_new, so watch_moves
+    # would otherwise see False and alert on readings never seen before.
     moves = sig.watch_moves(snap.context, st, seed=False if reset else seeding)
-    # Both run after the rules above, so this cycle's own records are never the
-    # thing being dropped. A subject that has gone away takes its memory with it:
-    # otherwise a sold position's stale reading would gate the first alert of a
-    # re-bought one, and dropped watchlist names would accumulate forever.
+    # Pruning runs after the rules above so this cycle's own records survive.
     sig.prune_watch_state(st, snap.watchlist)
     sig.prune_holding_readings(st, snap.holdings)
+    sig.prune_extremes(st, snap.holdings, snap.watchlist)
     st.save()
 
     if seeding:
         recorded = len(sig.actionable(verdicts))
-        anchored = sum(1 for k in st.keys() if k.endswith(f"|{sig.WATCH_BASE_RULE}"))
-        say(f"baseline established — {recorded} standing verdict(s) and {anchored} "
-            f"watchlist baseline(s) recorded, none alerted. From now on you'll only "
-            f"hear about changes.")
+        anchored = sum(1 for k in st.keys() if k.endswith(f"|{sig.WATCH_RULE}"))
+        tracked = len(st.extreme_keys())
+        say(f"baseline established — {recorded} standing verdict(s), {anchored} "
+            f"watchlist anchor(s) and {tracked} price extreme(s) recorded, none "
+            f"alerted. From now on you'll only hear about changes.")
         return 0
 
     if not emitted and not moves:
@@ -212,9 +276,16 @@ def _cycle(cfg: Config, client: ScClient, say, *, force: bool, reset: bool) -> i
     say(f"cycle {cycle} · {counted} → {path}")
 
     if cfg.get("alerts.enabled"):
-        payloads = [alerts_mod.Alert.from_verdict(v, cfg, link=path)
+        no_extreme = (False, False)
+        payloads = [alerts_mod.Alert.from_verdict(
+                        v, cfg, link=path,
+                        is_ath=extreme_flags.get(v.isin, no_extreme)[0],
+                        is_atl=extreme_flags.get(v.isin, no_extreme)[1])
                     for v in sig.rank(emitted)]
-        payloads += [alerts_mod.Alert.from_watch(m, cfg, link=path)
+        payloads += [alerts_mod.Alert.from_watch(
+                        m, cfg, link=path,
+                        is_ath=extreme_flags.get(m.isin, no_extreme)[0],
+                        is_atl=extreme_flags.get(m.isin, no_extreme)[1])
                      for m in sig.rank_moves(moves)]
         alerts_mod.dispatch(payloads, cfg, offline=client.offline)
 

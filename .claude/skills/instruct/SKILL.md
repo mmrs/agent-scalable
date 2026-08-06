@@ -70,7 +70,8 @@ mute = true
 ```
 
 Use `verdict.<key>` to retune a **holding** (SELL/BUY against average cost) and
-`watch.<key>` to retune a **watchlist** name (price moves against its baseline):
+`watch.<key>` to retune a **watchlist** name (price moves against its anchor —
+the price it last had something to say at):
 
 ```toml
 [[instrument]]
@@ -85,9 +86,10 @@ before writing — the same ISIN can be both, and the two rules are independent.
 
 Two things worth stating back to the user, because both surprise people:
 
-- A `watch` threshold gates the change **since the last alert**, not the headline
-  reading. After a name alerts at +30%, `up_pct = 25.0` means the next one needs
-  +55%. Only the first alert is measured from the baseline.
+- A `watch` threshold gates the change from the **anchor** — the price it last
+  alerted at (or was first seen at, before any alert). After a name alerts at
+  €100, `up_pct = 25.0` means the next up-alert needs €125, not a cumulative
+  figure since it was added.
 - Overriding one direction leaves the other at the global default. `watch.up_pct`
   alone still alerts on a fall; set `watch.down_pct` too for silence both ways.
 

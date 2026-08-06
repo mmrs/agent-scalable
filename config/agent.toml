@@ -117,9 +117,9 @@ interval_minutes        = 1      # `./sc-agent bot monitor start` reads this and
                                  # sets the cron interval to match.
 snapshot_retention_days = 90
 
-#  The monitor bot runs two independent alerting rules on the same snapshot.
-#  Each switches off on its own; turning one off never affects the other, and
-#  with both off the cycle still takes and persists its snapshot, just silently.
+#  The monitor bot runs three independent alerting rules on the same snapshot.
+#  Each switches off on its own; turning one off never affects the others, and
+#  with all off the cycle still takes and persists its snapshot, just silently.
 
 #  1. P&L verdicts on HOLDINGS — SELL/BUY measured against average cost, with
 #     the re-alert gates in [verdict] deciding when a standing verdict speaks
@@ -129,31 +129,50 @@ enabled = true
 
 #  2. Price moves on WATCHLIST names. These have no cost basis at all, so there
 #     is no P&L to measure and no SELL/BUY to suggest — it is purely "this moved".
-#     The card carries the same figures a SELL/BUY card does (current price,
-#     current %, previous %, the change, the line crossed), built from two
-#     reference points:
-#       • BASELINE — the price when the name was first seen. Fixed, never
-#         re-based, so the headline % always means "since I started watching".
-#       • LAST ALERTED READING — what the % was the previous time it spoke.
-#         The gate compares against this, so re-alerting needs another full
-#         band of movement; a slow drift accumulates rather than being absorbed,
-#         while a name oscillating inside the band stays quiet indefinitely.
-#     A name is baselined SILENTLY the first time it is seen, so adding one to
-#     the watchlist never fires an immediate alert. Removing a name drops both
-#     memories; re-adding it starts a fresh baseline.
+#     One ANCHOR price per name: the price it last had something to say at.
+#     Every move is measured straight from that anchor, so the headline % is
+#     always "since I last spoke", never a cumulative figure since the name was
+#     first added. Firing an alert moves the anchor to the price it fired at —
+#     re-alerting needs another full band of movement from there, so a slow
+#     drift still accumulates rather than being absorbed, while oscillating
+#     inside the band stays quiet indefinitely.
+#     A name is anchored SILENTLY the first time it is seen, so adding one to
+#     the watchlist never fires an immediate alert — but that first-sighting
+#     price is itself an anchor, so even the very first alert has something to
+#     measure and show against. Removing a name drops its anchor; re-adding it
+#     starts fresh.
 #     Delivery is the "watch" alert kind; add it to alerts.<channel>.kinds.
 [monitor.watch]
 enabled  = true
-#  Both gate the CHANGE IN THE READING since the last alert, in points — not the
-#  reading itself. After a name alerts at +30%, up_pct = 5 speaks again at +35%,
-#  down_pct = 5 at +25%. Only the FIRST alert has no previous reading, and is
-#  measured from the baseline instead — so it fires once the name is 5% from the
-#  price it was first seen at. Set the two differently to chase rallies while
-#  ignoring small pullbacks, or the reverse.
+#  Both gate the change from the ANCHOR to the current price, in percent.
+#  After a name alerts at €100, up_pct = 5 speaks again at €105, down_pct = 5
+#  at €95 — measured from €100 either way, since that's where the anchor now
+#  sits. Set the two differently to chase rallies while ignoring small
+#  pullbacks, or the reverse.
 #  Per-name overrides go in [[instrument]] as `watch.up_pct = …`; overriding one
 #  direction leaves the other at the global value below.
-up_pct   = 5.0                   # reading rose ≥ this many points → alert
-down_pct = 5.0                   # reading fell ≥ this many points → alert
+up_pct   = 5.0                   # price rose ≥ this many percent from the anchor → alert
+down_pct = 3.0                   # price fell ≥ this many percent from the anchor → alert
+
+#  3. Price EXTREMES — the highest/lowest a held or watched instrument has been
+#     seen since tracking began. NOT a true all-time high/low: the broker calls
+#     this project reads every cycle carry no such field, and there is no
+#     per-cycle way to get one. What this tracks is real, just bounded by when
+#     tracking started.
+#     A new high/low marks the FIRST LINE of a SELL/BUY/WATCH alert (🔺/🔻,
+#     right after the price) — it never fires an alert by itself, only
+#     decorates one that was already going out.
+#     `./sc-agent monitor --seed-extremes` (one-time, real broker account only)
+#     gives new tracking a real starting point instead of today's price: it
+#     reads each instrument's longest available chart history
+#     (`sc broker chart --timeframe max`) and seeds from that. That history is
+#     real — Apple's genuinely goes back to 2016 — but sparse: a fixed ~120
+#     points regardless of range, so `max` samples roughly once a month, one
+#     mid-price per point, no intraday high/low. A single sharp day between two
+#     sampled points would not show up. Skip the bootstrap and it starts cold
+#     from whatever price it first sees — a smaller number to reach, same honesty.
+[monitor.extremes]
+enabled = true
 
 
 #═══════════════════════════════════════════════════════════════════════════════

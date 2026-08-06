@@ -1,21 +1,11 @@
-"""One append-only event log for every outbound call the agent makes, and a
-per-day rollup over it.
+"""Append-only event log for every outbound call, and a per-day rollup over it.
 
-Three kinds of call are recorded, each at the single chokepoint it passes
-through:
+Three kinds, each at its one chokepoint: ``cli`` (ScClient.run), ``api``
+(ClaudeBackend.answer), ``http`` (Telegram, logo CDN). Recording only happens
+inside a real sc-agent invocation — the CLI stamps the running subcommand as
+the *feature* (`set_feature`), and unit tests never set one, so they never write.
 
-  * ``cli``  — a ``sc`` broker read            (ScClient.run)
-  * ``api``  — a Claude LLM answer             (ClaudeBackend.answer)
-  * ``http`` — an outbound HTTP request        (Telegram, logo CDN)
-
-Recording only happens inside a real ``sc-agent`` invocation: the CLI stamps the
-running subcommand as the *feature* at startup (``set_feature``), and every event
-carries it so the rollup can break usage down per feature (status, monitor, bot,
-report, …). Unit tests that construct a client directly never set a feature, so
-they never write — the log stays a record of real runs only.
-
-Writing is best-effort and never raises: telemetry must not be able to break a
-broker read, an alert, or a bot reply.
+Writing is best-effort and never raises: telemetry must not break a real call.
 """
 
 from __future__ import annotations
@@ -68,9 +58,7 @@ def record(kind: str, name: str, *, feature: str | None = None, **fields: Any) -
     if feat is None:
         return
     try:
-        # config.load() caches at module level, so this is one parse per
-        # process, not one per event — and it keeps the reload seam tests use.
-        cfg = config_mod.load()
+        cfg = config_mod.load()   # cached at module level: one parse per process
         if not _enabled(cfg):
             return
         entry: dict[str, Any] = {
@@ -105,12 +93,8 @@ def _add(bucket: dict[str, Any], event: dict[str, Any]) -> None:
 
 
 def rollup(cfg: config_mod.Config) -> dict[str, Any]:
-    """Group the event log by day → grand totals + a per-feature breakdown.
-
-    Streamed line by line rather than read whole: at a one-minute monitor
-    interval this file gains ~5,000 lines a day, and `./sc-agent stats` should
-    not have to hold a year of them in memory to print a table.
-    """
+    """Group the event log by day → totals + per-feature breakdown. Streamed
+    line by line — the file gains ~5,000 lines/day at a 1-minute interval."""
     path = _events_path(cfg)
     days: dict[str, Any] = {}
     if path.exists():
@@ -131,13 +115,7 @@ def rollup(cfg: config_mod.Config) -> dict[str, Any]:
 
 
 def prune(cfg: config_mod.Config) -> int:
-    """Drop events older than `usage.retention_days`. Returns lines removed.
-
-    Snapshots already expire; this log had no such limit and grows forever,
-    which turns a diagnostic into a liability on a machine that runs the monitor
-    every minute. Pruning happens when the rollup is built, so it costs a pass
-    over a file that is being read anyway.
-    """
+    """Drop events older than `usage.retention_days`. Returns lines removed."""
     try:
         keep_days = int(cfg.get("usage.retention_days"))
     except config_mod.ConfigError:

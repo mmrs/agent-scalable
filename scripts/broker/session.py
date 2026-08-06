@@ -1,17 +1,10 @@
 """Ending a session — the one write the agent is allowed to help with.
 
-Login and logout are deliberately asymmetric:
-
-  **Login** grants a real brokerage session to this machine. The agent never
-  initiates it, never as a retry, never as a setup step. `sc_client` refuses it.
-
-  **Logout** revokes access. It only ever reduces what the agent can reach, and
-  being unable to stop something is its own hazard — so it stays one command
-  away, on the user's explicit instruction.
-
-The asymmetry is the point: this module is reachable *only* from the `logout`
-subcommand a human typed. Nothing in the monitor, the report or the signal
-engine imports it, so no automated path can end a session as a side effect.
+Login/logout are deliberately asymmetric: login grants access and `sc_client`
+refuses it outright; logout only ever reduces access, so it stays available,
+one command away, on explicit user instruction. This module is reachable only
+from the `logout` subcommand — nothing else imports it, so no automated path
+can end a session as a side effect.
 """
 
 from __future__ import annotations
@@ -40,10 +33,7 @@ def is_permitted(cfg: Config) -> bool:
 
 def purge_local(cfg: Config) -> list[str]:
     """Delete the local mirror: snapshots, cached logos, cooldown state.
-
-    Deliberately leaves `output/` alone — past briefs and alerts are the user's
-    records, not session data.
-    """
+    Leaves `output/` alone — past briefs are the user's records, not session data."""
     removed: list[str] = []
     data = cfg.data_dir
     for name in PURGEABLE:
@@ -91,8 +81,7 @@ def logout(cfg: Config | None = None, *, purge: bool = False,
                    ("no active session", "not logged in", "no session"))
 
     if proc.returncode == 0:
-        # `sc logout` exits 0 whether or not there was anything to end. Saying
-        # "session ended" when there was no session is a quiet lie about state.
+        # `sc logout` exits 0 either way — don't claim a session ended if none existed.
         return LogoutResult(
             True,
             "No active session — nothing to end." if had_none else "Scalable session ended.",

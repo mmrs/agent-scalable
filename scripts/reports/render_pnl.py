@@ -1,8 +1,7 @@
 """Realized profit/loss report — an interactive HTML page for `./sc-agent report pnl`.
 
-Every figure comes from `realized.compute` over your transaction history; the page
-adds only presentation — a monthly/yearly toggle, a bars + cumulative-line chart,
-and tables. Deterministic and offline: no web, no tokens.
+Every figure comes from `realized.compute`; the page adds only presentation.
+Deterministic and offline: no web, no tokens.
 """
 
 from __future__ import annotations

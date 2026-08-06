@@ -212,10 +212,8 @@ class TestPruningHoldingReadings(unittest.TestCase):
         self.assertEqual(sig.prune_holding_readings(self.st, [holding(isin="X")]), 2)
 
     def test_watch_memories_are_never_touched(self):
-        self.st.record(sig.watch_base_key(AAPL), 100.0)
-        self.st.record(sig.watch_key(AAPL), 6.0)
+        self.st.record(sig.watch_key(AAPL), 100.0)
         sig.prune_holding_readings(self.st, [holding(isin="X")])
-        self.assertIsNotNone(self.st.last(sig.watch_base_key(AAPL)))
         self.assertIsNotNone(self.st.last(sig.watch_key(AAPL)))
 
     def test_an_empty_holdings_list_prunes_nothing(self):

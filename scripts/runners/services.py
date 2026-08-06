@@ -1,37 +1,18 @@
 """Turn any registered bot on and off, and ask whether it's running.
 
-Replaces the earlier `scheduler.py` (monitor-only) and `bot_service.py`
-(chat-only): each bot was its own near-duplicate of the same cron plumbing,
-hardcoded to one name and one log file. Here a bot is a `BotSpec` — a name, a
-*shape*, the `sc-agent` subcommand it runs, where its log lives, and which
-config key gates it and drives its schedule. `registry()` is the one place
+A bot is a `BotSpec` — name, shape, the `sc-agent` subcommand it runs, its log,
+and the config keys gating and scheduling it. `registry()` is the one place
 bots are declared; a new bot is one entry, not a new module.
 
-One backend, cron + a tracked background process, covers both macOS and
-Linux/WSL — an earlier version split this by platform (launchd on macOS, cron
-on Linux) but that meant two things to test, and launchd's `ProgramArguments`
-execs a program directly with no shell in between, so it never saw whatever
-PATH a real login shell would have (Homebrew's `claude`/`sc` going missing
-depending on install location was the concrete case that surfaced this).
-Fixed by routing every spawn through `shell_env` — see that module for why
-it's two layers, not one.
+One backend covers both macOS and Linux/WSL: cron plus a tracked background
+process, routed through `shell_env` for a consistent PATH (an earlier
+per-platform split meant launchd never saw the real login-shell PATH).
 
-Three shapes cover every bot we have or are likely to add:
-
-  * ``interval`` — a stateless cycle run every N minutes (the monitor bot):
-    a `*/N * * * *` cron line.
-  * ``daily``    — fires at a handful of fixed times a day (the earnings
-    digest): one cron line per time. The OS *is* the trigger — the bot itself
-    doesn't need its own time-of-day gate.
-  * ``resident`` — a long-running poller that stays up (the chat bot). Cron
-    has no equivalent of "keep this alive," so this module runs it as a
-    detached background process and tracks it by pidfile instead. Unlike a
-    supervisor (launchd's `KeepAlive`, systemd's `Restart=`), nothing here
-    relaunches it if it crashes — `start` again does.
-
-Cron is read-only about *how* it runs a bot: it never alters `sc-agent`'s own
-read-only guarantees. Rendering a crontab line never calls `crontab -l`/`-`;
-those only run from `start`/`stop`/`status`.
+Three shapes: ``interval`` (a `*/N * * * *` cycle, e.g. the monitor bot),
+``daily`` (fixed times a day, e.g. earnings — the OS is the trigger), and
+``resident`` (a long-running poller with no cron equivalent, tracked by
+pidfile instead, e.g. the chat bot — nothing relaunches it if it crashes;
+`start` again does).
 """
 
 from __future__ import annotations
@@ -48,10 +29,8 @@ from pathlib import Path
 from core.config import Config
 from core.shell_env import RC_SOURCE_PREFIX, wrap as shell_wrap
 
-# Grace window while waiting for SIGTERM to take effect on a resident bot —
-# mechanical process-teardown timing, not a behavioural tunable, so it lives
-# here rather than in agent.toml (same reasoning as telegram_api.py's read
-# grace period).
+# Grace window for SIGTERM to take effect — mechanical teardown timing, not a
+# behavioural tunable, so not in agent.toml.
 _STOP_POLL_SECONDS = 0.1
 _STOP_POLL_ATTEMPTS = 20
 
@@ -77,15 +56,9 @@ class BotSpec:
 def registry(cfg: Config) -> dict[str, BotSpec]:
     """Every bot this project knows how to run. Add a bot here — nowhere else.
 
-    The registry key (and `BotSpec.name`) is what a user types —
-    `./sc-agent bot monitor start` — and is independent of `argv`, the one-shot
-    `sc-agent` subcommand each service actually runs underneath.
-
-    The key doubles as the crontab marker (`# sc-agent-<key>`), which is how
-    `stop` finds the line it installed. Renaming a key therefore orphans any
-    entry a previous name installed — stop the bot under the old name *before*
-    changing it here, or strip the stale marker by hand.
-    """
+    The key also doubles as the crontab marker (`# sc-agent-<key>`), which is
+    how `stop` finds its installed line — renaming a key orphans any entry
+    the old name installed, so stop the bot under the old name first."""
     return {
         "monitor": BotSpec(
             name="monitor", shape="interval", argv=("monitor",), log="monitor.log",
@@ -155,17 +128,12 @@ def days(cfg: Config, spec: BotSpec) -> list[str]:
 
 
 def _cron_dow(cfg: Config, spec: BotSpec) -> str:
-    """The day-of-week field: `*` for all seven, else `1-5` / `1,3,5`.
-
-    Ranges are collapsed purely so `crontab -l` stays readable — a person
-    checking what the agent installed should be able to see 'weekdays' at a
-    glance rather than decode a list.
-    """
+    """The day-of-week field: `*` for all seven, else `1-5` / `1,3,5` — ranges
+    collapsed so `crontab -l` stays readable at a glance."""
     pairs = _day_pairs(cfg, spec)
-    # Fail loudly on a name we don't know. Dropping it would silently narrow the
-    # schedule (a typo'd "mnday" and Monday's digest never fires again), and
-    # dropping *every* name would widen it to all seven — a config that says
-    # "weekdays only" quietly running on Sundays is the worst of the three.
+    # Fail loudly on an unknown name: dropping it narrows the schedule silently
+    # (a typo'd "mnday" and Monday never fires); dropping all would widen it to
+    # every day, which is worse still.
     unknown = [written for written, normalized in pairs if normalized not in _CRON_DOW]
     if unknown:
         raise ValueError(
@@ -217,15 +185,9 @@ def _cron_marker(spec: BotSpec) -> str:
 
 
 def _cron_command(cfg: Config, spec: BotSpec) -> str:
-    """The shell command cron runs. Every path is quoted.
-
-    A repo at `/mnt/d/My Work/agent-scalable` rendered unquoted becomes
-    `cd /mnt/d/My Work/…`, which `cd` rejects as two arguments — the `&&` chain
-    stops and the bot silently never runs, while `./sc-agent bot` still says ON
-    because the crontab line exists. `%` is escaped separately: cron reads an
-    unescaped one as a newline and feeds the remainder to the job as stdin,
-    quoting or not.
-    """
+    """The shell command cron runs. Every path is quoted — an unquoted repo
+    path with a space would break the `&&` chain silently. `%` is escaped
+    separately: cron reads an unescaped one as a newline into job stdin."""
     python = shlex.quote(sys.executable)
     project = shlex.quote(str(cfg.project_root))
     log = shlex.quote(str(cfg.data_dir / spec.log))
@@ -256,14 +218,10 @@ class CrontabUnreadable(RuntimeError):
 
 
 def _crontab_read() -> str:
-    """The user's crontab, or "" when they genuinely have none.
-
-    `crontab -l` exits non-zero for *both* "no crontab for user" and real
-    failures (spool permissions, cron not installed). Treating every non-zero
-    exit as an empty table is what makes the next `crontab -` write destroy
-    every unrelated job the user has — so anything that isn't the recognised
-    "no crontab" message raises instead, and the caller declines to write.
-    """
+    """The user's crontab, or "" when they genuinely have none. `crontab -l`
+    exits non-zero for both "no crontab" and real failures — treating every
+    non-zero as empty would let the next write destroy unrelated jobs, so
+    anything but the recognised "no crontab" message raises instead."""
     r = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
     if r.returncode == 0:
         return r.stdout
@@ -284,15 +242,9 @@ def _is_loaded_cron(spec: BotSpec) -> bool:
 
 
 def _ensure_cron_running() -> str:
-    """Best-effort nudge, not a guarantee.
-
-    `crontab -l`/`-` succeeding only means the *table* was written — it says
-    nothing about whether the cron daemon itself is up to act on it. Detecting
-    that is portable (`pgrep` for a `cron`/`crond` process, present on both
-    macOS and Linux); the fix is not — it's a different command per init
-    system (systemd, sysvinit, macOS's launchd-managed system cron), so this
-    only names one when it's confident, and otherwise just flags the problem.
-    """
+    """Best-effort nudge, not a guarantee — `crontab -l`/`-` succeeding only
+    means the table was written, not that the daemon is up. Detection is
+    portable (`pgrep`); the fix isn't, so this only names one when confident."""
     try:
         running = (subprocess.run(["pgrep", "-x", "cron"], capture_output=True).returncode == 0
                    or subprocess.run(["pgrep", "-x", "crond"], capture_output=True).returncode == 0)
@@ -308,9 +260,8 @@ def _ensure_cron_running() -> str:
 
 
 def _start_cron(cfg: Config, spec: BotSpec) -> Result:
-    # Two `bot … start` runs at once would each rewrite the whole table from the
-    # copy they read, so the later write drops the earlier bot's line. `bot all
-    # start` runs them in sequence for exactly this reason.
+    # Two concurrent `bot start` runs would each drop the other's line on write —
+    # `bot all start` runs sequentially for exactly this reason.
     try:
         tab = _crontab_read()
     except CrontabUnreadable as exc:
@@ -363,17 +314,9 @@ def _read_pid(path: Path) -> int | None:
 
 
 def _pid_running(pid: int) -> bool:
-    """True if `pid` refers to a live process.
-
-    Reaps it first via a non-blocking `waitpid` if it happens to be *our own*
-    child — otherwise a process this same interpreter spawned lingers as a
-    zombie after it exits, and `kill(pid, 0)` reports a zombie as "alive"
-    (its PID is still allocated until reaped). In the real CLI flow, start
-    and stop are separate short-lived `sc-agent` invocations, so the target
-    is never our own child — the kernel reparents it to init on our exit,
-    and init reaps it — but tests (and anything else driving start/stop from
-    one long-lived process) collapse that gap, so this has to handle both.
-    """
+    """True if `pid` refers to a live process. Reaps it first via non-blocking
+    `waitpid` if it's our own child — otherwise a zombie reads as "alive" to
+    `kill(pid, 0)` until reaped."""
     try:
         reaped_pid, _ = os.waitpid(pid, os.WNOHANG)
         if reaped_pid == pid:
@@ -401,9 +344,8 @@ def _start_resident(cfg: Config, spec: BotSpec) -> Result:
                       f"pid {_read_pid(pid_path)}")
     log_path = cfg.data_dir / spec.log
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    # shell_wrap's `exec` hands off to python3 in the same process (same pid)
-    # once the PATH fix runs — so the pidfile below still records the process
-    # actually doing the work, not a wrapper shell sitting in front of it.
+    # shell_wrap's `exec` hands off in the same pid, so the pidfile records
+    # the real worker, not a wrapper shell.
     argv = shell_wrap([sys.executable, str(cfg.project_root / "sc-agent"), *spec.argv])
     with log_path.open("a", encoding="utf-8") as logf:
         proc = subprocess.Popen(

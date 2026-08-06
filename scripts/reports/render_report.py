@@ -67,11 +67,9 @@ def logo_img(cfg: Config, isin: str, name: str, ticker: str | None = None,
 
 
 def load_narrative(cfg: Config) -> dict:
-    """News + earnings dates written by the /portfolio-report skill.
-
-    Purely additive: the skill supplies words and dates, never a number. If the
-    file is absent or malformed, the report renders in full without it — a web
-    lookup failing must never stop you seeing your own portfolio.
+    """News + earnings dates written by the /portfolio-report skill. Purely
+    additive — never a number. Absent/malformed renders the report in full
+    without it, since a web lookup failing must never hide your portfolio.
 
     Shape: {"generated_at": "...", "holdings": {ISIN: {"news": [{headline, source,
     url}], "last_earnings": "YYYY-MM-DD", "next_earnings": "YYYY-MM-DD"}}}.
@@ -276,9 +274,8 @@ def section_watchlist(ctx, cfg: Config, allow_fetch: bool = True) -> str:
 # ── assembly ─────────────────────────────────────────────────────────────────
 
 def open_report(path: Path) -> None:
-    """Open an HTML report in the browser — WSL-aware (falls back to a plain
-    `webbrowser.open` elsewhere). Public: reused by sc-agent's `report market`
-    branch, not just this module's own `build()`."""
+    """Open an HTML report in the browser, WSL-aware. Public — reused by
+    `report market`, not just this module's own `build()`."""
     try:
         win = subprocess.run(["wslpath", "-w", str(path)], capture_output=True, text=True, check=True)
         subprocess.run(["powershell.exe", "-NoProfile", "-Command",
@@ -348,17 +345,14 @@ def build(cfg: Config | None = None, client: ScClient | None = None,
 
 
 def _format_to_glob(fmt: str) -> str:
-    """A `report.*_format` strftime pattern, as a glob matching any date it
-    could have produced — a run of consecutive `%X` directives collapses to
-    one `*` (so "%Y%m%d - X.html" becomes "* - X.html", not "***  - X.html")."""
+    """A strftime format as a glob matching any date it could produce —
+    consecutive `%X` directives collapse to one `*`."""
     return re.sub(r"(%[A-Za-z])+", "*", fmt)
 
 
 def latest_report(cfg: Config, format_key: str) -> Path | None:
-    """The newest file under report.output_dir matching a `report.<x>_format`
-    pattern — the one place "what's the latest report of type X" is answered,
-    so the archive index, the CLI fleet view, and the market-report generator
-    all agree on the same file instead of each hardcoding their own glob."""
+    """The newest file matching a `report.<x>_format` pattern — the one place
+    this is answered, so nothing hardcodes its own glob."""
     out_dir = cfg.path_for("report.output_dir")
     if not out_dir.exists():
         return None

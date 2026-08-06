@@ -1,13 +1,12 @@
 """Turn whatever shape `sc --json` emits into the internal model.
 
-The exact field names the CLI uses are not publicly documented, and this was
-written before broker access was granted. So every field resolves through an
-ordered list of candidate paths. A required field that matches none of them
-raises `FieldMappingError` naming the keys actually present — a loud, fixable
-failure instead of a silent `None` flowing into a stop-loss calculation.
+Field names aren't publicly documented, so every field resolves through an
+ordered list of candidate paths. A required field matching none of them raises
+`FieldMappingError` naming the keys actually present — loud and fixable, never
+a silent `None` flowing into a stop-loss calculation.
 
-`scripts/discover.py` prints the real shapes once you have access; reconciling
-this file then means editing the candidate tuples below, nothing else.
+`scripts/broker/discover.py` prints the real shapes; reconciling means editing
+the candidate tuples below.
 """
 
 from __future__ import annotations
@@ -54,7 +53,7 @@ def require(obj: Any, label: str, *paths: str) -> Any:
         raise FieldMappingError(
             f"Could not find {label}. Tried: {', '.join(paths)}. "
             f"Keys present: {seen}. "
-            f"Run scripts/discover.py and update the candidates in normalize.py."
+            f"Run scripts/broker/discover.py and update the candidates in normalize.py."
         )
     return value
 
@@ -113,13 +112,8 @@ def as_datetime(value: Any) -> datetime | None:
 
 
 def body(raw: Any) -> Any:
-    """Descend past the per-command wrapper.
-
-    `sc_client` already strips the outer `{ok, command, data}` envelope. Inside
-    it, broker commands wrap their payload again in `result`, alongside routing
-    metadata (`account_id`, `portfolio_id`, `resolution`). Everything worth
-    reading lives under `result`.
-    """
+    """Descend past the per-command wrapper. `sc_client` already strips the
+    outer envelope; broker commands wrap the payload again in `result`."""
     if isinstance(raw, dict) and isinstance(raw.get("result"), (dict, list)):
         return raw["result"]
     return raw
@@ -146,9 +140,7 @@ def unwrap(raw: Any, *candidates: str) -> list[dict]:
 
 
 # ── field maps ───────────────────────────────────────────────────────────────
-#
-# First entry in each tuple is the name `sc` 0.5.0 actually uses, confirmed with
-# scripts/discover.py against a live account. The rest are kept as fallbacks so a
+# First entry is the name `sc` 0.5.0 actually uses; the rest are fallbacks so a
 # field moving in a future release degrades rather than breaks.
 
 ISIN_PATHS = ("isin", "instrument.isin", "security.isin", "instrumentId")
@@ -159,8 +151,7 @@ PRICE_PATHS = (
     "quote_mid_price", "price", "currentPrice", "lastPrice",
     "quote.price", "quote.last", "quote.currentPrice", "marketPrice", "close",
 )
-# The broker does not report a previous close on holdings or watchlist; it is
-# derived from the cached daily series instead (see prev_close_from_series).
+# When absent, derived from a supplied day-change % (see _prev_from_pct).
 PREV_CLOSE_PATHS = (
     "previousClose", "prevClose", "quote.previousClose", "closePreviousDay",
     "previousDayClose", "referencePrice", "closing_reference_point.mid_price",
@@ -265,14 +256,9 @@ def _currency(record: dict, fallback: str) -> str:
 
 def normalize_holdings(raw: Any, *, base_currency: str,
                        issues: list[str] | None = None) -> list[Holding]:
-    """Positions the agent can reason about.
-
-    Some real holdings carry no quote at all — fractional entitlements, rights,
-    and instruments the broker cannot price. They cannot be evaluated against
-    any price rule, so they are excluded here and appended to `issues` instead.
-    Excluding them silently would be the bad outcome: a position you own would
-    simply never appear, and never firing looks identical to nothing to report.
-    """
+    """Positions the agent can reason about. A holding with no quote (fractional
+    entitlements, unpriceable instruments) is excluded and appended to `issues`
+    instead of silently vanishing."""
     out: list[Holding] = []
     for record in unwrap(raw, "items", "holdings", "positions", "data", "results"):
         isin = str(pick(record, *ISIN_PATHS, default="?"))
@@ -339,11 +325,8 @@ UNREALIZED_TOTAL_PCT_PATHS = ("unrealizedPnlPercent", "totalPnlPercent", "perfor
 def normalize_portfolio(raw: Any, *, base_currency: str,
                         holdings: Sequence[Holding] = (),
                         cash_raw: Any = None) -> Portfolio:
-    """Prefer the broker's own totals; derive only what it does not report.
-
-    `overview` reports valuations but no cash balance — that lives in
-    `cash-breakdown`, passed in as `cash_raw`.
-    """
+    """Prefer the broker's own totals; derive only what it doesn't report.
+    Cash lives in `cash-breakdown`, passed in as `cash_raw`."""
     raw = body(raw)
     total = as_number(pick(raw, *TOTAL_VALUE_PATHS))
     cash = as_number(pick(raw, *CASH_PATHS))

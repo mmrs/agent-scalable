@@ -1,10 +1,8 @@
 """Fetch the settled buy/sell history — the input for the realized P/L report.
 
-Deliberately lean: it pages through `sc broker transactions` once and normalizes
-each settled trade to a `Trade`. No incremental sync, no lot ledger — the
-realized-P/L engine (`realized.py`) consumes the list directly. Only genuine
-buys and sells are kept; cancellations, transfers, dividends and fees are dropped
-because they don't produce a trading gain.
+Pages through `sc broker transactions` once, normalizing each settled trade to
+a `Trade`. No incremental sync, no lot ledger. Cancellations, transfers,
+dividends and fees are dropped — they don't produce a trading gain.
 """
 
 from __future__ import annotations
@@ -18,13 +16,9 @@ from broker.sc_client import ScClient
 
 MAX_PAGES = 500  # runaway-pagination backstop, not an expected limit
 
-# Only a completed trade moves cash and produces a realized event. This is an
-# allow-list on purpose: a deny-list fails open — a still-resting PENDING order
-# (or any status a future `sc` release adds) would slip through and be counted
-# as a real sale at whatever `amount` it carries. An unfilled limit sell carries
-# amount 0, so it lands as a phantom -100% disposal against its FIFO cost basis.
-# Dropping anything we can't confirm settled is the safe direction (rule #3):
-# omit rather than invent.
+# Allow-list, not a deny-list: a deny-list lets an unknown/PENDING status slip
+# through as a real sale — an unfilled limit sell carries amount 0, which lands
+# as a phantom -100% disposal. Unconfirmed-settled is always dropped, never guessed.
 _COMPLETED_STATUSES = {"settled", "filled"}
 
 
@@ -36,14 +30,9 @@ class Trade:
     kind: str          # "buy" | "sell"
     when: date
     quantity: float
-    # Signed cash that moved, fees included: a buy is negative (paid out), a sell
-    # positive (received). |amount| / quantity is the per-share price net of fees.
-    amount: float
+    amount: float       # signed, fees included: buy negative, sell positive
     currency: str
-    # Full timestamp. FIFO depends on it: a buy and sell on the SAME day must be
-    # matched in clock order, or a same-day round-trip's sell can consume an older
-    # lot and report the wrong gain. Ordering by date alone silently mis-costs those.
-    at: datetime | None = None
+    at: datetime | None = None   # full timestamp — FIFO needs clock order for same-day trades
 
 
 def _kind(side: str) -> str:

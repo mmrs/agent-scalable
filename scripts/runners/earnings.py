@@ -1,13 +1,11 @@
 """One earnings-digest pass: which held/watchlist tickers report today, and how
 each moved on the last trading day. No LLM.
 
-The price move is read straight from the same broker snapshot the monitor uses
-(`Holding.day_change_pct` / `WatchItem.day_change_pct`) — it's already the
-broker's own figure in the account's currency, more trustworthy than a public
-quote and free (no extra HTTP call). Only the earnings calendar comes from an
-external finance API (`finance.py`), since the broker doesn't carry that at all.
-A snapshot entry missing `prev_close` falls back to one quote lookup, batched
-across every such ticker in a single request.
+The price move is read from the same broker snapshot the monitor uses — the
+broker's own figure, free and more trustworthy than a public quote. Only the
+earnings calendar comes from an external API (`finance.py`), since the broker
+doesn't carry that. A snapshot entry missing `prev_close` falls back to one
+quote lookup, batched across every such ticker.
 """
 
 from __future__ import annotations
@@ -27,8 +25,8 @@ _EPSILON = 1e-9
 
 @dataclass
 class EarningsHit:
-    """What `alerts.Alert.from_earnings` renders — duck-typed on purpose, same
-    pattern as `signals.Verdict` for `from_verdict`."""
+    """What `alerts.Alert.from_earnings` renders — duck-typed, same pattern
+    as `signals.Verdict` for `from_verdict`."""
 
     isin: str
     name: str
@@ -63,9 +61,8 @@ class _Candidate:
 
 
 def _symbol_for(cfg: Config, isin: str, ticker: str | None) -> str | None:
-    """The finance-API symbol for one instrument: an explicit `finance_symbol`
-    override wins, otherwise the broker's own ticker. Never guessed — an
-    instrument with neither is skipped, not defaulted to something plausible."""
+    """The finance-API symbol: `finance_symbol` override wins, else the
+    broker's ticker. An instrument with neither is skipped, never guessed."""
     override = cfg.instrument(isin).get("finance_symbol")
     if override:
         return str(override)
@@ -73,9 +70,8 @@ def _symbol_for(cfg: Config, isin: str, ticker: str | None) -> str | None:
 
 
 def _candidates(cfg: Config, snap) -> list[_Candidate]:
-    """Every instrument in scope for today's check: holdings always, watchlist
-    names too when `earnings.watchlist` is on. An instrument with no finance
-    symbol (no ticker and no override) is left out — there's nothing to look up."""
+    """Every instrument in scope: holdings always, watchlist too when
+    `earnings.watchlist` is on. No finance symbol means nothing to look up."""
     rows: list[_Candidate] = []
     for h in snap.holdings:
         symbol = _symbol_for(cfg, h.isin, h.ticker)
@@ -94,16 +90,10 @@ def _candidates(cfg: Config, snap) -> list[_Candidate]:
 
 
 def _target_date(cfg: Config, today: date, now: datetime) -> tuple[date, str]:
-    """Which calendar day this pass evaluates, and its label.
-
-    The bot fires twice a day: an early run to catch what reports *today*,
-    and a late one to give advance notice of what reports *tomorrow*. Which
-    of the two a given run is follows purely from the current wall-clock time
-    (`now`, from `finance.now()` — the same mockable seam `finance.today()`
-    already uses) against `earnings.tomorrow_from` — not from which of the
-    configured `earnings.times` happened to fire it — so the boundary stays
-    correct even if the times themselves are edited later.
-    """
+    """Which calendar day this pass evaluates, and its label. Decided purely
+    by wall-clock time against `earnings.tomorrow_from`, never by which
+    configured `earnings.times` fired the run — so the boundary stays correct
+    even if the times are edited later."""
     boundary_h, boundary_m = (int(p) for p in str(cfg.get("earnings.tomorrow_from")).split(":"))
     if (now.hour, now.minute) >= (boundary_h, boundary_m):
         return today + timedelta(days=1), "tomorrow"
@@ -134,8 +124,7 @@ def run(cfg: Config | None = None, client: ScClient | None = None,
         say("no candidates — no holding/watchlist ticker maps to a finance symbol")
         return 0
 
-    # Fill in a move only where the broker snapshot didn't already carry one,
-    # batched into a single quote request across every such ticker.
+    # Fill in a move only where the snapshot didn't carry one, one batched request.
     missing = [row.symbol for row in rows if row.change_pct is None]
     quotes: dict[str, object] = {}
     if missing:
@@ -164,10 +153,8 @@ def run(cfg: Config | None = None, client: ScClient | None = None,
             continue
         if change_pct is not None and abs(change_pct) < move_threshold - _EPSILON:
             continue
-        # No dedup across runs: every scheduled pass (pre-open / post-close /
-        # heads-up) re-checks and re-fires independently on whatever's true
-        # right now (⏳ pending vs ✅ reported, from `info.is_reported`) —
-        # duplicate alerts across the day's runs are accepted, not suppressed.
+        # No dedup across runs: each scheduled pass re-fires independently on
+        # whatever's true right now (⏳ pending vs ✅ reported).
 
         if lookback_days <= 1:
             prev_price = row.prev_close

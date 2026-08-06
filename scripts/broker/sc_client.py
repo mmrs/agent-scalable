@@ -1,15 +1,10 @@
 """The only module in this project that shells out to `sc`.
 
-Two properties matter here:
-
-1. It cannot place a trade. Commands are matched against `safety.allowed_commands`
-   before a subprocess exists, and the API takes a command *name* plus keyword
-   flags rather than a free-form argv, so there is no positional slot an ISIN or
-   an amount could smuggle a subcommand through.
-
-2. It can run without `sc` installed. Set SC_FIXTURE_DIR and every call reads a
-   recorded JSON file instead. That is how the whole system is developed and
-   tested before broker access is granted.
+1. Cannot place a trade: commands are checked against `safety.allowed_commands`
+   before a subprocess exists, and the API takes a command name plus keyword
+   flags — no positional slot for an ISIN to smuggle a subcommand through.
+2. Can run without `sc` installed: set SC_FIXTURE_DIR and every call reads a
+   recorded JSON file instead.
 """
 
 from __future__ import annotations
@@ -28,14 +23,10 @@ from core.config import Config, load as load_config
 
 FIXTURE_ENV = "SC_FIXTURE_DIR"
 
-# The CLI's own contract, confirmed against `sc capabilities --json` on 0.5.0.
-# Every command answers with a JSON envelope — including failures, which is why
-# the exit code alone is never enough to decide whether a call succeeded.
-#
+# Every command answers with a JSON envelope, including failures, so the exit
+# code alone never decides success:
 #   success:  {"ok": true,  "command": "broker.holdings", "data": {...}}
-#   failure:  {"ok": false, "command": "whoami",
-#              "error": {"code": "no_session", "message": "..."},
-#              "hints": ["Run 'sc login' first to create a session."]}
+#   failure:  {"ok": false, "command": "whoami", "error": {"code": ..., "message": ...}}
 EXIT_OK = 0
 EXIT_VALIDATION = 10
 EXIT_AUTH_OR_CONFIG = 20
@@ -63,11 +54,7 @@ class ForbiddenCommand(ScError):
 
 
 class SupervisedCommand(ForbiddenCommand):
-    """A command only the human may run — authentication above all.
-
-    Logging in is never something the agent does on its own initiative, so an
-    expired session is a full stop with an instruction, not a self-heal.
-    """
+    """A command only the human may run — login/logout, never the agent's own initiative."""
 
 
 class ScNotInstalled(ScError):
@@ -91,13 +78,8 @@ def _flag(name: str) -> str:
 
 
 def _fixture_slug(command: str, flags: dict[str, Any]) -> list[str]:
-    """Fixture filenames, most specific first.
-
-    `broker chart --isin X --timeframe 6m` looks for
-      broker-chart--isin-X--timeframe-6m.json, then broker-chart.json
-    so a single generic fixture covers the common case and a specific one can
-    override it where a test needs distinct data per instrument.
-    """
+    """Fixture filenames, most specific first — a generic one covers the common
+    case, a specific one overrides it per-instrument where a test needs that."""
     base = command.replace(" ", "-")
     parts = [
         f"-{k.replace('_', '-')}-{v}"
@@ -123,8 +105,8 @@ class ScClient:
     # ── the guard ────────────────────────────────────────────────────────────
 
     def _check(self, command: str) -> None:
-        # Denylist first, and independently of the allowlist: adding one of these
-        # to allowed_commands by accident must not be enough to enable it.
+        # Denylist checked independently of the allowlist: an accidental allowlist
+        # entry must not be enough to enable a denied command.
         head = command.split()[0] if command.split() else command
         if command in self._denied or head in self._denied:
             if head in {"login", "logout", "installation-code"}:
@@ -167,10 +149,8 @@ class ScClient:
     # ── invocation ───────────────────────────────────────────────────────────
 
     def run(self, command: str, **flags: Any) -> Any:
-        """Run an allow-listed read command and return parsed JSON.
-
-        `client.run("broker chart", isin="US0378331005", timeframe="6m")`
-        """
+        """Run an allow-listed read command and return parsed JSON, e.g.
+        `run("broker chart", isin="US0378331005", timeframe="6m")`."""
         self._check(command)
         usage_events.record("cli", command, offline=self.offline or None)
 
@@ -184,8 +164,8 @@ class ScClient:
         return self._exec(command, flags)
 
     def _read_fixture(self, command: str, flags: dict[str, Any]) -> Any:
-        """Fixtures carry the same envelope as the real CLI, and are unwrapped the
-        same way — otherwise offline runs would exercise a shape live runs never see."""
+        """Fixtures carry the real CLI's envelope and unwrap the same way, so
+        offline runs exercise the same shape live runs do."""
         assert self.fixture_dir is not None
         t0 = self._log_call(command, flags, offline=True)
         try:
@@ -260,15 +240,13 @@ class ScClient:
 
             code = str((envelope.get("error") or {}).get("code") or "").lower()
 
-            # Rate limiting is retryable, but only after backing off properly —
-            # an immediate retry just spends another unit of the same budget.
+            # Rate limiting needs a real backoff, not an immediate retry.
             if "rate_limit" in code and attempt < attempts - 1:
                 last = RateLimited(self._error_text(command, envelope, proc.returncode))
                 time.sleep(backoff * RATE_LIMIT_BACKOFF_MULTIPLIER * (attempt + 1))
                 continue
 
-            # A backend blip is worth another go; a bad request or a missing
-            # session will fail identically however many times we ask.
+            # A backend blip is worth retrying; a bad request or missing session isn't.
             if (proc.returncode == EXIT_NETWORK_OR_BACKEND
                     and attempt < attempts - 1):
                 last = ScError(self._error_text(command, envelope, proc.returncode))

@@ -85,8 +85,11 @@ enabled = true                  # SELL/BUY verdicts on holdings, vs average cost
 
 [monitor.watch]
 enabled  = true                 # price-move alerts on watchlist names
-up_pct   = 5.0                  # reading rose ≥ this many points → alert
-down_pct = 5.0                  # reading fell ≥ this many points → alert
+up_pct   = 5.0                  # price rose ≥ this many percent from the anchor → alert
+down_pct = 5.0                  # price fell ≥ this many percent from the anchor → alert
+
+[monitor.extremes]
+enabled = true                  # 🔺/🔻 new-high/new-low marker on price alerts
 ```
 
 Change `interval_minutes` and re-run `./sc-agent bot monitor start` to apply.
@@ -102,37 +105,65 @@ Don't confuse it with the thresholds: this is how *often* the agent looks, while
 `[verdict]` and `[monitor.watch]` decide how *far* something must move before it
 speaks.
 
-The monitor bot runs **two independent rules** over the same snapshot, each with
-its own switch. Turning one off never affects the other; with both off the cycle
-still takes and persists its snapshot, just silently. Neither gate is defaulted in
-code — a missing `[monitor.pnl]` or `[monitor.watch]` is a startup error, not a
-silent "off".
+The monitor bot runs **three independent rules** over the same snapshot, each with
+its own switch. Turning one off never affects the others; with all off the cycle
+still takes and persists its snapshot, just silently. No gate is defaulted in
+code — a missing `[monitor.pnl]`, `[monitor.watch]` or `[monitor.extremes]` is a
+startup error, not a silent "off".
 
 | | `[monitor.pnl]` | `[monitor.watch]` |
 |---|---|---|
 | Subjects | holdings | watchlist names |
-| Reading is measured from | average cost | the **baseline** price, fixed at first sighting |
-| The reading | P&L percentage | percentage move since watching started |
-| Re-alert gate compares against | the reading at the last alert | the reading at the last alert |
+| Reading is measured from | average cost | the **anchor** price — where it last spoke |
+| The reading | P&L percentage | percentage move since the last alert |
+| Re-alert gate compares against | the reading at the last alert | the price at the last alert |
 | Gate thresholds | `[verdict] *_realert_*_pct` | `up_pct` / `down_pct` |
 | Emits | `SELL` / `BUY` | `WATCH` — no action implied |
 | Alert kind | `sell`, `buy` | `watch` |
 
-The two rules are deliberately the same shape, so the alert card is identical in
-layout — current price, current %, previous %, the change between them, and the
-line crossed. Only what the percentage *measures* differs.
+A watchlist name carries **one anchor**: the price it last had something to say
+at. There's no cost basis to measure from, so every move is read straight off
+that single anchor — the headline percentage is always "since I last spoke",
+never a cumulative figure since the name was first added. Firing an alert moves
+the anchor to the price it fired at, so speaking up again takes another full
+band of movement from there. That makes it a ratchet rather than a day-move
+filter: two 3% steps in the same direction add up and eventually speak, while a
+name oscillating inside the band stays quiet indefinitely.
 
-That needs **two** reference points for a watchlist name. The **baseline** is the
-price when the name was first seen; it never moves, so the headline percentage
-always means "since I started watching this". The **last alerted reading** is what
-the gate compares against, so speaking up again takes another full band of
-movement. That makes it a ratchet rather than a day-move filter: two 3% steps add
-up and eventually speak, while a name oscillating inside the band stays quiet
-indefinitely.
+A name is anchored *silently* the first time it is seen, so adding one to your
+watchlist never fires immediately — but that first-sighting price is itself an
+anchor, so even the very first alert has a price to measure and show against.
+Removing a name drops its anchor, and re-adding it starts fresh — it is a new
+thing to watch.
 
-A name is baselined *silently* the first time it is seen, so adding one to your
-watchlist never fires immediately. Removing a name drops both memories, and
-re-adding it starts a fresh baseline — it is a new thing to watch.
+**`[monitor.extremes]`** is a third rule, orthogonal to both of the above: it
+tracks the highest and lowest price every held or watched instrument has been
+seen at, and marks a new one on line 1 of a SELL/BUY/WATCH alert — 🔺 right after
+the price for a new high, 🔻 for a new low. It never causes an alert by itself,
+only decorates one that was already going out, so turning it on adds no new
+noise.
+
+**This is not a true all-time high/low.** The broker calls this project reads
+every cycle carry no such field, so what's tracked is real, just bounded by
+when tracking started — the same honesty this project applies everywhere else
+(see [Limitations](limitations.md)). A price is recorded *silently* the first
+time an instrument is seen, same reasoning as the watch anchor: a single
+observation isn't "a new high", it's the only data point there is.
+
+```bash
+./sc-agent monitor --seed-extremes    # one-time, real broker account only
+```
+
+Gives new tracking a real starting point instead of cold-starting from
+whatever price it happens to see first: it reads each instrument's longest
+available chart history (`sc broker chart --timeframe max`, otherwise unused
+by this project) and seeds from that. That history is real — Apple's genuinely
+goes back to 2016 — but sparse: a fixed ~120 points regardless of range, so
+`max` samples roughly once a month, one mid-price per point, no intraday
+high/low. A single sharp day between two sampled points would not show up.
+Idempotent — only fills instruments with no record yet, so re-running it, or
+running it after live cycles have already started tracking, never overwrites
+a value backward. One bad ISIN's chart lookup failing does not stop the rest.
 
 Add `"watch"` to `alerts.<channel>.kinds` to receive these — they are gated per
 channel exactly like `sell`/`buy`/`earnings`.
@@ -308,16 +339,16 @@ whose normal volatility makes the global band too noisy:
 [[instrument]]
 isin         = "US0378331005"
 name         = "Apple"
-watch.up_pct = 25.0   # stay silent until it is 25% above where it LAST ALERTED
+watch.up_pct = 25.0   # stay silent until it is 25% above the anchor
 ```
 
-Two things to know about that number. It gates the **change since the last alert**,
-not the headline reading — so after Apple alerts at +30%, the next alert needs it
-to reach +55% (or fall to +5%). Before any alert has fired, the change is measured
-from the baseline, so the *first* one needs 25% from the price when watching
-started. Never from your cost — a watchlist name has none. And overriding one
-direction leaves the other at the global default: the block above still alerts on a
-5% *fall*, so set `watch.down_pct` too if you want silence both ways.
+That number always gates the change from the **anchor** — the price Apple last
+alerted at, or the price it was first seen at before any alert has fired. So
+after Apple alerts at €100, the next up-alert needs €125, not some cumulative
+figure since watching started. Never from your cost — a watchlist name has
+none. And overriding one direction leaves the other at the global default: the
+block above still alerts on a 5% *fall*, so set `watch.down_pct` too if you
+want silence both ways.
 
 Which key applies depends on whether the instrument is **held or watched**. The
 watch rule only ever looks at watchlist names, so for a holding the equivalent

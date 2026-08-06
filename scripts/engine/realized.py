@@ -1,14 +1,12 @@
 """FIFO realized profit/loss from a trade history — what you actually made on sales.
 
-Only *sold* shares produce a realized event. Each sell is matched against the
-oldest still-open buys for that instrument (FIFO — the method Scalable and German
-tax use), and the realized gain is the sell proceeds (net of fees) minus the buy
-cost of the matched shares (fees included). Current holdings are ignored entirely:
-this answers "did the things I sold make money", not "am I up on paper".
+Each sell matches against the oldest still-open buys for that instrument (FIFO,
+the method Scalable and German tax use); realized gain is proceeds minus the
+matched buy cost, fees included both sides. Current holdings are ignored — this
+answers "did the things I sold make money", not "am I up on paper".
 
-A sell with no matching buy in the history — shares transferred in from another
-broker, or predating what the API exposes — has no cost basis, so its gain cannot
-be computed. Those are surfaced as `unmatched`, never guessed.
+A sell with no matching buy (transferred in, or older than the API exposes) has
+no cost basis and can't be computed — surfaced as `unmatched`, never guessed.
 """
 
 from __future__ import annotations

@@ -1,8 +1,7 @@
 """Loader for config/agent.toml — the single source of truth for every tunable.
 
-No module in this package may define a numeric default. If a value is needed and
-absent from the TOML, loading fails loudly rather than silently substituting
-something plausible. That is the whole point: one file, one place to look.
+No module may define a numeric default. A missing value fails loudly at load,
+never substitutes something plausible.
 """
 
 from __future__ import annotations
@@ -22,20 +21,17 @@ REQUIRED_SECTIONS = frozenset({
     "agent", "safety", "cli", "market_hours", "monitor", "verdict", "report",
 })
 
-# Every key the [verdict] block must carry. No threshold is ever defaulted in code.
+# Required keys per section — never defaulted in code, so a gap is a load-time error.
 REQUIRED_VERDICT_KEYS = frozenset({
     "sell_profit_pct", "buy_dip_pct",
     "sell_realert_up_pct", "sell_realert_down_pct",
     "buy_realert_up_pct", "buy_realert_down_pct",
 })
-
-# Every key [monitor.watch] must carry — the watchlist move rule. Same doctrine as
-# REQUIRED_VERDICT_KEYS: a missing threshold is an error, never a silent default.
 REQUIRED_WATCH_KEYS = frozenset({"enabled", "up_pct", "down_pct"})
+REQUIRED_EXTREMES_KEYS = frozenset({"enabled"})
 
-# Keys an [[instrument]] block may set (besides its `verdict`/`watch` sub-tables).
-# `finance_symbol` overrides the broker ticker when the earnings bot maps a holding
-# to a finance-API symbol — needed for listings whose broker ticker ≠ the API's symbol.
+# Keys an [[instrument]] block may set. `finance_symbol` overrides the broker
+# ticker for the earnings bot's finance-API lookup.
 INSTRUMENT_KEYS = frozenset({"isin", "name", "note", "mute", "verdict", "watch",
                              "finance_symbol"})
 
@@ -46,12 +42,8 @@ class ConfigError(Exception):
 
 @dataclass(frozen=True)
 class ResolvedVerdict:
-    """One config section resolved for one instrument, overrides already applied.
-
-    Used for both `[verdict]` (holdings: SELL/BUY vs average cost) and
-    `[monitor.watch]` (watchlist: price moves vs a baseline price).
-    `section` names which one, so a missing-key error points at the right table.
-    """
+    """One config section resolved for one instrument, overrides applied.
+    `section` names the source table, so a missing-key error points at it."""
 
     isin: str | None
     values: dict[str, Any]
@@ -95,9 +87,7 @@ class Config:
         except tomllib.TOMLDecodeError as exc:
             raise ConfigError(f"{p} is not valid TOML: {exc}") from exc
 
-        # Only *credentials* live in the git-ignored secrets.toml — never
-        # behavioural flags. Its [secrets] table is read by name via
-        # Config.secret(); every enable/disable switch stays in agent.toml.
+        # secrets.toml holds credentials only — never behavioural flags.
         secrets: dict[str, Any] = {}
         spath = p.parent / "secrets.toml"
         if spath.exists():
@@ -135,10 +125,9 @@ class Config:
                 f"[verdict] is missing: {', '.join(sorted(gaps))}"
             )
 
-        # The monitor bot's two rules are independently switchable, so each needs
-        # its own gate present — an absent one would otherwise read as "off" and
-        # silently stop alerting.
-        for table, required in (("pnl", {"enabled"}), ("watch", REQUIRED_WATCH_KEYS)):
+        # Each monitor rule is switched independently, so each needs its own gate.
+        for table, required in (("pnl", {"enabled"}), ("watch", REQUIRED_WATCH_KEYS),
+                                ("extremes", REQUIRED_EXTREMES_KEYS)):
             block = self._raw["monitor"].get(table)
             if not isinstance(block, dict):
                 raise ConfigError(
@@ -207,12 +196,8 @@ class Config:
         return node
 
     def secret(self, name: str, default: str = "") -> str:
-        """A credential from the git-ignored config/secrets.toml [secrets] table.
-
-        Only credentials belong here — never behavioural flags. Missing is not an
-        error (the channel that needs it decides how to degrade); it returns the
-        default so an unconfigured relay simply stays silent.
-        """
+        """A credential from secrets.toml. Missing is not an error — the caller
+        decides how to degrade; returns `default` so an unconfigured relay stays silent."""
         value = self._secrets.get(name, default)
         return str(value if value is not None else default)
 
@@ -241,13 +226,8 @@ class Config:
         return ResolvedVerdict(isin=isin, values=values, muted=muted, note=note)
 
     def watch(self, isin: str | None = None) -> ResolvedVerdict:
-        """Resolve [monitor.watch] for one watchlist name.
-
-        Same shape as `verdict()` — globals then per-instrument overrides — so a
-        volatile name can carry its own band (`watch.up_pct = 12.0` inside its
-        `[[instrument]]` block). `mute = true` is shared between the two rules:
-        muting an instrument silences it whether it is held or merely watched.
-        """
+        """Resolve [monitor.watch] for one watchlist name. Same shape as
+        `verdict()`; `mute` is shared, so it silences a name whether held or watched."""
         values = dict(self._raw["monitor"]["watch"])
         muted = False
         note: str | None = None
@@ -279,26 +259,15 @@ class Config:
 
     @property
     def data_dir(self) -> Path:
-        """Where local state lives.
-
-        Overridable via SC_AGENT_DATA_DIR so tests never touch the real
-        ledger. They did once, and the result was a lot ledger holding a
-        mixture of fixture instruments and genuinely-held ones — wrong in a way
-        that looked plausible on screen.
-        """
+        """Where account state lives. Overridable via SC_AGENT_DATA_DIR so
+        tests never touch the real ledger."""
         override = os.environ.get(DATA_DIR_ENV)
         return Path(override) if override else PROJECT_ROOT / "data"
 
     @property
     def cache_dir(self) -> Path:
-        """Where resolved-but-reusable lookups live: logos, finance-symbol
-        search results — data fetched from a third party that costs a network
-        call to redo, but carries no account information. Kept separate from
-        `data_dir` (which holds account state) so it's obvious at a glance
-        which directory is safe to delete without losing anything about the
-        real portfolio. Overridable via SC_AGENT_CACHE_DIR for the same
-        test-isolation reason as SC_AGENT_DATA_DIR.
-        """
+        """Where reusable third-party lookups live (logos, symbol search) —
+        no account data, safe to delete. Overridable via SC_AGENT_CACHE_DIR."""
         override = os.environ.get(CACHE_DIR_ENV)
         return Path(override) if override else PROJECT_ROOT / "cache"
 

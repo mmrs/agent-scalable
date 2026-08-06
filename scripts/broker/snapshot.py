@@ -1,9 +1,8 @@
 """Assemble the current portfolio into one Context.
 
-Cheap and stateless: holdings and watchlist are two CLI calls and carry their own
-quotes; overview and cash-breakdown add two more. No transaction sync, no lot
-ledger, no chart cache — the blended average cost the broker reports on each
-holding is all the verdict engine needs.
+Cheap and stateless: four CLI calls (holdings, watchlist, overview,
+cash-breakdown), no transaction sync, no lot ledger — the broker's own
+blended average cost is all the verdict engine needs.
 """
 
 from __future__ import annotations

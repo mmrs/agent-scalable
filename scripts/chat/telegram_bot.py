@@ -1,21 +1,12 @@
 """The inbound half of the Telegram bridge — ask a question, get an answer.
 
-The monitor pushes alerts out; this listens for messages coming back and answers
-them. It is deliberately small and paranoid:
+Deliberately small and paranoid: answers only TELEGRAM_CHAT_ID (a bot token is
+a bearer secret, so the sender allow-list is the primary lock), never runs `sc`
+itself (the question goes to a pluggable backend), and computes nothing about
+the portfolio (every number is the backend's, sourced from ./sc-agent).
 
-  * It answers exactly one chat — the TELEGRAM_CHAT_ID in config/secrets.toml —
-    and silently ignores every other sender. A bot token is a bearer secret;
-    anyone who finds the bot can message it, so the sender allow-list is the
-    primary lock.
-  * It never runs `sc` itself. The question goes to a pluggable backend
-    (config: chat.backend). The default backend is Claude Code headless, run
-    inside this repo, so the same skills, CLAUDE.md rules and block-trading hook
-    that guard an interactive session guard this one too.
-  * It computes nothing about the portfolio. Every number is the backend's,
-    which the /portfolio skill sources from ./sc-agent.
-
-Run it in the foreground with `./sc-agent chat`, or as a background service with
-`./sc-agent bot telegram start`.
+Run foreground with `./sc-agent chat`, or as a service with `./sc-agent bot
+telegram start`.
 """
 
 from __future__ import annotations
@@ -39,16 +30,13 @@ def _offset_path(cfg: Config) -> Path:
 
 
 def read_offset(cfg: Config) -> int | None:
-    """The next update id to request, or None if that is not knowable.
-
-    None is not the same as 0. Offset 0 asks Telegram for *everything it still
-    holds* — up to 24 hours of messages — so a corrupt offset file used to make
-    the bot answer a backlog of old questions on startup, each one a real model
-    call. The caller resynchronises instead (see `Bot._resync_offset`).
-    """
+    """The next update id to request, or None if unknowable. None ≠ 0: offset 0
+    asks Telegram for everything it still holds (up to 24h), so a corrupt file
+    used to answer a whole backlog on startup — the caller resyncs instead
+    (`Bot._resync_offset`)."""
     path = _offset_path(cfg)
     if not path.exists():
-        return 0                      # genuinely fresh: there is no backlog to skip
+        return 0                      # genuinely fresh: no backlog to skip
     try:
         return int(json.loads(path.read_text(encoding="utf-8")).get("offset", 0))
     except (ValueError, TypeError, OSError, json.JSONDecodeError):
@@ -73,14 +61,11 @@ def _audit_path(cfg: Config) -> Path:
     return cfg.data_dir / "bot_audit.log"
 
 
-# Replies go out as Telegram HTML (<b>, <i>, <code>, <a>) — see telegram_format,
-# which translates the model's CommonMark into that subset and escapes everything
-# else. Telegram rejects malformed markup outright, so `_deliver` falls back to
-# plain text rather than let a formatting slip swallow an answer.
+# Replies go out as Telegram HTML via telegram_format; `_deliver` falls back to
+# plain text if Telegram rejects the markup, rather than losing the answer.
 class Bot:
-    """A long-running poller. Inject `backend` / `sleep` / `status` in tests to
-    keep it hermetic; production builds the configured backend, sleeps for real,
-    and asks mode.detect() what the session actually is."""
+    """A long-running poller. Inject `backend`/`sleep`/`status` in tests to
+    keep it hermetic; production builds the real backend and mode.detect()."""
 
     def __init__(self, cfg: Config, *, backend=None, sleep=time.sleep, status=None):
         self.cfg = cfg
@@ -98,11 +83,8 @@ class Bot:
 
     def status(self) -> mode.Status:
         """The session/agent mode stamped on every reply, checked not assumed.
-
-        Cached for chat.header_cache_seconds so a burst of questions does not
-        re-run `sc whoami` per message. A failed check reports UNKNOWN — never
-        the reassuring answer (mode.py's rule, kept here too).
-        """
+        Cached for chat.header_cache_seconds. A failed check reports UNKNOWN,
+        never the reassuring answer (mode.py's rule, kept here too)."""
         now = time.monotonic()
         ttl = float(self.cfg.get("chat.header_cache_seconds"))
         if self._status_cache is not None and (now - self._status_at) < ttl:
@@ -133,14 +115,9 @@ class Bot:
         if not bool(self.cfg.get("chat.header")):
             return ""
         status = self.status()
-        # Both values are ours, not the model's — but they still land in an HTML
-        # message, and an unescaped '&' from a config value would break the send.
         model = html.escape(telegram_format.model_label(str(self.cfg.get("chat.model"))))
-        # The warning stays off the phone. It is a standing condition, not news —
-        # on the console it is one line among many, but here it doubled the header
-        # of every reply to explain something that will not change. The ⚠️ beside
-        # the session mode still carries the signal, and `./sc-agent status`
-        # carries the sentence.
+        # The warning stays off the phone — a standing condition, not news; the
+        # ⚠️ beside the session mode still carries the signal.
         return "\n".join([status.telegram(),
                           f"🧠 <b>Model:</b> {model}",
                           telegram_format.RULE])
@@ -154,14 +131,9 @@ class Bot:
     # ── audit trail ──────────────────────────────────────────────────────────
 
     def _audit(self, **record) -> None:
-        """Append one full request/response record to data/bot_audit.log (JSONL).
-
-        The audit log is the ground-truth record for review: the *complete*
-        question and answer, who asked, when, and which backend/model produced it
-        — including unauthorised attempts and errors. Distinct from the
-        operational bot.log (which only carries short, truncated status lines).
-        Never lets a logging failure break the loop.
-        """
+        """Append one full request/response record to data/bot_audit.log
+        (JSONL) — the complete question/answer, distinct from the truncated
+        status lines in bot.log. Never lets a logging failure break the loop."""
         if not bool(self.cfg.get("chat.audit")):
             return
         entry = {
@@ -226,11 +198,8 @@ class Bot:
         return delivered
 
     def _deliver(self, chat: str, message: str) -> tuple[bool, str | None]:
-        """Send as HTML; if Telegram refuses the markup, resend it flattened.
-
-        A rejected tag is a formatting bug, and a formatting bug must never cost
-        the user the answer — so the retry strips the markup rather than the text.
-        """
+        """Send as HTML; if Telegram refuses the markup, retry flattened —
+        a formatting bug must never cost the user the answer."""
         timeout = float(self.cfg.get("chat.reply_timeout_seconds"))
         mode_name = "HTML" if str(self.cfg.get("chat.format")) == "html" else ""
         if not mode_name:                       # chat.format = "plain": flatten the tags
@@ -242,9 +211,7 @@ class Bot:
             self._schedule_expiry(chat, sent)
             return True, None
         except telegram_api.PartialSend as exc:
-            # Whatever reached the chat still has to expire on schedule, and the
-            # retry must cover only the rest — resending the whole answer would
-            # repeat the parts the user can already see.
+            # The retry covers only the unsent rest, not the whole answer again.
             self._schedule_expiry(chat, exc.sent_ids)
             if not mode_name:
                 _log(f"reply failed: {exc}")
@@ -287,15 +254,10 @@ class Bot:
         self._expiring.extend((due, chat, mid) for mid in message_ids)
 
     def sweep_expired(self) -> int:
-        """Delete the replies whose time is up. Returns how many went.
-
-        Called once per poll tick, so a reply outlives its TTL by up to
-        chat.poll_timeout_seconds — the deletion is a privacy convenience, not a
-        guarantee, and it is worth saying so plainly. Telegram only lets the bot
-        remove its *own* messages: the question the user typed stays in the chat.
-        The audit log is untouched either way — the record of what was answered
-        lives in data/bot_audit.log, not in the chat.
-        """
+        """Delete replies whose time is up. Runs once per poll tick, so a
+        reply outlives its TTL by up to chat.poll_timeout_seconds — a privacy
+        convenience, not a guarantee. The user's own message is never touched;
+        the audit log is untouched either way."""
         if not self._expiring:
             return 0
         timeout = float(self.cfg.get("chat.reply_timeout_seconds"))
@@ -327,23 +289,15 @@ class Bot:
                 highest = max(highest, uid + 1)
             try:
                 self.handle(update)
-            except Exception as exc:  # noqa: BLE001 — see below
-                # One update must never stall the queue. Without this the offset
-                # is never written, Telegram re-delivers the same message on the
-                # next poll, and the bot fails on it forever — a single bad
-                # message would take the whole bot down until someone noticed.
+            except Exception as exc:  # noqa: BLE001 — one bad update must not stall the queue
                 _log(f"update {uid} failed: {type(exc).__name__}: {exc}")
         self.sweep_expired()
         return highest
 
     def _resync_offset(self) -> int:
-        """Skip whatever Telegram is still holding, answering none of it.
-
-        Reached only when the stored offset is unreadable. `getUpdates(-1)`
-        returns just the most recent update, so acknowledging past it discards
-        the backlog — the alternative, starting from 0, replays up to a day of
-        questions and pays for a model answer to each.
-        """
+        """Skip whatever Telegram is still holding, answering none of it —
+        reached when the stored offset is unreadable. Starting from 0 instead
+        would replay up to a day of questions, each a real model call."""
         try:
             recent = telegram_api.get_updates(self.token, -1, timeout=0)
         except Exception as exc:  # noqa: BLE001 — resync is best-effort
@@ -382,10 +336,6 @@ class Bot:
             except KeyboardInterrupt:
                 _log("stopping (interrupt)")
                 return 0
-            except Exception as exc:  # noqa: BLE001 — the poller outranks any one error
-                # A resident bot that exits is a bot that is silently off: the
-                # pidfile goes stale and nothing says why. A ConfigError from a
-                # key an older agent.toml lacks used to end the process on the
-                # first message. Log it, back off, keep listening.
+            except Exception as exc:  # noqa: BLE001 — a resident bot that exits is silently off
                 _log(f"unexpected error: {type(exc).__name__}: {exc}; retrying")
                 self._sleep(backoff)

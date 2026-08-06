@@ -1,21 +1,12 @@
 """The only module that speaks to a public finance API (Finnhub by default).
 
-Two reads, for the earnings bot: a quote (last price + previous close, so the
-last trading day's % move is arithmetic, not the API's own figure) and a
-per-symbol earnings-calendar lookup for today (does it report today, and —
-when the provider says — before/after the market). Nothing here is investment
-data beyond what the provider itself publishes — no number is computed by
-guessing.
-
-Requires a free API key in config/secrets.toml as FINNHUB_API_KEY — credentials
-never live in agent.toml. Sign up at https://finnhub.io/register (no card
-needed). Previously used Yahoo Finance's unofficial endpoints; switched because
-Yahoo now requires a multi-step consent-cookie flow with no stable public
-contract, where Finnhub is a documented, token-authenticated API.
+Two reads for the earnings bot: a quote (price + previous close, so the day's
+% move is our own arithmetic, not the API's figure) and today's earnings-
+calendar entry for a symbol. Requires FINNHUB_API_KEY in config/secrets.toml —
+sign up free at https://finnhub.io/register.
 
 Same fixture pattern as `sc_client.py`: pass `fixture_dir` (or set
-FINANCE_FIXTURE_DIR) and every call reads a recorded JSON file instead of
-touching the network, so `--offline` runs and tests stay hermetic.
+FINANCE_FIXTURE_DIR) and every call reads a recorded file instead of the network.
 """
 
 from __future__ import annotations
@@ -55,8 +46,7 @@ class Quote:
 
     @property
     def change_pct(self) -> float | None:
-        """Last trading day's move, computed from the two prices — never taken
-        as a pre-computed field from the API, so the arithmetic is ours to see."""
+        """Last trading day's move — our own arithmetic, never an API field."""
         if self.price is None or self.previous_close in (None, 0):
             return None
         return (self.price - self.previous_close) / self.previous_close * 100.0
@@ -76,9 +66,8 @@ class EarningsInfo:
 
     @property
     def is_reported(self) -> bool:
-        """Finnhub only populates epsActual once the company has actually
-        reported — its presence is the one real signal for "already out",
-        not a guess derived from the date or the current time."""
+        """Finnhub only populates epsActual once actually reported — the one
+        real signal for "already out", not derived from date or time."""
         return self.eps_actual is not None
 
 
@@ -102,12 +91,9 @@ class FinanceClient:
     # ── quotes ───────────────────────────────────────────────────────────────
 
     def quotes(self, symbols: list[str]) -> dict[str, Quote]:
-        """Last price + previous close, one request per symbol — Finnhub's
-        /quote is single-symbol, there's no batch endpoint on the free tier.
-
-        A symbol Finnhub doesn't recognise, or that errors, is simply absent
-        from the result — the caller skips it rather than guessing a value.
-        """
+        """Last price + previous close, one request per symbol (no batch
+        endpoint on the free tier). An unrecognised/erroring symbol is simply
+        absent from the result."""
         out: dict[str, Quote] = {}
         for symbol in symbols:
             q = self._quote_one(symbol)
@@ -146,11 +132,8 @@ class FinanceClient:
     # ── earnings ─────────────────────────────────────────────────────────────
 
     def earnings(self, symbol: str) -> EarningsInfo | None:
-        """Whether `symbol` has an earnings-calendar entry for today.
-
-        Returns None when the provider has nothing on file for today — not a
-        guess, not a cached prior value.
-        """
+        """Whether `symbol` has an earnings-calendar entry for today. None
+        when the provider has nothing on file — never a guess or stale value."""
         if self.offline:
             return self._earnings_fixture(symbol)
 
@@ -192,14 +175,9 @@ class FinanceClient:
     # ── historical close (N-trading-day lookback) ───────────────────────────
 
     def historical_close(self, symbol: str, trading_days_back: int) -> float | None:
-        """The close price `trading_days_back` trading days before the most
-        recent completed session. `trading_days_back <= 1` is the plain
-        previous close — callers already have that for free from the broker
-        snapshot / a quote lookup, so this never fires an HTTP call for the
-        default case. Anything the provider doesn't confirm as "ok", or too
-        short a series to cover the requested offset, returns None rather
-        than guessing.
-        """
+        """Close price `trading_days_back` sessions before the most recent one.
+        `<= 1` is the plain previous close, free from the broker snapshot, so
+        this never fires an HTTP call for the default case."""
         if trading_days_back <= 1:
             return None
         if self.offline:
@@ -237,14 +215,9 @@ class FinanceClient:
     # ── transport ────────────────────────────────────────────────────────────
 
     def _pace(self) -> None:
-        """Sleep off whatever's left of the configured minimum gap since the
-        last request. A full pass now checks dozens of symbols, each one or
-        two HTTP calls — comfortably over Finnhub's free-tier 60/min cap if
-        fired back-to-back, which surfaces as silent 429s partway through a
-        pass (some tickers never get checked, not the same as "no earnings
-        today"). Pacing every request keeps a full pass under the limit
-        instead of racing it and losing some calls to it.
-        """
+        """Sleep off the configured minimum gap since the last request — a
+        full pass checks dozens of symbols, comfortably over Finnhub's
+        free-tier 60/min cap if fired back-to-back."""
         interval = float(self.cfg.get("earnings.min_request_interval_seconds"))
         if self._last_request_at is not None:
             wait = interval - (time.monotonic() - self._last_request_at)
