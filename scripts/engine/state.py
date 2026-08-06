@@ -11,6 +11,7 @@ This module just stores and returns that last reading.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -45,20 +46,52 @@ class State:
         return f"{isin}|{lot_id or '-'}|{rule}"
 
     def _load(self) -> None:
+        """Read the remembered readings, surviving a file that isn't readable.
+
+        A truncated or malformed state file used to raise here — and since the
+        monitor reloads it every cycle, one interrupted write meant a crash a
+        minute, forever, until someone deleted the file by hand. Instead the bad
+        file is set aside (kept, for diagnosis) and this run starts empty. The
+        run is then treated as a *first* run, so the day-one suppression applies
+        and the portfolio's whole standing truth doesn't arrive as one wall of
+        alerts.
+        """
         if not self.path.exists():
             return
-        body = json.loads(self.path.read_text(encoding="utf-8"))
-        self._fired = {k: Firing.from_dict(v) for k, v in body.get("fired", {}).items()}
-        self._milestones = {k: float(v) for k, v in body.get("milestones", {}).items()}
+        try:
+            body = json.loads(self.path.read_text(encoding="utf-8"))
+            self._fired = {k: Firing.from_dict(v) for k, v in body.get("fired", {}).items()}
+            self._milestones = {k: float(v) for k, v in body.get("milestones", {}).items()}
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            spoiled = self.path.with_suffix(".corrupt.json")
+            try:
+                self.path.replace(spoiled)
+            except OSError:
+                pass
+            print(f"[state] {self.path.name} was unreadable ({exc}); "
+                  f"kept a copy at {spoiled.name} and starting fresh.", flush=True)
+            self._fired, self._milestones = {}, {}
+            self.is_new = True
 
     def save(self) -> None:
+        """Write atomically: a kill mid-write must not leave a half file.
+
+        `write_text` truncates first, so an interrupted save is exactly the
+        corruption `_load` now has to recover from. Writing a sibling temp file
+        and renaming it makes the swap atomic on POSIX and Windows alike.
+        """
         self.path.parent.mkdir(parents=True, exist_ok=True)
         body = {
             "fired": {k: v.to_dict() for k, v in self._fired.items()},
             "milestones": self._milestones,
             "saved_at": datetime.now().isoformat(timespec="seconds"),
         }
-        self.path.write_text(json.dumps(body, indent=2), encoding="utf-8")
+        temp = self.path.with_suffix(f".{os.getpid()}.tmp")
+        try:
+            temp.write_text(json.dumps(body, indent=2), encoding="utf-8")
+            temp.replace(self.path)
+        finally:
+            temp.unlink(missing_ok=True)
 
     # ── last-alerted reading ─────────────────────────────────────────────────
 
@@ -76,6 +109,15 @@ class State:
     def record_milestone(self, key: str, step: float) -> None:
         if step > self._milestones.get(key, 0.0):
             self._milestones[key] = step
+
+    def keys(self) -> list[str]:
+        """Every remembered key, so a caller can prune entries whose subject is
+        gone (a watchlist name you removed, a lot you closed)."""
+        return list(self._fired)
+
+    def drop(self, key: str) -> bool:
+        """Forget exactly one key. Returns whether there was anything to forget."""
+        return self._fired.pop(key, None) is not None
 
     def forget(self, prefix: str) -> int:
         """Drop entries for closed lots so state doesn't grow forever."""

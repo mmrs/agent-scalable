@@ -28,10 +28,10 @@ class TestRegistry(unittest.TestCase):
         self.reg = services.registry(self.cfg)
 
     def test_known_bots(self):
-        self.assertEqual(set(self.reg), {"pnl", "telegram", "calendar"})
+        self.assertEqual(set(self.reg), {"monitor", "telegram", "calendar"})
 
-    def test_pnl_is_interval_always_enabled(self):
-        spec = self.reg["pnl"]
+    def test_monitor_is_interval_always_enabled(self):
+        spec = self.reg["monitor"]
         self.assertEqual(spec.shape, "interval")
         self.assertEqual(spec.argv, ("monitor",))
         self.assertIsNone(spec.enabled_key)
@@ -58,7 +58,7 @@ class TestRegistry(unittest.TestCase):
 class TestIsEnabled(unittest.TestCase):
     def test_no_enabled_key_means_always_on(self):
         cfg = helpers.config()
-        spec = services.registry(cfg)["pnl"]
+        spec = services.registry(cfg)["monitor"]
         self.assertTrue(services.is_enabled(cfg, spec))
 
     def test_gated_key_is_respected(self):
@@ -74,13 +74,13 @@ class TestScheduleHelpers(unittest.TestCase):
     def test_interval_minutes_floors_at_one(self):
         cfg = helpers.config()
         cfg._raw.setdefault("monitor", {})["interval_minutes"] = 0
-        spec = services.registry(cfg)["pnl"]
+        spec = services.registry(cfg)["monitor"]
         self.assertEqual(services.interval_minutes(cfg, spec), 1)
 
     def test_interval_seconds_is_minutes_times_sixty(self):
         cfg = helpers.config()
         cfg._raw.setdefault("monitor", {})["interval_minutes"] = 5
-        spec = services.registry(cfg)["pnl"]
+        spec = services.registry(cfg)["monitor"]
         self.assertEqual(services.interval_seconds(cfg, spec), 300)
 
     def test_daily_times_reads_the_configured_list(self):
@@ -97,12 +97,12 @@ class TestCronLines(unittest.TestCase):
 
     def test_interval_one_minute_is_every_minute(self):
         self.cfg._raw.setdefault("monitor", {})["interval_minutes"] = 1
-        line = services._cron_lines(self.cfg, self.reg["pnl"])[0]
+        line = services._cron_lines(self.cfg, self.reg["monitor"])[0]
         self.assertTrue(line.startswith("* * * * *"))
 
     def test_interval_n_minutes_uses_slash_notation(self):
         self.cfg._raw.setdefault("monitor", {})["interval_minutes"] = 15
-        line = services._cron_lines(self.cfg, self.reg["pnl"])[0]
+        line = services._cron_lines(self.cfg, self.reg["monitor"])[0]
         self.assertTrue(line.startswith("*/15 * * * *"))
 
     def test_daily_emits_one_line_per_time(self):
@@ -127,10 +127,23 @@ class TestCronLines(unittest.TestCase):
         self.cfg._raw.setdefault("earnings", {})["days"] = ["mon", "wed", "fri"]
         self.assertEqual(services._cron_dow(self.cfg, self.reg["calendar"]), "1,3,5")
 
+    def test_an_unknown_day_name_is_refused_not_ignored(self):
+        """Dropping it would narrow the schedule silently; dropping every name
+        would widen it to all seven. Neither is what the config asked for."""
+        self.cfg._raw.setdefault("earnings", {})["days"] = ["mnday", "tue"]
+        with self.assertRaises(ValueError) as ctx:
+            services._cron_dow(self.cfg, self.reg["calendar"])
+        self.assertIn("mnday", str(ctx.exception))
+
+    def test_all_unknown_days_do_not_silently_become_every_day(self):
+        self.cfg._raw.setdefault("earnings", {})["days"] = ["omn", "teu"]
+        with self.assertRaises(ValueError):
+            services._cron_lines(self.cfg, self.reg["calendar"])
+
     def test_a_bot_without_a_days_key_runs_every_day(self):
-        """Only bots that declare days_key are restricted; pnl gates itself in-run."""
-        self.assertEqual(services.days(self.cfg, self.reg["pnl"]), [])
-        dow_field = services._cron_lines(self.cfg, self.reg["pnl"])[0].split()[4]
+        """Only bots that declare days_key are restricted; the monitor gates itself in-run."""
+        self.assertEqual(services.days(self.cfg, self.reg["monitor"]), [])
+        dow_field = services._cron_lines(self.cfg, self.reg["monitor"])[0].split()[4]
         self.assertEqual(dow_field, "*")
 
     def test_start_message_names_the_days(self):
@@ -139,8 +152,8 @@ class TestCronLines(unittest.TestCase):
         self.assertIn("Fri", message)
 
     def test_lines_carry_their_own_marker(self):
-        lines = services._cron_lines(self.cfg, self.reg["pnl"])
-        self.assertTrue(all("# sc-agent-pnl" in line for line in lines))
+        lines = services._cron_lines(self.cfg, self.reg["monitor"])
+        self.assertTrue(all("# sc-agent-monitor" in line for line in lines))
 
     def test_command_uses_an_interactive_login_shell(self):
         """Cron and the resident spawn both need `-i` (interactive), not just
@@ -148,13 +161,80 @@ class TestCronLines(unittest.TestCase):
         for a non-interactive shell, so a plain login shell never reaches the
         PATH-setting lines tool installers put there (Homebrew's `claude`
         going missing was the concrete case that surfaced this)."""
-        line = services._cron_lines(self.cfg, self.reg["pnl"])[0]
+        line = services._cron_lines(self.cfg, self.reg["monitor"])[0]
         self.assertIn("/bin/bash -ilc", line)
         self.assertIn("source ~/.bashrc", line)
 
     def test_resident_shape_is_not_a_cron_backend_concern(self):
         with self.assertRaises(ValueError):
             services._cron_lines(self.cfg, self.reg["telegram"])
+
+
+class TestCrontabSafety(unittest.TestCase):
+    """`crontab -l` exits non-zero for "you have no crontab" *and* for real
+    failures. Confusing the two means the next write wipes the user's jobs."""
+
+    def setUp(self):
+        self.cfg = helpers.config()
+
+    def _crontab(self, returncode, stdout="", stderr=""):
+        return mock.patch("runners.services.subprocess.run",
+                          return_value=mock.MagicMock(returncode=returncode,
+                                                      stdout=stdout, stderr=stderr))
+
+    def test_no_crontab_for_user_reads_as_empty(self):
+        with self._crontab(1, stderr="no crontab for moshi"):
+            self.assertEqual(services._crontab_read(), "")
+
+    def test_a_real_failure_raises_instead(self):
+        with self._crontab(126, stderr="crontab: permission denied"):
+            with self.assertRaises(services.CrontabUnreadable):
+                services._crontab_read()
+
+    def test_start_refuses_to_write_when_it_cannot_read(self):
+        """The bug this guards: writing our lines over an unread table."""
+        with mock.patch("runners.services._crontab_read",
+                        side_effect=services.CrontabUnreadable("boom")), \
+             mock.patch("runners.services._crontab_write") as write:
+            result = services.start(self.cfg, "calendar")
+        self.assertFalse(result.ok)
+        self.assertFalse(write.called)              # the user's jobs survive
+
+    def test_status_says_cannot_tell_rather_than_off(self):
+        with mock.patch("runners.services._is_loaded_cron",
+                        side_effect=services.CrontabUnreadable("boom")):
+            result = services.status(self.cfg, "calendar")
+        self.assertFalse(result.ok)
+        self.assertIn("cannot tell", result.message)
+        self.assertNotIn("OFF", result.message)
+
+
+class TestCronQuoting(unittest.TestCase):
+    """A path with a space silently disabled both scheduled bots, while
+    `./sc-agent bot` went on reporting them as ON."""
+
+    class _Cfg:
+        def __init__(self, root, inner):
+            self.project_root = Path(root)
+            self.data_dir = Path(root) / "data"
+            self._inner = inner
+
+        def get(self, key):
+            return self._inner.get(key)
+
+    def test_a_path_with_spaces_is_quoted(self):
+        cfg = helpers.config()
+        spaced = self._Cfg("/mnt/d/My Work/agent-scalable", cfg)
+        command = services._cron_command(spaced, services.registry(cfg)["calendar"])
+        self.assertIn("'/mnt/d/My Work/agent-scalable'", command)
+        self.assertNotIn("cd /mnt/d/My Work", command)
+
+    def test_percent_is_escaped_for_cron(self):
+        cfg = helpers.config()
+        odd = self._Cfg("/tmp/100%done/agent", cfg)
+        command = services._cron_command(odd, services.registry(cfg)["calendar"])
+        self.assertNotIn("100%done", command)       # a bare % ends the command
+        self.assertIn(r"100\%done", command)
 
 
 class TestCronDispatch(unittest.TestCase):
@@ -174,19 +254,19 @@ class TestCronDispatch(unittest.TestCase):
         with mock.patch("runners.services._crontab_read", return_value=""), \
              mock.patch("runners.services._crontab_write") as write, \
              mock.patch("runners.services._ensure_cron_running", return_value=""):
-            result = services.start(self.cfg, "pnl")
+            result = services.start(self.cfg, "monitor")
         self.assertTrue(result.ok)
         written = write.call_args[0][0]
-        self.assertIn("# sc-agent-pnl", written)
+        self.assertIn("# sc-agent-monitor", written)
 
     def test_start_replaces_rather_than_duplicates(self):
-        existing = "* * * * * old-command # sc-agent-pnl\n"
+        existing = "* * * * * old-command # sc-agent-monitor\n"
         with mock.patch("runners.services._crontab_read", return_value=existing), \
              mock.patch("runners.services._crontab_write") as write, \
              mock.patch("runners.services._ensure_cron_running", return_value=""):
-            services.start(self.cfg, "pnl")
+            services.start(self.cfg, "monitor")
         written = write.call_args[0][0]
-        self.assertEqual(written.count("# sc-agent-pnl"), 1)
+        self.assertEqual(written.count("# sc-agent-monitor"), 1)
         self.assertNotIn("old-command", written)
 
     def test_start_preserves_other_bots_lines(self):
@@ -194,32 +274,32 @@ class TestCronDispatch(unittest.TestCase):
         with mock.patch("runners.services._crontab_read", return_value=existing), \
              mock.patch("runners.services._crontab_write") as write, \
              mock.patch("runners.services._ensure_cron_running", return_value=""):
-            services.start(self.cfg, "pnl")
+            services.start(self.cfg, "monitor")
         written = write.call_args[0][0]
         self.assertIn("# sc-agent-calendar", written)
-        self.assertIn("# sc-agent-pnl", written)
+        self.assertIn("# sc-agent-monitor", written)
 
     def test_stop_removes_only_its_own_marker(self):
-        existing = ("* * * * * a # sc-agent-pnl\n"
+        existing = ("* * * * * a # sc-agent-monitor\n"
                     "0 8 * * * b # sc-agent-calendar\n")
         with mock.patch("runners.services._crontab_read", return_value=existing), \
              mock.patch("runners.services._crontab_write") as write:
-            result = services.stop(self.cfg, "pnl")
+            result = services.stop(self.cfg, "monitor")
         self.assertTrue(result.ok)
         written = write.call_args[0][0]
-        self.assertNotIn("# sc-agent-pnl", written)
+        self.assertNotIn("# sc-agent-monitor", written)
         self.assertIn("# sc-agent-calendar", written)
 
     def test_stop_when_not_in_crontab_is_a_noop_success(self):
         with mock.patch("runners.services._crontab_read", return_value=""):
-            result = services.stop(self.cfg, "pnl")
+            result = services.stop(self.cfg, "monitor")
         self.assertTrue(result.ok)
         self.assertIn("already off", result.message.lower())
 
     def test_status_reflects_marker_presence(self):
         with mock.patch("runners.services._crontab_read",
-                        return_value="* * * * * x # sc-agent-pnl\n"):
-            result = services.status(self.cfg, "pnl")
+                        return_value="* * * * * x # sc-agent-monitor\n"):
+            result = services.status(self.cfg, "monitor")
         self.assertIn("ON", result.message)
 
 

@@ -18,7 +18,7 @@ it's two layers, not one.
 
 Three shapes cover every bot we have or are likely to add:
 
-  * ``interval`` — a stateless cycle run every N minutes (the pnl monitor):
+  * ``interval`` — a stateless cycle run every N minutes (the monitor bot):
     a `*/N * * * *` cron line.
   * ``daily``    — fires at a handful of fixed times a day (the earnings
     digest): one cron line per time. The OS *is* the trigger — the bot itself
@@ -37,6 +37,7 @@ those only run from `start`/`stop`/`status`.
 from __future__ import annotations
 
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -77,12 +78,17 @@ def registry(cfg: Config) -> dict[str, BotSpec]:
     """Every bot this project knows how to run. Add a bot here — nowhere else.
 
     The registry key (and `BotSpec.name`) is what a user types —
-    `./sc-agent bot pnl start` — and is independent of `argv`, the one-shot
+    `./sc-agent bot monitor start` — and is independent of `argv`, the one-shot
     `sc-agent` subcommand each service actually runs underneath.
+
+    The key doubles as the crontab marker (`# sc-agent-<key>`), which is how
+    `stop` finds the line it installed. Renaming a key therefore orphans any
+    entry a previous name installed — stop the bot under the old name *before*
+    changing it here, or strip the stale marker by hand.
     """
     return {
-        "pnl": BotSpec(
-            name="pnl", shape="interval", argv=("monitor",), log="monitor.log",
+        "monitor": BotSpec(
+            name="monitor", shape="interval", argv=("monitor",), log="monitor.log",
             enabled_key=None, schedule_key="monitor.interval_minutes",
         ),
         "telegram": BotSpec(
@@ -131,11 +137,21 @@ def _parse_hhmm(text: str) -> tuple[int, int]:
 _CRON_DOW = {"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
 
 
-def days(cfg: Config, spec: BotSpec) -> list[str]:
-    """The day names a bot runs on — empty list meaning 'every day'."""
+def _day_pairs(cfg: Config, spec: BotSpec) -> list[tuple[str, str]]:
+    """(as written in the config, normalized) for each configured day.
+
+    The original is kept so an error can quote what the user actually typed —
+    telling them `mnd` is unknown when they wrote `mnday` sends them looking for
+    a string that isn't in their file.
+    """
     if not spec.days_key:
         return []
-    return [str(d).strip().lower()[:3] for d in cfg.get(spec.days_key)]
+    return [(str(d), str(d).strip().lower()[:3]) for d in cfg.get(spec.days_key)]
+
+
+def days(cfg: Config, spec: BotSpec) -> list[str]:
+    """The day names a bot runs on — empty list meaning 'every day'."""
+    return [normalized for _written, normalized in _day_pairs(cfg, spec)]
 
 
 def _cron_dow(cfg: Config, spec: BotSpec) -> str:
@@ -145,8 +161,17 @@ def _cron_dow(cfg: Config, spec: BotSpec) -> str:
     checking what the agent installed should be able to see 'weekdays' at a
     glance rather than decode a list.
     """
-    names = days(cfg, spec)
-    numbers = sorted({_CRON_DOW[n] for n in names if n in _CRON_DOW})
+    pairs = _day_pairs(cfg, spec)
+    # Fail loudly on a name we don't know. Dropping it would silently narrow the
+    # schedule (a typo'd "mnday" and Monday's digest never fires again), and
+    # dropping *every* name would widen it to all seven — a config that says
+    # "weekdays only" quietly running on Sundays is the worst of the three.
+    unknown = [written for written, normalized in pairs if normalized not in _CRON_DOW]
+    if unknown:
+        raise ValueError(
+            f"{spec.days_key} has unknown day name(s): {', '.join(sorted(unknown))}. "
+            f"Use any of: {', '.join(_CRON_DOW)}.")
+    numbers = sorted({_CRON_DOW[normalized] for _written, normalized in pairs})
     if not numbers or len(numbers) == 7:
         return "*"
     parts: list[str] = []
@@ -192,11 +217,21 @@ def _cron_marker(spec: BotSpec) -> str:
 
 
 def _cron_command(cfg: Config, spec: BotSpec) -> str:
-    python = sys.executable
-    project = cfg.project_root
-    log = cfg.data_dir / spec.log
-    return (f"{RC_SOURCE_PREFIX}cd {project} && {python} sc-agent "
-            f"{' '.join(spec.argv)} >> {log} 2>&1")
+    """The shell command cron runs. Every path is quoted.
+
+    A repo at `/mnt/d/My Work/agent-scalable` rendered unquoted becomes
+    `cd /mnt/d/My Work/…`, which `cd` rejects as two arguments — the `&&` chain
+    stops and the bot silently never runs, while `./sc-agent bot` still says ON
+    because the crontab line exists. `%` is escaped separately: cron reads an
+    unescaped one as a newline and feeds the remainder to the job as stdin,
+    quoting or not.
+    """
+    python = shlex.quote(sys.executable)
+    project = shlex.quote(str(cfg.project_root))
+    log = shlex.quote(str(cfg.data_dir / spec.log))
+    command = (f"{RC_SOURCE_PREFIX}cd {project} && {python} sc-agent "
+               f"{' '.join(shlex.quote(a) for a in spec.argv)} >> {log} 2>&1")
+    return command.replace("%", r"\%")
 
 
 def _cron_lines(cfg: Config, spec: BotSpec) -> list[str]:
@@ -216,9 +251,28 @@ def _cron_lines(cfg: Config, spec: BotSpec) -> list[str]:
     raise ValueError(f"cron backend does not support shape: {spec.shape!r}")
 
 
+class CrontabUnreadable(RuntimeError):
+    """`crontab -l` failed for a reason other than 'you have no crontab'."""
+
+
 def _crontab_read() -> str:
+    """The user's crontab, or "" when they genuinely have none.
+
+    `crontab -l` exits non-zero for *both* "no crontab for user" and real
+    failures (spool permissions, cron not installed). Treating every non-zero
+    exit as an empty table is what makes the next `crontab -` write destroy
+    every unrelated job the user has — so anything that isn't the recognised
+    "no crontab" message raises instead, and the caller declines to write.
+    """
     r = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
-    return r.stdout if r.returncode == 0 else ""
+    if r.returncode == 0:
+        return r.stdout
+    stderr = (r.stderr or "").strip()
+    if "no crontab" in stderr.lower():
+        return ""
+    raise CrontabUnreadable(
+        f"`crontab -l` failed (exit {r.returncode}): {stderr or 'no output'}. "
+        f"Refusing to rewrite the crontab without knowing what is in it.")
 
 
 def _crontab_write(content: str) -> None:
@@ -254,7 +308,13 @@ def _ensure_cron_running() -> str:
 
 
 def _start_cron(cfg: Config, spec: BotSpec) -> Result:
-    tab = _crontab_read()
+    # Two `bot … start` runs at once would each rewrite the whole table from the
+    # copy they read, so the later write drops the earlier bot's line. `bot all
+    # start` runs them in sequence for exactly this reason.
+    try:
+        tab = _crontab_read()
+    except CrontabUnreadable as exc:
+        return Result(False, f"Could not start {spec.name}.", str(exc))
     marker = _cron_marker(spec)
     lines = [line for line in tab.splitlines() if marker not in line]
     lines.extend(_cron_lines(cfg, spec))
@@ -264,7 +324,10 @@ def _start_cron(cfg: Config, spec: BotSpec) -> Result:
 
 
 def _stop_cron(cfg: Config, spec: BotSpec) -> Result:
-    tab = _crontab_read()
+    try:
+        tab = _crontab_read()
+    except CrontabUnreadable as exc:
+        return Result(False, f"Could not stop {spec.name}.", str(exc))
     marker = _cron_marker(spec)
     if marker not in tab:
         return Result(True, f"{spec.name.capitalize()} was already off.")
@@ -274,9 +337,13 @@ def _stop_cron(cfg: Config, spec: BotSpec) -> Result:
 
 
 def _status_cron(cfg: Config, spec: BotSpec) -> Result:
-    loaded = _is_loaded_cron(spec)
-    tail = _log_tail(cfg, spec)
     label = spec.name.capitalize()
+    tail = _log_tail(cfg, spec)
+    try:
+        loaded = _is_loaded_cron(spec)
+    except CrontabUnreadable as exc:
+        # "I couldn't look" must not print as "OFF" — that reads as a fact.
+        return Result(False, f"{label}: cannot tell (crontab unreadable).", str(exc))
     return Result(True, f"{label} is {'ON' if loaded else 'OFF'}.", tail)
 
 
@@ -384,10 +451,15 @@ def _status_resident(cfg: Config, spec: BotSpec) -> Result:
 # ── public API ───────────────────────────────────────────────────────────────
 
 def is_loaded(cfg: Config, name: str) -> bool:
+    """Whether the bot is installed/running. False when the crontab can't be
+    read — callers that need to tell "off" from "couldn't look" use `status`."""
     spec = spec_for(cfg, name)
     if spec.shape == "resident":
         return _is_alive(_pid_path(cfg, spec))
-    return _is_loaded_cron(spec)
+    try:
+        return _is_loaded_cron(spec)
+    except CrontabUnreadable:
+        return False
 
 
 def start(cfg: Config, name: str) -> Result:

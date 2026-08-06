@@ -12,7 +12,7 @@ Claude bot, how many tokens it spent.
 
 Each call is appended as one JSON line to `data/usage_events.log`, tagged with
 the **feature** that made it — the `sc-agent` subcommand running at the time
-(`status`, `why`, `report`, `pnl`, `monitor`, `bot`). That tag is what lets the
+(`status`, `why`, `report`, `monitor`, `earnings`, `chat`, `bot`). That tag is what lets the
 rollup break usage down per feature as well as in total.
 
 > **Alerts** are pushed during a `monitor` run, so their Telegram sends count

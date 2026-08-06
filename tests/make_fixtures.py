@@ -1,7 +1,7 @@
 """Generate all fixtures in the *real* `sc` 0.5.0 response shape.
 
 The data is synthetic — no real portfolio is committed here — but the structure
-is exactly what the live CLI returns, confirmed with scripts/discover.py:
+is exactly what the live CLI returns, confirmed with scripts/broker/discover.py:
 
     {"ok": true, "command": "broker.holdings",
      "data": {"account_id": ..., "portfolio_id": ..., "resolution": {...},

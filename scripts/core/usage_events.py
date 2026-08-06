@@ -21,7 +21,8 @@ broker read, an alert, or a bot reply.
 from __future__ import annotations
 
 import json
-from datetime import datetime
+import os
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +68,8 @@ def record(kind: str, name: str, *, feature: str | None = None, **fields: Any) -
     if feat is None:
         return
     try:
+        # config.load() caches at module level, so this is one parse per
+        # process, not one per event — and it keeps the reload seam tests use.
         cfg = config_mod.load()
         if not _enabled(cfg):
             return
@@ -102,23 +105,64 @@ def _add(bucket: dict[str, Any], event: dict[str, Any]) -> None:
 
 
 def rollup(cfg: config_mod.Config) -> dict[str, Any]:
-    """Group the event log by day → grand totals + a per-feature breakdown."""
+    """Group the event log by day → grand totals + a per-feature breakdown.
+
+    Streamed line by line rather than read whole: at a one-minute monitor
+    interval this file gains ~5,000 lines a day, and `./sc-agent stats` should
+    not have to hold a year of them in memory to print a table.
+    """
     path = _events_path(cfg)
     days: dict[str, Any] = {}
     if path.exists():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            try:
-                event = json.loads(line)
-            except (ValueError, json.JSONDecodeError):
-                continue
-            day = (event.get("at") or "")[:10] or "unknown"
-            feature = event.get("feature") or "unknown"
-            entry = days.setdefault(day, {"totals": _zero(), "by_feature": {}})
-            _add(entry["totals"], event)
-            _add(entry["by_feature"].setdefault(feature, _zero()), event)
+        with path.open(encoding="utf-8") as fh:
+            for line in fh:
+                if not line.strip():
+                    continue
+                try:
+                    event = json.loads(line)
+                except (ValueError, json.JSONDecodeError):
+                    continue
+                day = (event.get("at") or "")[:10] or "unknown"
+                feature = event.get("feature") or "unknown"
+                entry = days.setdefault(day, {"totals": _zero(), "by_feature": {}})
+                _add(entry["totals"], event)
+                _add(entry["by_feature"].setdefault(feature, _zero()), event)
     return {"generated_at": _now_iso(), "days": days}
+
+
+def prune(cfg: config_mod.Config) -> int:
+    """Drop events older than `usage.retention_days`. Returns lines removed.
+
+    Snapshots already expire; this log had no such limit and grows forever,
+    which turns a diagnostic into a liability on a machine that runs the monitor
+    every minute. Pruning happens when the rollup is built, so it costs a pass
+    over a file that is being read anyway.
+    """
+    try:
+        keep_days = int(cfg.get("usage.retention_days"))
+    except config_mod.ConfigError:
+        return 0
+    path = _events_path(cfg)
+    if keep_days <= 0 or not path.exists():
+        return 0
+    cutoff = (datetime.now() - timedelta(days=keep_days)).date().isoformat()
+    kept, dropped = [], 0
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            stamp = ""
+            try:
+                stamp = (json.loads(line).get("at") or "")[:10]
+            except (ValueError, json.JSONDecodeError):
+                pass
+            if stamp and stamp < cutoff:
+                dropped += 1
+            else:
+                kept.append(line)
+    if dropped:
+        temp = path.with_suffix(f".{os.getpid()}.tmp")
+        temp.write_text("".join(kept), encoding="utf-8")
+        temp.replace(path)
+    return dropped
 
 
 def write_stats(cfg: config_mod.Config, report: dict[str, Any]) -> Path:

@@ -33,7 +33,7 @@ Before connecting a real account you can explore the full UI against synthetic f
 ./sc-agent --offline status
 ./sc-agent --offline why AAPL
 ./sc-agent --offline report
-./sc-agent --offline pnl
+./sc-agent --offline report pnl
 ```
 
 Fixture data lives in `tests/fixtures/`. It is deterministic and contains no real
@@ -87,7 +87,7 @@ To receive Telegram push notifications on your phone, follow the steps in
 To run the agent automatically during market hours:
 
 ```bash
-./sc-agent bot pnl start
+./sc-agent bot monitor start
 ```
 
 This installs a cron entry (macOS and Linux/WSL alike). See

@@ -56,6 +56,35 @@ class TestRecordingGate(UsageBase):
         usage_events.record("cli", "broker holdings")
         self.assertEqual(self._events(), [])
 
+    def test_prune_drops_days_past_retention(self):
+        """The log gains thousands of lines a day and had no limit at all."""
+        from datetime import datetime, timedelta
+
+        path = usage_events._events_path(self.cfg)
+        old = (datetime.now() - timedelta(days=400)).isoformat(timespec="seconds")
+        new = datetime.now().isoformat(timespec="seconds")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({"at": old, "feature": "monitor", "kind": "cli", "name": "x"}) + "\n"
+            + json.dumps({"at": new, "feature": "monitor", "kind": "cli", "name": "y"}) + "\n",
+            encoding="utf-8")
+        self.assertEqual(usage_events.prune(self.cfg), 1)
+        kept = [json.loads(line) for line in
+                path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        self.assertEqual([e["name"] for e in kept], ["y"])
+
+    def test_prune_keeps_everything_when_retention_is_zero(self):
+        from datetime import datetime, timedelta
+
+        self.cfg._raw["usage"]["retention_days"] = 0
+        path = usage_events._events_path(self.cfg)
+        old = (datetime.now() - timedelta(days=400)).isoformat(timespec="seconds")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"at": old, "kind": "cli", "name": "x"}) + "\n",
+                        encoding="utf-8")
+        self.assertEqual(usage_events.prune(self.cfg), 0)
+        self.assertIn("x", path.read_text(encoding="utf-8"))
+
     def test_explicit_feature_overrides_ambient(self):
         usage_events.record("http", "sendMessage", feature="alerts")
         events = self._events()

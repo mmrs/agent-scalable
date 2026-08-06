@@ -79,9 +79,63 @@ days  = ["mon", "tue", "wed", "thu", "fri"]
 [monitor]
 interval_minutes        = 1     # how often the cron entry fires
 snapshot_retention_days = 90
+
+[monitor.pnl]
+enabled = true                  # SELL/BUY verdicts on holdings, vs average cost
+
+[monitor.watch]
+enabled  = true                 # price-move alerts on watchlist names
+up_pct   = 5.0                  # reading rose ≥ this many points → alert
+down_pct = 5.0                  # reading fell ≥ this many points → alert
 ```
 
-Change `interval_minutes` and re-run `./sc-agent bot pnl start` to apply.
+Change `interval_minutes` and re-run `./sc-agent bot monitor start` to apply.
+
+**1 is deliberate here, not a leftover test value.** Cadence decides what the rules
+can *see*, not merely when you hear about it: a cycle only knows the price at the
+instant it looks, so a name that spikes and falls back inside the interval leaves no
+trace at all. At 30 minutes an entire intraday round trip can happen between two
+looks. The cost is broker read volume — four read-only calls per cycle, the large
+majority of everything the agent does (`./sc-agent stats`).
+
+Don't confuse it with the thresholds: this is how *often* the agent looks, while
+`[verdict]` and `[monitor.watch]` decide how *far* something must move before it
+speaks.
+
+The monitor bot runs **two independent rules** over the same snapshot, each with
+its own switch. Turning one off never affects the other; with both off the cycle
+still takes and persists its snapshot, just silently. Neither gate is defaulted in
+code — a missing `[monitor.pnl]` or `[monitor.watch]` is a startup error, not a
+silent "off".
+
+| | `[monitor.pnl]` | `[monitor.watch]` |
+|---|---|---|
+| Subjects | holdings | watchlist names |
+| Reading is measured from | average cost | the **baseline** price, fixed at first sighting |
+| The reading | P&L percentage | percentage move since watching started |
+| Re-alert gate compares against | the reading at the last alert | the reading at the last alert |
+| Gate thresholds | `[verdict] *_realert_*_pct` | `up_pct` / `down_pct` |
+| Emits | `SELL` / `BUY` | `WATCH` — no action implied |
+| Alert kind | `sell`, `buy` | `watch` |
+
+The two rules are deliberately the same shape, so the alert card is identical in
+layout — current price, current %, previous %, the change between them, and the
+line crossed. Only what the percentage *measures* differs.
+
+That needs **two** reference points for a watchlist name. The **baseline** is the
+price when the name was first seen; it never moves, so the headline percentage
+always means "since I started watching this". The **last alerted reading** is what
+the gate compares against, so speaking up again takes another full band of
+movement. That makes it a ratchet rather than a day-move filter: two 3% steps add
+up and eventually speak, while a name oscillating inside the band stays quiet
+indefinitely.
+
+A name is baselined *silently* the first time it is seen, so adding one to your
+watchlist never fires immediately. Removing a name drops both memories, and
+re-adding it starts a fresh baseline — it is a new thing to watch.
+
+Add `"watch"` to `alerts.<channel>.kinds` to receive these — they are gated per
+channel exactly like `sell`/`buy`/`earnings`.
 
 ### `[verdict]`
 
@@ -92,9 +146,9 @@ The core rules:
 sell_profit_pct            = 7.0   # profit ≥ this % vs avg cost → SELL
 buy_dip_pct                = -10.0 # loss ≤ this % vs avg cost → BUY
 min_abs_gain               = 50.0  # minimum absolute gain (€) for a SELL to fire
-sell_realert_up_pct        = 1.1   # SELL: reading rose ≥ this many pts → re-alert
-sell_realert_down_pct      = 1.1   # SELL: reading fell ≥ this many pts → re-alert
-buy_realert_up_pct         = 3.0   # BUY: reading rose (recovering) ≥ this → re-alert
+sell_realert_up_pct        = 0.7   # SELL: reading rose ≥ this many pts → re-alert
+sell_realert_down_pct      = 0.5   # SELL: reading fell ≥ this many pts → re-alert
+buy_realert_up_pct         = 1.5   # BUY: reading rose (recovering) ≥ this → re-alert
 buy_realert_down_pct       = 3.0   # BUY: reading fell (deeper dip) ≥ this → re-alert
 ```
 
@@ -172,7 +226,7 @@ See [Telegram bot](bot.md) for the backend model, safety chain, and audit log.
 ```toml
 [earnings]
 enabled          = true
-times            = ["07:30", "15:15", "22:15"]  # Berlin local — heads-up, pre-US-open, post-US-close
+times            = ["07:30", "15:15", "22:45"]  # Berlin local — heads-up, pre-US-open, post-US-close
 days             = ["mon", "tue", "wed", "thu", "fri"]   # cron day-of-week; weekends never fire
 tomorrow_from    = "23:45"                # a run at/after this checks TOMORROW's calendar;
                                           # before it, today's. Every shipped time is before
@@ -247,8 +301,31 @@ finance_symbol = "SHOP"   # sc broker holdings/watchlist return no ticker at all
                           # so this is the only way the earnings bot checks an instrument
 ```
 
-`mute = true` suppresses alerts for a holding entirely. It still appears in every
-report and still gets a verdict — the verdict is just never delivered.
+A `watch.<key>` override does the same for `[monitor.watch]`, for a watchlist name
+whose normal volatility makes the global band too noisy:
+
+```toml
+[[instrument]]
+isin         = "US0378331005"
+name         = "Apple"
+watch.up_pct = 25.0   # stay silent until it is 25% above where it LAST ALERTED
+```
+
+Two things to know about that number. It gates the **change since the last alert**,
+not the headline reading — so after Apple alerts at +30%, the next alert needs it
+to reach +55% (or fall to +5%). Before any alert has fired, the change is measured
+from the baseline, so the *first* one needs 25% from the price when watching
+started. Never from your cost — a watchlist name has none. And overriding one
+direction leaves the other at the global default: the block above still alerts on a
+5% *fall*, so set `watch.down_pct` too if you want silence both ways.
+
+Which key applies depends on whether the instrument is **held or watched**. The
+watch rule only ever looks at watchlist names, so for a holding the equivalent
+"don't tell me until it's up 25%" is `verdict.sell_profit_pct = 25.0` instead.
+
+`mute = true` suppresses alerts for an instrument entirely — both rules, held or
+watched. It still appears in every report and still gets a verdict; the verdict is
+just never delivered.
 
 `finance_symbol` is used only by the [earnings digest](earnings.md), to resolve an
 instrument to a finance-API (Finnhub) symbol.

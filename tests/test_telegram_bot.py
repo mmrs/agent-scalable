@@ -52,9 +52,12 @@ class FakeBackend:
         return self.reply
 
 
-def message(chat_id="555", text="how am I doing?", update_id=1):
+INBOUND_ID = 9001          # the id of the *user's* message; the bot must never touch it
+
+
+def message(chat_id="555", text="how am I doing?", update_id=1, message_id=INBOUND_ID):
     return {"update_id": update_id,
-            "message": {"chat": {"id": chat_id}, "text": text}}
+            "message": {"chat": {"id": chat_id}, "text": text, "message_id": message_id}}
 
 
 # ── telegram_api transport ───────────────────────────────────────────────────
@@ -114,6 +117,48 @@ class TestDeleteMessage(unittest.TestCase):
         with mock.patch("chat.telegram_api._post", return_value=body):
             with self.assertRaises(telegram_api.TelegramError):
                 telegram_api.delete_message("T", "9", 1, timeout=1)
+
+
+class TestHtmlChunking(unittest.TestCase):
+    """A reply past 4096 chars is split by us, not by Telegram — and each part
+    has to be valid HTML on its own or Telegram rejects it outright."""
+
+    def test_a_span_crossing_the_boundary_is_closed_and_reopened(self):
+        text = "x" * 4090 + "\n<b>" + "y" * 40 + "</b>"
+        parts = telegram_api.chunk_html(text)
+        self.assertGreater(len(parts), 1)
+        self.assertTrue(all(len(p) <= telegram_api.MAX_LEN for p in parts))
+        for part in parts:                       # every part balances on its own
+            self.assertEqual(part.count("<b>"), part.count("</b>"))
+
+    def test_link_reopens_with_its_href(self):
+        """A bare <a> is not a link Telegram accepts — attributes must survive."""
+        long_label = "z" * 4100
+        text = f'<a href="https://x.com/a">{long_label}</a>'
+        parts = telegram_api.chunk_html(text)
+        self.assertGreater(len(parts), 1)
+        self.assertTrue(parts[1].startswith('<a href="https://x.com/a">'))
+
+    def test_never_cuts_inside_a_tag(self):
+        text = "w" * 4094 + "<b>bold</b>" + "v" * 200
+        for part in telegram_api.chunk_html(text):
+            self.assertNotRegex(part, r"<[a-zA-Z/][^>]*$")   # no half-written tag
+
+    def test_short_html_is_untouched(self):
+        self.assertEqual(telegram_api.chunk_html("<b>hi</b>"), ["<b>hi</b>"])
+
+
+class TestPartialSend(unittest.TestCase):
+    def test_failure_after_a_delivered_part_reports_both_halves(self):
+        bodies = ['{"ok":true,"result":{"message_id":5}}',
+                  '{"ok":false,"description":"can\'t parse entities"}']
+        with mock.patch("chat.telegram_api._post", side_effect=bodies):
+            with self.assertRaises(telegram_api.PartialSend) as ctx:
+                telegram_api.send_message("T", "9", "a\n" + "b" * 5000,
+                                          timeout=1, parse_mode="")
+        self.assertEqual(ctx.exception.sent_ids, [5])       # what landed
+        self.assertTrue(ctx.exception.unsent)               # what did not
+        self.assertIsInstance(ctx.exception, telegram_api.TelegramError)  # old callers
 
 
 class TestGetUpdates(unittest.TestCase):
@@ -208,6 +253,34 @@ class TestAnswering(unittest.TestCase):
         self.assertNotIn("<b>", calls[1][0])
         self.assertIn("bold answer", calls[1][0])
 
+    def test_retry_resends_only_the_undelivered_part(self):
+        """Parts Telegram already accepted must not arrive twice."""
+        cfg = bot_cfg()
+        bot = make_bot(cfg, backend=FakeBackend("answer"))
+        sent = []
+
+        def send(token, chat, text, *, timeout, parse_mode="HTML", **kw):
+            sent.append((text, parse_mode))
+            if parse_mode == "HTML":
+                raise telegram_api.PartialSend("can't parse entities",
+                                               sent_ids=[11], unsent="tail only")
+            return [12]
+
+        with mock.patch("chat.telegram_bot.telegram_api.send_message", side_effect=send):
+            self.assertTrue(bot.handle(message()))
+        self.assertEqual(len(sent), 2)
+        self.assertEqual(sent[1][0], "tail only")     # the rest, not the whole answer
+        self.assertNotIn("answer", sent[1][0])
+
+    def test_a_failing_update_does_not_stall_the_offset(self):
+        """One bad message must not make Telegram redeliver it forever."""
+        cfg = bot_cfg()
+        bot = make_bot(cfg, backend=FakeBackend("hi"))
+        with mock.patch.object(telegram_bot.Bot, "handle", side_effect=RuntimeError("boom")), \
+             mock.patch("chat.telegram_bot.telegram_api.get_updates",
+                        return_value=[message(update_id=42)]):
+            self.assertEqual(bot.poll_once(0), 43)     # advanced past the poison message
+
     def test_plain_format_sends_without_parse_mode(self):
         cfg = bot_cfg()
         cfg._raw["chat"]["format"] = "plain"
@@ -233,6 +306,22 @@ class TestOffset(unittest.TestCase):
         cfg = bot_cfg()
         telegram_bot.write_offset(cfg, 42)
         self.assertEqual(telegram_bot.read_offset(cfg), 42)
+
+    def test_a_corrupt_offset_is_not_read_as_zero(self):
+        """Offset 0 asks Telegram for its whole backlog — a day of old questions,
+        each one a real model call. Unknown must not read as 'start over'."""
+        cfg = bot_cfg()
+        telegram_bot._offset_path(cfg).write_text("{not json", encoding="utf-8")
+        self.assertIsNone(telegram_bot.read_offset(cfg))
+
+    def test_resync_skips_the_backlog_instead_of_answering_it(self):
+        cfg = bot_cfg()
+        bot = make_bot(cfg, backend=FakeBackend("hi"))
+        with mock.patch("chat.telegram_bot.telegram_api.get_updates",
+                        return_value=[message(update_id=880)]) as updates:
+            self.assertEqual(bot._resync_offset(), 881)
+        self.assertEqual(updates.call_args.args[1], -1)   # only the most recent
+        self.assertEqual(telegram_bot.read_offset(cfg), 881)   # and it is persisted
 
     def test_missing_offset_starts_at_zero(self):
         cfg = bot_cfg()
@@ -288,7 +377,19 @@ class TestExpiringReplies(unittest.TestCase):
         bot = self._bot(60)
         with mock.patch("chat.telegram_bot.telegram_api.send_message", return_value=[7]):
             bot.handle(message(update_id=1))
-        self.assertEqual([mid for _, _, mid in bot._expiring], [7])   # the reply only
+        queued = [mid for _, _, mid in bot._expiring]
+        self.assertEqual(queued, [7])                      # the reply …
+        self.assertNotIn(INBOUND_ID, queued)               # … and never the question
+
+    def test_partial_send_still_expires_what_was_delivered(self):
+        """Parts that reached the chat must expire even though the send failed."""
+        bot = self._bot(60)
+        failure = telegram_api.PartialSend("can't parse entities",
+                                           sent_ids=[11], unsent="the rest")
+        with mock.patch("chat.telegram_bot.telegram_api.send_message",
+                        side_effect=[failure, [12]]):
+            self.assertTrue(bot.handle(message()))
+        self.assertEqual(sorted(mid for _, _, mid in bot._expiring), [11, 12])
 
     def test_a_failed_deletion_does_not_break_the_loop(self):
         bot = self._bot(60)
@@ -389,6 +490,17 @@ class TestHeader(unittest.TestCase):
             bot.handle(message())
         self.assertEqual(len(calls), 1)
 
+    def test_an_answer_about_monitor_mode_keeps_its_first_line(self):
+        """"What does MONITOR mean?" is a fair question — its answer opens with
+        the word, and stripping that line would delete the answer itself."""
+        reply = ("Monitor means the agent only suggests; it never trades.\n"
+                 "Ask the Scalable app to place an order.")
+        cfg = bot_cfg()
+        bot = make_bot(cfg, backend=FakeBackend(reply))
+        with mock.patch("chat.telegram_bot.telegram_api.send_message") as send:
+            bot.handle(message())
+        self.assertIn("Monitor means the agent only suggests", send.call_args.args[2])
+
     def test_model_written_mode_line_is_not_duplicated(self):
         cfg = bot_cfg()
         bot = make_bot(cfg, backend=FakeBackend("READ-ONLY\nAAPL is +12.8%."))
@@ -424,6 +536,17 @@ class TestHtmlFormatting(unittest.TestCase):
     def test_link_becomes_anchor(self):
         out = telegram_format.to_html("see [Reuters](https://reuters.com/a)")
         self.assertEqual(out, 'see <a href="https://reuters.com/a">Reuters</a>')
+
+    def test_quote_in_a_url_cannot_break_out_of_href(self):
+        out = telegram_format.to_html('[x](https://x.com/a?q="b")')
+        self.assertIn("&quot;", out)
+        self.assertEqual(out.count('href="'), 1)
+        self.assertTrue(out.endswith("</a>"))
+
+    def test_ampersand_in_a_url_is_not_double_escaped(self):
+        out = telegram_format.to_html("[x](https://x.com/a?b=1&c=2)")
+        self.assertIn("b=1&amp;c=2", out)
+        self.assertNotIn("&amp;amp;", out)
 
     def test_heading_becomes_a_bold_line(self):
         self.assertEqual(telegram_format.to_html("## Verdict"), "<b>Verdict</b>")

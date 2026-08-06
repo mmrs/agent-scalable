@@ -98,10 +98,62 @@ close = "23:00"
 days  = ["mon", "tue", "wed", "thu", "fri"]
 
 [monitor]
-interval_minutes        = 1      # ← testing cadence. `./sc-agent bot pnl start`
-                                 # reads this and sets the cron interval to match.
-                                 # Raise back to 30 for normal use.
+#  1-minute polling is DELIBERATE, not a leftover test setting — price changes are
+#  wanted as soon as they happen. Do not "helpfully" raise it.
+#
+#  Cadence decides what the rules can SEE, not merely when you hear about it. A
+#  cycle only ever knows the price at the instant it looks, so a name that spikes
+#  and falls back inside the interval leaves no trace at all — at 30 minutes, an
+#  entire intraday round trip can happen between two looks. A slow drift would
+#  still be caught eventually; a spike would simply never exist.
+#
+#  The cost is broker read volume: four read-only CLI calls per cycle, which is
+#  the large majority of everything the agent does. See `./sc-agent stats`.
+#
+#  Separate knob, easily confused with this one: how FAR something must move
+#  before it speaks is [verdict] for holdings and [monitor.watch] for watchlist
+#  names. This setting is only how OFTEN the agent looks.
+interval_minutes        = 1      # `./sc-agent bot monitor start` reads this and
+                                 # sets the cron interval to match.
 snapshot_retention_days = 90
+
+#  The monitor bot runs two independent alerting rules on the same snapshot.
+#  Each switches off on its own; turning one off never affects the other, and
+#  with both off the cycle still takes and persists its snapshot, just silently.
+
+#  1. P&L verdicts on HOLDINGS — SELL/BUY measured against average cost, with
+#     the re-alert gates in [verdict] deciding when a standing verdict speaks
+#     up again. This is the original behaviour.
+[monitor.pnl]
+enabled = true
+
+#  2. Price moves on WATCHLIST names. These have no cost basis at all, so there
+#     is no P&L to measure and no SELL/BUY to suggest — it is purely "this moved".
+#     The card carries the same figures a SELL/BUY card does (current price,
+#     current %, previous %, the change, the line crossed), built from two
+#     reference points:
+#       • BASELINE — the price when the name was first seen. Fixed, never
+#         re-based, so the headline % always means "since I started watching".
+#       • LAST ALERTED READING — what the % was the previous time it spoke.
+#         The gate compares against this, so re-alerting needs another full
+#         band of movement; a slow drift accumulates rather than being absorbed,
+#         while a name oscillating inside the band stays quiet indefinitely.
+#     A name is baselined SILENTLY the first time it is seen, so adding one to
+#     the watchlist never fires an immediate alert. Removing a name drops both
+#     memories; re-adding it starts a fresh baseline.
+#     Delivery is the "watch" alert kind; add it to alerts.<channel>.kinds.
+[monitor.watch]
+enabled  = true
+#  Both gate the CHANGE IN THE READING since the last alert, in points — not the
+#  reading itself. After a name alerts at +30%, up_pct = 5 speaks again at +35%,
+#  down_pct = 5 at +25%. Only the FIRST alert has no previous reading, and is
+#  measured from the baseline instead — so it fires once the name is 5% from the
+#  price it was first seen at. Set the two differently to chase rallies while
+#  ignoring small pullbacks, or the reverse.
+#  Per-name overrides go in [[instrument]] as `watch.up_pct = …`; overriding one
+#  direction leaves the other at the global value below.
+up_pct   = 5.0                   # reading rose ≥ this many points → alert
+down_pct = 5.0                   # reading fell ≥ this many points → alert
 
 
 #═══════════════════════════════════════════════════════════════════════════════
@@ -123,10 +175,10 @@ min_abs_gain               = 50.0   # ignore a SELL worth less than this, to avo
 # recovering out of its dip); "down" = it fell (a SELL slipping back, a BUY dipping
 # deeper). Set the two directions differently to, say, chase gains but ignore small
 # pullbacks. Per-instrument overrides go in [[instrument]] as `verdict.<key> = …`.
-sell_realert_up_pct        = 0.9    # SELL: reading rose ≥ this many pts → re-alert
-sell_realert_down_pct      = 0.7    # SELL: reading fell ≥ this many pts → re-alert
-buy_realert_up_pct         = 3.0    # BUY: reading rose (recovering) ≥ this → re-alert
-buy_realert_down_pct       = 5.0    # BUY: reading fell (deeper dip) ≥ this → re-alert
+sell_realert_up_pct        = 0.7    # SELL: reading rose ≥ this many pts → re-alert
+sell_realert_down_pct      = 0.5    # SELL: reading fell ≥ this many pts → re-alert
+buy_realert_up_pct         = 1.5    # BUY: reading rose (recovering) ≥ this → re-alert
+buy_realert_down_pct       = 3.0    # BUY: reading fell (deeper dip) ≥ this → re-alert
 
 
 #───────────────────────────────────────────────────────────────────────────────
@@ -141,8 +193,8 @@ kinds   = ["sell", "buy"]   # verdict classes to deliver (the default for every 
 
 [alerts.macos]
 enabled          = false                 # ← macOS banner, independent of Telegram
-kinds            = ["sell", "buy", "earnings"]  # which alert kinds this channel shows; omit
-                                         # to inherit the global alerts.kinds default
+kinds            = ["sell", "buy", "earnings", "watch"]  # which alert kinds this channel
+                                         # shows; omit to inherit the global alerts.kinds default
 sender           = "com.apple.Terminal"  # attribution, so a click doesn't open Script Editor
 open_target      = "alerts_md"           # alerts_md | none — click opens that day's alert log
 prefer_terminal_notifier = true          # clickable banner; falls back to osascript if absent
@@ -150,7 +202,8 @@ sound            = "default"             # banner sound name (e.g. Ping, Glass, 
 
 [alerts.telegram]
 enabled = true                           # ← Telegram bot push, independent of macOS
-kinds   = ["sell", "buy", "earnings"]    # SELL, BUY, and earnings-today alerts via Telegram
+kinds   = ["sell", "buy", "earnings", "watch"]  # SELL, BUY, earnings-today and
+                                         # watchlist-move alerts via Telegram
 timeout_seconds = 6
 # Credentials live in config/secrets.toml as TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID.
 # Privacy: name + action + percent only, HTML-formatted with emoji. Euro amounts
@@ -236,11 +289,13 @@ url = "http://localhost:11434"             # local Ollama server (future backend
 #           so anything reporting today shows ⏳ pending.
 #    15:15  ≈ 09:15 ET, just before the US open — BMO reporters (typically
 #           out 6-9am ET) now show ✅ with actual EPS; AMC names stay ⏳.
-#    22:15  ≈ 16:15 ET, just after the US close — AMC reporters are now ✅ too.
-#  A candidate alerts once per *stage* per date, not once per date: a ⏳
-#  pending card the first time it's seen, and a separate ✅ card once
-#  `eps_actual` actually lands — so 15:15 and 22:15 only speak up for names
-#  whose status just changed, not every candidate on every run.
+#    22:45  ≈ 16:45 ET, after the US close AND after the 16:30 ET slot most
+#           AMC reporters use (DoorDash among them), so their actual EPS has
+#           landed. 22:15 sat in the gap between the bell and the release and
+#           carded them as still ⏳ pending.
+#  There is no dedup across runs: every pass re-fires on whatever is true right
+#  then (⏳ pending vs ✅ reported), so a name reporting today can card more
+#  than once in a day. That is accepted, not suppressed.
 #
 #  `tomorrow_from` is unused by this schedule (all three times are well
 #  before it) but stays available: a run added after this boundary would
@@ -251,7 +306,7 @@ url = "http://localhost:11434"             # local Ollama server (future backend
 #  with `./sc-agent bot`.
 [earnings]
 enabled          = true                            # master switch for the earnings bot
-times            = ["07:30", "15:15", "22:15"]     # Berlin local — heads-up, pre-US-open, post-US-close
+times            = ["07:30", "15:15", "22:45"]     # Berlin local — heads-up, pre-US-open, post-US-close
 days             = ["mon", "tue", "wed", "thu", "fri"]  # companies report on trading days, so the digest
                                                     # only runs then. This is the cron day-of-week field:
                                                     # a run that would land on Sat/Sun never fires at all.
@@ -299,6 +354,10 @@ candle_path   = "/stock/candle?symbol={symbol}&resolution=D&from={from_ts}&to={t
 #  data/usage_stats.json. Turn it off and nothing is recorded.
 [usage]
 track = true
+# The log gains roughly one line per outbound call — a few thousand a day at a
+# one-minute monitor interval — so it is pruned to this many days whenever
+# `./sc-agent stats` builds the rollup. 0 keeps everything forever.
+retention_days = 90
 
 
 #───────────────────────────────────────────────────────────────────────────────
@@ -327,7 +386,7 @@ logo_url_template   = "https://assets.parqet.com/logos/isin/{isin}"
 logo_timeout_seconds = 6
 logo_max_bytes      = 262144         # refuse anything larger than 256 KB
 
-# `./sc-agent report market` — headless Claude generation (scripts/market_report.py).
+# `./sc-agent report market` — headless Claude generation (scripts/reports/market_report.py).
 # Unlike the two reports above this isn't deterministic script output: it runs the
 # /market-report skill via `claude -p`, the same headless pattern the Telegram bot
 # uses (chat.claude.command / chat.model pick *which* Claude; this section is just

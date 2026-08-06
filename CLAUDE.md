@@ -31,7 +31,7 @@ side effect, never on your own initiative. It is one command:
 ```
 
 Add `--purge` only if the user asks to wipe the local data mirror too. Never call
-`scripts/session.py` from any automated path.
+`scripts/broker/session.py` from any automated path.
 
 **3. Never invent a number.** Every figure shown to the user comes from `scripts/`.
 Do not compute a percentage in your head, restate one you have not read from the
@@ -47,11 +47,13 @@ via `/instruct`. Only the user changes them, by hand, deliberately.
   cooldown or window is hardcoded anywhere in `scripts/`. To change behaviour, change
   this file. A test (`tests/test_config.py`) enforces that no module reintroduces a
   literal.
-- `scripts/sc_client.py` — the only place that shells out to `sc`. Allow-listed read
-  commands only; `trade` and `login` are rejected before a subprocess exists.
-- `scripts/signals.py` — pure, deterministic rule engine. Same inputs, same verdicts.
-- `scripts/lots.py` — FIFO lot ledger, so suggestions can name the purchase they
-  refer to ("you bought 5 on 12.01.2025 at €231.60").
+- `scripts/` — grouped by domain: `core`, `broker`, `engine`, `market`, `chat`,
+  `reports`, `runners`. Each package's `__init__.py` says what belongs in it.
+- `scripts/broker/sc_client.py` — the only place that shells out to `sc`. Allow-listed
+  read commands only; `trade` and `login` are rejected before a subprocess exists.
+- `scripts/engine/signals.py` — pure, deterministic rule engine. Same inputs, same verdicts.
+- `scripts/engine/realized.py` — FIFO ledger over the trade history, pairing each sale
+  against the oldest still-open buys, so realized P/L names the purchase it refers to.
 - `./sc-agent` — the terminal interface. Prefer it over ad-hoc Python.
 
 ## Working here

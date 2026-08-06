@@ -18,8 +18,10 @@ scripts/
     discover.py           Resolves ISIN → ticker for holdings the broker doesn't name
     session.py            Logout logic; never called automatically
   engine/                 Deterministic analysis — same inputs, same verdicts
-    signals.py            Pure verdict engine: SELL/BUY/HOLD from avg cost and thresholds
-    state.py              Persists cooldown state (last alerted reading per holding)
+    signals.py            Pure rule engine: SELL/BUY/HOLD on holdings from avg cost,
+                          plus WATCH moves on watchlist names from a baseline price
+    state.py              Persists the last alerted reading per subject, and the
+                          baseline price per watchlist name
     transactions.py       Fetches settled trade history for the realized P/L report
     realized.py           FIFO P/L engine; pairs buys and sells chronologically
   market/                 Public market data Scalable doesn't provide
@@ -99,10 +101,10 @@ be gated independently.
 
 ### Bots are declared, not hand-wired
 
-Every bot — `pnl`, `telegram`, `calendar` — is one `BotSpec` in
+Every bot — `monitor`, `telegram`, `calendar` — is one `BotSpec` in
 `services.registry()`: a name, a *shape* (`interval` / `daily` / `resident`), the
 `sc-agent` subcommand it runs, its log file, and which config keys gate and
-schedule it. The registry key (`pnl`/`telegram`/`calendar` — what you type as
+schedule it. The registry key (`monitor`/`telegram`/`calendar` — what you type as
 `./sc-agent bot <name> start`) is independent of the one-shot subcommand it runs
 underneath (`monitor`/`chat`/`earnings`). One backend — cron, or for a resident
 bot a tracked background process — covers macOS and Linux/WSL identically; an

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-from datetime import datetime
 from pathlib import Path
 
 import helpers
@@ -178,6 +177,64 @@ verdict.sell_realert_down_pct = 5.0
         ctx = context(holdings=[holding(price=130.0)])
         st = state_mod.State(self.dir / "alert_state.json")  # is_new True
         self.assertEqual(sig.apply_cooldowns(sig.evaluate(ctx), st, ctx.cfg), [])
+
+
+class TestPruningHoldingReadings(unittest.TestCase):
+    """A sold position's remembered reading must not gate a re-bought one.
+
+    Left in place, buying the same instrument again is measured against the old
+    position's percentage — a number belonging to a position that no longer
+    exists — and the new holding's first alert is suppressed as "not moved
+    enough".
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.st = state_mod.State(Path(self.tmp.name) / "alert_state.json")
+        self.st.is_new = False
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_a_sold_position_loses_its_reading(self):
+        self.st.record(f"{AAPL}|SELL", 11.0)
+        self.assertEqual(sig.prune_holding_readings(self.st, [holding(isin="X")]), 1)
+        self.assertIsNone(self.st.last(f"{AAPL}|SELL"))
+
+    def test_a_still_held_position_keeps_its_reading(self):
+        self.st.record(f"{AAPL}|SELL", 11.0)
+        self.assertEqual(sig.prune_holding_readings(self.st, [holding(isin=AAPL)]), 0)
+        self.assertEqual(self.st.last(f"{AAPL}|SELL").value, 11.0)
+
+    def test_both_directions_are_dropped(self):
+        self.st.record(f"{AAPL}|SELL", 11.0)
+        self.st.record(f"{AAPL}|BUY", -16.0)
+        self.assertEqual(sig.prune_holding_readings(self.st, [holding(isin="X")]), 2)
+
+    def test_watch_memories_are_never_touched(self):
+        self.st.record(sig.watch_base_key(AAPL), 100.0)
+        self.st.record(sig.watch_key(AAPL), 6.0)
+        sig.prune_holding_readings(self.st, [holding(isin="X")])
+        self.assertIsNotNone(self.st.last(sig.watch_base_key(AAPL)))
+        self.assertIsNotNone(self.st.last(sig.watch_key(AAPL)))
+
+    def test_an_empty_holdings_list_prunes_nothing(self):
+        """A successful-but-empty broker response is far likelier than the user
+        having sold everything, and wiping on it loses every reading silently."""
+        self.st.record(f"{AAPL}|SELL", 11.0)
+        self.assertEqual(sig.prune_holding_readings(self.st, []), 0)
+        self.assertEqual(self.st.last(f"{AAPL}|SELL").value, 11.0)
+
+    def test_a_re_bought_holding_alerts_fresh_after_pruning(self):
+        """The end-to-end point of the prune, not just the bookkeeping."""
+        cfg = config()
+        held = context(cfg, holdings=[holding(price=130.0)])       # +30%
+        self.assertEqual(len(sig.apply_cooldowns(sig.evaluate(held), self.st, cfg)), 1)
+        # Sold: holdings no longer carry it, so the reading goes.
+        sig.prune_holding_readings(self.st, [holding(isin="X")])
+        # Bought again, still +30%: without the prune this would be suppressed.
+        again = context(cfg, holdings=[holding(price=130.0)])
+        self.assertEqual(len(sig.apply_cooldowns(sig.evaluate(again), self.st, cfg)), 1)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,8 @@ A read-only portfolio monitoring agent for [Scalable Capital](https://de.scalabl
 built on top of the official [`sc` CLI](https://github.com/ScalableCapital/scalable-cli).
 
 It gives each of your holdings a single verdict — **SELL / BUY / HOLD** — from the
-blended average cost the broker reports, and pushes alerts to your Mac and/or Telegram.
+blended average cost the broker reports, watches your watchlist for price moves against
+the level you first saw them at, and pushes alerts to your Mac and/or Telegram.
 It never places, cancels or modifies an order, and never logs in on your behalf.
 
 ---
@@ -39,7 +40,7 @@ portfolio-aware alerts based on your own entry prices.
 | [Telegram bot](bot.md) | Two-way Telegram Q&A, answered by Claude Code under the project's skills and rules |
 | [Earnings digest](earnings.md) | Who reports today/tomorrow + last trading day's move, no LLM |
 | [Usage stats](usage.md) | Per-day tally of the cli / api / http calls the agent makes, per feature and in total |
-| [Scheduling](scheduling.md) | How every bot (pnl, telegram, calendar) gets started, stopped, and scheduled on macOS and Linux/WSL |
+| [Scheduling](scheduling.md) | How every bot (monitor, telegram, calendar) gets started, stopped, and scheduled on macOS and Linux/WSL |
 | [Safety Model](safety.md) | How trading and login are blocked — the full trust chain |
 | [Architecture](architecture.md) | Codebase tour, module responsibilities, design decisions |
 | [Contributing](contributing.md) | Development setup, running tests, fixture generation, PR conventions |

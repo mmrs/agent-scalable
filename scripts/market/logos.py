@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -52,7 +54,9 @@ def _initials(name: str) -> str:
 
 def _monogram_svg(name: str) -> bytes:
     """A deterministic initials tile — same name, same colour, every time."""
-    initials = _initials(name)
+    # Escaped: the fallback branch of _initials can return the name's first
+    # character verbatim, and this string is written into SVG markup.
+    initials = html.escape(_initials(name))
     hue = int(hashlib.md5((name or "").encode("utf-8")).hexdigest(), 16) % 360
     size = "16" if len(initials) > 1 else "20"
     return (
@@ -75,7 +79,10 @@ def _fetch(cfg: Config, isin: str) -> bytes | None:
     template = cfg.get("report.logo_url_template")
     timeout = float(cfg.get("report.logo_timeout_seconds"))
     max_bytes = int(cfg.get("report.logo_max_bytes"))
-    url = template.format(isin=isin)
+    # Sanitised and percent-encoded, matching the slug used for the cache file:
+    # the ISIN is broker-supplied, and interpolating it raw let it add path
+    # segments or a query to the CDN URL.
+    url = template.format(isin=urllib.parse.quote(_slug(isin), safe=""))
     usage_events.record("http", "logo")
     req = urllib.request.Request(url, headers={"User-Agent": "sc-agent/1.0"})
     try:

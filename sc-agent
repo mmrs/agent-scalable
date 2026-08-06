@@ -3,7 +3,7 @@
 
     ./sc-agent status            how you're doing + SELL/BUY/HOLD per holding
     ./sc-agent why TICKER        the arithmetic behind one holding's verdict
-    ./sc-agent monitor           one intraday P&L cycle (what the pnl bot runs)
+    ./sc-agent monitor           one intraday cycle (what the monitor bot runs)
     ./sc-agent earnings          who reports today + last-day move, no LLM
     ./sc-agent chat              answer Telegram questions, one foreground run
 
@@ -14,7 +14,7 @@
 
 
     ./sc-agent bot                          every bot at a glance (alias: bot list)
-    ./sc-agent bot <name> start|stop|status one bot: pnl | telegram | calendar
+    ./sc-agent bot <name> start|stop|status one bot: monitor | telegram | calendar
     ./sc-agent bot all start|stop           every enabled bot at once
 
     ./sc-agent stats             per-day tally of cli/api/http calls the agent made
@@ -296,7 +296,7 @@ def cmd_report(args) -> int:
 
 
 def cmd_monitor(args) -> int:
-    """One intraday P&L cycle — what the `pnl` bot runs on a schedule."""
+    """One intraday cycle — what the `monitor` bot runs on a schedule."""
     cfg, client = resolve(args)
     from runners import monitor
     return monitor.run(cfg, client, force=args.force, quiet=args.quiet,
@@ -375,6 +375,7 @@ def cmd_stats(args) -> int:
     (status, monitor, bot, report, …). Also writes data/usage_stats.json.
     """
     cfg = load_config()
+    usage_events.prune(cfg)            # keep the log to usage.retention_days
     report = usage_events.rollup(cfg)
     path = usage_events.write_stats(cfg, report)
     days = report["days"]
@@ -477,9 +478,9 @@ def main(argv=None) -> int:
     earn.add_argument("--quiet", action="store_true")
 
     bot = subparsers.add_parser(
-        "bot", help="start/stop/check a bot (pnl, telegram, calendar), or list them all")
+        "bot", help="start/stop/check a bot (monitor, telegram, calendar), or list them all")
     bot.add_argument("name", nargs="?",
-                     help="pnl | telegram | calendar | all | list (omit to list every bot)")
+                     help="monitor | telegram | calendar | all | list (omit to list every bot)")
     bot.add_argument("action", nargs="?", choices=["start", "stop", "status"],
                      help="start | stop | status (omit to show status; "
                           "with 'all', start/stop only)")

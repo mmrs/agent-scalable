@@ -1,6 +1,6 @@
 # Scheduling
 
-Every bot — [pnl](commands.md#monitor), [telegram](bot.md), [calendar](earnings.md)
+Every bot — [monitor](commands.md#monitor), [telegram](bot.md), [calendar](earnings.md)
 — is declared once in a registry (`scripts/runners/services.py`) and managed the same way:
 
 ```bash
@@ -30,7 +30,7 @@ Each bot has a *shape*, which decides how it gets triggered:
 
 | Shape | Meaning | Example | Cron / process |
 |---|---|---|---|
-| `interval` | runs every N minutes | `pnl` | `*/N * * * *` |
+| `interval` | runs every N minutes | `monitor` | `*/N * * * *` |
 | `daily` | fires at a handful of fixed times a day | `calendar` | one cron line per time |
 | `resident` | a long-running process that stays up | `telegram` | detached background process, tracked by pidfile |
 
@@ -47,7 +47,7 @@ a substitute for scheduling).
 (`# sc-agent-<name>`), so starting one bot never disturbs another's entry:
 
 ```
-*/1 * * * * /bin/bash -ilc '...'   # sc-agent-pnl
+*/1 * * * * /bin/bash -ilc '...'   # sc-agent-monitor
 30 7 * * 1-5 /bin/bash -ilc '...'  # sc-agent-calendar
 15 15 * * 1-5 /bin/bash -ilc '...' # sc-agent-calendar
 15 22 * * 1-5 /bin/bash -ilc '...' # sc-agent-calendar
@@ -55,7 +55,7 @@ a substitute for scheduling).
 
 The `1-5` is the day-of-week field, rendered from `earnings.days`: companies
 report on trading days, so a digest run that would land on a Saturday never
-fires at all. The two bots reach the same place by different routes — `pnl` is
+fires at all. The two bots reach the same place by different routes — `monitor` is
 woken every minute and decides in-run whether the market window in
 `[market] days` is open, while a `daily` bot has no such loop, so its weekends
 are excluded by cron itself. A bot with no `days_key` in the registry keeps `*`.
@@ -69,7 +69,7 @@ shell otherwise. To change a bot's schedule (e.g. `monitor.interval_minutes` or
 start` — the old line is replaced, not duplicated.
 
 ```bash
-./sc-agent bot pnl status       # is the cron line installed? + last log lines
+./sc-agent bot monitor status       # is the cron line installed? + last log lines
 tail -f data/monitor.log        # live log stream
 ```
 
@@ -92,7 +92,7 @@ On WSL, the `sc` CLI session is scoped to the Windows keychain. Reports open via
 ./sc-agent bot
 ```
 
-Lists every registered bot (`pnl`, `telegram`, `calendar`) with its shape, whether
+Lists every registered bot (`monitor`, `telegram`, `calendar`) with its shape, whether
 it's enabled in config, whether it's currently running, and its last few log
 lines — one place to see everything, instead of checking each bot's `status`
 individually.
@@ -107,7 +107,7 @@ starting something you haven't turned on.
 
 ---
 
-## Market hours (pnl monitor only)
+## Market hours (monitor bot only)
 
 ```toml
 [market_hours]
@@ -134,7 +134,7 @@ To run outside market hours for testing:
 The earnings bot fires at each of `earnings.times`, but which calendar day a run
 checks is decided independently, by `earnings.tomorrow_from`: a run at or after
 that wall-clock time checks **tomorrow's** earnings calendar; before it,
-**today's**. The shipped times (07:30 / 15:15 / 22:15) all sit before the 23:45
+**today's**. The shipped times (07:30 / 15:15 / 22:45) all sit before the 23:45
 boundary, so every run currently evaluates today — see
 [Earnings digest](earnings.md).
 

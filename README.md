@@ -2,7 +2,8 @@
 
 A read-only monitor for [Scalable Capital](https://de.scalable.capital) accounts.
 Gives each holding a single verdict — **SELL / BUY / HOLD** — from the blended average
-cost the broker reports, and pushes alerts to your Mac and/or Telegram.
+cost the broker reports, watches your watchlist for price moves against the level you
+first saw them at, and pushes alerts to your Mac and/or Telegram.
 
 It never places or cancels an order. It never logs in on your behalf. It monitors and tells you.
 

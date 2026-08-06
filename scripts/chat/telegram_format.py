@@ -38,9 +38,17 @@ _MD_RULE = re.compile(r"(?m)^\s{0,3}([-*_])(?:\s*\1){2,}\s*$")
 # A mode badge the model wrote itself. The bot prepends a *checked* one, so its
 # guess is redundant at best; dropping it also stops a stale "READ-ONLY" from
 # the model's memory sitting under a header that says otherwise.
+#
+# The line must consist of NOTHING BUT badge vocabulary — mode words, separators,
+# status emoji. An earlier version matched any line that merely *started* with
+# one of those words, which silently ate real answers: "Monitor means the agent
+# only suggests; it never trades." is the reply to a fair question, not a badge.
+_MODE_WORD = r"(?:read[-\s]?only|read[-\s]?write|monitor|auto[-\s]?trade|not logged in|unknown)"
+_BADGE_FILLER = r"[\s·|,:\-–—✅⚠️⛔🔐🤖🧠🧪*_`]*"
 _LEADING_MODE = re.compile(
-    r"(?i)^\s*(?:[*_`]{0,2})\s*(?:mode\s*[:\-]\s*)?"
-    r"(?:read[-\s]?only|read[-\s]?write|monitor|not logged in)\b[^\n]*(?:\n+|$)")
+    rf"(?i)^{_BADGE_FILLER}(?:mode|session|agent)?{_BADGE_FILLER}"
+    rf"{_MODE_WORD}(?:{_BADGE_FILLER}(?:mode|session|agent)?{_BADGE_FILLER}{_MODE_WORD})*"
+    rf"{_BADGE_FILLER}(?:\n+|$)")
 
 _SLOT = re.compile("\x00(\\d+)\x00")
 
@@ -87,7 +95,13 @@ def to_html(text: str) -> str:
     text = _MD_RULE.sub("", text)
     text = _MD_HEADING_LINE.sub(heading, text)
     text = _MD_HEADING.sub("", text)              # a heading marker with no text
-    text = _MD_LINK.sub(lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>', text)
+    # The URL lands inside an attribute, so it needs the quote escaping the body
+    # text does not: a `"` in a query string would otherwise close href early and
+    # make Telegram reject the whole message. Only quotes — `&`, `<` and `>` were
+    # escaped above, and escaping again would double-encode them.
+    text = _MD_LINK.sub(
+        lambda m: f'<a href="{m.group(2).replace(chr(34), "&quot;")}">{m.group(1)}</a>',
+        text)
     text = _MD_BOLD.sub(r"<b>\2</b>", text)
     text = _MD_BULLET.sub(r"\1• ", text)          # before italic: a `* ` bullet is not emphasis
     text = _MD_ITALIC.sub(r"<i>\1</i>", text)

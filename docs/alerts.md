@@ -4,8 +4,22 @@ An alert is a structured payload; delivery is a channel. The two are independent
 enabling or disabling one channel has no effect on the other, and a new channel can
 be added without touching the monitor loop.
 
-Each channel has its own `kinds` list so you can control which verdict classes it
+Each channel has its own `kinds` list so you can control which alert kinds it
 receives. macOS might carry everything; Telegram might take SELL only.
+
+There are four kinds, produced by two different bots:
+
+| Kind | Subject | Fires when | Produced by |
+|---|---|---|---|
+| `sell` | a holding | P&L clears `verdict.sell_profit_pct` | monitor |
+| `buy` | a holding | P&L falls past `verdict.buy_dip_pct` | monitor |
+| `watch` | a watchlist name | its reading moves past `[monitor.watch]`'s band | monitor |
+| `earnings` | either | the name reports today | calendar |
+
+`sell`, `buy` and `watch` all render as the same three-line card — price, current
+reading, previous reading, the change, and the line crossed. Only what the reading
+measures differs: P&L against average cost for a holding, move against the baseline
+price for a watchlist name (see [Configuration](configuration.md#monitor)).
 
 ---
 
@@ -122,17 +136,24 @@ you can see at a glance whether the situation is developing.
 
 ## Per-channel kinds
 
-Each channel independently controls which verdict classes it receives:
+Each channel independently controls which alert kinds it receives:
 
 ```toml
 [alerts]
 kinds = ["sell", "buy"]       # the default for channels that don't override
 
 [alerts.macos]
-kinds = ["sell", "buy"]       # macOS shows everything
+kinds = ["sell", "buy", "earnings", "watch"]   # macOS shows everything
 
 [alerts.telegram]
 kinds = ["sell"]              # Telegram shows SELL only (lower volume)
 ```
 
-A channel with no `kinds` key inherits the global `alerts.kinds`.
+A channel with no `kinds` key inherits the global `alerts.kinds`. Note the global
+default is `["sell", "buy"]`, so `earnings` and `watch` reach a channel **only** if
+that channel names them explicitly — adding a new kind to the code never starts
+delivering it on its own.
+
+`watch` is the one to think about before enabling: it applies to every name on
+your watchlist, which is typically far more instruments than you hold. Start with
+a wide band in `[monitor.watch]` and narrow it once you have seen the volume.

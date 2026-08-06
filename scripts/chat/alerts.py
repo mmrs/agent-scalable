@@ -32,6 +32,7 @@ _KIND_TITLES = {
     "buy": ("🩸", "Holding in the dip"),
     "issue": ("⚠️", "Needs attention"),
     "earnings": ("📅", "Reports today"),
+    "watch": ("👀", "Watchlist move"),
 }
 
 # Corporate suffixes dropped so a remote line reads "SELL Canadian Solar", not
@@ -129,6 +130,45 @@ class Alert:
         )
 
     @classmethod
+    def from_watch(cls, m, cfg: Config, link: Path | None = None) -> "Alert":
+        """Build an alert from one watchlist price move — see `signals.WatchMove`.
+
+        `m` is duck-typed (isin, name, ticker, subject, price, anchor, move_pct,
+        threshold_pct, currency, headline), the same pattern `from_verdict` and
+        `from_earnings` use — this module imports neither signals.py nor
+        earnings.py.
+
+        The payload deliberately carries the *same* fields a SELL/BUY alert does,
+        so `telegram_text` renders one card shape for both and the reader learns a
+        single layout: `value` is the current reading, `prev` the reading at the
+        last alert (the renderer derives the change between them), `threshold` the
+        line that was crossed, `price` the current price.
+
+        What differs is only what the reading measures. A holding's is P&L against
+        average cost; a watchlist name has no cost, so its reading is the move
+        against the baseline price recorded when watching started. Only price and
+        percentages reach the payload — with no position there is no value or share
+        count to leak.
+        """
+        kind = "watch"
+        emoji, noun = _KIND_TITLES.get(kind, ("•", kind))
+        arrow = "▲" if m.pct >= 0 else "▼"
+        title = f"{emoji} WATCH {arrow} {m.subject}"
+        body = f"{noun} — {m.pct:+.1f}% overall, {m.change_pct:+.1f} since the "
+        body += "last alert. " if m.prev_pct is not None else "baseline. "
+        body += m.headline
+        return cls(
+            kind=kind, action="WATCH", subject=m.subject, name=m.name,
+            ticker=m.ticker, title=title, body=body, detail=m.headline,
+            value=m.pct, prev=m.prev_pct,
+            # Signed so the card's 🎯 shows the band actually crossed, not just
+            # its magnitude: a 5% drop crossed the −5% edge, not the +5% one.
+            threshold=m.threshold_pct if m.change_pct >= 0 else -m.threshold_pct,
+            price=m.price, held=False, link=link,
+            currency=m.currency,
+        )
+
+    @classmethod
     def from_earnings(cls, hit, cfg: Config, link: Path | None = None) -> "Alert":
         """Build an alert from one earnings-calendar hit — see earnings.py.
 
@@ -213,7 +253,17 @@ class Alert:
 
         # Line 1: action + name (bold) + ticker (monospace) — the title.
         ticker_part = f" <code>${html.escape(self.ticker)}</code>" if self.ticker else ""
-        price_part = f" · €{self.price:,.2f}" if self.price is not None else ""
+        # Holdings are reported in the account's base currency and carry no
+        # `currency` of their own, so they keep the euro sign. A watchlist name
+        # can be quoted in its own currency (`normalize_watchlist` preserves it),
+        # and labelling a USD price "€" would be wrong — show the code instead of
+        # guessing a symbol.
+        price_part = ""
+        if self.price is not None:
+            code = (self.currency or "EUR").upper()
+            money = (f"€{self.price:,.2f}" if code == "EUR"
+                     else f"{html.escape(code)} {self.price:,.2f}")
+            price_part = f" · {money}"
         lines = [f"{emoji} <b>{html.escape(self.action)} {html.escape(who)}</b>{ticker_part}{price_part}"]
 
         # Line 2: trajectory, current ← previous. Current (bold) leads so the eye

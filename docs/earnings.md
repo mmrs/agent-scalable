@@ -72,7 +72,7 @@ earnings date but not necessarily an identical last-day price move.
 ```toml
 [earnings]
 enabled          = true                  # flip to false to turn it off
-times            = ["07:30", "15:15", "22:15"]  # Berlin local — heads-up, pre-US-open, post-US-close
+times            = ["07:30", "15:15", "22:45"]  # Berlin local — heads-up, pre-US-open, post-US-close
 days             = ["mon", "tue", "wed", "thu", "fri"]   # cron day-of-week; weekends never fire
 tomorrow_from    = "23:45"                # Berlin local — a run at/after this checks TOMORROW's
                                           # calendar; before it, today's. See "Horizon" below.
@@ -115,9 +115,12 @@ the two independent means the boundary stays correct however the times are later
 edited.
 
 **With the shipped configuration, every run evaluates today.** The three times
-(07:30, 15:15, 22:15) all fall before the 23:45 boundary — deliberately, since
+(07:30, 15:15, 22:45) all fall before the 23:45 boundary — deliberately, since
 they track the US session: a heads-up before Europe opens, one before the US
-open, and one after the US close when most reporters have actually reported. The
+open, and one after the US close when most reporters have actually reported.
+That last one is 22:45 rather than 22:15 (≈16:45 ET, not 16:15) so it clears the
+16:30 ET slot most after-close reporters use — an earlier run cards them as ⏳
+pending, since `is_reported` follows Finnhub's `epsActual` and nothing else. The
 "tomorrow" path stays available for a time set after 23:45; nothing currently
 uses it. The card's own text always says which ("Reports today" / "Reports
 tomorrow"), so a run's horizon is never ambiguous.

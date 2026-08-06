@@ -86,12 +86,22 @@ there's no way to fake live market research. See `scripts/reports/market_report.
 ./sc-agent monitor --reset    # forget past alerts; re-fire all current SELL/BUY
 ```
 
-Runs one P&L monitoring cycle: fetches the portfolio, evaluates verdicts, fires
-alerts for any holding that crossed a threshold and has moved enough since the
-last alert. This is what the `pnl` bot runs on every tick — see `./sc-agent bot`
-below to schedule it.
+Runs one monitoring cycle: takes a single broker snapshot, then applies two
+independent rules to it. This is what the `monitor` bot runs on every tick — see
+`./sc-agent bot` below to schedule it.
 
-`--reset` clears the cooldown state and immediately re-alerts everything that
+1. **Holdings** — a SELL/BUY verdict from average cost, alerting when a holding
+   crosses a threshold and has moved enough since its last alert. Gated by
+   `[monitor.pnl]`.
+2. **Watchlist** — a price move against the name's baseline, alerting when that
+   reading moves a further band. No action is implied; these names aren't held.
+   Gated by `[monitor.watch]`.
+
+Either can be switched off without affecting the other. With both off the cycle
+still snapshots and persists, just silently. The watchlist rule costs no extra
+broker calls — the watchlist is in the snapshot either way.
+
+`--reset` clears the remembered readings and immediately re-alerts everything that
 currently crosses a threshold. Useful after a config change where you want to see
 the effect straight away.
 
@@ -133,7 +143,7 @@ at `earnings.times`.
 ./sc-agent bot                          # every registered bot: shape, enabled, running, log tail
 ./sc-agent bot list                     # same as above, explicit
 
-./sc-agent bot <name>                   # that bot's status (name: pnl | telegram | calendar)
+./sc-agent bot <name>                   # that bot's status (name: monitor | telegram | calendar)
 ./sc-agent bot <name> start
 ./sc-agent bot <name> stop
 ./sc-agent bot <name> status

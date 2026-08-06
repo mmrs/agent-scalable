@@ -29,10 +29,15 @@ REQUIRED_VERDICT_KEYS = frozenset({
     "buy_realert_up_pct", "buy_realert_down_pct",
 })
 
-# Keys an [[instrument]] block may set (besides its `verdict` sub-table).
+# Every key [monitor.watch] must carry — the watchlist move rule. Same doctrine as
+# REQUIRED_VERDICT_KEYS: a missing threshold is an error, never a silent default.
+REQUIRED_WATCH_KEYS = frozenset({"enabled", "up_pct", "down_pct"})
+
+# Keys an [[instrument]] block may set (besides its `verdict`/`watch` sub-tables).
 # `finance_symbol` overrides the broker ticker when the earnings bot maps a holding
 # to a finance-API symbol — needed for listings whose broker ticker ≠ the API's symbol.
-INSTRUMENT_KEYS = frozenset({"isin", "name", "note", "mute", "verdict", "finance_symbol"})
+INSTRUMENT_KEYS = frozenset({"isin", "name", "note", "mute", "verdict", "watch",
+                             "finance_symbol"})
 
 
 class ConfigError(Exception):
@@ -41,18 +46,24 @@ class ConfigError(Exception):
 
 @dataclass(frozen=True)
 class ResolvedVerdict:
-    """The [verdict] settings for one instrument, overrides already applied."""
+    """One config section resolved for one instrument, overrides already applied.
+
+    Used for both `[verdict]` (holdings: SELL/BUY vs average cost) and
+    `[monitor.watch]` (watchlist: price moves vs a baseline price).
+    `section` names which one, so a missing-key error points at the right table.
+    """
 
     isin: str | None
     values: dict[str, Any]
     muted: bool
     note: str | None
+    section: str = "verdict"
 
     def get(self, key: str) -> Any:
-        """Fetch a verdict setting. Missing keys are an error, never a default."""
+        """Fetch a setting. Missing keys are an error, never a default."""
         if key not in self.values:
             raise ConfigError(
-                f"[verdict] has no '{key}'. Add it to config/agent.toml — "
+                f"[{self.section}] has no '{key}'. Add it to config/agent.toml — "
                 f"thresholds are never defaulted in code."
             )
         return self.values[key]
@@ -124,6 +135,23 @@ class Config:
                 f"[verdict] is missing: {', '.join(sorted(gaps))}"
             )
 
+        # The monitor bot's two rules are independently switchable, so each needs
+        # its own gate present — an absent one would otherwise read as "off" and
+        # silently stop alerting.
+        for table, required in (("pnl", {"enabled"}), ("watch", REQUIRED_WATCH_KEYS)):
+            block = self._raw["monitor"].get(table)
+            if not isinstance(block, dict):
+                raise ConfigError(
+                    f"[monitor.{table}] is missing from {self.path}. The monitor bot's "
+                    f"holdings and watchlist rules are switched independently; add the "
+                    f"section rather than relying on a default."
+                )
+            short = required - set(block)
+            if short:
+                raise ConfigError(
+                    f"[monitor.{table}] is missing: {', '.join(sorted(short))}"
+                )
+
         for isin, entry in self._instruments.items():
             unknown = set(entry) - INSTRUMENT_KEYS
             if unknown:
@@ -142,6 +170,19 @@ class Config:
             if stray:
                 raise ConfigError(
                     f"[[instrument]] {isin} verdict override sets unknown key(s): "
+                    f"{', '.join(sorted(stray))}."
+                )
+
+            watch_override = entry.get("watch", {})
+            if not isinstance(watch_override, dict):
+                raise ConfigError(
+                    f"[[instrument]] {isin} `watch` override must be a table, "
+                    f"e.g. `watch.up_pct = 12.0`"
+                )
+            stray = set(watch_override) - set(self._raw["monitor"]["watch"])
+            if stray:
+                raise ConfigError(
+                    f"[[instrument]] {isin} watch override sets unknown key(s): "
                     f"{', '.join(sorted(stray))}."
                 )
 
@@ -198,6 +239,25 @@ class Config:
             muted = bool(entry.get("mute", False))
             note = entry.get("note")
         return ResolvedVerdict(isin=isin, values=values, muted=muted, note=note)
+
+    def watch(self, isin: str | None = None) -> ResolvedVerdict:
+        """Resolve [monitor.watch] for one watchlist name.
+
+        Same shape as `verdict()` — globals then per-instrument overrides — so a
+        volatile name can carry its own band (`watch.up_pct = 12.0` inside its
+        `[[instrument]]` block). `mute = true` is shared between the two rules:
+        muting an instrument silences it whether it is held or merely watched.
+        """
+        values = dict(self._raw["monitor"]["watch"])
+        muted = False
+        note: str | None = None
+        if isin:
+            entry = self._instruments.get(isin, {})
+            values.update(entry.get("watch", {}))
+            muted = bool(entry.get("mute", False))
+            note = entry.get("note")
+        return ResolvedVerdict(isin=isin, values=values, muted=muted, note=note,
+                               section="monitor.watch")
 
     # ── convenience for values read all over the codebase ────────────────────
 

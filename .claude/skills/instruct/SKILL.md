@@ -11,8 +11,15 @@ show the change, and apply it once they agree.
 ## Two destinations
 
 **`config/agent.toml`** — anything with a *number* in it. The `[verdict]` thresholds
-(`sell_profit_pct`, `buy_dip_pct`, `min_abs_gain`, `cooldown_hours`), market hours, and
-per-instrument overrides / mutes under `[[instrument]]`.
+(`sell_profit_pct`, `buy_dip_pct`, `min_abs_gain`, and the re-alert gates
+`sell_realert_up_pct` / `sell_realert_down_pct` / `buy_realert_up_pct` /
+`buy_realert_down_pct`), the watchlist band under `[monitor.watch]`
+(`up_pct` / `down_pct`), market hours, and per-instrument overrides / mutes under
+`[[instrument]]`.
+
+There is no time-based cooldown — re-alerting is purely movement-based, so an
+instruction like "don't repeat that for an hour" has no key to write to. Say so
+rather than inventing one; the nearest real change is widening the re-alert gate.
 
 **`config/instructions.md`** — anything about *emphasis or framing*. What to highlight,
 what context to research, how to phrase things, what to remind them about.
@@ -62,9 +69,31 @@ verdict.sell_profit_pct = 25.0
 mute = true
 ```
 
-Use `verdict.<key>` to retune a single holding, and `mute = true` to silence one
-entirely (it still shows in the report, never alerts). Validation runs on load, so an
-unknown key is caught immediately:
+Use `verdict.<key>` to retune a **holding** (SELL/BUY against average cost) and
+`watch.<key>` to retune a **watchlist** name (price moves against its baseline):
+
+```toml
+[[instrument]]
+isin         = "CA82509L1076"
+name         = "Shopify"
+watch.up_pct = 25.0
+```
+
+Which one applies depends on whether the instrument is held or watched, so check
+before writing — the same ISIN can be both, and the two rules are independent.
+`./sc-agent status` lists holdings; the watchlist is shown in the report.
+
+Two things worth stating back to the user, because both surprise people:
+
+- A `watch` threshold gates the change **since the last alert**, not the headline
+  reading. After a name alerts at +30%, `up_pct = 25.0` means the next one needs
+  +55%. Only the first alert is measured from the baseline.
+- Overriding one direction leaves the other at the global default. `watch.up_pct`
+  alone still alerts on a fall; set `watch.down_pct` too for silence both ways.
+
+`mute = true` silences an instrument entirely — both rules, held or watched. It still
+shows in the report and still gets a verdict; the verdict is just never delivered.
+Validation runs on load, so an unknown key is caught immediately:
 
 ```bash
 ./sc-agent --offline status

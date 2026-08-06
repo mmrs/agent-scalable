@@ -38,14 +38,21 @@ def _offset_path(cfg: Config) -> Path:
     return cfg.data_dir / "telegram_offset.json"
 
 
-def read_offset(cfg: Config) -> int:
+def read_offset(cfg: Config) -> int | None:
+    """The next update id to request, or None if that is not knowable.
+
+    None is not the same as 0. Offset 0 asks Telegram for *everything it still
+    holds* — up to 24 hours of messages — so a corrupt offset file used to make
+    the bot answer a backlog of old questions on startup, each one a real model
+    call. The caller resynchronises instead (see `Bot._resync_offset`).
+    """
     path = _offset_path(cfg)
     if not path.exists():
-        return 0
+        return 0                      # genuinely fresh: there is no backlog to skip
     try:
         return int(json.loads(path.read_text(encoding="utf-8")).get("offset", 0))
-    except (ValueError, json.JSONDecodeError):
-        return 0
+    except (ValueError, TypeError, OSError, json.JSONDecodeError):
+        return None
 
 
 def write_offset(cfg: Config, offset: int) -> None:
@@ -228,15 +235,28 @@ class Bot:
         mode_name = "HTML" if str(self.cfg.get("chat.format")) == "html" else ""
         if not mode_name:                       # chat.format = "plain": flatten the tags
             message = telegram_format.html_to_plain(message)
+        retry_text = None
         try:
             sent = telegram_api.send_message(self.token, chat, message,
                                              timeout=timeout, parse_mode=mode_name)
             self._schedule_expiry(chat, sent)
             return True, None
+        except telegram_api.PartialSend as exc:
+            # Whatever reached the chat still has to expire on schedule, and the
+            # retry must cover only the rest — resending the whole answer would
+            # repeat the parts the user can already see.
+            self._schedule_expiry(chat, exc.sent_ids)
+            if not mode_name:
+                _log(f"reply failed: {exc}")
+                return False, f"reply failed: {exc}"
+            retry_text = exc.unsent
+            _log(f"HTML reply refused ({exc}); retrying "
+                 f"{'the rest' if exc.sent_ids else 'it'} as plain text")
         except telegram_api.TelegramError as exc:
             if not mode_name:
                 _log(f"reply failed: {exc}")
                 return False, f"reply failed: {exc}"
+            retry_text = message
             _log(f"HTML reply refused ({exc}); retrying as plain text")
         except Exception as exc:  # noqa: BLE001 — best-effort reply
             _log(f"reply failed: {exc}")
@@ -244,10 +264,14 @@ class Bot:
 
         try:
             sent = telegram_api.send_message(self.token, chat,
-                                             telegram_format.html_to_plain(message),
+                                             telegram_format.html_to_plain(retry_text),
                                              timeout=timeout, parse_mode="")
             self._schedule_expiry(chat, sent)
             return True, None
+        except telegram_api.PartialSend as exc:
+            self._schedule_expiry(chat, exc.sent_ids)
+            _log(f"plain-text retry failed: {exc}")
+            return False, f"reply failed: {exc}"
         except Exception as exc:  # noqa: BLE001 — best-effort reply
             _log(f"plain-text retry failed: {exc}")
             return False, f"reply failed: {exc}"
@@ -301,9 +325,35 @@ class Bot:
             uid = update.get("update_id")
             if isinstance(uid, int):
                 highest = max(highest, uid + 1)
-            self.handle(update)
+            try:
+                self.handle(update)
+            except Exception as exc:  # noqa: BLE001 — see below
+                # One update must never stall the queue. Without this the offset
+                # is never written, Telegram re-delivers the same message on the
+                # next poll, and the bot fails on it forever — a single bad
+                # message would take the whole bot down until someone noticed.
+                _log(f"update {uid} failed: {type(exc).__name__}: {exc}")
         self.sweep_expired()
         return highest
+
+    def _resync_offset(self) -> int:
+        """Skip whatever Telegram is still holding, answering none of it.
+
+        Reached only when the stored offset is unreadable. `getUpdates(-1)`
+        returns just the most recent update, so acknowledging past it discards
+        the backlog — the alternative, starting from 0, replays up to a day of
+        questions and pays for a model answer to each.
+        """
+        try:
+            recent = telegram_api.get_updates(self.token, -1, timeout=0)
+        except Exception as exc:  # noqa: BLE001 — resync is best-effort
+            _log(f"offset unreadable and resync failed ({exc}); starting from 0")
+            return 0
+        ids = [u.get("update_id") for u in recent if isinstance(u.get("update_id"), int)]
+        offset = max(ids) + 1 if ids else 0
+        _log(f"offset file unreadable — skipping the backlog, resuming at {offset}")
+        write_offset(self.cfg, offset)
+        return offset
 
     def run(self) -> int:
         if not self.token or not self.allowed_chat:
@@ -312,6 +362,8 @@ class Bot:
             return 1
         backoff = float(self.cfg.get("chat.error_backoff_seconds"))
         offset = read_offset(self.cfg)
+        if offset is None:
+            offset = self._resync_offset()
         _log(f"up — backend={self.cfg.get('chat.backend')} "
              f"model={self.cfg.get('chat.model')} "
              f"redact={self.cfg.get('chat.redact')}; answering chat {self.allowed_chat}")
@@ -330,3 +382,10 @@ class Bot:
             except KeyboardInterrupt:
                 _log("stopping (interrupt)")
                 return 0
+            except Exception as exc:  # noqa: BLE001 — the poller outranks any one error
+                # A resident bot that exits is a bot that is silently off: the
+                # pidfile goes stale and nothing says why. A ConfigError from a
+                # key an older agent.toml lacks used to end the process on the
+                # first message. Log it, back off, keep listening.
+                _log(f"unexpected error: {type(exc).__name__}: {exc}; retrying")
+                self._sleep(backoff)
