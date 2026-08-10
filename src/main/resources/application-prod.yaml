@@ -1,0 +1,29 @@
+# Production profile — the cloud database.
+#
+# This file is tracked and packaged into the jar, so it carries no value of any
+# kind. It does one thing: import the secrets file, which is where every variable
+# application.yaml refers to is supplied.
+#
+#   secret/prod.yaml (gitignored):
+#     MONGO_URI: "mongodb+srv://…/agent-scalable?…"
+#     AGENT_TOKEN: "…at least 32 characters…"
+#
+# The deliberate asymmetry with dev: dev defines those variables itself, so it
+# starts with no secrets file. Prod defines none, so a missing or incomplete
+# secrets file is a startup failure naming the variable rather than a server
+# running on whatever a fallback would have chosen. There is no fallback that
+# could be right here — a working default would put production state in the dev
+# database, silently.
+#
+# A real environment variable outranks anything in the file, so a supervisor that
+# exports MONGO_URI needs no file at all. Either way ProdDatabaseGuard has the last
+# word: it refuses to start if the URI is missing or points at localhost.
+spring:
+  config:
+    # One candidate. There were two — this path and a `../secret/` fallback — from
+    # when the project lived under server/ and the suite ran from there: the
+    # fallback resolved, tests loaded the real credentials, and a test cycle
+    # delivered seven real alerts to a real phone. Moving the project to the root
+    # removed the second directory that made two candidates seem necessary.
+    import:
+      - "optional:file:./secret/prod.yaml"

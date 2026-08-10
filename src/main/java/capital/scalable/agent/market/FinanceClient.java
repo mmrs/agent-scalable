@@ -1,0 +1,204 @@
+package capital.scalable.agent.market;
+
+import java.math.BigDecimal;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Optional;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * The only place this application calls a public finance API.
+ *
+ * <p>Two reads: a quote, and today's earnings-calendar entry. The day's percentage move is
+ * computed here from price and previous close rather than taken from the API's own field, so the
+ * figure the user sees is arithmetic this system can explain.
+ *
+ * <p>Absence of a key is a first-class state, not an error to be surprised by: without one the
+ * client reports itself unavailable and every caller that does not need market data carries on.
+ */
+public class FinanceClient {
+
+	private static final String BASE = "https://finnhub.io/api/v1";
+
+	/** Where requests go. Overridable so a test can exercise the request path without calling
+	 * finnhub — the suite reached the real host to produce the failures it asserted on. */
+	private final String base;
+
+	private static final ObjectMapper MAPPER = new ObjectMapper();
+
+	private final HttpClient http;
+
+	private final String apiKey;
+
+	private final Duration timeout;
+
+	private final Duration minInterval;
+
+	private final Object paceLock = new Object();
+
+	private long lastRequestNanos;
+
+	private java.util.function.Consumer<String> usage = name -> { };
+
+	public FinanceClient(String apiKey, Duration timeout) {
+		this(apiKey, timeout, Duration.ZERO, BASE);
+	}
+
+	public FinanceClient(String apiKey, Duration timeout, Duration minInterval) {
+		this(apiKey, timeout, minInterval, BASE);
+	}
+
+	FinanceClient(String apiKey, Duration timeout, String base) {
+		this(apiKey, timeout, Duration.ZERO, base);
+	}
+
+	FinanceClient(String apiKey, Duration timeout, Duration minInterval, String base) {
+		this.base = base;
+		this.apiKey = apiKey;
+		this.timeout = timeout;
+		this.minInterval = minInterval;
+		this.lastRequestNanos = System.nanoTime() - minInterval.toNanos();
+		this.http = HttpClient.newBuilder().connectTimeout(timeout).build();
+	}
+
+	/**
+	 * Keeps consecutive requests at least the configured interval apart.
+	 *
+	 * <p>A digest pass covers every configured symbol, most needing two calls — well past the
+	 * free-tier per-minute cap when fired back to back. The provider answers the overflow with
+	 * 429s, each of which reads as "no data" for that symbol, so companies actually reporting
+	 * that day silently vanish from the digest. Pacing trades a slower pass for a complete one.
+	 */
+	private void pace() {
+		if (this.minInterval.isZero()) {
+			return;
+		}
+		synchronized (this.paceLock) {
+			long remaining = this.minInterval.toNanos()
+					- (System.nanoTime() - this.lastRequestNanos);
+			if (remaining > 0) {
+				try {
+					Thread.sleep(remaining / 1_000_000, (int) (remaining % 1_000_000));
+				}
+				catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+					throw new MarketDataException("interrupted while pacing requests", ex);
+				}
+			}
+			this.lastRequestNanos = System.nanoTime();
+		}
+	}
+
+	/** Whether market data can be fetched at all. */
+	/** Attach a tally. Optional. */
+	public void recordUsageWith(java.util.function.Consumer<String> usage) {
+		this.usage = usage;
+	}
+
+	public boolean isAvailable() {
+		return this.apiKey != null && !this.apiKey.isBlank();
+	}
+
+	/**
+	 * @param previousClose the prior session's close, so the day's move is our own arithmetic
+	 */
+	public record Quote(String symbol, BigDecimal price, BigDecimal previousClose) {
+
+		/** The day's move, or empty when either side of the subtraction is unknown. */
+		public Optional<BigDecimal> changePercent() {
+			if (this.price == null || this.previousClose == null
+					|| this.previousClose.compareTo(BigDecimal.ZERO) == 0) {
+				return Optional.empty();
+			}
+			return Optional.of(this.price.subtract(this.previousClose)
+					.divide(this.previousClose, capital.scalable.agent.engine.Decimals.MATH)
+					.multiply(new BigDecimal("100")));
+		}
+	}
+
+	/**
+	 * One instrument's earnings-calendar entry for a date.
+	 *
+	 * @param reported whether results are actually out — taken from the presence of an actual EPS
+	 *     figure, never from the calendar date. A date says a report is <em>scheduled</em>; only
+	 *     an actual figure says it happened.
+	 */
+	public record Earnings(String symbol, java.time.LocalDate date, boolean reported,
+			BigDecimal epsEstimate, BigDecimal epsActual) {
+	}
+
+	/** Empty when the instrument has no entry for that date — absence is not a failure. */
+	public java.util.Optional<Earnings> earnings(String symbol, java.time.LocalDate date) {
+		JsonNode body = get("/calendar/earnings?from=" + date + "&to=" + date
+				+ "&symbol=" + encode(symbol), "earnings");
+		JsonNode rows = body == null ? null : body.get("earningsCalendar");
+		if (rows == null || !rows.isArray() || rows.isEmpty()) {
+			return java.util.Optional.empty();
+		}
+		JsonNode row = rows.get(0);
+		BigDecimal actual = decimal(row, "epsActual");
+		return java.util.Optional.of(new Earnings(symbol, date, actual != null,
+				decimal(row, "epsEstimate"), actual));
+	}
+
+	public Quote quote(String symbol) {
+		JsonNode body = get("/quote?symbol=" + encode(symbol), "quote");
+		return new Quote(symbol, decimal(body, "c"), decimal(body, "pc"));
+	}
+
+	private JsonNode get(String path, String name) {
+		if (!isAvailable()) {
+			throw new MarketDataException.MissingApiKey();
+		}
+		pace();
+		this.usage.accept(name);
+
+		// The token is appended here and never stored on the request object anywhere a message
+		// could later read it back out.
+		String separator = path.contains("?") ? "&" : "?";
+		URI uri = URI.create(this.base + path + separator + "token=" + encode(this.apiKey));
+
+		HttpRequest request = HttpRequest.newBuilder(uri)
+				.timeout(this.timeout)
+				.header("User-Agent", "sc-agent")
+				.GET()
+				.build();
+		try {
+			HttpResponse<String> response =
+					this.http.send(request, HttpResponse.BodyHandlers.ofString());
+			if (response.statusCode() / 100 != 2) {
+				// `path`, never the full URI — the token is in the query string.
+				throw new MarketDataException("HTTP " + response.statusCode() + " from " + path);
+			}
+			return MAPPER.readTree(response.body());
+		}
+		catch (java.io.IOException ex) {
+			throw new MarketDataException("could not reach " + path, ex);
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new MarketDataException("interrupted calling " + path, ex);
+		}
+	}
+
+	private static String encode(String value) {
+		return URLEncoder.encode(value, StandardCharsets.UTF_8);
+	}
+
+	private static BigDecimal decimal(JsonNode node, String field) {
+		JsonNode value = node == null ? null : node.get(field);
+		if (value == null || value.isNull() || !value.isNumber()) {
+			return null;
+		}
+		BigDecimal decimal = new BigDecimal(value.asText());
+		// Finnhub returns 0 for an unknown symbol rather than an error or a null.
+		return decimal.compareTo(BigDecimal.ZERO) == 0 ? null : decimal;
+	}
+}

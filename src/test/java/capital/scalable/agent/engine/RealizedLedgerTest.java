@@ -1,0 +1,206 @@
+package capital.scalable.agent.engine;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+import capital.scalable.agent.engine.RealizedLedger.Report;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * FIFO decides which purchase a sale is measured against, so a bug here misstates a tax figure —
+ * plausibly, and in a direction nobody notices.
+ */
+class RealizedLedgerTest {
+
+	private static final String ISIN = "US0378331005";
+
+	private final RealizedLedger ledger = new RealizedLedger();
+
+	private static Trade buy(String day, String quantity, String amount) {
+		return new Trade(LocalDate.parse(day), ISIN, "Test Co", Trade.Kind.BUY,
+				new BigDecimal(quantity), new BigDecimal(amount));
+	}
+
+	private static Trade sell(String day, String quantity, String amount) {
+		return new Trade(LocalDate.parse(day), ISIN, "Test Co", Trade.Kind.SELL,
+				new BigDecimal(quantity), new BigDecimal(amount));
+	}
+
+	private Report compute(Trade... trades) {
+		return this.ledger.compute(List.of(trades), "EUR");
+	}
+
+	@Nested
+	@DisplayName("matching order")
+	class Ordering {
+
+		@Test
+		@DisplayName("a sale consumes the oldest buy first, not the cheapest")
+		void oldestFirst() {
+			// 10 @ 10 then 10 @ 20; selling 10 @ 30 must match the 10s, gaining 200 — not the
+			// 20s, which would gain 100 and understate the result.
+			Report report = compute(
+					buy("2026-01-01", "10", "100"),
+					buy("2026-02-01", "10", "200"),
+					sell("2026-03-01", "10", "300"));
+
+			assertThat(report.sales()).hasSize(1);
+			assertThat(report.sales().get(0).cost()).isEqualByComparingTo("100");
+			assertThat(report.sales().get(0).gain()).isEqualByComparingTo("200");
+		}
+
+		@Test
+		@DisplayName("a sale spanning two lots blends their costs")
+		void spansLots() {
+			Report report = compute(
+					buy("2026-01-01", "10", "100"),
+					buy("2026-02-01", "10", "200"),
+					sell("2026-03-01", "15", "450"));
+
+			// 10 @ 10 plus 5 @ 20 = 200 cost against 450 proceeds.
+			assertThat(report.sales().get(0).cost()).isEqualByComparingTo("200");
+			assertThat(report.sales().get(0).gain()).isEqualByComparingTo("250");
+		}
+
+		@Test
+		@DisplayName("a later sale uses what the earlier one left behind")
+		void remainderCarriesForward() {
+			Report report = compute(
+					buy("2026-01-01", "10", "100"),
+					buy("2026-02-01", "10", "200"),
+					sell("2026-03-01", "5", "150"),
+					sell("2026-04-01", "10", "300"));
+
+			assertThat(report.sales()).hasSize(2);
+			// Second sale: the remaining 5 @ 10, then 5 @ 20 = 150.
+			assertThat(report.sales().get(1).cost()).isEqualByComparingTo("150");
+		}
+
+		@Test
+		@DisplayName("lots are kept per instrument, never pooled")
+		void perInstrument() {
+			Trade otherBuy = new Trade(LocalDate.parse("2026-01-01"), "NL0010273215", "Other",
+					Trade.Kind.BUY, new BigDecimal("10"), new BigDecimal("1000"));
+			Report report = compute(otherBuy, buy("2026-02-01", "10", "100"),
+					sell("2026-03-01", "10", "300"));
+
+			// Matching the cheap Test Co lot, not the expensive other instrument.
+			assertThat(report.sales().get(0).cost()).isEqualByComparingTo("100");
+		}
+	}
+
+	@Nested
+	@DisplayName("what cannot be computed")
+	class Unmatched {
+
+		@Test
+		@DisplayName("a sale with no buy is reported, never given an invented basis")
+		void noBuyAtAll() {
+			Report report = compute(sell("2026-03-01", "10", "300"));
+
+			assertThat(report.sales()).isEmpty();
+			assertThat(report.unmatched()).hasSize(1);
+			assertThat(report.unmatched().get(0).quantity()).isEqualByComparingTo("10");
+			assertThat(report.total()).isEqualByComparingTo("0");
+		}
+
+		@Test
+		@DisplayName("a partially covered sale reports both halves")
+		void partiallyCovered() {
+			Report report = compute(
+					buy("2026-01-01", "4", "40"),
+					sell("2026-03-01", "10", "300"));
+
+			assertThat(report.sales()).hasSize(1);
+			assertThat(report.sales().get(0).quantity()).isEqualByComparingTo("4");
+			assertThat(report.unmatched()).hasSize(1);
+			assertThat(report.unmatched().get(0).quantity()).isEqualByComparingTo("6");
+		}
+
+		@Test
+		@DisplayName("a zero-quantity trade is skipped rather than dividing by zero")
+		void zeroQuantity() {
+			assertThat(compute(buy("2026-01-01", "0", "0")).sales()).isEmpty();
+		}
+	}
+
+	@Nested
+	@DisplayName("the figures")
+	class Figures {
+
+		@Test
+		@DisplayName("fees are inside the amounts on both sides")
+		void feesIncluded() {
+			// Paid 105 for 10 shares (100 plus 5 fee), received 195 (200 less 5).
+			Report report = compute(buy("2026-01-01", "10", "105"), sell("2026-02-01", "10", "195"));
+			assertThat(report.sales().get(0).gain()).isEqualByComparingTo("90");
+		}
+
+		@Test
+		@DisplayName("a loss is reported as a loss, not an absolute value")
+		void lossStaysNegative() {
+			Report report = compute(buy("2026-01-01", "10", "300"), sell("2026-02-01", "10", "100"));
+			assertThat(report.sales().get(0).gain()).isEqualByComparingTo("-200");
+			assertThat(report.total()).isEqualByComparingTo("-200");
+		}
+
+		@Test
+		@DisplayName("the sign of the broker's amount does not change the result")
+		void amountSignIsIrrelevant() {
+			Report negative = compute(buy("2026-01-01", "10", "-100"), sell("2026-02-01", "10", "300"));
+			Report positive = compute(buy("2026-01-01", "10", "100"), sell("2026-02-01", "10", "300"));
+			assertThat(negative.sales().get(0).gain())
+					.isEqualByComparingTo(positive.sales().get(0).gain());
+		}
+
+		@Test
+		@DisplayName("gain percent is null on a zero cost basis rather than infinite")
+		void zeroCostBasis() {
+			Report report = compute(buy("2026-01-01", "10", "0"), sell("2026-02-01", "10", "300"));
+			assertThat(report.sales().get(0).gainPercent()).isNull();
+			assertThat(report.sales().get(0).gain()).isEqualByComparingTo("300");
+		}
+
+		@Test
+		@DisplayName("non-terminating division rounds rather than throwing, and stays negligible")
+		void nonTerminatingDivisionRounds() {
+			// 3 shares for 10 is 3.333… per share. BigDecimal division must be given a scale or
+			// it throws ArithmeticException; with DECIMAL128 it rounds instead, so multiplying
+			// back yields 10.000000000000000000000000000000002 rather than exactly 10.
+			//
+			// This is the limit of design D8: BigDecimal removes the everyday epsilon case (a
+			// percentage of a round number) but not division that has no exact decimal form.
+			// Derived money is therefore compared within a tolerance, never bit-for-bit.
+			Report report = compute(buy("2026-01-01", "3", "10"), sell("2026-02-01", "3", "20"));
+			assertThat(report.sales().get(0).gain())
+					.isCloseTo(new BigDecimal("10"), org.assertj.core.data.Offset.offset(
+							new BigDecimal("0.0000001")));
+		}
+
+		@Test
+		@DisplayName("division that has an exact decimal form stays exact")
+		void terminatingDivisionIsExact() {
+			// The case that actually decides verdicts: quarters, halves and percentages of round
+			// numbers divide exactly, which is why the threshold boundary needs no epsilon.
+			Report report = compute(buy("2026-01-01", "4", "10"), sell("2026-02-01", "4", "20"));
+			assertThat(report.sales().get(0).gain()).isEqualByComparingTo("10");
+		}
+
+		@Test
+		@DisplayName("sales come back in date order")
+		void salesAreChronological() {
+			Report report = compute(
+					buy("2026-01-01", "30", "300"),
+					sell("2026-02-01", "10", "150"),
+					sell("2026-03-01", "10", "150"));
+			assertThat(report.sales()).extracting(RealizedLedger.Sale::when)
+					.isSorted();
+		}
+	}
+}

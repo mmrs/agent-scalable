@@ -2,108 +2,102 @@
 
 ## Development setup
 
-No virtual environment or package install needed. The project uses only the Python
-standard library.
-
 ```bash
 git clone https://github.com/mmrs/agent-scalable.git
 cd agent-scalable
-chmod +x sc-agent
+./mvnw test
 ```
 
-Run the test suite:
+Java 25 and Maven via the wrapper. **No broker session and no database are required** — the
+suite runs against recorded fixtures and in-memory stores. If it passes on a fresh clone,
+everything after this is a configuration problem rather than a build one.
+
+## Running the server locally
+
+From the **repository root**:
 
 ```bash
-cd tests && python3 -m unittest discover .
+java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
+  --agent.broker.fixtures=tests/fixtures \
+  --agent.monitor.enabled=false
 ```
 
-All 98+ tests must pass. The suite runs entirely against fixture data and never
-touches a real broker or network (apart from tests explicitly mocking HTTP).
+`agent.broker.fixtures` set means no `sc` process is ever created. That is the offline mode,
+and it is enforced at the client rather than by remembering to pass a flag.
 
-## Offline development
+The root matters because `agent.reports.output-dir` is relative. Launched from anywhere else,
+reports land beside that directory instead of in the archive, and `list_reports` finds nothing —
+it is not an error, just a quietly empty answer.
 
-The `--offline` flag routes every broker call to `tests/fixtures/` instead of `sc`:
+## The test suite cannot reach a real account
 
-```bash
-./sc-agent --offline status
-./sc-agent --offline report
-```
+This is worth understanding before you add a test, because it was not true until recently
+and the failure was expensive: a test cycle over fixture holdings once delivered seven real
+Telegram alerts to a real phone.
 
-You can develop and test the full UI without a Scalable Capital account.
+- `src/test/resources/application.properties` sets `spring.profiles.default=test`, so the
+  **dev profile never activates** during a test — and with it, the `spring.config.import`
+  of `secret/dev.yaml` is never read, at any path.
+- `src/test/resources/application-test.yaml` supplies blank credentials, a local database
+  and a 24-hour monitor interval. The interval is deliberate: several contexts enable the
+  monitor because `run_monitor_cycle` is conditional on it, and none of them wants a
+  one-minute timer running over fixtures for the length of the suite.
+- `TestsDoNotReadRealSecretsTest` fails the build if a bot token, market key or hosted
+  database URI is ever in scope.
 
-## Regenerating fixtures
+If you need a Spring context, **extend `BaseIT`** rather than writing `@SpringBootTest`
+yourself. It defaults the monitor off, points the broker at fixtures and excludes the
+database. A test that genuinely needs something different overrides it explicitly, which
+makes the difference visible in review.
 
-Fixtures are deterministic synthetic JSON files that mimic `sc` output. If you add
-a new broker call, add a corresponding fixture:
+## Fixtures and baselines
 
-```bash
-python3 tests/make_fixtures.py
-```
+Two directories outlive everything else in `tests/`, and both are load-bearing.
 
-Fixtures contain no real portfolio data — ISINs, names and amounts are fabricated.
+**`tests/fixtures/`** — 30 recorded broker envelopes in the exact shape `sc` returns.
+Fixtures in a shape the CLI never emits are worse than none: the suite goes green while the
+live path is broken.
 
-## The config invariant
+**`tests/baselines/`** — 20 frozen outputs from the retired Python implementation: verdicts,
+realized P/L, alert text, session modes, watch bands, chat formatting. Every parity test
+reads one. They **cannot be regenerated** — the implementation that produced them is gone —
+so they are the retired system's testimony about behaviour the port promised to preserve.
 
-No numeric threshold may be hardcoded in `scripts/`. A test enforces this:
+Adding a case to a baseline is therefore a one-way door. Do it only when the case is one the
+old system genuinely covered.
 
-```bash
-python3 -m unittest tests.test_config.TestSingleSourceOfTruth.test_no_threshold_literals_in_the_engine
-```
+## Writing a test that means something
 
-If you add a new rule that uses a percentage or a monetary amount, read it from
-`config/agent.toml` via `cfg.get("your.key")` and add the key to `agent.toml`.
+The suite has several guards against tests that look like coverage and are not, because each
+one caught something real:
 
-## Adding a new alert channel
+- **`EveryTestAssertsSomethingTest`** — every test must contain something that can fail. It
+  found six offenders on its first run, and all six were the detector's fault rather than
+  the suite's, which is its own lesson.
+- **`NothingIsBuiltAndUnreachableTest`** — a class that is constructed and never called. Four
+  components had passing unit tests and did nothing; a unit verified in isolation is still
+  verified when isolation is the bug.
+- **`ClaimedTestsExistTest`** — a test named in the task notes must exist.
 
-1. Add a `Channel` subclass in `scripts/chat/alerts.py`:
-   - Set `name = "yourname"` (also the key under `[alerts.yourname]` in toml)
-   - Implement `enabled()`, `dedup_key()`, and `deliver()`
-2. Register it in `CHANNELS = {..., "yourname": YourChannel}`
-3. Add a `[alerts.yourname]` table to `config/agent.toml`
-4. Add tests in `tests/test_alerts.py` following the existing patterns (mock all
-   network calls; ensure the test `cfg_with()` disables your channel by default)
-
-`monitor.py` and `dispatch()` never need to change.
-
-## Where a new module goes
-
-`scripts/` is grouped by domain — `core`, `broker`, `engine`, `market`, `chat`,
-`reports`, `runners` — one package per concern, each with an `__init__.py` that
-says in a line what belongs in it. Read that line before adding a file; if the
-new module doesn't fit any of them, it probably wants its own package rather than
-a home in the closest one.
-
-Imports cross packages explicitly (`from broker import sc_client`,
-`from engine.signals import …`). `scripts/` itself is on `sys.path` — set once in
-`sc-agent` and once in `tests/helpers.py` — so packages are imported as
-top-level names, not as `scripts.broker`.
+Two habits worth copying from the history here. **Mutate before you trust a guard**: break
+the thing it protects and confirm it fails, because more than one guard in this repository
+passed against a mutation until it was checked. And **prefer a structural assertion over a
+substring**: a check that the source contains `List<WatchedInstrument> watchlist` passes
+after the field is renamed to `watchlistX`, which is how one guard here manufactured
+reassurance for an afternoon.
 
 ## Code style
 
-- Python 3.10+, standard library only
-- No external dependencies — keep it that way
-- No comments unless the *why* is non-obvious
-- Type hints on public function signatures
-- Dataclasses for structured data
+Tabs, 100-column soft limit, standard Java conventions.
 
-## Commit conventions
+Comments explain **why**, never what. The bar is: would a reader otherwise second-guess this,
+or is there a non-obvious constraint, workaround or consequence behind it? A comment
+restating the code is noise; a comment recording the failure a line prevents is the most
+valuable thing in the file.
 
-- Imperative subject line, no period, ≤ 72 characters
-- Body explains *why*, not *what* (the diff shows what)
-- No AI tool attribution trailers
+## Commits
 
-## Pull requests
+One reviewable change per commit, present tense, explaining the *why*. If a change fixes
+something subtle, the commit message is where the failure mode belongs.
 
-- One logical change per PR
-- Tests must pass (`cd tests && python3 -m unittest discover .`)
-- If you change a threshold default in `agent.toml`, update the relevant table in
-  `docs/configuration.md`
-- If you change the verdict model, update `docs/architecture.md`
-
-## Filing issues
-
-Please include:
-- The `sc` CLI version (`sc --version`)
-- Python version (`python3 --version`)
-- The command you ran and the full output
-- Whether `--offline` reproduces the issue
+Never add AI attribution or co-author trailers.

@@ -1,0 +1,34 @@
+{
+  "cases": {
+    "first-sighting": {
+      "seen": null,
+      "price": 100.0,
+      "new_high": false,
+      "new_low": false
+    },
+    "new-high": {
+      "seen": 100.0,
+      "price": 110.0,
+      "new_high": true,
+      "new_low": false
+    },
+    "new-low": {
+      "seen": 100.0,
+      "price": 90.0,
+      "new_high": false,
+      "new_low": true
+    },
+    "equals-the-high": {
+      "seen": 100.0,
+      "price": 100.0,
+      "new_high": false,
+      "new_low": false
+    },
+    "just-under-the-high": {
+      "seen": 100.0,
+      "price": 99.99,
+      "new_high": false,
+      "new_low": true
+    }
+  }
+}

@@ -18,6 +18,12 @@ cache/
 
 # Generated deliverables: daily briefs and alert logs contain real figures.
 output/
+# Fixture runs write here instead, so a rendered brief built from sample data
+# never lands beside the real series.
+# Any fixture-run redirect, not just the configured output directory. The redirect is a
+# sibling of whatever path was configured, so a temporary directory produces names like
+# var.offline/ — one of which accumulated 43 files here before this pattern was widened.
+*.offline/
 
 # Anything the CLI or a future integration might drop here.
 config/*.local.toml
@@ -48,3 +54,9 @@ venv/
 
 # JetBrains IDE
 .idea/
+target/
+# Per-environment secrets for the Java server: variable assignments, credentials only.
+# Deliberately NOT under src/main/resources — that directory is packaged into the jar,
+# so a secrets file there would ship the Atlas password inside the build artifact.
+secret/*.yaml
+!secret/*.yaml.example

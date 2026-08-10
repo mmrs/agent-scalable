@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<title th:text="'Market Report — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Market Report</title>
+	<style>
+		:root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
+		        --bg:#fbfbfc; --card:#fff; --warn:#8a6100; --warnline:#e8c37a; }
+		@media (prefers-color-scheme: dark) {
+			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
+			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20; }
+		}
+		* { box-sizing:border-box; }
+		body { margin:0; background:var(--bg); color:var(--ink);
+		       font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+		.wrap { max-width:1040px; margin:0 auto; padding:32px 20px 64px; }
+		.kicker { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+		h1 { font-size:26px; margin:6px 0 4px; font-weight:650; }
+		h2 { font-size:15px; margin:34px 0 12px; font-weight:650; }
+		.notice { margin:14px 0; padding:10px 13px; border:1px solid var(--warnline);
+		          border-radius:9px; color:var(--warn); font-size:13px; }
+		.cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:12px; }
+		.card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+		        padding:14px 16px; }
+		.lvl { display:flex; justify-content:space-between; gap:12px; align-items:baseline; }
+		.lvl-n { font-weight:600; }
+		.lvl-v { font-variant-numeric:tabular-nums; }
+		.chg { font-size:13px; }
+		.up { color:var(--up); } .down { color:var(--down); }
+		.note, .empty { font-size:12.5px; color:var(--muted); }
+		.empty { padding:12px 14px; border:1px dashed var(--line); border-radius:10px; }
+		.story h3 { font-size:14px; margin:0 0 6px; }
+		.story p { margin:0 0 8px; font-size:13.5px; }
+		table { width:100%; border-collapse:collapse; font-size:14px; }
+		th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
+		th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
+		     font-weight:600; }
+		.scroll { overflow-x:auto; border:1px solid var(--line); border-radius:12px;
+		          background:var(--card); }
+		a { color:inherit; }
+	</style>
+</head>
+<body>
+<div class="wrap">
+	<div class="kicker">Scalable Portfolio Agent</div>
+	<h1 th:text="'Market Report — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Market Report</h1>
+
+	<!-- A stale close is never presented as live. -->
+	<div th:if="${report.asOfNote != null and !report.asOfNote.isBlank()}" class="notice"
+	     th:text="${report.asOfNote}">notice</div>
+
+	<div th:if="${report.isEmpty()}" class="empty">
+		No research was supplied, so this brief has nothing to report. That is an absence of
+		research, not an absence of market activity.
+	</div>
+
+	<div th:if="${report.hasIndices()}">
+		<h2>Indices</h2>
+		<div class="cols">
+			<div th:each="i : ${report.indices}" class="card">
+				<div class="lvl">
+					<span class="lvl-n" th:text="${i.name()}">Index</span>
+					<span class="lvl-v" th:text="${i.level()}">0</span>
+				</div>
+				<div class="chg"
+				     th:classappend="${i.changePercent() != null and i.changePercent().startsWith('-')} ? 'down' : 'up'"
+				     th:text="${i.changePercent()}">0%</div>
+				<div class="note" th:if="${i.note() != null}" th:text="${i.note()}"></div>
+			</div>
+		</div>
+	</div>
+
+	<div th:if="${report.hasMegaCaps()}">
+		<h2>Core stocks</h2>
+		<div class="cols">
+			<div th:each="s : ${report.megaCaps}" class="card">
+				<div class="lvl">
+					<span class="lvl-n" th:text="${s.name()}">Name</span>
+					<span class="lvl-v" th:text="${s.level()}">0</span>
+				</div>
+				<div class="chg"
+				     th:classappend="${s.changePercent() != null and s.changePercent().startsWith('-')} ? 'down' : 'up'"
+				     th:text="${s.changePercent()}">0%</div>
+			</div>
+		</div>
+	</div>
+
+	<div th:if="${report.hasMovingMarkets()}">
+		<h2>What's moving markets</h2>
+		<div class="cols">
+			<div th:each="c : ${report.movingMarkets}" class="card story">
+				<h3 th:text="${c.headline()}">Headline</h3>
+				<p th:text="${c.summary()}">Summary</p>
+				<div class="note"><a th:href="${c.url()}" th:text="${c.source()}">Source</a></div>
+			</div>
+		</div>
+	</div>
+
+	<div th:if="${report.hasWatchlistNews()}">
+		<h2>Watchlist news</h2>
+		<div class="cols">
+			<div th:each="c : ${report.watchlistNews}" class="card story">
+				<h3 th:text="${c.headline()}">Headline</h3>
+				<p th:text="${c.summary()}">Summary</p>
+				<div class="note"><a th:href="${c.url()}" th:text="${c.source()}">Source</a></div>
+			</div>
+		</div>
+	</div>
+
+	<div th:if="${report.hasSentiment()}">
+		<h2>Sentiment</h2>
+		<div class="card"><p th:text="${report.sentiment}">Sentiment</p></div>
+	</div>
+
+	<div th:if="${!report.confirmedEarnings().isEmpty()}">
+		<h2>Upcoming earnings</h2>
+		<div class="scroll">
+			<table>
+				<thead><tr><th>Instrument</th><th>Date</th><th>Timing</th></tr></thead>
+				<tbody>
+				<tr th:each="e : ${report.confirmedEarnings()}">
+					<td th:text="${e.name()}">Name</td>
+					<td th:text="${e.date()}">date</td>
+					<td th:text="${e.timing()}"></td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+		<!-- Listed apart, because "no confirmed date" and "not reporting" are different claims. -->
+		<div class="note" th:if="${!report.unconfirmedEarnings().isEmpty()}">
+			No confirmed date yet:
+			<span th:each="e,it : ${report.unconfirmedEarnings()}"
+			      th:text="${e.name()} + (${it.last} ? '.' : ', ')"></span>
+		</div>
+	</div>
+</div>
+</body>
+</html>

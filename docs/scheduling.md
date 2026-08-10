@@ -1,152 +1,130 @@
 # Scheduling
 
-Every bot — [monitor](commands.md#monitor), [telegram](bot.md), [calendar](earnings.md)
-— is declared once in a registry (`scripts/runners/services.py`) and managed the same way:
+## There is nothing to schedule
 
-```bash
-./sc-agent bot <name> start    # install and start
-./sc-agent bot <name> stop     # remove
-./sc-agent bot <name> status   # is it running? last log lines
-./sc-agent bot                 # every bot at a glance, or `bot all start` / `bot all stop`
-```
+The monitor runs **inside the server**, on a `@Scheduled` fixed rate read from
+`agent.monitor.interval`. Start the server and monitoring starts; stop it and monitoring
+stops.
 
-One backend, cron plus a tracked background process for `resident` bots, covers
-macOS and Linux/WSL identically — adding a new bot means adding one entry to the
-registry; the CLI wiring and `./sc-agent bot` pick it up automatically, nothing
-else changes. An earlier version split this by platform (launchd on macOS, cron
-on Linux): two things to test instead of one, and since launchd's
-`ProgramArguments` execs a program directly with no shell in between, it never
-saw whatever PATH a real login shell would have — a concrete case of this was
-the chat bot's `claude` (Homebrew-installed) going missing depending on how the
-bot happened to be started. Every spawn now routes through `scripts/core/shell_env.py`
-to fix that — see [Architecture](architecture.md#one-shared-path-fix-for-every-headless-subprocess-call)
-for why it's two layers, not a single guessed prefix.
+That retires a whole apparatus: a crontab entry, a pidfile, a lockfile, and the four
+hundred lines that managed them. It also retires a class of failure that has no
+equivalent here — a scheduled job firing against a binary that has been moved, renamed
+or deleted.
 
----
+**Cycles cannot overlap.** `scheduleAtFixedRate` guarantees a task never runs beside
+itself whatever the thread pool size, which is what replaces `monitor.lock`. A manual
+`run_monitor_cycle` waits for a scheduled one rather than running alongside it — the two
+read and write the same alert state, and interleaving them would let one overwrite
+readings the other had just taken.
 
-## Three shapes
-
-Each bot has a *shape*, which decides how it gets triggered:
-
-| Shape | Meaning | Example | Cron / process |
-|---|---|---|---|
-| `interval` | runs every N minutes | `monitor` | `*/N * * * *` |
-| `daily` | fires at a handful of fixed times a day | `calendar` | one cron line per time |
-| `resident` | a long-running process that stays up | `telegram` | detached background process, tracked by pidfile |
-
-For `interval` and `daily` bots, the OS *is* the trigger — the bot code itself
-doesn't need its own time-of-day gate (the monitor's market-hours check, and the
-earnings bot's today/tomorrow horizon, are separate, additional logic on top, not
-a substitute for scheduling).
+**The earnings digest is the second schedule**, and the same guarantee does not cover
+it: `scheduleAtFixedRate` serialises a task against *itself*, and says nothing about two
+different schedules. They share nothing that needs protecting — the digest keeps no
+state and writes none — which is why it needs none. It ticks every
+`agent.earnings.tick` and fires on the minute matching a configured slot — or late,
+when the shared scheduler thread was busy past the slot minute: a slot that fell
+between two ticks fires on the next tick rather than never, though never across
+midnight and never for slots from before the process started. A once-per-slot guard
+keeps sixty ticks inside a minute from becoming sixty cards. See
+[Earnings](earnings.md).
 
 ---
 
-## Cron (interval + daily)
+## What the operating system is still for
 
-`interval` and `daily` bots use cron, one marked line per bot
-(`# sc-agent-<name>`), so starting one bot never disturbs another's entry:
+Starting the JVM at login, and restarting it if it dies. **Supervision, not timing** —
+and the distinction is the one worth being precise about, because the same tool does both
+jobs on macOS and the previous system used it for the other one.
 
-```
-*/1 * * * * /bin/bash -ilc '...'   # sc-agent-monitor
-30 7 * * 1-5 /bin/bash -ilc '...'  # sc-agent-calendar
-15 15 * * 1-5 /bin/bash -ilc '...' # sc-agent-calendar
-15 22 * * 1-5 /bin/bash -ilc '...' # sc-agent-calendar
-```
+| | Retired job | Supervisor |
+|---|---|---|
+| macOS | `StartInterval 60` — launchd *is* the clock | `KeepAlive` — launchd restarts the process |
+| Frequency | spawns a fresh process every minute | starts one process, once |
+| Who keeps time | launchd | the JVM, with `@Scheduled` |
 
-The `1-5` is the day-of-week field, rendered from `earnings.days`: companies
-report on trading days, so a digest run that would land on a Saturday never
-fires at all. The two bots reach the same place by different routes — `monitor` is
-woken every minute and decides in-run whether the market window in
-`[market] days` is open, while a `daily` bot has no such loop, so its weekends
-are excluded by cron itself. A bot with no `days_key` in the registry keeps `*`.
+A `StartInterval` creeping into the supervisor definition would spawn a second server
+every minute, each monitoring the same account. A test asserts it is absent.
 
-Each line runs through `shell_env.wrap()`: an explicit PATH prepend for the
-well-known Homebrew/Linuxbrew/pip-user install prefixes, then bash with `-i`
-(interactive) so `.bashrc` actually executes as a catch-all for anything else
-— Debian/Ubuntu's default `.bashrc` returns immediately for a non-interactive
-shell otherwise. To change a bot's schedule (e.g. `monitor.interval_minutes` or
-`earnings.times`), edit `config/agent.toml` and re-run `./sc-agent bot <name>
-start` — the old line is replaced, not duplicated.
+`SupervisorDescriptor` renders the definition for the platform it is on — a launchd
+agent on macOS, a systemd unit on Linux, a service definition on Windows. One seam,
+three platforms, and the values are escaped for each: XML entities for the plist,
+doubled `%` for systemd, because a directory named `R&D` is legal on a filesystem and
+fatal in an unescaped plist.
+
+### macOS
+
+A **LaunchAgent**, not a LaunchDaemon. A daemon runs outside the user session and cannot
+unlock the login keychain, which is where the broker credential lives.
 
 ```bash
-./sc-agent bot monitor status       # is the cron line installed? + last log lines
-tail -f data/monitor.log        # live log stream
+launchctl load ~/Library/LaunchAgents/com.scalable-agent.server.plist
+launchctl list | grep scalable
 ```
 
-## Resident (telegram)
+The definition sets `PATH` explicitly. A supervised process never sees a login shell's
+environment, and `java` is usually not on the bare one — which presents as a service that
+starts and immediately dies.
 
-`resident` bots have no cron equivalent — cron can't "keep something alive."
-`start` instead spawns it as a detached background process (via the same
-interactive-shell wrapper, for the same PATH reason) and tracks it by a pidfile
-under `data/`; `stop` sends it `SIGTERM` and confirms it exited. Unlike a real
-process supervisor, nothing here restarts it if it crashes — `start` again does.
+### Linux
 
-On WSL, the `sc` CLI session is scoped to the Windows keychain. Reports open via
-`wslpath + powershell.exe` when `wslview` or `xdg-open` are not available.
+```bash
+systemctl --user enable --now agent-server
+journalctl --user -u agent-server -f
+```
+
+`Restart=always`, `RestartSec=10`, and the working directory set explicitly.
 
 ---
 
-## Fleet view
+## Launch from the repository root
 
-```bash
-./sc-agent bot
-```
+Whatever supervises it, the working directory must be the repository root.
+`agent.reports.output-dir` is relative: launched from anywhere else, reports land beside
+the real archive rather than in it, and `list_reports` returns nothing while the files sit
+somewhere else entirely.
 
-Lists every registered bot (`monitor`, `telegram`, `calendar`) with its shape, whether
-it's enabled in config, whether it's currently running, and its last few log
-lines — one place to see everything, instead of checking each bot's `status`
-individually.
-
-```bash
-./sc-agent bot all start   # start every bot that's enabled in config
-./sc-agent bot all stop    # stop everything
-```
-
-`bot all start` skips (and says so) any bot that's disabled in config, rather than
-starting something you haven't turned on.
+The same applies to `secret/`: the profile files import `./secret/dev.yaml`, one candidate
+path only. There were two — the second was a `../secret/` fallback from when the project
+lived in a subdirectory and the suite ran from there, and it silently loaded the real
+credentials into tests. Moving the project to the root removed the directory that made two
+candidates seem necessary.
 
 ---
 
-## Market hours (monitor bot only)
+## Market hours
 
-```toml
-[market_hours]
-open  = "07:30"
-close = "23:00"
-days  = ["mon", "tue", "wed", "thu", "fri"]
-timezone = "Europe/Berlin"   # inherited from [agent]
+```yaml
+market-hours:
+  zone: "Europe/Berlin"
+  open: "07:30"
+  close: "23:00"
+  days: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY]
 ```
 
-This is checked on every monitor cycle, independent of scheduling — the monitor
-skips the broker call entirely outside this window, so a 1-minute interval is
-cheap even if you forget to set reasonable hours.
+Outside the window a cycle is skipped rather than run and discarded. The zone is carried
+explicitly rather than inherited from the host, so a laptop that travels does not change
+when the market appears to open.
 
-To run outside market hours for testing:
-
-```bash
-./sc-agent monitor --force
-```
+This also defines what counts as a missed cycle: coverage is measured in market hours, so
+a weekend is not an outage and a missed trading day is.
 
 ---
 
-## Today/tomorrow horizon (calendar only)
+## Knowing it is actually running
 
-The earnings bot fires at each of `earnings.times`, but which calendar day a run
-checks is decided independently, by `earnings.tomorrow_from`: a run at or after
-that wall-clock time checks **tomorrow's** earnings calendar; before it,
-**today's**. The shipped times (07:30 / 15:15 / 22:45) all sit before the 23:45
-boundary, so every run currently evaluates today — see
-[Earnings digest](earnings.md).
+The failure that matters is not a crash — it is a monitor that stopped quietly while
+everything else kept answering.
 
----
+- **`get_portfolio_status`** carries `monitoringCurrent` and a sentence saying how
+  current the figures are. It is computed from the stored last-cycle timestamp, so it is
+  answerable *while* the monitor is down.
+- **`get_background_status`** reports the monitor, the chat poller and market data, each
+  with whether it is configured and why it is in that state, so "off" is never ambiguous.
+- **The monitor alarms once when it breaks and once when it recovers.** Only a cycle that
+  actually ran counts as recovery. A continuing outage stays quiet rather than repeating
+  itself every interval.
 
-## Logs
-
-Each bot writes to its own log under `data/` (`monitor.log`, `chat.log`,
-`earnings.log`, …). None are rotated automatically; rotate manually or with
-`logrotate` if they grow large.
-
-```bash
-tail -f data/monitor.log
-grep "SELL\|BUY" data/monitor.log
-```
+Because the cycle clock lives in the database, a restart does not reset any of this. That
+is the point of storing it there: the server is redeployed, and alert state that lived in
+the process would mean every open position announcing itself again on the next boot — a
+burst of alerts caused by a deployment rather than by the market.

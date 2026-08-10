@@ -1,0 +1,163 @@
+package capital.scalable.agent.market;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+
+/**
+ * The API token travels in a query string, so the main risk here is leaking it into a message the
+ * user will paste somewhere.
+ */
+class FinanceClientTest {
+
+	private static final String TOKEN = "super-secret-token-value";
+
+	private static FinanceClient withKey(String key) {
+		return new FinanceClient(key, Duration.ofSeconds(2));
+	}
+
+	@Nested
+	@DisplayName("when no key is configured")
+	class NoKey {
+
+		@ParameterizedTest
+		@NullAndEmptySource
+		@ValueSource(strings = { "   " })
+		@DisplayName("the client reports itself unavailable rather than pretending")
+		void reportsUnavailable(String key) {
+			assertThat(withKey(key).isAvailable()).isFalse();
+		}
+
+		@Test
+		@DisplayName("a call fails with guidance, not a network error")
+		void callFailsWithGuidance() {
+			assertThatExceptionOfType(MarketDataException.MissingApiKey.class)
+					.isThrownBy(() -> withKey(null).quote("AAPL"))
+					.satisfies(ex -> {
+						assertThat(ex.getMessage()).contains("FINNHUB_API_KEY");
+						// Absence of market data must not read as the whole agent being broken.
+						assertThat(ex.getMessage()).contains("continues to work");
+					});
+		}
+	}
+
+	@Nested
+	@DisplayName("the token never reaches a message")
+	class TokenSafety {
+
+		@Test
+		@DisplayName("an unreachable host names the path, never the query string")
+		void unreachableHostDoesNotLeak() {
+			// The token travels in the query string, so a leaked message is a leaked credential in
+			// a log the user later shares. Pointed at a closed local port rather than finnhub: the
+			// failure is immediate and deterministic, and the suite sends nothing to a third party.
+			//
+			// assertThatExceptionOfType, not try/catch — the previous form asserted nothing at all
+			// when no exception was thrown, which is how it would have behaved the day the host
+			// started resolving.
+			FinanceClient client = new FinanceClient(TOKEN, Duration.ofMillis(150),
+					"http://127.0.0.1:1/api/v1");
+
+			assertThatExceptionOfType(MarketDataException.class)
+					.isThrownBy(() -> client.quote("AAPL"))
+					.satisfies(ex -> {
+						assertThat(ex.getMessage()).doesNotContain(TOKEN);
+						assertThat(stackTraceOf(ex)).doesNotContain(TOKEN);
+					});
+		}
+
+		private static String stackTraceOf(Throwable throwable) {
+			java.io.StringWriter writer = new java.io.StringWriter();
+			throwable.printStackTrace(new java.io.PrintWriter(writer));
+			return writer.toString();
+		}
+	}
+
+	@Nested
+	@DisplayName("requests are paced")
+	class Pacing {
+
+		@Test
+		@DisplayName("consecutive requests keep the configured distance")
+		void consecutiveRequestsArePaced() {
+			// A digest pass is ~160 calls against a 60/min cap; unpaced, the tail 429s and those
+			// reporters silently vanish. The closed port makes each call fail immediately, so any
+			// elapsed time between them is the pacer's — a deterministic lower bound, not a race.
+			FinanceClient client = new FinanceClient(TOKEN, Duration.ofMillis(150),
+					Duration.ofMillis(120), "http://127.0.0.1:1/api/v1");
+
+			long start = System.nanoTime();
+			for (int call = 0; call < 2; call++) {
+				assertThatExceptionOfType(MarketDataException.class)
+						.isThrownBy(() -> client.quote("AAPL"));
+			}
+			assertThat(Duration.ofNanos(System.nanoTime() - start))
+					.isGreaterThanOrEqualTo(Duration.ofMillis(120));
+		}
+
+		@Test
+		@DisplayName("a zero interval never sleeps")
+		void zeroIntervalNeverSleeps() {
+			FinanceClient client = new FinanceClient(TOKEN, Duration.ofMillis(150),
+					Duration.ZERO, "http://127.0.0.1:1/api/v1");
+
+			long start = System.nanoTime();
+			for (int call = 0; call < 2; call++) {
+				assertThatExceptionOfType(MarketDataException.class)
+						.isThrownBy(() -> client.quote("AAPL"));
+			}
+			// Generous: two refused connections take milliseconds even under load; a stray
+			// full-second pace would trip. Tighter bounds flake on GC pauses.
+			assertThat(Duration.ofNanos(System.nanoTime() - start))
+					.isLessThan(Duration.ofMillis(500));
+		}
+	}
+
+	@Nested
+	@DisplayName("the day's move is our own arithmetic")
+	class Change {
+
+		@Test
+		@DisplayName("computed from price and previous close")
+		void computesChange() {
+			FinanceClient.Quote quote = new FinanceClient.Quote("AAPL",
+					new BigDecimal("110"), new BigDecimal("100"));
+
+			assertThat(quote.changePercent()).hasValueSatisfying(pct ->
+					assertThat(pct).isEqualByComparingTo("10"));
+		}
+
+		@Test
+		@DisplayName("a negative move stays negative")
+		void negativeMove() {
+			assertThat(new FinanceClient.Quote("A", new BigDecimal("90"), new BigDecimal("100"))
+					.changePercent()).hasValueSatisfying(pct ->
+					assertThat(pct).isEqualByComparingTo("-10"));
+		}
+
+		@Test
+		@DisplayName("an unknown price or close yields no figure rather than zero")
+		void unknownYieldsNothing() {
+			assertThat(new FinanceClient.Quote("A", null, new BigDecimal("100")).changePercent())
+					.isEmpty();
+			assertThat(new FinanceClient.Quote("A", new BigDecimal("100"), null).changePercent())
+					.isEmpty();
+		}
+
+		@Test
+		@DisplayName("a zero previous close yields no figure rather than dividing by zero")
+		void zeroCloseYieldsNothing() {
+			assertThat(new FinanceClient.Quote("A", new BigDecimal("100"), BigDecimal.ZERO)
+					.changePercent()).isEmpty();
+		}
+	}
+}

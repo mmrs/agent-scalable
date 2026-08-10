@@ -54,7 +54,7 @@ Install `terminal-notifier` with Homebrew if you want clickable banners:
 brew install terminal-notifier
 ```
 
-The `prefer_terminal_notifier` flag in `[alerts.macos]` must be `true` (the default)
+The `prefer_terminal_notifier` flag in the desktop notifier must be `true` (the default)
 for this to take effect.
 
 ---
@@ -103,7 +103,7 @@ Look for `"chat":{"id": 123456789}` in the response. That number is your chat ID
 
 **3. Add credentials**
 
-In `config/secrets.toml`:
+In ``secret/prod.yaml``:
 
 ```toml
 [secrets]
@@ -113,7 +113,7 @@ TELEGRAM_CHAT_ID   = "123456789"
 
 **4. Enable the channel**
 
-In `config/agent.toml`:
+In ``application.yaml``:
 
 ```toml
 [alerts.telegram]

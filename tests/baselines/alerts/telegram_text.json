@@ -1,0 +1,99 @@
+{
+  "sell-first-alert": {
+    "inputs": {
+      "kind": "sell",
+      "action": "SELL",
+      "name": "Apple Inc.",
+      "ticker": "AAPL",
+      "value": 12.34,
+      "prev": null,
+      "price": 241.5,
+      "currency": null,
+      "threshold": 7.0,
+      "is_ath": false,
+      "is_atl": false
+    },
+    "telegram_text": "💰 <b>SELL Apple</b> <code>$AAPL</code> · €241.50\n🟢 <b>+12.3%</b>\n🎯 +7%"
+  },
+  "sell-with-previous": {
+    "inputs": {
+      "kind": "sell",
+      "action": "SELL",
+      "name": "Alphabet Inc Class A",
+      "ticker": "GOOGL",
+      "value": 14.0,
+      "prev": 11.0,
+      "price": 180.25,
+      "currency": null,
+      "threshold": 7.0,
+      "is_ath": true,
+      "is_atl": false
+    },
+    "telegram_text": "💰 <b>SELL Alphabet A</b> <code>$GOOGL</code> · €180.25 🔺\n🟢 <b>+14.0%</b> ← +11.0%\n↑3.0  🎯 +7%"
+  },
+  "buy-in-the-dip": {
+    "inputs": {
+      "kind": "buy",
+      "action": "BUY",
+      "name": "Canadian Solar Inc",
+      "ticker": "CSIQ",
+      "value": -12.5,
+      "prev": -10.0,
+      "price": 9.87,
+      "currency": null,
+      "threshold": -10.0,
+      "is_ath": false,
+      "is_atl": true
+    },
+    "telegram_text": "🩸 <b>BUY Canadian Solar</b> <code>$CSIQ</code> · €9.87 🔻\n🔴 <b>-12.5%</b> ← -10.0%\n↓2.5  🎯 -10%"
+  },
+  "watch-move-usd": {
+    "inputs": {
+      "kind": "watch",
+      "action": "WATCH",
+      "name": "Shopify Inc.",
+      "ticker": "SHOP",
+      "value": 6.2,
+      "prev": null,
+      "prev_price": 100.0,
+      "price": 106.2,
+      "currency": "USD",
+      "threshold": null,
+      "is_ath": false,
+      "is_atl": false
+    },
+    "telegram_text": "👀 <b>WATCH Shopify</b> <code>$SHOP</code> · USD 106.20\n🟢 <b>+6.2%</b> ← USD 100.00"
+  },
+  "no-ticker-no-price": {
+    "inputs": {
+      "kind": "sell",
+      "action": "SELL",
+      "name": "Some Long Instrument Name Limited",
+      "ticker": null,
+      "value": 8.0,
+      "prev": null,
+      "price": null,
+      "currency": null,
+      "threshold": 7.0,
+      "is_ath": false,
+      "is_atl": false
+    },
+    "telegram_text": "💰 <b>SELL Some Long Instrument</b>\n🟢 <b>+8.0%</b>\n🎯 +7%"
+  },
+  "negative-no-threshold": {
+    "inputs": {
+      "kind": "buy",
+      "action": "BUY",
+      "name": "Tesla",
+      "ticker": "TSLA",
+      "value": -15.0,
+      "prev": null,
+      "price": null,
+      "currency": null,
+      "threshold": null,
+      "is_ath": false,
+      "is_atl": false
+    },
+    "telegram_text": "🩸 <b>BUY Tesla</b> <code>$TSLA</code>\n🔴 <b>-15.0%</b>"
+  }
+}

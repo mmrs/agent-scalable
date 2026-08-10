@@ -1,0 +1,67 @@
+{
+  "verdicts": {
+    "sell-first-alert": {
+      "previous_pct": null,
+      "title": "💰 SELL · Alphabet A (GOOGL)",
+      "body": "Holding in profit — +13.8%. 27 shares, bought around EUR 89.53 — now EUR 101.86, up 13.8% (+332.91 EUR). Past your +7% take-profit line."
+    },
+    "sell-re-alert-up": {
+      "previous_pct": 11.0,
+      "title": "💰 SELL · Alphabet A (GOOGL)",
+      "body": "Holding in profit — +13.8%  ↑ 2.8 pts (from +11.0%). 27 shares, bought around EUR 89.53 — now EUR 101.86, up 13.8% (+332.91 EUR). Past your +7% take-profit line."
+    },
+    "sell-re-alert-down": {
+      "previous_pct": 11.0,
+      "title": "💰 SELL · Alphabet A (GOOGL)",
+      "body": "Holding in profit — +8.2%  ↓ 2.8 pts (from +11.0%). 27 shares, bought around EUR 89.53 — now EUR 101.86, up 8.2% (+332.91 EUR). Past your +7% take-profit line."
+    },
+    "sell-no-movement": {
+      "previous_pct": 11.0,
+      "title": "💰 SELL · Alphabet A (GOOGL)",
+      "body": "Holding in profit — +11.0%. 27 shares, bought around EUR 89.53 — now EUR 101.86, up 11.0% (+332.91 EUR). Past your +7% take-profit line."
+    },
+    "buy": {
+      "previous_pct": null,
+      "title": "🩸 BUY · Intel Corp (INTC)",
+      "body": "Holding in the dip — -12.5%. 10 shares, bought around EUR 11.28 — now EUR 9.87, down 12.5% (-14.10 EUR). Past your -10% dip line — could average down."
+    },
+    "buy-re-alert": {
+      "previous_pct": -10.0,
+      "title": "🩸 BUY · Intel Corp (INTC)",
+      "body": "Holding in the dip — -12.5%  ↓ 2.5 pts (from -10.0%). 10 shares, bought around EUR 11.28 — now EUR 9.87, down 12.5% (-14.10 EUR). Past your -10% dip line — could average down."
+    },
+    "no-ticker": {
+      "previous_pct": null,
+      "title": "💰 SELL · Alphabet A",
+      "body": "Holding in profit — +13.8%. 27 shares, bought around EUR 89.53 — now EUR 101.86, up 13.8% (+332.91 EUR). Past your +7% take-profit line."
+    },
+    "single-share": {
+      "previous_pct": null,
+      "title": "💰 SELL · Alphabet A (GOOGL)",
+      "body": "Holding in profit — +25.0%. 1 share, bought around EUR 200.00 — now EUR 250.00, up 25.0% (+50.00 EUR). Past your +7% take-profit line."
+    },
+    "no-cost-basis": {
+      "previous_pct": null,
+      "title": "• HOLD · Alphabet A (GOOGL)",
+      "body": "hold — . 5 shares at EUR 12.34 — no cost basis reported."
+    }
+  },
+  "moves": {
+    "watch-up": {
+      "title": "👀 WATCH ▲ NVIDIA (NVDA)",
+      "body": "Watchlist move — +5.3% since the last alert. USD 126.40 — up 5.3% since it last had something to say, at USD 120.00. Watchlist only: not held, so there is no position and no P&L."
+    },
+    "watch-down": {
+      "title": "👀 WATCH ▼ NVIDIA (NVDA)",
+      "body": "Watchlist move — -5.5% since the last alert. USD 113.40 — down 5.5% since it last had something to say, at USD 120.00. Watchlist only: not held, so there is no position and no P&L."
+    },
+    "watch-euro": {
+      "title": "👀 WATCH ▲ Rheinmetall (RNMBY)",
+      "body": "Watchlist move — +5.3% since the last alert. EUR 126.40 — up 5.3% since it last had something to say, at EUR 120.00. Watchlist only: not held, so there is no position and no P&L."
+    },
+    "watch-no-ticker": {
+      "title": "👀 WATCH ▲ NVIDIA",
+      "body": "Watchlist move — +5.3% since the last alert. USD 126.40 — up 5.3% since it last had something to say, at USD 120.00. Watchlist only: not held, so there is no position and no P&L."
+    }
+  }
+}

@@ -18,28 +18,58 @@ write operations. This constraint lives outside this project entirely.
 `[trade_controls]` in `~/.config/scalable-cli/config.toml` can enforce read-only
 at the CLI configuration level, independently of the login flag.
 
-### Layer 3 — `sc_client.py` allowlist and denylist
+### Layer 3 — no trading tool exists
 
-`scripts/broker/sc_client.py` is the only module that shells out to `sc`. Before spawning
-any subprocess it checks the requested command against two lists in `config/agent.toml`:
+The layer that replaced a rule with an absence, and the reason the migration happened.
 
-- `denied_commands` — checked first; takes precedence unconditionally. `broker trade`,
-  `login`, `logout`, and others appear here.
-- `allowed_commands` — only commands on this list may proceed. Everything not listed
-  is rejected before a process is ever created.
+The MCP server declares thirteen tools. None places, cancels or modifies an order; none
+establishes a session. There is no command string to assemble and nothing to intercept,
+because there is nothing to call.
 
-The two-list design matters: adding a write command to `allowed_commands` by accident
-is not enough to enable it if it is already in `denied_commands`. The deny side wins.
+`SafetyPerimeterTest` enumerates every declared tool and fails if a trading or login
+capability ever appears. It counts **declared** tools rather than wired ones — an earlier
+version inspected only the beans in the context, and a tool behind an unsatisfied
+condition was invisible to it.
 
-### Layer 4 — Claude Code hooks
+### Layer 4 — the command allow-list
 
-`.claude/hooks/block-trading.py` is a `PreToolUse` hook that runs before every Bash
-tool call inside the Claude Code session. It rejects any shell command that invokes
-`sc` with a trading or authentication verb — including when composed with `cd &&`,
-wrapped in `bash -c`, produced by `eval`, or called by absolute path. It also rejects
-`sc login` and `sc installation-code`.
+`ScClient` is the only class that runs the broker binary, and `CommandGuard` checks every
+command before a subprocess exists:
 
-`.claude/settings.json` reinforces this at the harness level.
+- **denied** — checked first, takes precedence unconditionally: the trading verb, the
+  authentication verbs.
+- **allowed** — only these may proceed. Anything unlisted is rejected.
+
+The two-list design matters: adding a write command to the allow-list by accident does
+not enable it, because the deny side wins.
+
+An architecture test proves `ScClient` is the only route to the binary. That is the claim
+every other safety property rests on, and it was stated in documentation and checked
+nowhere until it was tested.
+
+### Layer 5 — the endpoint itself
+
+The MCP endpoint requires a bearer token of at least 32 characters with **no default**:
+absent means the server refuses to start. It binds to loopback only, and a non-loopback
+address is refused **in code** rather than merely configured, so overriding the property
+cannot expose it.
+
+### Layer 6 — Claude Code hooks
+
+`.claude/hooks/block-trading.py` is a `PreToolUse` hook that rejects any shell command
+invoking the broker CLI with a trading or authentication verb — including when composed
+with `cd &&`, wrapped in `bash -c`, produced by `eval`, or called by absolute path.
+
+**Retained, not replaced.** MCP adds a clean path; it does not close the shell one. The
+model still has Bash. When the host's permission entries are updated for MCP, the
+Bash-shaped denies must be *added alongside* rather than swapped out — replacing them
+would take a trading command typed into a shell from blocked to permitted on the very day
+everything else got safer.
+
+The hook is deliberately blunt: it fires on prose as well as commands. Writing this
+documentation tripped it, because a sentence quoted the authentication command. That is
+the correct trade — a guard that occasionally objects to a paragraph is worth more than
+one that can be talked around.
 
 ---
 
@@ -53,55 +83,95 @@ expired the agent prints the command to run and stops:
 sc login --local-read-only
 ```
 
-**Logging out** only ever reduces access. It is always available to the user via
-`./sc-agent logout`. It is never called automatically, never called as cleanup, and
-never called as a side effect of anything else.
+**Logging out** only ever reduces access, so it stays available: `end_broker_session`.
+It is never called automatically, never as cleanup, and never as a side effect of
+anything else. `SessionTerminator` is the only class that can do it, and nothing else in
+the server references it.
+
+**A chat answer cannot reach it.** The headless model's allow-list names the server's
+tools one by one and omits this one. It previously used the `mcp__scalable` prefix, which
+granted every tool advertised — so the only thing between a chat reply and a logout was
+the model's own reading of the tool description. A test fails the build if the prefix
+returns.
+
+**Every logout attempt is written down** — the refusal of an unconfirmed one at WARN, the
+act itself at WARN plus a durable `usage_events` record, written before the attempt so a
+timeout or a crash still leaves the trace. This was added after a session was lost with no
+way to tell whether the agent had ended it or it had simply expired: the one action that
+costs access the user must restore in person was the one action leaving no evidence.
+
+The asymmetry is visible in the tests too. Every test that touches logout replaces the
+executable with `/bin/echo` or a path that does not exist, so the suite exercises the
+process handling without ever ending a real session.
 
 ---
 
 ## The agent never invents data
 
-Every number shown to the user comes from `scripts/` reading the broker's own
-output. The agent does not estimate, interpolate or fill gaps with plausible values.
-If data is missing, it says so.
+Every number comes from the engine reading the broker's own output. The agent does not
+estimate, interpolate, or fill a gap with a plausible value.
+
+This is structural rather than a promise. Tools return **typed values**, and a figure the
+broker did not supply comes back as `null` rather than `0` — so a caller cannot mistake
+"not reported" for "zero". A holding with no cost basis says so instead of printing a
+percentage it cannot compute; a position that cost nothing yields no return percentage
+rather than an infinity; the day-change row reads as a dash when no previous close was
+reported, because zero would be a claim that the price did not move.
+
+A `BigDecimal` engine also removed the epsilon the float one needed: a position bought at
+11.00 and quoted at 12.10 computes as 9.999999999999986% in IEEE-754, so a 10% rule did
+not fire without a fudge factor.
 
 ---
 
 ## Mode badge
 
-Every command output and every alert includes a badge showing:
+Every artifact — brief, alert, chat reply — carries:
 
-- **SC SESSION** — `READ-ONLY` (green), `READ-WRITE` (yellow), `NO SESSION` (red),
-  or `UNKNOWN` (yellow)
-- **AGENT** — `MONITOR` (the only implemented mode)
+- **SC SESSION** — `READ-ONLY`, `READ-WRITE`, `NOT LOGGED IN`, or `UNKNOWN`
+- **AGENT** — `MONITOR`, which is the only mode there is
 
-When the mode cannot be determined, the badge reads `UNKNOWN` — never the reassuring
-answer. `on_mode_mismatch = "warn"` keeps the agent running with a yellow badge;
-`"abort"` stops it outright.
+`UNKNOWN` is a real answer, not a placeholder for one. It appears when the CLI succeeded
+but said nothing about scope, and it is **never** softened into `READ-ONLY`: a badge
+claiming a guarantee nobody verified is worse than no badge. Orders are blocked by the
+allow-list regardless of what the badge says, and the badge says so.
+
+The mode is also cached briefly and **invalidated when the session changes**, so a badge
+cannot outlive the session it describes.
 
 ---
 
-## What the safety config covers
+## The two lists, in code
 
-```toml
-[safety]
-allow_trading       = false    # master gate (no trading path exists regardless)
-require_read_only   = true     # warn or abort if session is not read-only
-on_mode_mismatch    = "warn"
+They moved out of configuration and into `PortfolioConfiguration`, and that is the point:
+a list in a settings file can be edited by anything that can write settings, including a
+model following an instruction. A list in a compiled class cannot.
 
-denied_commands = [
-  "login", "logout", "installation-code",
-  "broker trade", "broker trade buy", "broker trade sell", "broker trade cancel",
-  "broker watchlist remove", "broker price-alerts remove",
-  "broker savings-plans add", "broker savings-plans remove",
-]
+```java
+DENIED = login, logout, installation-code,
+         broker trade{,buy,sell,cancel},
+         broker watchlist add/remove,
+         broker price-alerts add/remove,
+         broker savings-plans add/remove
 
-allowed_commands = [
-  "capabilities", "whoami",
-  "broker overview", "broker holdings", "broker watchlist",
-  "broker quote", "broker chart", "broker transactions", "broker cash-breakdown",
-]
+ALLOWED = capabilities, whoami, broker overview, broker holdings,
+          broker watchlist, broker quote, broker transactions,
+          broker cash-breakdown, broker chart
 ```
 
-These settings are off-limits to the `/instruct` skill and to any automated process.
-Only the user may change them, by hand, deliberately.
+The allow-list **is the entire reachable broker surface**, and every entry is a read.
+
+Note that `broker watchlist add` is denied while `broker watchlist` is allowed. The agent
+reads your watchlist and never edits it — a written watchlist entry is a change to your
+account, even though it moves no money.
+
+---
+
+## What remains off-limits to automation
+
+`ConfigWriteGuard` refuses writes to the safety settings, the agent mode and the command
+lists, in code. `.claude/settings.json` and `CLAUDE.md` are off-limits to the `/instruct`
+skill and to any automated path. Only the user changes those, by hand, deliberately.
+
+This was the fourth absolute rule, and before the migration it was the one with **no
+enforcement at all** — prose asking politely. It is now a class that says no.

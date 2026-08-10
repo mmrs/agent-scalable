@@ -1,0 +1,59 @@
+{
+  "interval_minutes": 1,
+  "cases": {
+    "real-outage": {
+      "last_cycle": "2026-08-05T10:32:26",
+      "now": "2026-08-08T22:03:51",
+      "missed": 2607,
+      "current": false
+    },
+    "pure-weekend": {
+      "last_cycle": "2026-08-07T23:00:00",
+      "now": "2026-08-10T07:00:00",
+      "missed": 0,
+      "current": true
+    },
+    "monday-half-hour": {
+      "last_cycle": "2026-08-07T23:00:00",
+      "now": "2026-08-10T08:00:00",
+      "missed": 30,
+      "current": false
+    },
+    "one-hour-midday": {
+      "last_cycle": "2026-08-10T10:00:00",
+      "now": "2026-08-10T11:00:00",
+      "missed": 59,
+      "current": false
+    },
+    "overnight": {
+      "last_cycle": "2026-08-10T22:00:00",
+      "now": "2026-08-11T08:00:00",
+      "missed": 90,
+      "current": false
+    },
+    "future-timestamp": {
+      "last_cycle": "2026-08-10T12:00:00",
+      "now": "2026-08-10T10:00:00",
+      "missed": 0,
+      "current": true
+    },
+    "beyond-the-ceiling": {
+      "last_cycle": "2025-01-02T08:00:00",
+      "now": "2026-08-10T12:00:00",
+      "missed": 10000,
+      "current": false
+    },
+    "across-fall-back": {
+      "last_cycle": "2026-10-23T23:00:00",
+      "now": "2026-10-26T08:00:00",
+      "missed": 30,
+      "current": false
+    },
+    "across-spring-forward": {
+      "last_cycle": "2026-03-27T23:00:00",
+      "now": "2026-03-30T08:00:00",
+      "missed": 30,
+      "current": false
+    }
+  }
+}

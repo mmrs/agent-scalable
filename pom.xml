@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<parent>
+		<groupId>org.springframework.boot</groupId>
+		<artifactId>spring-boot-starter-parent</artifactId>
+		<version>4.1.0</version>
+		<relativePath/>
+	</parent>
+
+	<groupId>capital.scalable.agent</groupId>
+	<artifactId>agent-server</artifactId>
+	<version>0.0.1-SNAPSHOT</version>
+	<name>agent-server</name>
+	<description>MCP server for the Scalable portfolio monitor. Suggests; never acts.</description>
+
+	<properties>
+		<java.version>25</java.version>
+		<spring-ai.version>2.0.0</spring-ai.version>
+	</properties>
+
+	<dependencies>
+		<!-- Streamable HTTP MCP transport (design D1). -->
+		<dependency>
+			<groupId>org.springframework.ai</groupId>
+			<artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc</artifactId>
+		</dependency>
+		<!-- Bearer token on every request, loopback only (design D2). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+		<!-- Thresholds fail startup when absent rather than defaulting (design D7). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-validation</artifactId>
+		</dependency>
+		<!-- Reports are rendered from a template, never assembled as strings (design D0/D9). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-thymeleaf</artifactId>
+		</dependency>
+		<!-- Persisted state (design D10). Local instance only, never hosted. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-mongodb</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-mongodb-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-validation-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- Enforces the "no threshold literals in code" rule (task 3.7). -->
+		<dependency>
+			<groupId>com.tngtech.archunit</groupId>
+			<artifactId>archunit-junit5</artifactId>
+			<version>1.4.1</version>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>org.springframework.ai</groupId>
+				<artifactId>spring-ai-bom</artifactId>
+				<version>${spring-ai.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+
+			<!--
+			  The test suite must not be able to reach a real account, and this is the only
+			  layer that can guarantee it.
+
+			  On 2026-08-09 it could: a `../secret/dev.yaml` fallback resolved from server/,
+			  where the suite runs, and a test cycle over fixture holdings delivered seven real
+			  Telegram alerts to a real phone. The import path was fixed and a guard test added,
+			  but neither is sufficient on its own — a path can be re-added by someone who needs
+			  it locally, and src/test/resources cannot help either: `spring.config.import`
+			  places an imported secrets file ABOVE it, which was verified by reintroducing the
+			  leak and watching the test properties lose.
+
+			  This is the SECOND lock and it is redundant on purpose. The first is
+			  src/test/resources/application-dev.yaml, which shadows the real profile so the
+			  import does not exist during a test at all — measured by reintroducing the leak
+			  with this block removed, and it held. This block is independent of classpath
+			  ordering, which the shadowing depends on.
+
+			  System properties outrank every config-data source, so these cannot be overridden
+			  by any file on any machine. An individual test that needs a value still sets it
+			  through @SpringBootTest properties, which outrank these in turn.
+
+			  argLine rather than systemPropertyVariables: surefire drops empty-valued entries
+			  from the latter, and blank is the value that matters — a blank token is the chat
+			  bridge's off switch.
+			-->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<argLine>-Dspring.profiles.active=test -DTELEGRAM_BOT_TOKEN= -DTELEGRAM_CHAT_ID= -DFINNHUB_API_KEY=</argLine>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+
+</project>

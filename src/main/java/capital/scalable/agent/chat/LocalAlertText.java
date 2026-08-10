@@ -1,0 +1,164 @@
+package capital.scalable.agent.chat;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Locale;
+
+import capital.scalable.agent.engine.Action;
+import capital.scalable.agent.engine.Verdict;
+import capital.scalable.agent.engine.WatchBand;
+import capital.scalable.agent.reports.AlertHeadline;
+import capital.scalable.agent.reports.WatchHeadline;
+
+/**
+ * The desktop banner: title and body, with nothing withheld.
+ *
+ * <p>The counterpart to {@link AlertText}. That one crosses a third party and therefore omits euro
+ * amounts and share counts; this one is drawn on the user's own screen and carries the full
+ * reading, the same way the local journal does. Two texts for two audiences is the whole point —
+ * collapsing them would either leak amounts to Telegram or hide them from the person the alert is
+ * for.
+ */
+public final class LocalAlertText {
+
+	/**
+	 * Title and body, in the order a notifier wants them, plus the key the banner is grouped by.
+	 *
+	 * <p>The group is per instrument and per kind, not per kind alone: keying on the kind made
+	 * every SELL collapse onto a single banner, so the second holding to alert replaced the first
+	 * instead of appearing beside it.
+	 */
+	public record Banner(String title, String body, String group) {
+
+		public Banner(String title, String body) {
+			this(title, body, "");
+		}
+	}
+
+	/** "sc-agent.sell.AAPL" — stable for one instrument so a re-alert updates in place. */
+	private static String group(String kind, String ticker, String name) {
+		String identity = (blank(ticker) ? (name == null ? "" : name) : ticker)
+				.replaceAll("[^A-Za-z0-9]", "");
+		if (identity.length() > 24) {
+			identity = identity.substring(0, 24);
+		}
+		return "sc-agent." + kind + "." + (identity.isEmpty() ? "x" : identity);
+	}
+
+	private LocalAlertText() {
+	}
+
+	public static Banner forVerdict(Verdict verdict, String currency, BigDecimal previousPercent) {
+		// HOLD has no entry in the kind table and falls through to the generic pair. It cannot
+		// reach here today — only SELL and BUY are announced — but leaving the switch total means a
+		// future kind produces an odd-looking banner rather than an exception inside a cycle.
+		String emoji = switch (verdict.action()) {
+			case BUY -> "🩸";
+			case SELL -> "💰";
+			default -> "•";
+		};
+		String noun = switch (verdict.action()) {
+			case BUY -> "Holding in the dip";
+			case SELL -> "Holding in profit";
+			default -> verdict.action().name().toLowerCase(Locale.ROOT);
+		};
+		String reading = verdict.profitLossPercent() == null ? ""
+				: signedPercent(verdict.profitLossPercent()) + "%";
+		String move = movePhrase(verdict.profitLossPercent(), previousPercent);
+		String lead = noun + " — " + reading + (move.isEmpty() ? "" : "  " + move);
+		return new Banner(emoji + " " + verdict.action().name() + " · " + subject(verdict),
+				(lead + ". " + AlertHeadline.of(verdict, currency)).strip(),
+				group(verdict.action().name().toLowerCase(Locale.ROOT), verdict.ticker(),
+						verdict.name()));
+	}
+
+	public static Banner forMove(WatchBand.Move move, String currency) {
+		String arrow = move.movePercent().signum() >= 0 ? "▲" : "▼";
+		return new Banner("👀 WATCH " + arrow + " " + subject(move),
+				"Watchlist move — " + signedPercent(move.movePercent())
+						+ "% since the last alert. " + WatchHeadline.of(move, currency),
+				group("watch", move.ticker(), move.name()));
+	}
+
+	/**
+	 * The earnings card on the user's own screen.
+	 *
+	 * <p>Carries the same figures as the Telegram card rather than more, because an earnings hit
+	 * holds nothing to withhold — no share count and no position value — so the two texts differ
+	 * only in markup.
+	 */
+	public static Banner forEarnings(capital.scalable.agent.schedule.EarningsHit hit) {
+		String status = hit.reported() ? "✅" : "⏳";
+		String verb = hit.reported() ? "Reported" : "Reports";
+		String when = hit.horizon() + (hit.estimatedDate() ? " (estimated date)" : "");
+		String move = hit.changePercent() == null ? "last-close move unavailable"
+				: signedPercent(hit.changePercent()) + "% last close";
+
+		StringBuilder body = new StringBuilder(status + " " + verb + " " + when + ". " + move + ".");
+		if (hit.price() != null && hit.previousPrice() != null) {
+			String currency = blank(hit.currency()) ? "" : hit.currency() + " ";
+			body.append('\n').append(currency).append(money(hit.price())).append(" now, ")
+					.append(currency).append(money(hit.previousPrice())).append(" (")
+					.append(-hit.priceLookbackDays()).append(" day(s) ago)");
+		}
+		if (hit.epsEstimate() != null) {
+			body.append("\nEPS estimate ").append(twoDecimals(hit.epsEstimate()));
+			if (hit.reported() && hit.epsActual() != null) {
+				body.append(", actual ").append(twoDecimals(hit.epsActual()));
+			}
+		}
+		if (hit.portfolioPnlPercent() != null) {
+			body.append("\nPortfolio ").append(signedPercent(hit.portfolioPnlPercent())).append('%');
+		}
+		return new Banner("📅 " + hit.subject() + " — " + verb + " " + hit.horizon() + " " + status,
+				body.toString(), group("earnings", hit.ticker(), hit.name()));
+	}
+
+	private static String money(BigDecimal value) {
+		return String.format(Locale.US, "%,.2f", value);
+	}
+
+	private static String twoDecimals(BigDecimal value) {
+		return String.format(Locale.US, "%+.2f", value.setScale(2, RoundingMode.HALF_UP));
+	}
+
+	private static String subject(Verdict verdict) {
+		return blank(verdict.ticker()) ? verdict.name()
+				: verdict.name() + " (" + verdict.ticker() + ")";
+	}
+
+	private static String subject(WatchBand.Move move) {
+		return blank(move.ticker()) ? move.name() : move.name() + " (" + move.ticker() + ")";
+	}
+
+	/**
+	 * "↑ 2.3 pts (from +11.0%)" — how far the reading has come since the last alert.
+	 *
+	 * <p>Empty on a first alert and on no movement, so the banner never implies a change it cannot
+	 * substantiate. Points, not percent: the difference between two percentages is not itself a
+	 * percentage of anything.
+	 */
+	static String movePhrase(BigDecimal nowPercent, BigDecimal previousPercent) {
+		if (nowPercent == null || previousPercent == null) {
+			return "";
+		}
+		BigDecimal delta = nowPercent.subtract(previousPercent);
+		if (delta.signum() == 0) {
+			return "";
+		}
+		return (delta.signum() > 0 ? "↑ " : "↓ ") + oneDecimal(delta.abs()) + " pts (from "
+				+ signedPercent(previousPercent) + "%)";
+	}
+
+	private static String signedPercent(BigDecimal value) {
+		return String.format(Locale.US, "%+.1f", value.setScale(1, RoundingMode.HALF_UP));
+	}
+
+	private static String oneDecimal(BigDecimal value) {
+		return String.format(Locale.US, "%.1f", value.setScale(1, RoundingMode.HALF_UP));
+	}
+
+	private static boolean blank(String text) {
+		return text == null || text.isBlank();
+	}
+}

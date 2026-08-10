@@ -1,0 +1,555 @@
+spring:
+  # A launch that names no profile is a development launch. The database URI lives
+  # only in the profiles: dev pins agent-scalable on localhost, prod demands the Atlas
+  # URI from the environment and ProdDatabaseGuard refuses anything less. The base
+  # file deliberately carries none — it used to pin 127.0.0.1/agent, which made a
+  # forgotten profile silently write to a third database.
+  profiles:
+    default: dev
+  application:
+    name: agent-server
+
+  # Declared here, sourced from a named variable, overridden per profile. Every
+  # secret in this file follows the same shape: the property is declared where it
+  # is used, its value comes from ${VARIABLE}, and the variable is supplied either
+  # by the real environment or by secret/<profile>.yaml. Nothing tracked
+  # ever holds a value.
+  #
+  # Empty default, not absent. An unresolvable ${VAR} fails with a placeholder
+  # error naming nothing useful; an empty one reaches ProdDatabaseGuard, which says
+  # what is missing and what to do about it. Dev overrides this with localhost.
+  #
+  # Note the prefix: Boot 4 binds spring.mongodb, not spring.data.mongodb, which
+  # now carries only gridfs and auto-index settings. Set under the old name it
+  # binds nothing and the driver quietly uses localhost — which is how this was
+  # found.
+  mongodb:
+    uri: "${MONGO_URI:}"
+    database: "agent-scalable"
+
+  ai:
+    mcp:
+      server:
+        name: scalable-portfolio-monitor
+        version: 0.0.1
+        type: SYNC
+        protocol: STREAMABLE
+
+server:
+  # Loopback only. Refusing any other address is enforced in code, not merely
+  # configured here, so that overriding this property cannot expose the server
+  # (design D2).
+  address: 127.0.0.1
+  port: 8721
+
+# ── Agent configuration ──────────────────────────────────────────────────────
+# Hand-maintained here, merged from the former agent.yaml. Not a dump of
+# the TOML it succeeded: that file held 90 keys and this server binds 22 plus the
+# instrument table; CLI/chat/alert-channel settings live elsewhere or nowhere on
+# purpose. Values are written as the server needs them ("1m", "90d", full
+# DayOfWeek names). This section is now the single source of truth: the TOML
+# and the generator that translated it retired with the Python system, and the import
+# that let the generated file win was removed in the same commit.
+agent:
+
+  # ── Everything the application reads ────────────────────────────────────────
+  # These ten reached the code through @Value defaults written inline in Java —
+  # real settings that no configuration file mentioned, so the only way to learn
+  # one existed was to read the class that used it. Declared here so the full set
+  # is reviewable in one place, which is the same rule AgentProperties enforces
+  # for thresholds.
+
+  # The account's currency. Every figure the engine reports is in it.
+  currency: "EUR"
+
+  broker:
+    # The CLI the agent shells out to. Read commands only — ScClient rejects
+    # trade and login before a process exists.
+    executable: "sc"
+    timeout: "30s"
+    # How long a session-mode answer is reused before asking again.
+    session-mode-ttl: "5m"
+    # Set to a directory of recorded envelopes and no `sc` process is ever
+    # created. Empty means live.
+    fixtures: ""
+
+  security:
+    # Bearer token for the MCP endpoint. Minimum 32 characters and no default:
+    # empty here means the server refuses to start, which is the intent.
+    token: "${AGENT_TOKEN:}"
+
+  market:
+    api-key: "${FINNHUB_API_KEY:}"
+    timeout: "10s"
+    # The floor between consecutive requests. A digest pass covers every configured
+    # symbol, most needing two calls — unpaced, the tail of the pass 429s on the
+    # free-tier per-minute cap and those reporters silently vanish from the digest.
+    min-request-interval: "1100ms"
+
+  notifications:
+    # Off, matching the retired system's explicit `[alerts.macos] enabled = false`. The
+    # cutover silently flipped this on — a behaviour change nobody chose. The channel
+    # itself stays wired: flipping this back on is one line, and a machine relying on
+    # desktop banners as its only channel should do so deliberately.
+    enabled: false
+    timeout: "5s"
+    # terminal-notifier over osascript when it is installed. This is not cosmetic:
+    # an osascript banner is attributed to Script Editor, so it carries that icon
+    # and clicking it opens Script Editor. Falls back to osascript when the binary
+    # is absent, which is why this can default to true.
+    prefer-terminal-notifier: true
+    # Attribution for the banner, so it is not filed under Script Editor.
+    sender: "com.apple.Terminal"
+    # Banner sound: a macOS name such as Ping, Glass or Hero. Empty is silent.
+    sound: "default"
+
+  # The calendar bot: who reports today, pushed rather than asked for.
+  # `get_earnings_calendar` answers the same question on request; this is the
+  # half that arrives without being asked, which is the only half that can tell
+  # you something before you already knew it.
+  earnings:
+    enabled: true
+    # Berlin local — a morning heads-up, one before the US open, one after the US
+    # close when results are actually out. The same company can card twice in a
+    # day (⏳ pending, then ✅ reported); that is the point, not a duplicate.
+    times:
+      - "07:30"
+      - "15:15"
+      - "22:45"
+    # Companies report on trading days, so a slot landing on a weekend never
+    # fires. List all seven to go back to running daily.
+    days:
+      - "MONDAY"
+      - "TUESDAY"
+      - "WEDNESDAY"
+      - "THURSDAY"
+      - "FRIDAY"
+    # Berlin local — a run at or after this checks TOMORROW; before it, today. It
+    # sits after every time above, so the three runs all evaluate today. Decided
+    # by the wall clock rather than by which slot fired, so editing the times
+    # above cannot silently move the boundary with them.
+    tomorrow-from: "23:45"
+    # How often the schedule looks for a due slot. A list of times is not
+    # expressible as a single schedule expression; anything coarser than a
+    # minute would step over them.
+    tick: "1m"
+    # Only card a last-day move whose magnitude reaches this. 0 cards every
+    # reporter. A move that is simply unknown is carded either way — "we do not
+    # know how it moved" is not the same claim as "it barely moved".
+    move-alert-pct: 0.0
+    # Include watchlist names, not only held ones.
+    watchlist: true
+    # Append the holding's unrealized % to the card. Held names only: a
+    # watchlist name has no cost basis for one to be measured against.
+    include-portfolio-pnl: true
+
+  # What turns a holding into a SELL or a BUY, and what makes it speak again.
+  verdict:
+    sell-profit-pct: 7.0
+    buy-dip-pct: -10.0
+    min-abs-gain: 50.0
+    # Re-alert gate (pure movement, no clock): after a holding alerts at reading V it
+    # stays quiet until the reading moves far enough AWAY from V — with a SEPARATE
+    # threshold per direction. "up" = the P&L reading rose (a SELL gaining more, a BUY
+    # recovering out of its dip); "down" = it fell (a SELL slipping back, a BUY dipping
+    # deeper). Set the two directions differently to, say, chase gains but ignore small
+    # pullbacks. Per-instrument overrides go in [[instrument]] as `verdict.<key> = …`.
+    sell-realert-up-pct: 0.7
+    sell-realert-down-pct: 0.5
+    buy-realert-up-pct: 1.5
+    buy-realert-down-pct: 3.0
+
+  # How often a cycle runs, and how long its snapshots are kept.
+  monitor:
+    # 1-minute polling is DELIBERATE, not a leftover test setting — price changes are
+    # wanted as soon as they happen. Do not "helpfully" raise it.
+    # Cadence decides what the rules can SEE, not merely when you hear about it. A
+    # cycle only ever knows the price at the instant it looks, so a name that spikes
+    # and falls back inside the interval leaves no trace at all — at 30 minutes, an
+    # entire intraday round trip can happen between two looks. A slow drift would
+    # still be caught eventually; a spike would simply never exist.
+    # The cost is broker read volume: four read-only CLI calls per cycle, which is
+    # the large majority of everything the agent does. See `get_usage_today`.
+    # Separate knob, easily confused with this one: how FAR something must move
+    # before it speaks is [verdict] for holdings and [monitor.watch] for watchlist
+    # names. This setting is only how OFTEN the agent looks.
+    interval: "1m"
+    # sets the cron interval to match.
+    snapshot-retention: "90d"
+
+  # The inbound Telegram bridge: ask a question from a phone, get an answer.
+  # The token and the chat id are credentials and live in secret/<profile>.yaml —
+  # without both, the bridge does not start and says why. Leave them unset on any
+  # machine that is not the one answering, since Telegram allows one poller per
+  # token and a second one simply takes it from the first.
+  chat:
+    enabled: true
+    # "claude" runs Claude Code headless in this repository, so the project's
+    # skills, CLAUDE.md rules and the block-trading hook apply to a chat answer
+    # exactly as they do to an interactive one.
+    backend: "claude"
+    # Opus: chat answers involve real research and real figures, and the cheaper
+    # model's failure mode here is a confident wrong answer rather than a slow one.
+    model: "claude-opus-5"
+    # Omit euro amounts and share counts from replies, the way alerts are
+    # redacted — a reply arrives on a lock screen.
+    redact: true
+    # "html" renders bold and links; "plain" flattens them. A refused HTML
+    # message is retried flat, so this is a preference, not a risk.
+    format: "html"
+    header: true
+    # How often the session mode behind the reply header is re-checked.
+    header-cache: "5m"
+    # Self-deleting replies. 0 keeps every reply. The user's own question always
+    # stays — Telegram lets a bot delete only its own messages — and the sweep
+    # runs once per poll, so a reply can outlive this by up to poll-timeout.
+    expire-replies-after: "2h"
+    # The full question and answer, one JSON object per line. A local file: it is
+    # the transcript of questions about a real account, and nothing about machine
+    # portability needs it in a hosted database.
+    audit: true
+    audit-file: "data/bot-audit.jsonl"
+    # Supplied by the environment or secret/<profile>.yaml. Without both
+    # of them the bridge does not start and says so.
+    token: "${TELEGRAM_BOT_TOKEN:}"
+    id: "${TELEGRAM_CHAT_ID:}"
+    poll-timeout: "30s"
+    answer-timeout: "2m"
+    reply-timeout: "10s"
+    error-backoff: "5s"
+    claude:
+      command: "claude"
+      # Appended to `claude -p`, in order. In headless mode a tool that is not
+      # listed here is denied with no prompt, so this list is the difference
+      # between the model searching the web and answering from memory.
+      # --allowedTools is variadic and MUST stay last: it swallows every token
+      # after it. ToolSearch is listed because the skills open by loading
+      # WebSearch through it — the old list omitted it, so those instructions
+      # could not be followed and the failure looked like a correct answer.
+      #
+      # Bash is deliberately absent, where the old list had it. It was there so
+      # the model could run ./sc-agent for portfolio figures; those now come from
+      # mcp__scalable__*, and without Bash there is no route at all by which a
+      # chat answer could invoke the broker CLI. This requires the server to be
+      # registered under the name `scalable`; until it is, chat can research but
+      # cannot read the portfolio, and will say so rather than estimate.
+      #
+      # The server's tools are listed ONE BY ONE rather than allowed by the
+      # `mcp__scalable` prefix, and the omission is the reason: the prefix
+      # pre-approved every tool this server advertises, `end_broker_session`
+      # among them. That left "never log out on your own" resting on the model's
+      # own judgement and on a `confirmed` flag the same model sets — for the one
+      # action that costs access the user has to re-establish in person. A chat
+      # answer now structurally cannot end the session. The cost is that a new
+      # tool must be added here deliberately, which is the point.
+      extra-args:
+        - "--allowedTools"
+        - "Read"
+        - "Glob"
+        - "Grep"
+        - "Skill"
+        - "ToolSearch"
+        - "WebSearch"
+        - "WebFetch"
+        - "mcp__scalable__get_portfolio_status"
+        - "mcp__scalable__explain_verdict"
+        - "mcp__scalable__get_thresholds"
+        - "mcp__scalable__get_earnings_calendar"
+        - "mcp__scalable__get_session_status"
+        - "mcp__scalable__get_background_status"
+        - "mcp__scalable__get_usage_today"
+        - "mcp__scalable__list_reports"
+        - "mcp__scalable__build_portfolio_report"
+        - "mcp__scalable__build_pnl_report"
+        - "mcp__scalable__build_market_report"
+        - "mcp__scalable__run_monitor_cycle"
+
+  usage:
+    # How long the usage journal is kept. It gains roughly one document per
+    # outbound call — thousands a day at a one-minute interval — and is the only
+    # collection that grows without bound, so this window is what decides how
+    # large the database gets. Applied as a TTL index at startup.
+    retention: "90d"
+
+  # Watchlist names have no cost basis, so they alert on movement instead.
+  watch:
+    enabled: true
+    # Both gate the change from the ANCHOR to the current price, in percent.
+    # After a name alerts at €100, up_pct = 5 speaks again at €105, down_pct = 5
+    # at €95 — measured from €100 either way, since that's where the anchor now
+    # sits. Set the two differently to chase rallies while ignoring small
+    # pullbacks, or the reverse.
+    # Per-name overrides go in [[instrument]] as `watch.up_pct = …`; overriding one
+    # direction leaves the other at the global value below.
+    up-percent: 5.0
+    down-percent: 3.0
+
+  # The exchange's own window, carried explicitly so a travelling laptop
+  # does not change when the market appears to open.
+  market-hours:
+    zone: "Europe/Berlin"
+    open: "07:30"
+    close: "23:00"
+    days: 
+      - "MONDAY"
+      - "TUESDAY"
+      - "WEDNESDAY"
+      - "THURSDAY"
+      - "FRIDAY"
+
+  # Where rendered documents go, and what they are called.
+  reports:
+    # Relative to the working directory, so the server must be started from the
+    # repository root — launched from server/ it writes to server/output/ instead,
+    # beside the real archive rather than into it, and list_reports finds nothing.
+    output-dir: "output"
+    portfolio-filename: "yyyyMMdd' - Portfolio Brief.html'"
+    # written by the /market-report skill; this
+    # pattern is what render_report.latest_report()
+    # globs for, so it's the one place to change it
+    pnl-filename: "yyyyMMdd' - Realized P&L.html'"
+    market-filename: "yyyyMMdd' - Daily Stock Report.html'"
+    # How many news items a brief may carry per instrument. Enforced when the
+    # report is built, not requested of whoever researched it — the old system
+    # had this setting and only a skill instruction behind it, so the number
+    # here and the number in the brief were unrelated.
+    max-news-per-instrument: 2
+
+  # Held instruments carry no ticker from the broker, so earnings and quote lookups need
+  # one supplied here. All 78 entries are symbol mappings only — none carries a threshold
+  # override or a mute, so this is a lookup table rather than policy.
+  instruments:
+    - isin: "US02079K3059"
+      name: "Alphabet A"
+      finance-symbol: "GOOGL"
+    - isin: "US19260Q1076"
+      name: "Coinbase Global A"
+      finance-symbol: "COIN"
+    - isin: "US30303M1027"
+      name: "Meta Platforms A"
+      finance-symbol: "META"
+    - isin: "US38268T1034"
+      name: "GoPro"
+      finance-symbol: "GPRO"
+    - isin: "US4581401001"
+      name: "Intel Corp"
+      finance-symbol: "INTC"
+    - isin: "US4592001014"
+      name: "IBM"
+      finance-symbol: "IBM"
+    - isin: "US60937P1066"
+      name: "MongoDB A"
+      finance-symbol: "MDB"
+    - isin: "US68389X1054"
+      name: "Oracle"
+      finance-symbol: "ORCL"
+    - isin: "US79466L3024"
+      name: "Salesforce"
+      finance-symbol: "CRM"
+    - isin: "US8010561020"
+      name: "Sanmina Co"
+      finance-symbol: "SANM"
+    - isin: "US81762P1021"
+      name: "ServiceNow"
+      finance-symbol: "NOW"
+    - isin: "US90353T1007"
+      name: "Uber Technologies"
+      finance-symbol: "UBER"
+    - isin: "CNE100000296"
+      name: "BYD Co H"
+      finance-symbol: "BYDDY"
+    - isin: "DE000A1EWWW0"
+      name: "adidas"
+      finance-symbol: "ADDYY"
+    - isin: "IE00BKVD2N49"
+      name: "Seagate Technology Hldgs"
+      finance-symbol: "STX"
+    - isin: "KYG070341048"
+      name: "Baidu A"
+      finance-symbol: "BIDU"
+    - isin: "KYG9830T1067"
+      name: "Xiaomi"
+      finance-symbol: "XIACY"
+    - isin: "US6837121036"
+      name: "Opendoor Technologies"
+      finance-symbol: "OPEN"
+    - isin: "US7223041028"
+      name: "Pinduoduo ADR A"
+      finance-symbol: "PDD"
+    - isin: "US78392B2060"
+      name: "SK HYNIX INC."
+      finance-symbol: "SKHY"
+    - isin: "CA1366351098"
+      name: "Canadian Solar"
+      finance-symbol: "CSIQ"
+    - isin: "CA53229C1077"
+      name: "Lightspeed Commerce"
+      finance-symbol: "LSPD"
+    - isin: "CA82509L1076"
+      name: "Shopify A"
+      finance-symbol: "SHOP"
+    - isin: "DE0005552004"
+      name: "DHL"
+      finance-symbol: "DHLGY"
+    - isin: "DE0005557508"
+      name: "Deutsche Telekom"
+      finance-symbol: "DTEGY"
+    - isin: "DE0006969603"
+      name: "PUMA"
+      finance-symbol: "PMMAF"
+    - isin: "DE0007030009"
+      name: "Rheinmetall"
+      finance-symbol: "RNMBY"
+    - isin: "DE000ZAL1111"
+      name: "Zalando"
+      finance-symbol: "ZLNDY"
+    - isin: "GB00B7KR2P84"
+      name: "EasyJet"
+      finance-symbol: "ESYJY"
+    - isin: "GB00BP6MXD84"
+      name: "Shell"
+      finance-symbol: "SHEL"
+    - isin: "HK0992009065"
+      name: "Lenovo Group"
+      finance-symbol: "LNVGY"
+    - isin: "IE000IVNQZ81"
+      name: "TE Connectivity"
+      finance-symbol: "TEL"
+    - isin: "IE00BYTBXV33"
+      name: "Ryanair Holdings"
+      finance-symbol: "RYAAY"
+    - isin: "JP3435000009"
+      name: "Sony Group"
+      finance-symbol: "SONY"
+    - isin: "JP3633400001"
+      name: "Toyota Motor"
+      finance-symbol: "TOYOF"
+    - isin: "JP3732000009"
+      name: "SoftBank"
+      finance-symbol: "SFTBY"
+    - isin: "JP3818000006"
+      name: "Fujitsu"
+      finance-symbol: "FJTSY"
+    - isin: "JP3866800000"
+      name: "Panasonic Holdings"
+      finance-symbol: "PCRFF"
+    - isin: "KYG017191142"
+      name: "Alibaba Group Hldg"
+      finance-symbol: "BABA"
+    - isin: "NL0000235190"
+      name: "Airbus"
+      finance-symbol: "EADSY"
+    - isin: "NL0010273215"
+      name: "ASML Holding"
+      finance-symbol: "ASML"
+    - isin: "US00724F1012"
+      name: "Adobe"
+      finance-symbol: "ADBE"
+    - isin: "US00783V1044"
+      name: "Adyen ADR"
+      finance-symbol: "ADYEY"
+    - isin: "US0079031078"
+      name: "Advanced Micro Devices"
+      finance-symbol: "AMD"
+    - isin: "US0231351067"
+      name: "Amazon.com"
+      finance-symbol: "AMZN"
+    - isin: "US0378331005"
+      name: "Apple"
+      finance-symbol: "AAPL"
+    - isin: "US09857L1089"
+      name: "Booking Holdings"
+      finance-symbol: "BKNG"
+    - isin: "US11135F1012"
+      name: "Broadcom"
+      finance-symbol: "AVGO"
+    - isin: "US17275R1023"
+      name: "Cisco Systems"
+      finance-symbol: "CSCO"
+    - isin: "US18915M1071"
+      name: "Cloudflare A"
+      finance-symbol: "NET"
+    - isin: "US20717M1036"
+      name: "Confluent A"
+      finance-symbol: "CFLT"
+    - isin: "US22788C1053"
+      name: "Crowdstrike Holdings A"
+      finance-symbol: "CRWD"
+    - isin: "US23804L1035"
+      name: "Datadog A"
+      finance-symbol: "DDOG"
+    - isin: "US24703L2025"
+      name: "Dell Technologies C"
+      finance-symbol: "DELL"
+    - isin: "US25809K1051"
+      name: "DoorDash A"
+      finance-symbol: "DASH"
+    - isin: "US3364331070"
+      name: "First Solar"
+      finance-symbol: "FSLR"
+    - isin: "US3453708600"
+      name: "Ford Motor"
+      finance-symbol: "F"
+    - isin: "US40434L1052"
+      name: "HP Inc"
+      finance-symbol: "HPQ"
+    - isin: "US4330001060"
+      name: "Hims & Hers Health A"
+      finance-symbol: "HIMS"
+    - isin: "US4435731009"
+      name: "HubSpot"
+      finance-symbol: "HUBS"
+    - isin: "US5949181045"
+      name: "Microsoft"
+      finance-symbol: "MSFT"
+    - isin: "US5951121038"
+      name: "Micron Technology"
+      finance-symbol: "MU"
+    - isin: "US6541061031"
+      name: "NIKE B"
+      finance-symbol: "NKE"
+    - isin: "US67066G1040"
+      name: "NVIDIA"
+      finance-symbol: "NVDA"
+    - isin: "US6792951054"
+      name: "Okta Inc"
+      finance-symbol: "OKTA"
+    - isin: "US69608A1088"
+      name: "Palantir Technologies"
+      finance-symbol: "PLTR"
+    - isin: "US6974351057"
+      name: "Palo Alto Networks"
+      finance-symbol: "PANW"
+    - isin: "US70450Y1038"
+      name: "PayPal Holdings"
+      finance-symbol: "PYPL"
+    - isin: "US7475251036"
+      name: "Qualcomm"
+      finance-symbol: "QCOM"
+    - isin: "US8030542042"
+      name: "SAP ADR"
+      finance-symbol: "SAP"
+    - isin: "US8334451098"
+      name: "Snowflake A"
+      finance-symbol: "SNOW"
+    - isin: "US8740391003"
+      name: "Taiwan Semiconductor Manufact. ADR"
+      finance-symbol: "TSM"
+    - isin: "US88160R1014"
+      name: "Tesla"
+      finance-symbol: "TSLA"
+    - isin: "US8969452015"
+      name: "Tripadvisor"
+      finance-symbol: "TRIP"
+    - isin: "US91324P1021"
+      name: "UnitedHealth Group"
+      finance-symbol: "UNH"
+    - isin: "US9224751084"
+      name: "Veeva System"
+      finance-symbol: "VEEV"
+    - isin: "US92826C8394"
+      name: "Visa"
+      finance-symbol: "V"
+    - isin: "US98980G1022"
+      name: "Zscaler"
+      finance-symbol: "ZS"

@@ -1,0 +1,74 @@
+{
+  "cases": {
+    "sell-up-at-threshold": {
+      "action": "SELL",
+      "previous": 10.0,
+      "current": 10.7,
+      "emitted": true,
+      "prev_pct": 10.0
+    },
+    "sell-up-just-under": {
+      "action": "SELL",
+      "previous": 10.0,
+      "current": 10.69,
+      "emitted": false,
+      "prev_pct": null
+    },
+    "sell-up-well-over": {
+      "action": "SELL",
+      "previous": 10.0,
+      "current": 12.0,
+      "emitted": true,
+      "prev_pct": 10.0
+    },
+    "sell-down-at-threshold": {
+      "action": "SELL",
+      "previous": 10.0,
+      "current": 9.5,
+      "emitted": true,
+      "prev_pct": 10.0
+    },
+    "sell-down-just-under": {
+      "action": "SELL",
+      "previous": 10.0,
+      "current": 9.51,
+      "emitted": false,
+      "prev_pct": null
+    },
+    "sell-unchanged": {
+      "action": "SELL",
+      "previous": 10.0,
+      "current": 10.0,
+      "emitted": false,
+      "prev_pct": null
+    },
+    "buy-down-at-threshold": {
+      "action": "BUY",
+      "previous": -12.0,
+      "current": -15.0,
+      "emitted": true,
+      "prev_pct": -12.0
+    },
+    "buy-down-just-under": {
+      "action": "BUY",
+      "previous": -12.0,
+      "current": -14.99,
+      "emitted": false,
+      "prev_pct": null
+    },
+    "buy-up-at-threshold": {
+      "action": "BUY",
+      "previous": -12.0,
+      "current": -10.5,
+      "emitted": true,
+      "prev_pct": -12.0
+    },
+    "buy-up-just-under": {
+      "action": "BUY",
+      "previous": -12.0,
+      "current": -10.51,
+      "emitted": false,
+      "prev_pct": null
+    }
+  }
+}

@@ -5,7 +5,7 @@ built on top of the official [`sc` CLI](https://github.com/ScalableCapital/scala
 
 It gives each of your holdings a single verdict — **SELL / BUY / HOLD** — from the
 blended average cost the broker reports, watches your watchlist for price moves against
-the level you first saw them at, and pushes alerts to your Mac and/or Telegram.
+the level you first saw them at, and pushes alerts to your desktop and/or Telegram.
 It never places, cancels or modifies an order, and never logs in on your behalf.
 
 ---
@@ -29,21 +29,40 @@ portfolio-aware alerts based on your own entry prices.
 
 ---
 
+## What it is now: an MCP server
+
+The agent began as a Python CLI (`./sc-agent`) and is now a **Spring Boot MCP server**.
+That is not a reimplementation for its own sake — it moves the safety rules from prose
+into code. Three of the four absolute rules used to be enforced by a Claude Code hook
+and a permissions file, neither of which any other MCP host reads and neither of which
+can be unit-tested. The fourth had no enforcement at all.
+
+In the server, "never trade" is enforced by there being no trading tool to call, and a
+test that enumerates the tool surface and fails if one ever appears.
+
+**What this means for you day to day:** there is no CLI to type into. You ask the agent,
+in Claude or over Telegram, and it reaches the portfolio through MCP tools. The engine
+behind the verdicts is the same one, held to the previous implementation's output
+character for character by frozen parity baselines.
+
+---
+
 ## Contents
 
 | Document | What it covers |
 |---|---|
-| [Getting Started](getting-started.md) | Prerequisites, installation, first run |
-| [Configuration](configuration.md) | `config/agent.toml` reference, secrets, per-holding overrides |
-| [Commands](commands.md) | Every CLI command with examples and flags |
-| [Alerts](alerts.md) | macOS banners, Telegram bot setup, privacy model |
+| [Getting Started](getting-started.md) | Prerequisites, building the server, first run |
+| [Configuration](configuration.md) | `application.yaml` reference, profiles, secrets, per-holding overrides |
+| [The Java MCP server](java-server.md) | What it exposes, how it is configured, how it differs from the CLI |
+| [Commands](commands.md) | The MCP tools and what each answers |
+| [Alerts](alerts.md) | Desktop banners, Telegram, the redaction boundary |
 | [Telegram bot](bot.md) | Two-way Telegram Q&A, answered by Claude Code under the project's skills and rules |
 | [Earnings digest](earnings.md) | Who reports today/tomorrow + last trading day's move, no LLM |
-| [Usage stats](usage.md) | Per-day tally of the cli / api / http calls the agent makes, per feature and in total |
-| [Scheduling](scheduling.md) | How every bot (monitor, telegram, calendar) gets started, stopped, and scheduled on macOS and Linux/WSL |
+| [Usage stats](usage.md) | Per-day tally of the cli / api / http calls the agent makes |
+| [Scheduling](scheduling.md) | How the monitor runs, and how the server is supervised |
 | [Safety Model](safety.md) | How trading and login are blocked — the full trust chain |
 | [Architecture](architecture.md) | Codebase tour, module responsibilities, design decisions |
-| [Contributing](contributing.md) | Development setup, running tests, fixture generation, PR conventions |
+| [Contributing](contributing.md) | Development setup, running tests, fixtures and parity baselines |
 | [Limitations](limitations.md) | Honest list of what this tool does not do |
 | [Privacy](privacy.md) | Where data lives, what leaves your machine, and the redaction boundary |
 | [Legal & Disclaimer](legal.md) | No investment advice, no affiliation, liability notice |
@@ -53,15 +72,24 @@ portfolio-aware alerts based on your own entry prices.
 ## Quick orientation
 
 ```
-sc-agent            ← CLI entry point (one file, no install)
-scripts/            ← all logic, grouped by domain: core, broker, engine,
-                      market, chat, reports, runners (see Architecture)
-config/agent.toml   ← single source of truth for every tunable
-config/secrets.toml ← credentials only (git-ignored; see secrets.toml.example)
-tests/              ← stdlib unittest; fixtures are synthetic, no real data
-output/             ← generated HTML reports (git-ignored)
-data/               ← snapshots, cooldown state, logo cache (git-ignored)
+server/                       ← the application
+  src/main/java/…/agent/
+    broker/                   ← the only code that runs `sc`; allow-listed reads only
+    engine/                   ← pure, deterministic rule engine
+    chat/                     ← Telegram, both directions
+    mcp/                      ← the tools a host can call
+    reports/                  ← the three rendered documents
+    schedule/                 ← the in-process monitor
+    store/                    ← MongoDB, and the in-memory fallback
+  src/main/resources/
+    application.yaml          ← every tunable and every declared secret variable
+    application-{dev,prod}.yaml
+secret/{dev,prod}.yaml        ← variable values only, git-ignored
+tests/fixtures/               ← recorded broker envelopes; no real data
+tests/baselines/              ← frozen outputs the port is held to
+output/                       ← generated HTML reports (git-ignored)
+data/                         ← chat audit log, logo cache (git-ignored)
 ```
 
-The project has **no runtime dependencies beyond the Python standard library** and the
-`sc` CLI. No pip install, no virtual environment required.
+Java 25 and Maven, both via the wrapper — no global install. The `sc` CLI is the only
+external binary, and the agent shells out to it for reads alone.

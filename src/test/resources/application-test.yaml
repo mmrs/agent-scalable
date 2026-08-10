@@ -1,0 +1,68 @@
+# The test profile. Layered on top of the real application.yaml, which loads normally and
+# brings every threshold and the instrument table with it — this file changes only what a
+# test must not inherit.
+#
+# It is active because pom.xml sets spring.profiles.active=test for the suite. Spring Boot
+# does NOT activate a profile named "test" on its own; without that line this file is
+# inert, which was verified by putting a deliberately wrong token in it and watching
+# nothing happen.
+#
+# Activating it also means the "dev" profile never activates — application.yaml sets
+# spring.profiles.default: dev, and a default applies only when nothing is active. So the
+# real application-dev.yaml, and with it the `spring.config.import` of secret/dev.yaml, is
+# never read during a test. That is the point.
+#
+# Why it exists: on 2026-08-09 a test cycle over fixture holdings delivered seven real
+# Telegram alerts to a real phone, because the dev profile's secrets import resolved from
+# server/ where the suite runs. One of them was a SELL for an instrument that was not held.
+
+# The timer, not the bean.
+#
+# Four contexts set agent.monitor.enabled=true, and three of them only want the schedule
+# BEAN to exist — `run_monitor_cycle` is conditional on it, so they cannot assert the tool
+# is advertised without it. None of them wants a one-minute timer running over fixture
+# holdings for the length of the suite, which is what they were getting, and what
+# delivered seven alerts on 2026-08-09.
+#
+# A day-long interval keeps the bean and removes the timer: nothing fires inside a test
+# run. A test that wants a cycle calls runOnce() explicitly, which ignores this entirely.
+agent:
+  # The desktop channel's off switch. Telegram is silenced below by a blank token; this
+  # channel had no equivalent, so every integration test that delivered an alert popped a
+  # real banner on the developer's screen — fixture SELLs included.
+  notifications:
+    enabled: false
+
+  monitor:
+    interval: "24h"
+
+  # Same reasoning, same remedy: the digest's slot check keeps its bean and loses its timer,
+  # so no context can push an earnings card while a suite runs. A test that wants a pass
+  # calls runIfDue() with an explicit time.
+  earnings:
+    tick: "24h"
+
+  # The credential blanks below (TELEGRAM_BOT_TOKEN etc.) lose to a real environment
+  # variable — env outranks config data — which surefire's argLine corrects for Maven
+  # runs, but an IDE run never passes through surefire. Blanking the BOUND properties
+  # here means the ${...} placeholders in application.yaml are never consulted at all:
+  # there is no variable left for the environment to win, in any runner.
+  chat:
+    token: ""
+    id: ""
+  market:
+    api-key: ""
+
+# Local, and a distinct name: if a test ever does reach a real MongoDB it writes somewhere
+# obviously disposable rather than into the database a developer is using.
+MONGO_URI: "mongodb://localhost:27017/agent-scalable-test"
+
+# Blank means off, which is the correct posture for a test: the chat bridge does not
+# start, market data is unavailable and says so, and nothing can reach a real account.
+TELEGRAM_BOT_TOKEN: ""
+TELEGRAM_CHAT_ID: ""
+FINNHUB_API_KEY: ""
+
+# Long enough to satisfy the minimum. Individual tests still override it where the value
+# matters to what they assert.
+AGENT_TOKEN: "test-token-that-is-long-enough-32ch"

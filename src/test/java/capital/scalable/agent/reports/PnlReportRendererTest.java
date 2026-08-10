@@ -1,0 +1,103 @@
+package capital.scalable.agent.reports;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+import capital.scalable.agent.broker.SessionMode;
+import capital.scalable.agent.engine.RealizedLedger;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.beans.factory.annotation.Autowired;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * A realized figure is a tax figure, so what the document omits matters as much as what it shows.
+ */
+class PnlReportRendererTest extends capital.scalable.agent.BaseIT {
+
+	@Autowired
+	private ReportRenderer renderer;
+
+	private static RealizedLedger.Sale sale(String isin, String name, String day,
+			String proceeds, String cost) {
+		return new RealizedLedger.Sale(LocalDate.parse(day), isin, name, new BigDecimal("10"),
+				new BigDecimal(proceeds), new BigDecimal(cost));
+	}
+
+	private static PnlReport report(List<RealizedLedger.Sale> sales,
+			List<RealizedLedger.Unmatched> unmatched) {
+		BigDecimal total = sales.stream().map(RealizedLedger.Sale::gain)
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
+		return new PnlReport(LocalDate.of(2026, 8, 9), "EUR", SessionMode.READ_ONLY, "MONITOR",
+				sales, unmatched, total);
+	}
+
+	@Test
+	@DisplayName("the headline total is rendered with its sign")
+	void rendersTotal() {
+		String html = this.renderer.render(report(
+				List.of(sale("A", "Alpha", "2026-03-10", "1200", "1000")), List.of()));
+
+		assertThat(html).contains("200.00").contains("EUR");
+	}
+
+	@Test
+	@DisplayName("a loss renders as a loss, not an absolute value")
+	void rendersLoss() {
+		String html = this.renderer.render(report(
+				List.of(sale("A", "Alpha", "2026-03-10", "800", "1000")), List.of()));
+
+		assertThat(html).contains("-200.00");
+	}
+
+	@Test
+	@DisplayName("unmatched sales are stated prominently and excluded from the total")
+	void statesUnmatched() {
+		// A total that quietly excludes sales with no cost basis reads as complete when it is not.
+		String html = this.renderer.render(report(
+				List.of(sale("A", "Alpha", "2026-03-10", "1200", "1000")),
+				List.of(new RealizedLedger.Unmatched(LocalDate.parse("2026-07-30"), "B",
+						"Never Bought PLC", new BigDecimal("25")))));
+
+		assertThat(html).contains("had no matching purchase");
+		assertThat(html).contains("Never Bought PLC");
+		assertThat(html).contains("never given an invented one");
+	}
+
+	@Test
+	@DisplayName("no sales says so rather than rendering empty tables")
+	void statesNoSales() {
+		String html = this.renderer.render(report(List.of(), List.of()));
+
+		assertThat(html).contains("nothing realized to report");
+		assertThat(html).doesNotContain("By instrument");
+	}
+
+	@Test
+	@DisplayName("sales aggregate per instrument and per year")
+	void aggregates() {
+		PnlReport report = report(List.of(
+				sale("A", "Alpha", "2025-03-10", "1200", "1000"),
+				sale("A", "Alpha", "2026-04-10", "1500", "1000"),
+				sale("B", "Beta", "2026-05-10", "900", "1000")), List.of());
+
+		assertThat(report.byInstrument()).extracting(PnlReport.ByInstrument::name)
+				.containsExactly("Alpha", "Beta");          // largest gain first
+		assertThat(report.byInstrument().get(0).gain()).isEqualByComparingTo("700");
+		assertThat(report.byYear()).extracting(PnlReport.ByYear::year)
+				.containsExactly(2026, 2025);               // most recent first
+		assertThat(report.byYear().get(0).gain()).isEqualByComparingTo("400");
+	}
+
+	@Test
+	@DisplayName("the session badge is stamped here too")
+	void stampsMode() {
+		assertThat(this.renderer.render(new PnlReport(LocalDate.of(2026, 8, 9), "EUR",
+				SessionMode.UNKNOWN, "MONITOR", List.of(), List.of(), BigDecimal.ZERO)))
+				.contains("SC SESSION UNKNOWN");
+	}
+}

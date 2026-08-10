@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "command": "status",
+  "portfolio": {
+    "currency": "EUR",
+    "total_value": 48269.82,
+    "cash": 3180.22,
+    "day_change_abs": null,
+    "day_change_pct": null,
+    "unrealized_abs": null,
+    "unrealized_pct": null
+  },
+  "verdicts": [],
+  "holdings": [],
+  "watchlist": [
+    {
+      "isin": "US80004C1018",
+      "name": "SanDisk",
+      "ticker": null,
+      "currency": "EUR",
+      "price": 38.2,
+      "prev_close": null,
+      "stale_quote": false
+    },
+    {
+      "isin": "US98980G1022",
+      "name": "Zscaler",
+      "ticker": null,
+      "currency": "EUR",
+      "price": 198.65,
+      "prev_close": null,
+      "stale_quote": false
+    },
+    {
+      "isin": "US69608A1088",
+      "name": "Palantir Technologies",
+      "ticker": null,
+      "currency": "EUR",
+      "price": 152.4,
+      "prev_close": null,
+      "stale_quote": false
+    },
+    {
+      "isin": "CA82509L1076",
+      "name": "Shopify",
+      "ticker": null,
+      "currency": "EUR",
+      "price": 96.1,
+      "prev_close": null,
+      "stale_quote": false
+    }
+  ],
+  "issues": []
+}

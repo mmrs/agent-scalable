@@ -1,0 +1,2 @@
+org.springframework.context.ApplicationListener=\
+  capital.scalable.agent.security.LoopbackOnlyGuard

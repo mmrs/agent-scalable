@@ -1,0 +1,92 @@
+{
+  "cases": {
+    "holding-sold": {
+      "holdings": [
+        "A"
+      ],
+      "watchlist": [],
+      "before": [
+        "A|BUY",
+        "A|SELL",
+        "B|SELL"
+      ],
+      "dropped": 1,
+      "remaining": [
+        "A|BUY",
+        "A|SELL"
+      ]
+    },
+    "watch-removed": {
+      "holdings": [],
+      "watchlist": [
+        "A"
+      ],
+      "before": [
+        "A|WATCHANCHOR",
+        "B|WATCHANCHOR"
+      ],
+      "dropped": 1,
+      "remaining": [
+        "A|WATCHANCHOR"
+      ]
+    },
+    "no-holdings-is-a-blip": {
+      "holdings": [],
+      "watchlist": [
+        "A"
+      ],
+      "before": [
+        "A|SELL",
+        "B|SELL"
+      ],
+      "dropped": 0,
+      "remaining": [
+        "A|SELL",
+        "B|SELL"
+      ]
+    },
+    "no-watchlist-is-a-blip": {
+      "holdings": [
+        "A"
+      ],
+      "watchlist": [],
+      "before": [
+        "A|WATCHANCHOR",
+        "B|WATCHANCHOR"
+      ],
+      "dropped": 0,
+      "remaining": [
+        "A|WATCHANCHOR",
+        "B|WATCHANCHOR"
+      ]
+    },
+    "empty-holdings-still-prunes-watch": {
+      "holdings": [],
+      "watchlist": [
+        "A"
+      ],
+      "before": [
+        "B|WATCHANCHOR"
+      ],
+      "dropped": 1,
+      "remaining": []
+    },
+    "nothing-stale": {
+      "holdings": [
+        "A"
+      ],
+      "watchlist": [
+        "A"
+      ],
+      "before": [
+        "A|SELL",
+        "A|WATCHANCHOR"
+      ],
+      "dropped": 0,
+      "remaining": [
+        "A|SELL",
+        "A|WATCHANCHOR"
+      ]
+    }
+  }
+}

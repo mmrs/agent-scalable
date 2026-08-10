@@ -4,92 +4,101 @@
 
 | Dependency | Required for | How to get it |
 |---|---|---|
-| **Python 3.10+** | Everything | Pre-installed on macOS/Linux; `sudo apt install python3` on WSL |
+| **Java 25** | Everything | `brew install openjdk@25`, or any JDK 25 build. Maven comes with the wrapper. |
 | **Scalable Capital CLI (`sc`)** | All broker reads | [github.com/ScalableCapital/scalable-cli](https://github.com/ScalableCapital/scalable-cli) |
-| **Claude CLI (`claude`)** | Telegram bot (`./sc-agent chat`) | [claude.ai/code](https://claude.ai/code) — requires a Claude Pro/Max subscription |
-| **macOS, Linux, or WSL** | Scheduler (`cron`) | Windows users: install WSL, then follow the Linux path |
-| **`terminal-notifier`** | macOS banner alerts (optional) | `brew install terminal-notifier` |
-| **Telegram bot token + chat id** | Telegram alerts and bot (optional) | [Alerts → Telegram setup](alerts.md#telegram-push-notifications) |
+| **MongoDB** | Alert state that survives a restart | Local for development; a hosted cluster for real use. Optional — without it the server runs and keeps state in memory. |
+| **Claude CLI (`claude`)** | Telegram answers | [claude.ai/code](https://claude.ai/code) — requires a Claude subscription |
+| **`terminal-notifier`** | Desktop banners on macOS (optional) | `brew install terminal-notifier` |
+| **Telegram bot token + chat id** | Telegram alerts and Q&A (optional) | [Alerts → Telegram setup](alerts.md#telegram-push-notifications) |
 
-The Python standard library is the only runtime library used — no `pip install`, no virtual environment.
-
-## Installation
-
-Clone the repo and make the entry point executable:
+## Build it
 
 ```bash
 git clone https://github.com/mmrs/agent-scalable.git
 cd agent-scalable
-chmod +x sc-agent
+./mvnw test
 ```
 
-No virtual environment, no `pip install`. The project uses only the Python standard library.
+The test suite needs no broker session and no database — it runs against recorded
+fixtures and in-memory stores. If it passes, everything below is a configuration
+problem rather than a build one.
 
 ## Try it offline first
 
-Before connecting a real account you can explore the full UI against synthetic fixture data:
+Before connecting a real account, run the server against synthetic fixtures. **Launch
+from the repository root**, not from the application: the report output directory is relative,
+and from the wrong directory the reports land somewhere `list_reports` will not look.
 
 ```bash
-./sc-agent --offline status
-./sc-agent --offline why AAPL
-./sc-agent --offline report
-./sc-agent --offline report pnl
+java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
+  --agent.broker.fixtures=tests/fixtures \
+  --agent.monitor.enabled=false
 ```
 
-Fixture data lives in `tests/fixtures/`. It is deterministic and contains no real
-portfolio information.
+With `agent.broker.fixtures` set, **no `sc` process is ever created** — the recorded
+envelopes in `tests/fixtures/` are read instead. They are deterministic and contain no
+real portfolio information.
 
 ## Connect your account
 
-Authentication is always a supervised, human-initiated step. The agent will never
-run `sc login` for you — not to set up, not to recover from an expired session.
-
-Log in once in read-only mode:
+Authentication is always a supervised, human-initiated step. The agent will never run
+`sc login` for you — not to set up, not to recover from an expired session.
 
 ```bash
 sc login --local-read-only
 ```
 
-The keychain session this creates is machine-bound. You only need to repeat it when
-the session expires (the agent will tell you).
+The keychain session this creates is machine-bound. Repeat it when the session expires;
+the agent will say `NOT LOGGED IN` rather than guess.
 
-Then verify the connection:
+One thing worth knowing: `sc` does not always report the *scope* of a session. When it
+does not, every artifact is stamped `SC SESSION UNKNOWN` rather than `READ-ONLY`. That
+is deliberate — a badge claiming read-only when nothing verified it is worse than no
+badge. Orders are blocked by the command allow-list regardless of what the badge says.
+
+## Configure it
+
+Thresholds live in `src/main/resources/application.yaml`:
+
+```yaml
+agent:
+  verdict:
+    sell-profit-pct: 7.0      # up ≥ this % vs avg cost → SELL
+    buy-dip-pct: -10.0        # down ≤ this % vs avg cost → BUY
+    min-abs-gain: 50.0        # ignore a SELL worth less than this (€)
+```
+
+Credentials do **not** go there. Every secret is declared in `application.yaml` as a
+bare `${VARIABLE}` and supplied by `secret/dev.yaml` or `secret/prod.yaml`, which are
+git-ignored:
 
 ```bash
-./sc-agent status
+cp secret/dev.yaml.example secret/dev.yaml
 ```
 
-You should see a green `SC SESSION  READ-ONLY` badge at the top.
+See [Configuration](configuration.md) for the full reference and the profile split.
 
-## First-time configuration
+## Run it for real
 
-Open `config/agent.toml`. The defaults are conservative but you will likely want to
-adjust the verdict thresholds to match your own strategy:
-
-```toml
-[verdict]
-sell_profit_pct = 7.0     # up ≥ this % vs avg cost → SELL
-buy_dip_pct     = -10.0   # down ≤ this % vs avg cost → BUY
-min_abs_gain    = 50.0    # ignore a SELL worth less than this (€)
+```bash
+java -jar target/agent-server-0.0.1-SNAPSHOT.jar --spring.profiles.active=prod
 ```
 
-See [Configuration](configuration.md) for the full reference.
+Two lines in the startup log are worth reading rather than skimming:
+
+- `Alert state is persisted to MongoDB` says the repository is the database-backed one.
+  It does **not** say the database answered — it appears verbatim against a hostname
+  that does not resolve, because the driver connects lazily.
+- `Retention: usage_events expires after 90 days.` **does** mean the database answered,
+  because applying that index is the first operation that actually talks to it.
+
+The monitor then runs itself on the configured interval during market hours. There is no
+scheduler to install: the JVM keeps its own time. If you want it to start at login and
+restart if it dies, see [Scheduling](scheduling.md) — that is what the supervisor
+definition is for, and it is supervision rather than timing.
 
 ## Set up alerts (optional)
 
-To receive macOS banners, no extra setup is needed — alerts are enabled by default.
-
-To receive Telegram push notifications on your phone, follow the steps in
-[Alerts](alerts.md).
-
-## Start the monitor (optional)
-
-To run the agent automatically during market hours:
-
-```bash
-./sc-agent bot monitor start
-```
-
-This installs a cron entry (macOS and Linux/WSL alike). See
-[Scheduling](scheduling.md) for the other bots (`telegram`, `calendar`) and the
-fleet view (`./sc-agent bot`).
+Desktop banners need no setup; they are raised whenever a cycle announces something, and
+they do not depend on Telegram being configured. For Telegram push notifications and
+two-way questions, follow [Alerts](alerts.md) and [Telegram bot](bot.md).

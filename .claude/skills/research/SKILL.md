@@ -6,7 +6,7 @@ description: Answer a chat question about a ticker's news, earnings/financial-re
 # Answer a research question
 
 This is the web-research counterpart to `portfolio`. Where `portfolio` reads verdicts
-and figures from the engine, this one reaches the internet for the things Scalable
+and figures from the server, this one reaches the internet for the things Scalable
 cannot know: current news, why a name moved, when it reports, and what analysts are
 saying. The answer is a short chat reply — not an HTML file. (For a full styled brief,
 that is `portfolio-report` or `market-report`.)
@@ -32,23 +32,24 @@ that is `portfolio-report` or `market-report`.)
 ## Optional portfolio context
 
 If the question is about *the user's own* holdings ("any news on my stuff", "what's
-moving in my portfolio"), get the ticker set fresh — never guess what they hold:
+moving in my portfolio"), get the instrument set fresh — never guess what they hold:
+call `get_portfolio_status` and use the **`researchSymbol`** from its `verdicts` and
+`watchlist`. That is the field to search on: the broker supplies no `ticker` for most of
+this account, and `researchSymbol` falls back through the configured instrument table, so
+it carries PLTR where `ticker` is null. Use `name` only when both are absent. Research
+only names that appear there.
 
-```bash
-./sc-agent report portfolio --no-open
-```
-
-Then read the newest `data/snapshots/*.json` and use its `holdings` / `watchlist`
-`ticker` values as the names to research. Research only names that appear there.
+For "who reports soon", `get_earnings_calendar` is the server's own answer — use it
+rather than searching, then research the *news* around those names if asked.
 
 ## Rules
 
 - **Confirmed dates only.** Never guess an earnings date — if it isn't confirmed, say
   the next date isn't confirmed rather than inventing one.
-- **Numbers about the user's position come from the engine, not the web.** Average cost,
+- **Numbers about the user's position come from the server, not the web.** Average cost,
   profit/loss and the SELL/BUY/HOLD verdict are `portfolio`'s job. This skill supplies
   market prices, news and dates — never the user's own P&L figures.
 - **This is market context, not investment advice.** Report what happened and why; don't
   editorialise it into a recommendation.
 - **Never trade. Never log in.** See CLAUDE.md. If the session is stale, print the login
-  command (`sc login --local-read-only`) and stop — do not run it.
+  command for the user to run themselves, and stop.

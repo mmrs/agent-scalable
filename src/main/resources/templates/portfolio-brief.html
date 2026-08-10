@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<title th:text="'Portfolio Brief — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Portfolio Brief</title>
+	<style>
+		:root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
+		        --bg:#fbfbfc; --card:#fff; }
+		@media (prefers-color-scheme: dark) {
+			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
+			        --bg:#131517; --card:#1b1e21; }
+		}
+		* { box-sizing:border-box; }
+		body { margin:0; background:var(--bg); color:var(--ink);
+		       font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+		.wrap { max-width:940px; margin:0 auto; padding:32px 20px 64px; }
+		.kicker { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+		h1 { font-size:26px; margin:6px 0 4px; font-weight:650; }
+		.dateline { font-size:13px; color:var(--muted); }
+		h2 { font-size:15px; margin:34px 0 12px; font-weight:650; }
+		.badges { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 26px; }
+		.badge { font-size:11px; letter-spacing:.06em; padding:4px 9px; border-radius:999px;
+		         border:1px solid var(--line); color:var(--muted); }
+		.badge.warn { color:#8a6100; border-color:#e8c37a; }
+		.stats { display:flex; gap:26px; flex-wrap:wrap; padding:16px 18px; background:var(--card);
+		         border:1px solid var(--line); border-radius:12px; }
+		.stat-l { display:block; font-size:12px; color:var(--muted); }
+		.stat-v { font-size:19px; font-weight:600; }
+		.up { color:var(--up); } .down { color:var(--down); }
+		.card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+		        padding:14px 16px; margin-bottom:10px; }
+		.tag { font-size:11px; font-weight:700; letter-spacing:.06em; padding:2px 7px;
+		       border-radius:5px; margin-right:8px; }
+		.tag.SELL { background:rgba(15,122,61,.12); color:var(--up); }
+		.tag.BUY  { background:rgba(179,38,30,.12); color:var(--down); }
+		table { width:100%; border-collapse:collapse; font-size:14px; }
+		th,td { text-align:right; padding:9px 10px; border-bottom:1px solid var(--line);
+		        white-space:nowrap; }
+		th:first-child, td:first-child { text-align:left; white-space:normal; }
+		th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
+		     font-weight:600; }
+		.scroll { overflow-x:auto; border:1px solid var(--line); border-radius:12px;
+		          background:var(--card); }
+		.note, .omitted { font-size:12.5px; color:var(--muted); margin-top:10px; }
+		.omitted { padding:12px 14px; border:1px dashed var(--line); border-radius:10px; }
+		.news li { margin-bottom:5px; }
+		a { color:inherit; }
+		.logo { width:20px; height:20px; vertical-align:middle; border-radius:4px;
+		        margin-right:6px; object-fit:contain; }
+	</style>
+</head>
+<body>
+<div class="wrap">
+	<div class="kicker">Scalable Portfolio Agent</div>
+	<h1 th:text="'Portfolio Brief — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Portfolio Brief</h1>
+	<div class="dateline" th:text="${report.dateline()}">generated 00:00 · 0 CLI calls · 0 holdings</div>
+
+	<!-- Stamped on every artifact. UNKNOWN is stamped as UNKNOWN, never softened. -->
+	<div class="badges">
+		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn'"
+		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
+		<span class="badge" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
+	</div>
+
+	<div class="stats">
+		<div><span class="stat-l">Total value</span>
+			<span class="stat-v" th:text="${report.currency} + ' ' + ${#numbers.formatDecimal(report.totalValue, 1, 'COMMA', 2, 'POINT')}">—</span></div>
+		<div th:if="${report.unrealisedAbsolute != null}"><span class="stat-l">Unrealised</span>
+			<span class="stat-v"
+			      th:classappend="${report.unrealisedAbsolute.signum() >= 0} ? 'up' : 'down'"
+			      th:text="${#numbers.formatDecimal(report.unrealisedAbsolute, 1, 'COMMA', 2, 'POINT')} + ' ' + ${report.currency}">—</span></div>
+		<!-- Always shown, even when unknown. Omitting the row when the broker reports no previous
+		     close would make an unreported day look like a day with nothing to report. -->
+		<div><span class="stat-l">Day change</span>
+			<span th:if="${report.hasDayChange()}" class="stat-v"
+			      th:classappend="${report.dayChangeAbsolute.signum() >= 0} ? 'up' : 'down'"
+			      th:text="${#numbers.formatDecimal(report.dayChangePercent, 1, 'COMMA', 2, 'POINT')} + '% · '
+			               + ${#numbers.formatDecimal(report.dayChangeAbsolute, 1, 'COMMA', 2, 'POINT')}
+			               + ' ' + ${report.currency}">—</span>
+			<span th:unless="${report.hasDayChange()}" class="stat-v"
+			      title="The broker reported no previous close, so today&#39;s move cannot be computed.">—</span></div>
+		<div th:if="${report.cash != null}"><span class="stat-l">Cash</span>
+			<span class="stat-v" th:text="${report.currency} + ' ' + ${#numbers.formatDecimal(report.cash, 1, 'COMMA', 2, 'POINT')}">—</span></div>
+	</div>
+
+	<h2 th:if="${report.hasActionable()}">What to look at</h2>
+	<div th:each="v : ${report.actionable}" class="card">
+		<div>
+			<span class="tag" th:classappend="${v.action().name()}" th:text="${v.action()}">SELL</span>
+			<img th:if="${logos != null && logos[v.isin()] != null}" th:src="${logos[v.isin()]}"
+			     class="logo" alt=""/>
+			<strong th:text="${v.name()}">Name</strong>
+		</div>
+		<div class="note">
+			<span th:text="${#numbers.formatDecimal(v.quantity(), 1, 'COMMA', 0, 'POINT')} + ' shares'">0</span>,
+			bought around <span th:text="${report.currency} + ' ' + ${v.averageCost()}">0</span> —
+			now <span th:text="${report.currency} + ' ' + ${v.price()}">0</span>,
+			<span th:classappend="${v.profitLossPercent().signum() >= 0} ? 'up' : 'down'"
+			      th:text="${#numbers.formatDecimal(v.profitLossPercent(), 1, 'COMMA', 1, 'POINT')} + '%'">0%</span>.
+		</div>
+	</div>
+
+	<h2>Holdings <span class="note" th:text="${#lists.size(report.holdings)} + ' positions'"></span></h2>
+	<div class="scroll">
+		<table>
+			<thead><tr>
+				<th>Instrument</th><th>Qty</th><th>Avg cost</th><th>Price</th>
+				<th>Value</th><th>P/L</th><th>Verdict</th>
+			</tr></thead>
+			<tbody>
+			<tr th:each="v : ${report.holdings}">
+				<td><img th:if="${logos != null && logos[v.isin()] != null}"
+				         th:src="${logos[v.isin()]}" class="logo" alt=""/><span
+				         th:text="${v.name()}">Name</span></td>
+				<td th:text="${#numbers.formatDecimal(v.quantity(), 1, 'COMMA', 0, 'POINT')}">0</td>
+				<td th:text="${v.averageCost()}">—</td>
+				<td th:text="${v.price()}">—</td>
+				<td th:text="${v.value()}">—</td>
+				<td th:if="${v.profitLossPercent() != null}"
+				    th:classappend="${v.profitLossPercent().signum() >= 0} ? 'up' : 'down'"
+				    th:text="${#numbers.formatDecimal(v.profitLossPercent(), 1, 'COMMA', 2, 'POINT')} + '%'">—</td>
+				<td th:unless="${v.profitLossPercent() != null}">—</td>
+				<!-- A muted verdict still appears, marked, so suppression never reads as
+				     a rule that did not fire. -->
+				<td th:text="${v.muted()} ? ${v.action()} + ' (muted)' : ${v.action()}">HOLD</td>
+			</tr>
+			</tbody>
+		</table>
+	</div>
+	<div class="note">SELL / BUY are the levels you set — not advice.</div>
+
+	<!-- Watched, not held: no cost basis, so the only thing sayable is what the price did. -->
+	<div th:if="${report.hasWatchlist()}">
+		<h2>Watchlist <span class="note"
+		    th:text="${#lists.size(report.watchlist)} + ' instruments'"></span></h2>
+		<div class="scroll">
+			<table>
+				<thead><tr><th>Instrument</th><th>Price</th><th>Day</th></tr></thead>
+				<tbody>
+				<tr th:each="w : ${report.watchlistByDayChange()}">
+					<td><span th:text="${w.name()}">Name</span>
+						<span class="note" th:if="${w.ticker() != null}" th:text="${w.ticker()}"></span></td>
+					<td th:text="${w.currency()} + ' ' + ${#numbers.formatDecimal(w.price(), 1, 'COMMA', 2, 'POINT')}">—</td>
+					<td th:if="${w.dayChangePercent() != null}"
+					    th:classappend="${w.dayChangePercent().signum() >= 0} ? 'up' : 'down'"
+					    th:text="${#numbers.formatDecimal(w.dayChangePercent(), 1, 'COMMA', 2, 'POINT')} + '%'">—</td>
+					<td th:unless="${w.dayChangePercent() != null}">—</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+
+	<div th:if="${report.hasIssues()}">
+		<h2>Not evaluated</h2>
+		<ul class="note"><li th:each="issue : ${report.issues}" th:text="${issue}">issue</li></ul>
+	</div>
+
+	<h2>News &amp; earnings</h2>
+	<!-- Absent research is stated, not left as an empty section that reads as "no news". -->
+	<div th:if="${report.researchOmitted}" class="omitted">
+		No research was supplied for this brief, so news and earnings dates are omitted.
+		The figures above are complete and unaffected.
+	</div>
+	<div th:unless="${report.researchOmitted}">
+		<!-- th:with (precedence 600) runs after th:if (300), so the condition cannot use `f`
+		     and must repeat the lookup. -->
+		<div th:each="v : ${report.holdings}" th:if="${report.findingsFor(v.isin()) != null}"
+		     th:with="f=${report.findingsFor(v.isin())}" class="card">
+			<strong th:text="${v.name()}">Name</strong>
+			<ul class="news note">
+				<li th:each="item : ${f.news()}">
+					<a th:href="${item.url()}" th:text="${item.headline()}">headline</a>
+					<span th:text="' — ' + ${item.source()}"></span>
+				</li>
+			</ul>
+			<div class="note" th:if="${f.nextEarnings() != null}"
+			     th:text="'Next earnings: ' + ${#temporals.format(f.nextEarnings(), 'dd MMM yyyy')}"></div>
+		</div>
+	</div>
+</div>
+</body>
+</html>

@@ -5,44 +5,61 @@ description: Answer questions about the user's Scalable portfolio — where they
 
 # Answer a portfolio question
 
-The engine already has the answer. Your job is to run the right command, read it, and
-explain it — never to compute a figure yourself.
+The server already has the answer. Your job is to call the right tool, read the result,
+and explain it — never to compute a figure yourself.
 
-## Commands
+## Tools
 
-| Question | Command |
+| Question | Tool |
 |---|---|
-| Where do I stand? | `./sc-agent status` |
-| Why this verdict? How far from the line? | `./sc-agent why TICKER` |
-| A full HTML brief (numbers only) | `./sc-agent report portfolio` |
+| Where do I stand? | `get_portfolio_status` |
+| Why this verdict? How far from the line? | `explain_verdict` with the ticker, ISIN or name |
+| A full HTML brief (numbers only) | `build_portfolio_report` |
 | A brief with news + earnings dates | invoke the `portfolio-report` skill |
 
-`why` is the important one: for a holding it prints the average cost, current price,
-profit/loss, the **sell line** and **buy line** (the prices at which the verdict would
-flip), and how far the reading is from the nearer line — that is where "2.8 pts past
-the sell line" comes from.
+`explain_verdict` is the important one: it returns the average cost, current price,
+profit/loss, the **sell line** and **buy line** (`sellAt` / `buyAt` — the prices at which
+the verdict would flip), and `distancePercent` toward the nearer line — that is where
+"2.8 pts past the sell line" comes from. An empty or ambiguous instrument is refused;
+relay the refusal rather than guessing which holding was meant.
+
+## Reading the status
+
+`get_portfolio_status` returns typed fields, not prose. Three of them are not optional
+to relay:
+
+- **`monitoringCurrent` / `monitoringSummary`** — whether the figures are current. If
+  monitoring is not current, say so *before* the verdicts: the prices are as old as the
+  last completed cycle, and silence here reads as a quiet market.
+- **`sessionMode`** — every answer states the broker session mode and that the agent is
+  MONITOR. Never assert READ-ONLY unless the field says so.
+- **`muted` per verdict** — a muted holding is not a holding that's fine. "That's muted
+  for Apple per your config" is a different answer from "Apple isn't near a line".
 
 ## The model
 
 Each holding gets one verdict from its blended average cost:
-- **SELL** — profit ≥ the sell threshold (`[verdict] sell_profit_pct`, default +10%)
-- **BUY** — loss ≤ the dip threshold (`buy_dip_pct`, default −15%) — i.e. average down
-- **HOLD** — anywhere in between
+- **SELL** — profit ≥ the sell threshold (`agent.verdict.sell-profit-pct`)
+- **BUY** — loss ≤ the dip threshold (`buy-dip-pct`) — i.e. average down
+- **HOLD** — anywhere in between, *or* past the sell line with a gain under
+  `min-abs-gain` — the result carries "past your sell level, but the gain is too small",
+  and that suppression must be relayed, not dropped
 
-Thresholds live in `config/agent.toml`; a holding can carry its own via an
-`[[instrument]]` override, and `mute = true` silences one entirely.
+Thresholds live in the `agent:` section of `server/src/main/resources/application.yaml`; an instrument can carry its
+own override there, and a mute silences one entirely.
 
 ## Rules
 
-- **Never state a number you did not read from the output.** No mental arithmetic, no
-  rounding into something tidier, no filling a gap with a plausible value.
-- **A muted holding is not a holding that's fine.** "That's muted for Apple per your
-  config" is a different answer from "Apple isn't near a line". `why` shows muting.
+- **Never state a number you did not read from a tool result.** No mental arithmetic, no
+  rounding into something tidier, no filling a gap with a plausible value. A null field
+  is "not supplied", never zero.
 - **Report unavailability explicitly.** A holding with no cost basis is HOLD because it
-  can't be judged, not because it passed.
-- **Never trade. Never log in.** See CLAUDE.md. To end a session, the user runs
-  `./sc-agent logout` themselves. If the session is stale, print the login command and
-  stop — do not run it.
+  cannot be judged, not because it passed.
+- **Never trade. Never log in.** See CLAUDE.md. The server exposes no trading tool and
+  no login tool, and that is load-bearing, not an omission. `end_broker_session` exists
+  and only ever reduces access — call it with `confirmed=true` only when the user
+  explicitly asked to log out in this conversation, never as cleanup. If the session is
+  stale, print the login command for the user to run themselves, and stop.
 
 ## Adding value beyond the numbers
 

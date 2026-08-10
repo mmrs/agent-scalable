@@ -61,7 +61,7 @@ The only external communication is:
   sent to Telegram's servers. Those messages contain only the company name, action
   (SELL/BUY), and percentage reading — never euro amounts, share counts, or account
   identifiers. Telegram's privacy policy governs that data.
-- **Logo CDN** (optional): if `logos_enabled = true` in `config/agent.toml`, logos
+- **Logo CDN** (optional): if `logos_enabled = true` in ``application.yaml``, logos
   are fetched by ISIN from `assets.parqet.com` and cached locally. Only ISINs are
   transmitted — no account data.
 

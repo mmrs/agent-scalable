@@ -1,0 +1,118 @@
+package capital.scalable.agent.portfolio;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
+
+import capital.scalable.agent.broker.BrokerException;
+import capital.scalable.agent.broker.CommandGuard;
+import capital.scalable.agent.broker.Normaliser;
+import capital.scalable.agent.broker.ScClient;
+import capital.scalable.agent.broker.SessionModeDetector;
+import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.engine.VerdictEngine;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * A cosmetic call failing must not cost the user their verdicts.
+ *
+ * <p>`broker overview` and `broker cash-breakdown` supply a headline total and a cash balance, and
+ * nothing in the verdict arithmetic depends on either. They were unguarded here, so one flaky
+ * endpoint took down the whole snapshot and a cycle produced no verdicts at all because a cosmetic
+ * number could not be fetched. The running agent wraps both and degrades, which is the behaviour
+ * proven against a real account.
+ *
+ * <p>Holdings and the watchlist are deliberately not tolerated, and the last two cases pin that. A
+ * snapshot missing those is not a degraded answer but a wrong one — an empty portfolio reported as
+ * though the positions had gone.
+ *
+ * <p>A missing fixture stands in for a failing endpoint: the offline client raises for a command it
+ * has no recording of, which is the same shape as the real one raising for a command that failed.
+ */
+class DegradedSnapshotTest {
+
+	private static final Path FIXTURES = Path.of("tests", "fixtures").toAbsolutePath().normalize();
+
+	private static final CommandGuard GUARD = new CommandGuard(
+			List.of("login", "logout", "broker trade"),
+			List.of("whoami", "broker holdings", "broker watchlist", "broker overview",
+					"broker cash-breakdown"));
+
+	/** The shipped fixtures with one recording removed, so that command fails. */
+	private static PortfolioService withoutFixture(Path dir, String filename) throws IOException {
+		try (Stream<Path> files = Files.list(FIXTURES)) {
+			for (Path file : files.toList()) {
+				Files.copy(file, dir.resolve(file.getFileName()));
+			}
+		}
+		Files.deleteIfExists(dir.resolve(filename));
+
+		ScClient client = ScClient.offline(GUARD, dir);
+		AgentProperties properties = new AgentProperties(
+				new capital.scalable.agent.config.VerdictProperties(
+						new java.math.BigDecimal("7.0"), new java.math.BigDecimal("-10.0"), null,
+						new java.math.BigDecimal("0.7"), new java.math.BigDecimal("0.5"),
+						new java.math.BigDecimal("1.5"), new java.math.BigDecimal("3.0")),
+				new AgentProperties.MonitorProperties(java.time.Duration.ofMinutes(1),
+						java.time.Duration.ofDays(90)),
+				new AgentProperties.MarketHoursProperties("Europe/Berlin",
+						java.time.LocalTime.of(7, 30), java.time.LocalTime.of(23, 0),
+						List.of(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.TUESDAY,
+								java.time.DayOfWeek.WEDNESDAY, java.time.DayOfWeek.THURSDAY,
+								java.time.DayOfWeek.FRIDAY)),
+				new AgentProperties.WatchProperties(true, new java.math.BigDecimal("5"),
+						new java.math.BigDecimal("3")),
+				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2),
+				new AgentProperties.UsageProperties(java.time.Duration.ofDays(90)),
+				List.of());
+		return new PortfolioService(client, new Normaliser(), new VerdictEngine(),
+				new SessionModeDetector(), properties, "EUR");
+	}
+
+	@Test
+	@DisplayName("verdicts survive an overview failure")
+	void overviewFailureDegrades(@TempDir Path dir) throws IOException {
+		PortfolioService.Snapshot snapshot =
+				withoutFixture(dir, "broker-overview.json").snapshot();
+
+		assertThat(snapshot.verdicts()).isNotEmpty();
+		assertThat(snapshot.totalValue()).isNull();   // absent, not invented
+	}
+
+	@Test
+	@DisplayName("verdicts survive a cash-breakdown failure")
+	void cashFailureDegrades(@TempDir Path dir) throws IOException {
+		PortfolioService.Snapshot snapshot =
+				withoutFixture(dir, "broker-cash-breakdown.json").snapshot();
+
+		assertThat(snapshot.verdicts()).isNotEmpty();
+		assertThat(snapshot.cash()).isNull();
+	}
+
+	@Test
+	@DisplayName("a holdings failure is not tolerated")
+	void holdingsFailureIsFatal(@TempDir Path dir) throws IOException {
+		// Degrading here would report an empty portfolio as though the positions had gone.
+		PortfolioService service = withoutFixture(dir, "broker-holdings.json");
+
+		assertThatThrownBy(service::snapshot).isInstanceOf(BrokerException.class);
+	}
+
+	@Test
+	@DisplayName("a watchlist failure is not tolerated")
+	void watchlistFailureIsFatal(@TempDir Path dir) throws IOException {
+		// These are instruments the user asked to be told about; silently dropping them loses a
+		// capability with no error.
+		PortfolioService service = withoutFixture(dir, "broker-watchlist.json");
+
+		assertThatThrownBy(service::snapshot).isInstanceOf(BrokerException.class);
+	}
+}

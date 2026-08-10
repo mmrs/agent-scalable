@@ -9,7 +9,7 @@ do, and where its output should be treated with caution.
 
 **Only works with Scalable Capital via the official `sc` CLI.** The agent has no
 abstraction layer for other brokers. Adapting it to another platform would require
-reimplementing `scripts/broker/sc_client.py` and `scripts/broker/normalize.py` for that broker's
+reimplementing `ScClient` and `Normaliser` for that broker's
 API shape.
 
 The `sc` CLI is not available on Windows natively. macOS and Linux are the
@@ -33,7 +33,7 @@ The verdict is computed from the blended average cost that Scalable Capital's
 - May differ from German tax cost basis (Anschaffungskosten) in specific edge
   cases involving corporate actions, rights issues, or transfers
 
-If the broker's average cost is wrong, the verdict will be wrong. Use `./sc-agent why`
+If the broker's average cost is wrong, the verdict will be wrong. Use `explain_verdict`
 to see the exact numbers being used.
 
 ---
@@ -63,7 +63,7 @@ not mean you should sell.
 
 ## Realized P/L is not a tax statement
 
-The `./sc-agent report pnl` report computes FIFO realized gains from the broker's
+`build_pnl_report` computes FIFO realized gains from the broker's
 transaction history. This figure:
 
 - Is not your taxable gain under German law (Abgeltungsteuer applies different
@@ -116,15 +116,44 @@ the Berlin timezone. It does not:
 ## No multi-currency support
 
 All monetary values are reported in the single `base_currency` configured in
-`config/agent.toml`. Holdings denominated in a different currency are shown in
+`application.yaml`. Holdings denominated in a different currency are shown in
 whatever currency the broker returns — no conversion is performed.
 
 ---
 
-## No native Windows support
+## Windows: the JVM runs, the broker CLI is the constraint
 
-The `sc` CLI is not available for Windows natively, and native Windows has no
-`cron` or POSIX process model for the resident bot to use. Windows users should
-run the agent under **WSL** (Windows Subsystem for Linux) — `cron` and the full
-scheduling path work normally inside WSL, the same as on macOS or native Linux.
-The agent is not tested on native Windows outside of WSL.
+The scheduling objection is gone — the monitor is a `@Scheduled` task inside the JVM, so
+there is no `cron` or POSIX process model to depend on, and `SupervisorDescriptor` emits a
+Windows service definition alongside the launchd and systemd ones.
+
+What remains is the `sc` CLI itself, which has no native Windows build. So the agent runs
+under **WSL** on Windows, and that is a broker constraint rather than an agent one. Native
+Windows is untested.
+
+## The session badge cannot always be trusted to say READ-ONLY
+
+`sc` does not always report the *scope* of a session. When it does not, every artifact reads
+`SC SESSION UNKNOWN` — never `READ-ONLY`, because a badge claiming a guarantee nobody
+verified is worse than no badge.
+
+This is a limitation of what can be *known*, not of what is enforced: orders are blocked by
+the command allow-list regardless of what the badge says.
+
+## Day change is usually unavailable
+
+The brief has a day-change row and it usually reads as a dash. The broker stopped supplying
+a previous close on this account after 31 July 2026 — of 818 recorded snapshots, the 28
+carrying a value all fall on two days in July.
+
+The field is carried through the whole pipeline so the figure appears if it returns. Until
+then the row is honest about knowing nothing, which is why it shows a dash rather than 0.00%.
+
+## The chat brain is a subprocess
+
+Telegram answers come from `claude -p` run inside this repository, so the project's skills,
+rules and hooks apply. That means chat depends on the Claude CLI being installed, on PATH,
+and on a subscription — and an answer takes as long as a model takes.
+
+It also means Telegram's one-poller-per-token rule applies: if two machines hold the same
+bot token, the second gets a 409 and answers nothing while appearing healthy.

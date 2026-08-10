@@ -24,20 +24,70 @@ keychain credential.
 
 | What | Where | Leaves the machine? |
 |---|---|---|
-| Broker session / credentials | macOS Keychain or Linux keyring — managed entirely by `sc` | No |
-| Holdings snapshot | `data/holdings_*.json` (git-ignored) | No |
-| Lot ledger | `data/lots.json` (git-ignored) | No |
-| Cooldown / alert state | `data/emitted_*.json` (git-ignored) | No |
-| Logo cache | `data/logos/` (git-ignored) | No — fetched once from a CDN, then cached locally |
+| Broker session / credentials | OS keychain — managed entirely by `sc` | No |
+| Alert state — per-ISIN readings | MongoDB | **Yes**, when the database is hosted — see below |
+| Cycle clock | MongoDB | **Yes**, same |
+| Usage tallies | MongoDB | **Yes**, same |
+| Telegram queue position | MongoDB | **Yes**, same — a single integer |
 | Generated HTML reports | `output/` (git-ignored) | No |
-| Bot audit log | `data/bot_audit.log` (git-ignored) | No — local only, includes full Q&A |
-| Usage event log | `data/usage_events.log` (git-ignored) | No |
-| `config/secrets.toml` | Project root (git-ignored) | No |
+| Alert journal | `output/alerts/*.md` (git-ignored) | No |
+| Chat audit log — full Q&A | `data/bot-audit.jsonl` (git-ignored) | **No**, deliberately |
+| Logo cache | `data/logos/` (git-ignored) | Images stay local; the **ISIN** goes out once per instrument to fetch them — see §4 |
+| Credentials | `secret/{dev,prod}.yaml` (git-ignored) | No |
 
-Nothing in `data/` or `output/` is committed to git. The `.gitignore` enforces
-this; `config/secrets.toml` is also excluded.
+Nothing in `data/`, `output/` or `secret/` is committed. `.gitignore` enforces it, and a
+build-failing test keeps credential shapes out of every tracked configuration file.
+
+### Why four of those rows leave the machine
+
+Four rows above go to a hosted database, deliberately and with the owner's agreement, for
+two reasons. The everyday one is that this state must **survive a restart**: the
+server is redeployed, and alert state that lived in the process would mean every
+open position announcing itself again on the next boot — a burst of alerts caused by
+a deployment rather than by the market. The occasional one is machine portability:
+the agent is meant to move between a Mac and a Windows machine without losing what
+it already said.
+
+| What | Where it goes | Why it has to |
+|---|---|---|
+| Alert state — per-ISIN readings | MongoDB Atlas | The record of what has already been announced. Lose it and every open position alerts again from a fresh baseline. |
+| Cycle clock | MongoDB Atlas | What "monitoring is current" is measured against. |
+| Usage tallies | MongoDB Atlas | Counts of outbound calls per day. |
+| Telegram queue position | MongoDB Atlas | A single integer: how far the bot has read. Losing it replays a day of questions. |
+
+**What that means in plain terms.** Atlas will hold **per-instrument profit-and-loss
+readings keyed by ISIN** — enough to reconstruct roughly what is held and how it has
+moved. It is a managed database with authentication and TLS, reached over a
+credentialed connection string, and the agent is the only client. That is a real
+change from "nothing leaves the machine", and it is the price of the portability.
+
+**What deliberately does not move**, though it easily could have:
+
+- **The broker credential.** It stays in the OS keychain, managed by `sc`. Nothing
+  in this project ever reads it.
+- **Holdings snapshots and rendered reports.** Local files. Nothing needs them
+  elsewhere.
+- **The chat audit log** — the full text of every question asked and every answer
+  given. This is the one worth stating out loud, because a reader who learns that
+  alert state is now hosted will reasonably assume the transcript is too. It is
+  not. Everything else moved for portability; a record of what was asked about a
+  real brokerage account has no portability argument behind it, so it stays in
+  `data/bot-audit.jsonl` on the machine that answered.
+
+**This supersedes design decision D10**, which committed to local-only deployment.
+D10 was right for a single machine and wrong for two; the trade was made with the
+consequence above understood, not overlooked.
 
 ---
+
+> **Note (2026-08-09).** Two corrections worth keeping, because both were wrong in a way a
+> reader would have trusted. This table once named `data/holdings_*.json`, `data/lots.json`
+> and `data/emitted_*.json` — none had existed for some time, and there is no lot-ledger file
+> at all, since realized P/L is recomputed from broker transactions on every run.
+>
+> A leftover you may want to remove by hand: `data/state.json` holds 19 per-ISIN readings
+> written on 2026-08-05 under the state file's former name. Nothing reads it, and it survived
+> the migration because nothing knew to clean it.
 
 ## What leaves your machine
 
@@ -72,21 +122,30 @@ is answered by running `claude -p` headlessly. This makes a network call to
 Anthropic's API. The prompt sent to Anthropic includes:
 
 - Your question text (as you typed it in Telegram)
-- The output of `./sc-agent` commands (holdings, signals, lot detail) that
+- The output of the agent's own tools (holdings, verdicts, lot detail) that
   Claude runs to answer it — i.e. **full portfolio data**
 
 Anthropic's [usage policy](https://www.anthropic.com/legal/usage-policy) and
 [privacy policy](https://www.anthropic.com/legal/privacy) govern how that data
 is handled. If full portfolio data transiting Anthropic is a concern, set
 `chat.redact = true` — the system prompt then instructs Claude to keep replies
-redacted — but note that the *input* to Claude (the `./sc-agent` tool calls)
+redacted — but note that the *input* to Claude (the tool results it reads)
 still contains real figures regardless of that flag.
 
 ### 4. Logo fetches → a third-party CDN
 
-`scripts/market/logos.py` fetches company logo images from a public CDN (Clearbit /
-similar). Only the ticker symbol is sent in the URL. Logos are cached locally
-after the first fetch and not re-fetched until the cache is cleared.
+`LogoCache` fetches company logo images from the CDN named in
+`[report] logo_url_template` — currently `https://assets.parqet.com/logos/isin/{isin}`.
+
+**The ISIN is what is sent**, one request per instrument the first time it appears in a
+report. An ISIN identifies a specific security, so each request tells that CDN one thing
+you hold. Logos are cached in `data/logos/` afterwards and not re-fetched until the cache
+is cleared, which means the disclosure happens once per instrument rather than per report
+— but it does happen. Set `logo_url_template` to an empty value to stop it entirely; the
+briefs render without logos.
+
+*(Corrected 2026-08-09: this section previously named Clearbit and said only a ticker
+symbol was sent. Neither matched the configuration.)*
 
 ### 5. `sc` reads → Scalable Capital's servers
 
@@ -102,20 +161,32 @@ own terms of service and privacy policy.
 - Your broker credentials (held in the OS keychain by `sc`)
 - Position sizes, cost basis, and P/L amounts — unless the Telegram bot is
   enabled and `chat.redact = false`
-- The bot audit log (`data/bot_audit.log`) — stored locally only, never uploaded
-- Usage stats (`data/usage_events.log`, `data/usage_stats.json`) — local only
+- The bot audit log — stored locally only, never uploaded. `data/bot_audit.log`
+  today, `data/bot-audit.jsonl` after the migration; local in both.
 - Generated HTML reports (`output/`) — local only
+- Holdings snapshots — local only, in both systems
+
+After the migration, usage stats are the one item that leaves this list: they move
+to the hosted database along with alert state and the cycle clock. Nothing else on
+it changes. See "After the migration" above for what that covers and why.
 
 ---
 
 ## Redaction boundary in code
 
-The redaction is enforced in `scripts/chat/alerts.py` by two separate rendering
-methods on the `Alert` class:
+Two texts for two audiences, and the split is the mechanism rather than a
+convention. The full one is drawn on your own screen; the reduced one crosses a
+third party.
 
-- `local_text()` — full detail; used only for macOS banners, which never leave
-  the machine
-- `telegram_text()` — redacted; used for every outbound Telegram message
+Two classes, and a test that asserts the boundary in **both** directions:
 
-The bot's redaction instruction lives in `scripts/chat/chat_backends.py` as part of
-the system prompt passed to `claude -p`.
+- `LocalAlertText` — full detail, including the share count and the amount. Drawn on
+  your own screen, never sent anywhere.
+- `AlertText` — redacted. Used for every outbound Telegram message.
+
+Both directions matter. A later refactor that "unified" them would either leak amounts
+to the relay or hide them from the person the alert is for, and both would pass every
+other test in the suite.
+
+The bot's redaction instruction lives in `ClaudeBackend`, as part of the system prompt
+passed to `claude -p`.

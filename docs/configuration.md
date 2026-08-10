@@ -1,362 +1,291 @@
 # Configuration
 
-## The single source of truth
+## The shape of it
 
-**`config/agent.toml` is the only place you configure agent behaviour.** No threshold,
-cooldown or time window is hardcoded anywhere in `scripts/` — a test enforces this.
-To change how the agent decides or alerts, change this file. Nothing else.
+Three files, and which one a value belongs in is decided by a single question: *is it a
+credential?*
 
-## `config/secrets.toml`
-
-Credentials live in a **separate, git-ignored file** — `config/secrets.toml`. The repo
-ships `config/secrets.toml.example`; copy it and fill it in:
-
-```bash
-cp config/secrets.toml.example config/secrets.toml
+```
+src/main/resources/application.yaml        every tunable; secrets as ${VARIABLE}
+src/main/resources/application-dev.yaml    profile override: local database
+src/main/resources/application-prod.yaml   profile override: import the secrets
+secret/dev.yaml, secret/prod.yaml                 the variable values — git-ignored
 ```
 
-Never put credentials in `agent.toml`. That file is meant to be committed and shared.
+`application.yaml` declares **everything the application reads**, including each secret
+as a bare `${VARIABLE}` with no value. The profile files gate: dev points at a local
+database, prod imports the secrets file. `secret/*.yaml` contains nothing but variable
+assignments.
+
+The rule this keeps: nothing tracked ever holds a credential, and a build-failing test
+enforces it rather than a comment asking nicely.
+
+### Why not just environment variables?
+
+They work — a real environment variable outranks anything in the files, so a supervisor
+that exports `MONGO_URI` needs no secrets file at all. The files exist because relaxed
+binding is invisible: nothing on disk would otherwise say *which* variables matter, and
+a mistyped name shows up as a server quietly running on the wrong database rather than
+as an error.
+
+### No defaults for secrets
+
+`application.yaml` declares them as `${MONGO_URI}`-style references. A parent that
+supplies a fallback is a parent that decides what happens when a secret is missing, and
+the answer would be wrong for at least one profile — a working localhost default is
+exactly how production state lands in the dev database.
+
+---
+
+## Secrets
+
+```bash
+cp secret/prod.yaml.example secret/prod.yaml
+```
+
+| Variable | What it is |
+|---|---|
+| `MONGO_URI` | The database. Dev supplies localhost itself; prod requires this. |
+| `AGENT_TOKEN` | Bearer token for the MCP endpoint. **Minimum 32 characters, no default** — absent means the server refuses to start. |
+| `TELEGRAM_BOT_TOKEN` | The bot. Set it only on the machine that owns alert delivery. |
+| `TELEGRAM_CHAT_ID` | The one chat the agent answers. Exact match, not a prefix or a list. |
+| `FINNHUB_API_KEY` | Earnings and quotes. Empty is a working state: no market data rather than a startup failure. |
+
+**One poller per token.** Telegram permits exactly one `getUpdates` caller per bot token.
+If two machines both have it, the second gets a 409 and answers nothing — while every
+status surface reports it healthy. During any overlap, leave `TELEGRAM_BOT_TOKEN` unset
+on the machine that is not delivering alerts.
+
+**The database name is not in the URI.** `application.yaml` sets
+`spring.mongodb.database`, so the connection string Atlas issues can be pasted exactly
+as given. Atlas ends its string at `/?retryWrites=…` with nothing between the slash and
+the question mark, and Spring rejects that with `Database name must not be empty` — an
+error that does not obviously point at a missing path segment.
+
+---
+
+## Profiles
+
+A launch that names no profile is a **dev** launch.
+
+| | dev | prod |
+|---|---|---|
+| Database | `mongodb://localhost:27017/agent-scalable` | from `MONGO_URI` |
+| Secrets file | `secret/dev.yaml` | `secret/prod.yaml` |
+| If the URI is missing | cannot happen; the profile supplies it | **refuses to start** |
+
+`ProdDatabaseGuard` refuses the prod profile when the URI is missing or points at
+localhost. Without it, Spring's silent default would write production state to the dev
+database and every log line would still read as success.
 
 ---
 
 ## Reference
 
-### `[agent]`
+Every value below lives under `agent:` in `application.yaml`.
 
-```toml
-[agent]
-mode           = "monitor"      # "monitor" is the only implemented mode
-base_currency  = "EUR"
-date_format    = "%d.%m.%Y"
-timezone       = "Europe/Berlin"
+### `verdict` — what turns a holding into a signal
+
+```yaml
+verdict:
+  sell-profit-pct: 7.0        # up ≥ this % vs avg cost → SELL
+  buy-dip-pct: -10.0          # down ≤ this % vs avg cost → BUY
+  min-abs-gain: 50.0          # ignore a SELL worth less than this
+  sell-realert-up-pct: 0.7
+  sell-realert-down-pct: 0.5
+  buy-realert-up-pct: 1.5
+  buy-realert-down-pct: 3.0
 ```
 
-### `[safety]`
+The re-alert gate is **pure movement, no clock**. After a holding alerts at reading V it
+stays quiet until the reading moves far enough *away* from V — with a separate threshold
+per direction, so you can chase gains while ignoring small pullbacks. "Up" means the P&L
+reading rose; "down" means it fell.
 
-These settings are off-limits to the `/instruct` skill and to automated edits.
-Change them only by hand, deliberately.
+`min-abs-gain` suppresses a small SELL and deliberately does **not** touch a small BUY: a
+€10 gain is noise, a dip worth averaging down into is not.
 
-```toml
-[safety]
-allow_trading       = false    # master gate; the code has no trading path regardless
-require_read_only   = true     # expect sc login --local-read-only
-on_mode_mismatch    = "warn"   # "warn" keeps running with a badge; "abort" stops
-never_auto_login    = true
-allow_manual_logout = true
+### `monitor` — how often it looks
 
-denied_commands = [...]        # checked before allowed_commands; order matters
-allowed_commands = [...]       # read-only sc subcommands the agent may call
+```yaml
+monitor:
+  interval: "1m"
+  snapshot-retention: "90d"
 ```
 
-See [Safety Model](safety.md) for what these gates actually do.
+One-minute polling is deliberate, not a leftover test setting. Cadence decides what the
+rules can *see*, not merely when you hear about it: a cycle only ever knows the price at
+the instant it looks, so a name that spikes and falls back inside the interval leaves no
+trace at all. At thirty minutes an entire intraday round trip can happen between two
+looks.
 
-### `[cli]`
+The cost is broker read volume, which is the large majority of everything the agent does.
 
-```toml
-[cli]
-binary                = "sc"
-timeout_seconds       = 30
-retries               = 2
-retry_backoff_seconds = 3
-portfolio_id          = ""     # blank → CLI default
+### `watch` — the watchlist band
+
+```yaml
+watch:
+  enabled: true
+  up-percent: 5.0
+  down-percent: 3.0
 ```
 
-### `[market_hours]`
+A watched name has no cost basis, so the only thing sayable about it is that it moved.
+Both values gate the change from the **anchor** — the price it last spoke at — not from
+where you first saw it.
 
-The monitor only fires inside this window (Berlin local time). Outside it, each cycle
-exits silently without reading the broker.
+### `market-hours`
 
-```toml
-[market_hours]
-open  = "07:30"
-close = "23:00"
-days  = ["mon", "tue", "wed", "thu", "fri"]
+```yaml
+market-hours:
+  zone: "Europe/Berlin"
+  open: "07:30"
+  close: "23:00"
+  days: [MONDAY, …, FRIDAY]
 ```
 
-### `[monitor]`
+Carried explicitly rather than taken from the host, so a travelling laptop does not
+silently change when the market appears to open.
 
-```toml
-[monitor]
-interval_minutes        = 1     # how often the cron entry fires
-snapshot_retention_days = 90
+### `usage` — retention
 
-[monitor.pnl]
-enabled = true                  # SELL/BUY verdicts on holdings, vs average cost
-
-[monitor.watch]
-enabled  = true                 # price-move alerts on watchlist names
-up_pct   = 5.0                  # price rose ≥ this many percent from the anchor → alert
-down_pct = 5.0                  # price fell ≥ this many percent from the anchor → alert
-
-[monitor.extremes]
-enabled = true                  # 🔺/🔻 new-high/new-low marker on price alerts
+```yaml
+usage:
+  retention: "90d"
 ```
 
-Change `interval_minutes` and re-run `./sc-agent bot monitor start` to apply.
+Applied as a TTL index at startup. Usage events are the only collection that grows
+without bound, so this window is what decides how large the database gets. An existing
+window is retuned with `collMod` rather than recreated, because MongoDB rejects a
+same-named index with different options.
 
-**1 is deliberate here, not a leftover test value.** Cadence decides what the rules
-can *see*, not merely when you hear about it: a cycle only knows the price at the
-instant it looks, so a name that spikes and falls back inside the interval leaves no
-trace at all. At 30 minutes an entire intraday round trip can happen between two
-looks. The cost is broker read volume — four read-only calls per cycle, the large
-majority of everything the agent does (`./sc-agent stats`).
+Alert state, the cycle clock and the lot ledger deliberately have **no** TTL. Expiring
+those corrupts behaviour rather than reclaiming space — re-firing alerts you have seen,
+erasing the timestamp used to detect missed cycles. A test fails the build if one is
+ever added.
 
-Don't confuse it with the thresholds: this is how *often* the agent looks, while
-`[verdict]` and `[monitor.watch]` decide how *far* something must move before it
-speaks.
+### `reports`
 
-The monitor bot runs **three independent rules** over the same snapshot, each with
-its own switch. Turning one off never affects the others; with all off the cycle
-still takes and persists its snapshot, just silently. No gate is defaulted in
-code — a missing `[monitor.pnl]`, `[monitor.watch]` or `[monitor.extremes]` is a
-startup error, not a silent "off".
-
-| | `[monitor.pnl]` | `[monitor.watch]` |
-|---|---|---|
-| Subjects | holdings | watchlist names |
-| Reading is measured from | average cost | the **anchor** price — where it last spoke |
-| The reading | P&L percentage | percentage move since the last alert |
-| Re-alert gate compares against | the reading at the last alert | the price at the last alert |
-| Gate thresholds | `[verdict] *_realert_*_pct` | `up_pct` / `down_pct` |
-| Emits | `SELL` / `BUY` | `WATCH` — no action implied |
-| Alert kind | `sell`, `buy` | `watch` |
-
-A watchlist name carries **one anchor**: the price it last had something to say
-at. There's no cost basis to measure from, so every move is read straight off
-that single anchor — the headline percentage is always "since I last spoke",
-never a cumulative figure since the name was first added. Firing an alert moves
-the anchor to the price it fired at, so speaking up again takes another full
-band of movement from there. That makes it a ratchet rather than a day-move
-filter: two 3% steps in the same direction add up and eventually speak, while a
-name oscillating inside the band stays quiet indefinitely.
-
-A name is anchored *silently* the first time it is seen, so adding one to your
-watchlist never fires immediately — but that first-sighting price is itself an
-anchor, so even the very first alert has a price to measure and show against.
-Removing a name drops its anchor, and re-adding it starts fresh — it is a new
-thing to watch.
-
-**`[monitor.extremes]`** is a third rule, orthogonal to both of the above: it
-tracks the highest and lowest price every held or watched instrument has been
-seen at, and marks a new one on line 1 of a SELL/BUY/WATCH alert — 🔺 right after
-the price for a new high, 🔻 for a new low. It never causes an alert by itself,
-only decorates one that was already going out, so turning it on adds no new
-noise.
-
-**This is not a true all-time high/low.** The broker calls this project reads
-every cycle carry no such field, so what's tracked is real, just bounded by
-when tracking started — the same honesty this project applies everywhere else
-(see [Limitations](limitations.md)). A price is recorded *silently* the first
-time an instrument is seen, same reasoning as the watch anchor: a single
-observation isn't "a new high", it's the only data point there is.
-
-```bash
-./sc-agent monitor --seed-extremes    # one-time, real broker account only
+```yaml
+reports:
+  output-dir: "output"
+  max-news-per-instrument: 2
 ```
 
-Gives new tracking a real starting point instead of cold-starting from
-whatever price it happens to see first: it reads each instrument's longest
-available chart history (`sc broker chart --timeframe max`, otherwise unused
-by this project) and seeds from that. That history is real — Apple's genuinely
-goes back to 2016 — but sparse: a fixed ~120 points regardless of range, so
-`max` samples roughly once a month, one mid-price per point, no intraday
-high/low. A single sharp day between two sampled points would not show up.
-Idempotent — only fills instruments with no record yet, so re-running it, or
-running it after live cycles have already started tracking, never overwrites
-a value backward. One bad ISIN's chart lookup failing does not stop the rest.
+`output-dir` is relative to the working directory, so **start the server from the
+repository root**. Launched from anywhere else it writes beside the real archive rather than
+into it, and `list_reports` finds nothing.
 
-Add `"watch"` to `alerts.<channel>.kinds` to receive these — they are gated per
-channel exactly like `sell`/`buy`/`earnings`.
+`max-news-per-instrument` is enforced when the report is built, not requested of whoever
+did the research. The previous system had the same setting with only a skill instruction
+behind it, so the number in configuration and the number in the brief were unrelated.
 
-### `[verdict]`
+### `chat`
 
-The core rules:
-
-```toml
-[verdict]
-sell_profit_pct            = 7.0   # profit ≥ this % vs avg cost → SELL
-buy_dip_pct                = -10.0 # loss ≤ this % vs avg cost → BUY
-min_abs_gain               = 50.0  # minimum absolute gain (€) for a SELL to fire
-sell_realert_up_pct        = 0.7   # SELL: reading rose ≥ this many pts → re-alert
-sell_realert_down_pct      = 0.5   # SELL: reading fell ≥ this many pts → re-alert
-buy_realert_up_pct         = 1.5   # BUY: reading rose (recovering) ≥ this → re-alert
-buy_realert_down_pct       = 3.0   # BUY: reading fell (deeper dip) ≥ this → re-alert
+```yaml
+chat:
+  enabled: true
+  backend: "claude"
+  model: "claude-haiku-4-5-20251001"
+  redact: true
+  expire-replies-after: "2h"
+  audit: true
+  audit-file: "data/bot-audit.jsonl"
 ```
 
-There is no time-based cooldown. A holding sitting flat never re-alerts; one that
-keeps moving speaks up again once it crosses the threshold for that direction — so a
-climb and a pullback can be gated independently (chase gains, ignore small dips, or
-the reverse).
+`redact` omits euro amounts and share counts from replies, the way alerts are redacted —
+a reply arrives on a lock screen.
 
-### `[alerts]`
+`expire-replies-after` deletes the bot's **own** replies after that long. Three limits,
+all real: your question stays (Telegram lets a bot delete only its own messages), timing
+is approximate (the sweep runs once per poll), and the full exchange remains in the audit
+log while that is on.
 
-```toml
-[alerts]
-enabled = true
-kinds   = ["sell", "buy"]   # default for every channel; override per channel below
+`claude.extra-args` is the tool allow-list passed to `claude -p`. `--allowedTools` is
+variadic and **must stay last** — it swallows every token after it. `Bash` is
+deliberately absent: portfolio figures come from `mcp__scalable__*`, so a chat answer has
+no route to the broker CLI at all.
+
+The server's own tools are named individually rather than allowed by the `mcp__scalable`
+prefix. A prefix grants every tool the server advertises — including
+`end_broker_session`, which ends a session only you can re-establish — so a chat answer
+could have logged you out on its own judgement alone. Adding a new tool now takes a
+deliberate line here, which is the trade being made.
+
+### `broker`, `market`, `notifications`
+
+```yaml
+broker:
+  executable: "sc"
+  timeout: "30s"
+  session-mode-ttl: "5m"
+  fixtures: ""
 ```
 
-#### `[alerts.macos]`
+`fixtures` set to a directory means **no `sc` process is ever created**. That is the
+offline mode.
 
-```toml
-[alerts.macos]
-enabled                   = true
-kinds                     = ["sell", "buy"]
-sender                    = "com.apple.Terminal"
-open_target               = "alerts_md"   # click opens that day's alert log
-prefer_terminal_notifier  = true          # falls back to osascript if not installed
-sound                     = "default"     # "" = silent; try "Ping", "Glass", "Hero"
+```yaml
+market:
+  api-key: "${FINNHUB_API_KEY:}"
+  timeout: "10s"
+  min-request-interval: "1100ms"
 ```
 
-#### `[alerts.telegram]`
+`min-request-interval` is the floor between consecutive market-data requests. An
+earnings pass covers every configured symbol, most needing two calls; unpaced, the
+tail of the pass hits the provider's per-minute cap and those reporters silently
+vanish from the digest.
 
-```toml
-[alerts.telegram]
-enabled         = false          # flip to true after adding credentials to secrets.toml
-kinds           = ["sell"]       # keep volume low; macOS handles BUY-dip
-timeout_seconds = 6
+```yaml
+report:
+  logos-enabled: true
+  logo-url-template: "https://assets.parqet.com/logos/isin/{isin}"
+  logo-cache-dir: "data/logos"
+  logo-timeout: "6s"
+  logo-max-bytes: 262144
 ```
 
-Credentials go in `config/secrets.toml`:
-
-```toml
-[secrets]
-TELEGRAM_BOT_TOKEN = "123456:ABC-DEF"
-TELEGRAM_CHAT_ID   = "123456789"
-```
-
-See [Alerts](alerts.md) for setup instructions.
-
-### `[chat]`
-
-```toml
-[chat]
-enabled                = true
-backend                = "claude"          # "claude" (default) | "ollama" (not wired yet)
-model                  = "claude-haiku-4-5-20251001"
-redact                 = true              # omit euro amounts + share counts in replies
-format                 = "html"            # "html" → bold/links rendered | "plain" → flat text
-header                 = true              # prepend the checked "Mode: … · Model: …" line
-header_cache_seconds   = 300               # re-check the session mode at most this often
-expire_replies_after_seconds = 7200        # >0 → bot deletes its own reply after N seconds (0 = keep)
-audit                  = true              # log every question + answer to data/bot_audit.log
-poll_timeout_seconds   = 30
-answer_timeout_seconds = 120
-reply_timeout_seconds  = 10
-error_backoff_seconds  = 5
-
-[chat.claude]
-command    = "claude"
-extra_args = ["--allowedTools", "Bash", "Read", "Glob", "Grep", "Skill", "WebSearch", "WebFetch"]
-```
-
-See [Telegram bot](bot.md) for the backend model, safety chain, and audit log.
-
-### `[earnings]`
-
-```toml
-[earnings]
-enabled          = true
-times            = ["07:30", "15:15", "22:45"]  # Berlin local — heads-up, pre-US-open, post-US-close
-days             = ["mon", "tue", "wed", "thu", "fri"]   # cron day-of-week; weekends never fire
-tomorrow_from    = "23:45"                # a run at/after this checks TOMORROW's calendar;
-                                          # before it, today's. Every shipped time is before
-                                          # it, so all three runs evaluate today — see
-                                          # Earnings digest
-timeout_seconds  = 8
-min_request_interval_seconds = 1.1       # paces Finnhub calls under its free-tier rate limit
-move_alert_pct   = 0.0                   # only card a move whose |%| ≥ this
-watchlist        = true
-
-[earnings.source]
-base_url      = "https://finnhub.io/api/v1"
-quote_path    = "/quote?symbol={symbol}"
-earnings_path = "/calendar/earnings?from={from_date}&to={to_date}&symbol={symbol}"
-```
-
-Requires a free `FINNHUB_API_KEY` in `config/secrets.toml`. Delivery is gated the
-same way as SELL/BUY — add `"earnings"` to `alerts.<channel>.kinds` to receive it.
-See [Earnings digest](earnings.md).
-
-### `[report]`
-
-```toml
-[report]
-output_dir             = "output"
-filename_format        = "%Y%m%d - Portfolio Brief.html"        # ./sc-agent report portfolio
-market_report_format   = "%Y%m%d - Daily Stock Report.html"     # ./sc-agent report market
-pnl_format             = "%Y%m%d - Realized P&L.html"           # ./sc-agent report pnl
-alerts_dir             = "output/alerts"
-open_in_browser        = true
-watchlist_shown        = true
-max_news_per_holding   = 2         # used by the /portfolio-report skill
-logos_enabled          = true
-logo_url_template      = "https://assets.parqet.com/logos/isin/{isin}"
-logo_timeout_seconds   = 6
-logo_max_bytes         = 262144    # refuse logos larger than 256 KB
-
-[report.market]
-timeout_seconds = 300              # headless Claude run for `report market` — web
-                                    # research takes longer than a chat answer
-extra_args = ["--allowedTools", "Bash", "Read", "Glob", "Grep", "Skill",
-              "WebSearch", "WebFetch", "Write"]
-```
-
-`[report.market]` config is used only by `./sc-agent report market`
-(`scripts/reports/market_report.py`) — see [Commands](commands.md#report).
+Logos are fetched once per instrument, cached on disk, and embedded in the portfolio
+brief as data URIs — the brief is a file and must not depend on a CDN being up to
+render. Fixture runs never fetch; a missing logo is simply omitted, never a broken
+image.
 
 ---
 
 ## Per-holding overrides
 
-Any `[verdict]` key can be overridden for a single ISIN. Add one or more
-`[[instrument]]` blocks at the bottom of `agent.toml`:
-
-```toml
-[[instrument]]
-isin                    = "IE00BK5BQT80"
-name                    = "Vanguard FTSE All-World"
-note                    = "long-term core — high bar to sell"
-verdict.sell_profit_pct = 35.0
-verdict.buy_dip_pct     = -25.0
-
-[[instrument]]
-isin = "US0231351067"
-name = "Amazon"
-mute = true   # still shown in reports, never alerts
-
-[[instrument]]
-isin           = "CA82509L1076"
-name           = "Shopify"
-finance_symbol = "SHOP"   # sc broker holdings/watchlist return no ticker at all,
-                          # so this is the only way the earnings bot checks an instrument
+```yaml
+instruments:
+  - isin: "US0378331005"
+    name: "Apple"
+    finance-symbol: "AAPL"
+    note: "long-term hold — higher bar to sell"
+    verdict-sell-profit-pct: 25.0
+    muted: true
 ```
 
-A `watch.<key>` override does the same for `[monitor.watch]`, for a watchlist name
-whose normal volatility makes the global band too noisy:
+`finance-symbol` is what earnings and quote lookups use — held instruments carry no
+ticker from the broker, so without it there are no earnings at all while everything
+appears to work.
 
-```toml
-[[instrument]]
-isin         = "US0378331005"
-name         = "Apple"
-watch.up_pct = 25.0   # stay silent until it is 25% above the anchor
-```
+`muted: true` silences an instrument entirely, held or watched. It still receives a
+verdict and still appears in reports; the verdict is simply never delivered, and the
+status marks it `muted` so suppression stays distinguishable from calm.
 
-That number always gates the change from the **anchor** — the price Apple last
-alerted at, or the price it was first seen at before any alert has fired. So
-after Apple alerts at €100, the next up-alert needs €125, not some cumulative
-figure since watching started. Never from your cost — a watchlist name has
-none. And overriding one direction leaves the other at the global default: the
-block above still alerts on a 5% *fall*, so set `watch.down_pct` too if you
-want silence both ways.
+**Two things have no per-instrument key**, and saying so beats writing one that binds to
+nothing: watch bands, and re-alert gates. Only `verdict-sell-profit-pct` and
+`verdict-buy-dip-pct` exist per instrument.
 
-Which key applies depends on whether the instrument is **held or watched**. The
-watch rule only ever looks at watchlist names, so for a holding the equivalent
-"don't tell me until it's up 25%" is `verdict.sell_profit_pct = 25.0` instead.
+---
 
-`mute = true` suppresses alerts for an instrument entirely — both rules, held or
-watched. It still appears in every report and still gets a verdict; the verdict is
-just never delivered.
+## After you change something
 
-`finance_symbol` is used only by the [earnings digest](earnings.md), to resolve an
-instrument to a finance-API (Finnhub) symbol.
+Spring binding **silently ignores an unknown key** where the previous TOML loader refused
+it. So restart and verify rather than assuming:
+
+1. Restart the server and confirm it starts.
+2. Call `get_thresholds` and check the value is what you wrote.
+3. Call `get_portfolio_status` and check the verdict changed the way you expected.
+
+A typo will not error. This check is the only thing that catches it.

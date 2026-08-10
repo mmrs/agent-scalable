@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "command": "realized",
+  "currency": "EUR",
+  "trades": [
+    {
+      "tx_id": "tx-0002",
+      "isin": "IE00BK5BQT80",
+      "name": "Vanguard FTSE All-World",
+      "kind": "buy",
+      "when": "2024-03-05",
+      "quantity": 50.0,
+      "amount": -4910.99,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0004",
+      "isin": "IE00BK5BQT80",
+      "name": "Vanguard FTSE All-World",
+      "kind": "buy",
+      "when": "2024-11-12",
+      "quantity": 50.0,
+      "amount": -5620.99,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0005",
+      "isin": "US0378331005",
+      "name": "Apple",
+      "kind": "buy",
+      "when": "2025-01-12",
+      "quantity": 5.0,
+      "amount": -1158.99,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0006",
+      "isin": "US67066G1040",
+      "name": "NVIDIA",
+      "kind": "buy",
+      "when": "2025-02-10",
+      "quantity": 20.0,
+      "amount": -2364.99,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0007",
+      "isin": "US5949181045",
+      "name": "Microsoft",
+      "kind": "buy",
+      "when": "2025-03-14",
+      "quantity": 8.0,
+      "amount": -2163.39,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0008",
+      "isin": "IE00BK5BQT80",
+      "name": "Vanguard FTSE All-World",
+      "kind": "buy",
+      "when": "2025-06-18",
+      "quantity": 40.0,
+      "amount": -5264.99,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0009",
+      "isin": "US22788C1053",
+      "name": "CrowdStrike",
+      "kind": "buy",
+      "when": "2025-09-08",
+      "quantity": 10.0,
+      "amount": -2684.99,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0010",
+      "isin": "US0378331005",
+      "name": "Apple",
+      "kind": "buy",
+      "when": "2025-11-03",
+      "quantity": 7.0,
+      "amount": -1953.29,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0011",
+      "isin": "US67066G1040",
+      "name": "NVIDIA",
+      "kind": "buy",
+      "when": "2026-01-15",
+      "quantity": 20.0,
+      "amount": -3278.99,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0012",
+      "isin": "US4330001060",
+      "name": "Hims & Hers Health",
+      "kind": "buy",
+      "when": "2026-02-20",
+      "quantity": 60.0,
+      "amount": -1605.99,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0013",
+      "isin": "IE00BK5BQT80",
+      "name": "Vanguard FTSE All-World",
+      "kind": "sell",
+      "when": "2026-03-10",
+      "quantity": 20.0,
+      "amount": 2759.01,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0014",
+      "isin": "US22788C1053",
+      "name": "CrowdStrike",
+      "kind": "buy",
+      "when": "2026-04-20",
+      "quantity": 5.0,
+      "amount": -1684.99,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0015",
+      "isin": "NL0010273215",
+      "name": "ASML Holding",
+      "kind": "buy",
+      "when": "2026-05-12",
+      "quantity": 6.0,
+      "amount": -4216.29,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0016",
+      "isin": "US5951121038",
+      "name": "Micron Technology",
+      "kind": "buy",
+      "when": "2026-06-15",
+      "quantity": 10.0,
+      "amount": -1428.99,
+      "currency": "EUR"
+    },
+    {
+      "tx_id": "tx-0018",
+      "isin": "US5951121038",
+      "name": "Micron Technology",
+      "kind": "buy",
+      "when": "2026-07-28",
+      "quantity": 20.0,
+      "amount": -2503.99,
+      "currency": "EUR"
+    }
+  ],
+  "sales": [
+    {
+      "isin": "IE00BK5BQT80",
+      "name": "Vanguard FTSE All-World",
+      "when": "2026-03-10",
+      "quantity": 20.0,
+      "proceeds": 2759.01,
+      "cost": 1964.3959999999997,
+      "gain": 794.6140000000005,
+      "gain_pct": 40.45080523478977
+    }
+  ],
+  "unmatched": [],
+  "total": 794.6140000000005
+}

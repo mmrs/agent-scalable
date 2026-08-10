@@ -1,0 +1,54 @@
+{
+  "sell": {
+    "inputs": {
+      "action": "SELL",
+      "quantity": 27,
+      "price": 101.86,
+      "avg_cost": 89.53,
+      "pnl_pct": 13.77,
+      "pnl_abs": 332.91,
+      "sell_pct": 7.0,
+      "buy_pct": -10.0
+    },
+    "headline": "27 shares, bought around EUR 89.53 — now EUR 101.86, up 13.8% (+332.91 EUR). Past your +7% take-profit line."
+  },
+  "buy": {
+    "inputs": {
+      "action": "BUY",
+      "quantity": 10,
+      "price": 9.87,
+      "avg_cost": 11.28,
+      "pnl_pct": -12.5,
+      "pnl_abs": -14.1,
+      "sell_pct": 7.0,
+      "buy_pct": -10.0
+    },
+    "headline": "10 shares, bought around EUR 11.28 — now EUR 9.87, down 12.5% (-14.10 EUR). Past your -10% dip line — could average down."
+  },
+  "single-share": {
+    "inputs": {
+      "action": "SELL",
+      "quantity": 1,
+      "price": 250.0,
+      "avg_cost": 200.0,
+      "pnl_pct": 25.0,
+      "pnl_abs": 50.0,
+      "sell_pct": 7.0,
+      "buy_pct": -10.0
+    },
+    "headline": "1 share, bought around EUR 200.00 — now EUR 250.00, up 25.0% (+50.00 EUR). Past your +7% take-profit line."
+  },
+  "no-cost-basis": {
+    "inputs": {
+      "action": "HOLD",
+      "quantity": 5,
+      "price": 12.34,
+      "avg_cost": null,
+      "pnl_pct": null,
+      "pnl_abs": null,
+      "sell_pct": 7.0,
+      "buy_pct": -10.0
+    },
+    "headline": "5 shares at EUR 12.34 — no cost basis reported."
+  }
+}

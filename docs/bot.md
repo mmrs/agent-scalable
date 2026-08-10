@@ -10,7 +10,7 @@ You → Telegram → sc-agent bot → backend (Claude Code headless in this repo
 It answers portfolio questions — *"how am I doing?"*, *"why are you telling me to
 sell Apple?"*, *"what's closest to triggering?"* — the same ground the
 [`/portfolio`](../.claude/skills/portfolio/SKILL.md) skill covers. Every number
-comes from `./sc-agent`; the bot computes nothing itself.
+comes from the server's own tools; the bot computes nothing itself.
 
 ---
 
@@ -29,8 +29,8 @@ There is nothing to re-implement, and no way for the bot to place an order.
 - **Easy to swap.** Change `chat.model` to use a different model, or
   `chat.backend` to use a different brain, with no code change.
 - **Ollama (future).** A free, local `ollama` backend is stubbed in
-  `scripts/chat/chat_backends.py`. It refuses to answer until it has a read-only tool
-  loop, because a local model with no access to `./sc-agent` would have to invent
+  ``ClaudeBackend``. It refuses to answer until it has a read-only tool
+  loop, because a local model with no access to the portfolio tools would have to invent
   numbers — which [rule 3](safety.md) forbids.
 
 ---
@@ -41,7 +41,7 @@ The bot widens the surface — a remote question now reaches a process that can 
 a real brokerage account — so it is deliberately locked down:
 
 1. **One sender.** It answers **only** the `TELEGRAM_CHAT_ID` in
-   `config/secrets.toml` and silently ignores every other chat. A bot token is a
+   ``secret/prod.yaml`` and silently ignores every other chat. A bot token is a
    bearer secret; anyone who finds the bot can message it, so this allow-list is
    the primary lock.
 2. **Read-only, proven.** With the Claude backend the child `claude -p` is real
@@ -78,11 +78,11 @@ the answer:
   is what this agent does with that access — `MONITOR`, i.e. it reads and
   suggests and cannot place an order. See [Modes](safety.md).
 - **The header is built by the bot, not the model.** The session mode comes from
-  `mode.detect()` — the same check `./sc-agent status` prints — so it is a
+  the session-mode detector — the same check `get_session_status` reports — so it is a
   *checked* badge, never an assumed one. A session that cannot be confirmed reads
   `UNKNOWN ⚠️` — the ⚠️ alone, because the explanation is a standing condition
   and repeating it on every reply doubles the header to say nothing new; run
-  `./sc-agent status` for the sentence. A fixture run adds
+  `get_session_status` for the sentence. A fixture run adds
   `🧪 Data: fixtures — not live`. The model is told not to write its own mode
   line, and one written anyway is stripped, so the badge can never contradict
   itself. To keep a burst of questions from re-running `sc whoami` each time, the
@@ -90,7 +90,7 @@ the answer:
 - **The model name** is the configured `chat.model`, shortened for a phone
   (`claude-haiku-4-5-20251001` → `Haiku 4.5`). A non-Claude model id is shown
   exactly as configured.
-- **Markup.** Replies go out as Telegram HTML. `scripts/chat/telegram_format.py`
+- **Markup.** Replies go out as Telegram HTML. ``TelegramMarkup``
   translates the Markdown the model writes — `**bold**`, `` `code` ``, links,
   bullets, headings — into the tags Telegram renders, escaping everything else so
   a stray `<` in an answer stays text. If Telegram ever refuses the markup, the
@@ -98,7 +98,7 @@ the answer:
   bug must not cost you the answer. Set `chat.format = "plain"` to skip the
   markup entirely.
 - **Emoji** are the model's, guided by the standing prompt in
-  `scripts/chat/chat_backends.py`: at most one per line, and only where it carries
+  ``ClaudeBackend``: at most one per line, and only where it carries
   meaning (🔴 SELL, 🟢 BUY, ⚪ HOLD, 📈/📉 moves, ⚠️ risk or a muted rule,
   📅 dates, 📰 news, 💡 takeaway). They match the vocabulary the
   [alerts](alerts.md) already use, so both halves of the chat read alike.
@@ -134,14 +134,14 @@ honest caveats:
   cached copy until it syncs, and notification previews the OS already recorded
   are untouched. Good against someone picking up your phone later; not a shred.
 - **Your own copies survive.** The full question and answer remain in
-  `data/bot_audit.log` while `chat.audit = true`. Turn that off too if the chat
+  `data/bot-audit.jsonl` while `chat.audit = true`. Turn that off too if the chat
   is the only copy you want.
 
 ---
 
 ## Audit log
 
-Every message is recorded to `data/bot_audit.log`, one JSON object per line
+Every message is recorded to `data/bot-audit.jsonl`, one JSON object per line
 (JSONL) — the ground-truth trail for review, separate from the operational
 `data/bot.log` (which only carries short status lines). Each record holds the
 **full** question and answer, never truncated:
@@ -175,8 +175,8 @@ errors, and non-Claude backends simply omit it.
 Sum a day's output tokens, or total cost, straight from the log:
 
 ```bash
-jq -s 'map(.usage.tokens_out // 0) | add' data/bot_audit.log   # total output tokens
-jq -s 'map(.usage.cost_usd  // 0) | add' data/bot_audit.log    # total $ (subscription: ~0)
+jq -s 'map(.usage.tokens_out // 0) | add' data/bot-audit.jsonl   # total output tokens
+jq -s 'map(.usage.cost_usd  // 0) | add' data/bot-audit.jsonl    # total $ (subscription: ~0)
 ```
 
 On a subscription login `cost_usd` is typically `0` (the run is covered by your
@@ -195,10 +195,10 @@ for watching how much of your plan the bot is using.
 ## Setup
 
 1. You already have `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` in
-   `config/secrets.toml` (the same ones alerts use — see [Alerts](alerts.md)).
+   ``secret/prod.yaml`` (the same ones alerts use — see [Alerts](alerts.md)).
 2. Make sure the `claude` CLI is installed, on `PATH`, and logged in with your
    subscription.
-3. Turn the bot on in `config/agent.toml`:
+3. Turn the bot on in ``application.yaml``:
 
    ```toml
    [chat]
@@ -211,19 +211,19 @@ for watching how much of your plan the bot is using.
 4. Run it:
 
    ```bash
-   ./sc-agent chat                    # foreground; Ctrl-C to stop
-   ./sc-agent bot telegram start      # background service (nohup + pidfile,
-   ./sc-agent bot telegram stop       # same on macOS and Linux/WSL)
-   ./sc-agent bot telegram status
+   the chat bridge                    # foreground; Ctrl-C to stop
+   starting the server      # background service (nohup + pidfile,
+   The bridge starts and stops with the server; there is no separate process to
+   manage. `get_background_status` reports whether it is running and why.
    ```
 
-   Logs: `tail -f data/chat.log`. See every bot at once with `./sc-agent bot`.
+   Logs: the server's own output. `get_background_status` reports every part at once.
 
 If a question needs headless permission flags for read-only tools to run
 unattended, add them to `chat.claude.extra_args` — no code change. Keep the
 block-trading hook in place; it denies trades regardless of permission mode.
 
-The standing prompt in `scripts/chat/chat_backends.py` also fixes two failure modes
+The standing prompt in ``ClaudeBackend`` also fixes two failure modes
 worth knowing about, because both produced a useless reply in practice:
 
 - **Routing.** *"What's happening with X"* is the `research` skill, not
@@ -244,4 +244,4 @@ worth knowing about, because both produced a useless reply in practice:
 - **Ignores strangers.** Message the bot from a different Telegram account → no
   reply; the log records the rejected chat id.
 - **Answers the real thing.** *"how am I doing?"* returns a concise, redacted
-  answer that states the session/agent mode and matches `./sc-agent status`.
+  answer that states the session and agent mode, and matches `get_session_status`.

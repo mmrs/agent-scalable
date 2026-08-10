@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "scalable": {
+      "type": "http",
+      "url": "http://127.0.0.1:8721/mcp",
+      "headers": {
+        "Authorization": "Bearer ${AGENT_TOKEN}"
+      }
+    }
+  }
+}

@@ -1,0 +1,274 @@
+{
+  "cases": {
+    "empty": {
+      "input": "",
+      "html": "",
+      "plain": "",
+      "stripped": "",
+      "html_to_plain": ""
+    },
+    "plain": {
+      "input": "Nothing changed today.",
+      "html": "Nothing changed today.",
+      "plain": "Nothing changed today.",
+      "stripped": "Nothing changed today.",
+      "html_to_plain": "Nothing changed today."
+    },
+    "bold": {
+      "input": "**SELL** Alphabet at **+13.8%**",
+      "html": "<b>SELL</b> Alphabet at <b>+13.8%</b>",
+      "plain": "SELL Alphabet at +13.8%",
+      "stripped": "**SELL** Alphabet at **+13.8%**",
+      "html_to_plain": "SELL Alphabet at +13.8%"
+    },
+    "bold-underscore": {
+      "input": "__SELL__ Alphabet",
+      "html": "<b>SELL</b> Alphabet",
+      "plain": "SELL Alphabet",
+      "stripped": "__SELL__ Alphabet",
+      "html_to_plain": "SELL Alphabet"
+    },
+    "italic-star": {
+      "input": "That was *unexpected*.",
+      "html": "That was <i>unexpected</i>.",
+      "plain": "That was unexpected.",
+      "stripped": "That was *unexpected*.",
+      "html_to_plain": "That was unexpected."
+    },
+    "italic-underscore": {
+      "input": "That was _unexpected_.",
+      "html": "That was <i>unexpected</i>.",
+      "plain": "That was unexpected.",
+      "stripped": "That was _unexpected_.",
+      "html_to_plain": "That was unexpected."
+    },
+    "not-italic-midword": {
+      "input": "the file is agent_config_file and stays",
+      "html": "the file is agent_config_file and stays",
+      "plain": "the file is agent_config_file and stays",
+      "stripped": "the file is agent_config_file and stays",
+      "html_to_plain": "the file is agent_config_file and stays"
+    },
+    "bullets": {
+      "input": "- 🔴 SELL Alphabet\n- 🟢 BUY Intel\n* ⚪ HOLD IBM",
+      "html": "• 🔴 SELL Alphabet\n• 🟢 BUY Intel\n• ⚪ HOLD IBM",
+      "plain": "• 🔴 SELL Alphabet\n• 🟢 BUY Intel\n• ⚪ HOLD IBM",
+      "stripped": "- 🔴 SELL Alphabet\n- 🟢 BUY Intel\n* ⚪ HOLD IBM",
+      "html_to_plain": "• 🔴 SELL Alphabet\n• 🟢 BUY Intel\n• ⚪ HOLD IBM"
+    },
+    "bullet-not-emphasis": {
+      "input": "* one\n* two",
+      "html": "• one\n• two",
+      "plain": "• one\n• two",
+      "stripped": "* one\n* two",
+      "html_to_plain": "• one\n• two"
+    },
+    "nested-bullets": {
+      "input": "- top\n  - nested\n    - deeper",
+      "html": "• top\n  • nested\n    • deeper",
+      "plain": "• top\n  • nested\n    • deeper",
+      "stripped": "- top\n  - nested\n    - deeper",
+      "html_to_plain": "• top\n  • nested\n    • deeper"
+    },
+    "heading": {
+      "input": "## Portfolio\nAll quiet.",
+      "html": "<b>Portfolio</b>\nAll quiet.",
+      "plain": "Portfolio\nAll quiet.",
+      "stripped": "## Portfolio\nAll quiet.",
+      "html_to_plain": "Portfolio\nAll quiet."
+    },
+    "heading-with-bold": {
+      "input": "### **SELL** candidates\nnone",
+      "html": "<b>SELL candidates</b>\nnone",
+      "plain": "SELL candidates\nnone",
+      "stripped": "### **SELL** candidates\nnone",
+      "html_to_plain": "SELL candidates\nnone"
+    },
+    "heading-marker-only": {
+      "input": "###\nbody",
+      "html": "<b>body</b>",
+      "plain": "body",
+      "stripped": "###\nbody",
+      "html_to_plain": "body"
+    },
+    "link": {
+      "input": "See [the filing](https://sec.gov/x?a=1) for detail.",
+      "html": "See <a href=\"https://sec.gov/x?a=1\">the filing</a> for detail.",
+      "plain": "See the filing (https://sec.gov/x?a=1) for detail.",
+      "stripped": "See [the filing](https://sec.gov/x?a=1) for detail.",
+      "html_to_plain": "See the filing (https://sec.gov/x?a=1) for detail."
+    },
+    "link-with-quote": {
+      "input": "See [it](https://example.com/q?s=\"a b\") now.",
+      "html": "See [it](https://example.com/q?s=\"a b\") now.",
+      "plain": "See [it](https://example.com/q?s=\"a b\") now.",
+      "stripped": "See [it](https://example.com/q?s=\"a b\") now.",
+      "html_to_plain": "See [it](https://example.com/q?s=\"a b\") now."
+    },
+    "bare-url": {
+      "input": "https://finance.example.com/quote/GOOGL",
+      "html": "https://finance.example.com/quote/GOOGL",
+      "plain": "https://finance.example.com/quote/GOOGL",
+      "stripped": "https://finance.example.com/quote/GOOGL",
+      "html_to_plain": "https://finance.example.com/quote/GOOGL"
+    },
+    "inline-code": {
+      "input": "Run `./sc-agent status` first.",
+      "html": "Run <code>./sc-agent status</code> first.",
+      "plain": "Run ./sc-agent status first.",
+      "stripped": "Run `./sc-agent status` first.",
+      "html_to_plain": "Run ./sc-agent status first."
+    },
+    "fence": {
+      "input": "```bash\n./sc-agent status\n```",
+      "html": "<pre>./sc-agent status</pre>",
+      "plain": "./sc-agent status",
+      "stripped": "```bash\n./sc-agent status\n```",
+      "html_to_plain": "./sc-agent status"
+    },
+    "fence-no-language": {
+      "input": "```\nplain block\n```",
+      "html": "<pre>plain block</pre>",
+      "plain": "plain block",
+      "stripped": "```\nplain block\n```",
+      "html_to_plain": "plain block"
+    },
+    "code-with-markup": {
+      "input": "`a <b> & *c*`",
+      "html": "<code>a &lt;b&gt; &amp; *c*</code>",
+      "plain": "a <b> & c",
+      "stripped": "`a <b> & *c*`",
+      "html_to_plain": "a <b> & *c*"
+    },
+    "angle-brackets": {
+      "input": "5 < 7 and 9 > 3 & that's all",
+      "html": "5 &lt; 7 and 9 &gt; 3 &amp; that's all",
+      "plain": "5 < 7 and 9 > 3 & that's all",
+      "stripped": "5 < 7 and 9 > 3 & that's all",
+      "html_to_plain": "5 < 7 and 9 > 3 & that's all"
+    },
+    "ampersand-entity": {
+      "input": "AT&amp;T and AT&T",
+      "html": "AT&amp;amp;T and AT&amp;T",
+      "plain": "AT&amp;T and AT&T",
+      "stripped": "AT&amp;T and AT&T",
+      "html_to_plain": "AT&amp;T and AT&T"
+    },
+    "quote": {
+      "input": "> a quoted line\n> and another",
+      "html": "&gt; a quoted line\n&gt; and another",
+      "plain": "a quoted line\nand another",
+      "stripped": "> a quoted line\n> and another",
+      "html_to_plain": "> a quoted line\n> and another"
+    },
+    "horizontal-rule": {
+      "input": "before\n\n---\n\nafter",
+      "html": "before\n\nafter",
+      "plain": "before\n\n---\n\nafter",
+      "stripped": "before\n\n---\n\nafter",
+      "html_to_plain": "before\n\nafter"
+    },
+    "dollar-amount": {
+      "input": "Cost basis $1,234.56 — up $12",
+      "html": "Cost basis $1,234.56 — up $12",
+      "plain": "Cost basis $1,234.56 — up $12",
+      "stripped": "Cost basis $1,234.56 — up $12",
+      "html_to_plain": "Cost basis $1,234.56 — up $12"
+    },
+    "euro-amount": {
+      "input": "Gain of €332.91 on 27 shares",
+      "html": "Gain of €332.91 on 27 shares",
+      "plain": "Gain of €332.91 on 27 shares",
+      "stripped": "Gain of €332.91 on 27 shares",
+      "html_to_plain": "Gain of €332.91 on 27 shares"
+    },
+    "backreference-hazard": {
+      "input": "replacement $1 and \\1 must survive",
+      "html": "replacement $1 and \\1 must survive",
+      "plain": "replacement $1 and \\1 must survive",
+      "stripped": "replacement $1 and \\1 must survive",
+      "html_to_plain": "replacement $1 and \\1 must survive"
+    },
+    "blank-line-runs": {
+      "input": "one\n\n\n\ntwo\n\n\n\n\nthree",
+      "html": "one\n\ntwo\n\nthree",
+      "plain": "one\n\ntwo\n\nthree",
+      "stripped": "one\n\n\n\ntwo\n\n\n\n\nthree",
+      "html_to_plain": "one\n\ntwo\n\nthree"
+    },
+    "trailing-spaces": {
+      "input": "one   \ntwo\t\nthree",
+      "html": "one\ntwo\nthree",
+      "plain": "one\ntwo\nthree",
+      "stripped": "one   \ntwo\t\nthree",
+      "html_to_plain": "one\ntwo\nthree"
+    },
+    "mode-badge-leading": {
+      "input": "READ-ONLY ✅\n\n🔴 SELL Alphabet",
+      "html": "READ-ONLY ✅\n\n🔴 SELL Alphabet",
+      "plain": "READ-ONLY ✅\n\n🔴 SELL Alphabet",
+      "stripped": "🔴 SELL Alphabet",
+      "html_to_plain": "READ-ONLY ✅\n\n🔴 SELL Alphabet"
+    },
+    "mode-badge-decorated": {
+      "input": "🔐 Session: READ-ONLY · 🤖 Agent: MONITOR\n\nAll quiet.",
+      "html": "🔐 Session: READ-ONLY · 🤖 Agent: MONITOR\n\nAll quiet.",
+      "plain": "🔐 Session: READ-ONLY · 🤖 Agent: MONITOR\n\nAll quiet.",
+      "stripped": "All quiet.",
+      "html_to_plain": "🔐 Session: READ-ONLY · 🤖 Agent: MONITOR\n\nAll quiet."
+    },
+    "mode-badge-not-a-badge": {
+      "input": "Monitor means the agent only suggests; it never trades.",
+      "html": "Monitor means the agent only suggests; it never trades.",
+      "plain": "Monitor means the agent only suggests; it never trades.",
+      "stripped": "Monitor means the agent only suggests; it never trades.",
+      "html_to_plain": "Monitor means the agent only suggests; it never trades."
+    },
+    "mode-badge-unknown": {
+      "input": "unknown\n\nCould not check.",
+      "html": "unknown\n\nCould not check.",
+      "plain": "unknown\n\nCould not check.",
+      "stripped": "Could not check.",
+      "html_to_plain": "unknown\n\nCould not check."
+    },
+    "emoji-led-lines": {
+      "input": "🔴 SELL Alphabet **+13.8%**\n📉 down 2.1% today\n💡 take the gain",
+      "html": "🔴 SELL Alphabet <b>+13.8%</b>\n📉 down 2.1% today\n💡 take the gain",
+      "plain": "🔴 SELL Alphabet +13.8%\n📉 down 2.1% today\n💡 take the gain",
+      "stripped": "🔴 SELL Alphabet **+13.8%**\n📉 down 2.1% today\n💡 take the gain",
+      "html_to_plain": "🔴 SELL Alphabet +13.8%\n📉 down 2.1% today\n💡 take the gain"
+    },
+    "long-answer": {
+      "input": "- 📈 line 0 with **bold** and a [link](https://e.com/0)\n- 📈 line 1 with **bold** and a [link](https://e.com/1)\n- 📈 line 2 with **bold** and a [link](https://e.com/2)\n- 📈 line 3 with **bold** and a [link](https://e.com/3)\n- 📈 line 4 with **bold** and a [link](https://e.com/4)\n- 📈 line 5 with **bold** and a [link](https://e.com/5)\n- 📈 line 6 with **bold** and a [link](https://e.com/6)\n- 📈 line 7 with **bold** and a [link](https://e.com/7)\n- 📈 line 8 with **bold** and a [link](https://e.com/8)\n- 📈 line 9 with **bold** and a [link](https://e.com/9)\n- 📈 line 10 with **bold** and a [link](https://e.com/10)\n- 📈 line 11 with **bold** and a [link](https://e.com/11)\n- 📈 line 12 with **bold** and a [link](https://e.com/12)\n- 📈 line 13 with **bold** and a [link](https://e.com/13)\n- 📈 line 14 with **bold** and a [link](https://e.com/14)\n- 📈 line 15 with **bold** and a [link](https://e.com/15)\n- 📈 line 16 with **bold** and a [link](https://e.com/16)\n- 📈 line 17 with **bold** and a [link](https://e.com/17)\n- 📈 line 18 with **bold** and a [link](https://e.com/18)\n- 📈 line 19 with **bold** and a [link](https://e.com/19)\n- 📈 line 20 with **bold** and a [link](https://e.com/20)\n- 📈 line 21 with **bold** and a [link](https://e.com/21)\n- 📈 line 22 with **bold** and a [link](https://e.com/22)\n- 📈 line 23 with **bold** and a [link](https://e.com/23)\n- 📈 line 24 with **bold** and a [link](https://e.com/24)\n- 📈 line 25 with **bold** and a [link](https://e.com/25)\n- 📈 line 26 with **bold** and a [link](https://e.com/26)\n- 📈 line 27 with **bold** and a [link](https://e.com/27)\n- 📈 line 28 with **bold** and a [link](https://e.com/28)\n- 📈 line 29 with **bold** and a [link](https://e.com/29)\n- 📈 line 30 with **bold** and a [link](https://e.com/30)\n- 📈 line 31 with **bold** and a [link](https://e.com/31)\n- 📈 line 32 with **bold** and a [link](https://e.com/32)\n- 📈 line 33 with **bold** and a [link](https://e.com/33)\n- 📈 line 34 with **bold** and a [link](https://e.com/34)\n- 📈 line 35 with **bold** and a [link](https://e.com/35)\n- 📈 line 36 with **bold** and a [link](https://e.com/36)\n- 📈 line 37 with **bold** and a [link](https://e.com/37)\n- 📈 line 38 with **bold** and a [link](https://e.com/38)\n- 📈 line 39 with **bold** and a [link](https://e.com/39)\n- 📈 line 40 with **bold** and a [link](https://e.com/40)\n- 📈 line 41 with **bold** and a [link](https://e.com/41)\n- 📈 line 42 with **bold** and a [link](https://e.com/42)\n- 📈 line 43 with **bold** and a [link](https://e.com/43)\n- 📈 line 44 with **bold** and a [link](https://e.com/44)\n- 📈 line 45 with **bold** and a [link](https://e.com/45)\n- 📈 line 46 with **bold** and a [link](https://e.com/46)\n- 📈 line 47 with **bold** and a [link](https://e.com/47)\n- 📈 line 48 with **bold** and a [link](https://e.com/48)\n- 📈 line 49 with **bold** and a [link](https://e.com/49)\n- 📈 line 50 with **bold** and a [link](https://e.com/50)\n- 📈 line 51 with **bold** and a [link](https://e.com/51)\n- 📈 line 52 with **bold** and a [link](https://e.com/52)\n- 📈 line 53 with **bold** and a [link](https://e.com/53)\n- 📈 line 54 with **bold** and a [link](https://e.com/54)\n- 📈 line 55 with **bold** and a [link](https://e.com/55)\n- 📈 line 56 with **bold** and a [link](https://e.com/56)\n- 📈 line 57 with **bold** and a [link](https://e.com/57)\n- 📈 line 58 with **bold** and a [link](https://e.com/58)\n- 📈 line 59 with **bold** and a [link](https://e.com/59)",
+      "html": "• 📈 line 0 with <b>bold</b> and a <a href=\"https://e.com/0\">link</a>\n• 📈 line 1 with <b>bold</b> and a <a href=\"https://e.com/1\">link</a>\n• 📈 line 2 with <b>bold</b> and a <a href=\"https://e.com/2\">link</a>\n• 📈 line 3 with <b>bold</b> and a <a href=\"https://e.com/3\">link</a>\n• 📈 line 4 with <b>bold</b> and a <a href=\"https://e.com/4\">link</a>\n• 📈 line 5 with <b>bold</b> and a <a href=\"https://e.com/5\">link</a>\n• 📈 line 6 with <b>bold</b> and a <a href=\"https://e.com/6\">link</a>\n• 📈 line 7 with <b>bold</b> and a <a href=\"https://e.com/7\">link</a>\n• 📈 line 8 with <b>bold</b> and a <a href=\"https://e.com/8\">link</a>\n• 📈 line 9 with <b>bold</b> and a <a href=\"https://e.com/9\">link</a>\n• 📈 line 10 with <b>bold</b> and a <a href=\"https://e.com/10\">link</a>\n• 📈 line 11 with <b>bold</b> and a <a href=\"https://e.com/11\">link</a>\n• 📈 line 12 with <b>bold</b> and a <a href=\"https://e.com/12\">link</a>\n• 📈 line 13 with <b>bold</b> and a <a href=\"https://e.com/13\">link</a>\n• 📈 line 14 with <b>bold</b> and a <a href=\"https://e.com/14\">link</a>\n• 📈 line 15 with <b>bold</b> and a <a href=\"https://e.com/15\">link</a>\n• 📈 line 16 with <b>bold</b> and a <a href=\"https://e.com/16\">link</a>\n• 📈 line 17 with <b>bold</b> and a <a href=\"https://e.com/17\">link</a>\n• 📈 line 18 with <b>bold</b> and a <a href=\"https://e.com/18\">link</a>\n• 📈 line 19 with <b>bold</b> and a <a href=\"https://e.com/19\">link</a>\n• 📈 line 20 with <b>bold</b> and a <a href=\"https://e.com/20\">link</a>\n• 📈 line 21 with <b>bold</b> and a <a href=\"https://e.com/21\">link</a>\n• 📈 line 22 with <b>bold</b> and a <a href=\"https://e.com/22\">link</a>\n• 📈 line 23 with <b>bold</b> and a <a href=\"https://e.com/23\">link</a>\n• 📈 line 24 with <b>bold</b> and a <a href=\"https://e.com/24\">link</a>\n• 📈 line 25 with <b>bold</b> and a <a href=\"https://e.com/25\">link</a>\n• 📈 line 26 with <b>bold</b> and a <a href=\"https://e.com/26\">link</a>\n• 📈 line 27 with <b>bold</b> and a <a href=\"https://e.com/27\">link</a>\n• 📈 line 28 with <b>bold</b> and a <a href=\"https://e.com/28\">link</a>\n• 📈 line 29 with <b>bold</b> and a <a href=\"https://e.com/29\">link</a>\n• 📈 line 30 with <b>bold</b> and a <a href=\"https://e.com/30\">link</a>\n• 📈 line 31 with <b>bold</b> and a <a href=\"https://e.com/31\">link</a>\n• 📈 line 32 with <b>bold</b> and a <a href=\"https://e.com/32\">link</a>\n• 📈 line 33 with <b>bold</b> and a <a href=\"https://e.com/33\">link</a>\n• 📈 line 34 with <b>bold</b> and a <a href=\"https://e.com/34\">link</a>\n• 📈 line 35 with <b>bold</b> and a <a href=\"https://e.com/35\">link</a>\n• 📈 line 36 with <b>bold</b> and a <a href=\"https://e.com/36\">link</a>\n• 📈 line 37 with <b>bold</b> and a <a href=\"https://e.com/37\">link</a>\n• 📈 line 38 with <b>bold</b> and a <a href=\"https://e.com/38\">link</a>\n• 📈 line 39 with <b>bold</b> and a <a href=\"https://e.com/39\">link</a>\n• 📈 line 40 with <b>bold</b> and a <a href=\"https://e.com/40\">link</a>\n• 📈 line 41 with <b>bold</b> and a <a href=\"https://e.com/41\">link</a>\n• 📈 line 42 with <b>bold</b> and a <a href=\"https://e.com/42\">link</a>\n• 📈 line 43 with <b>bold</b> and a <a href=\"https://e.com/43\">link</a>\n• 📈 line 44 with <b>bold</b> and a <a href=\"https://e.com/44\">link</a>\n• 📈 line 45 with <b>bold</b> and a <a href=\"https://e.com/45\">link</a>\n• 📈 line 46 with <b>bold</b> and a <a href=\"https://e.com/46\">link</a>\n• 📈 line 47 with <b>bold</b> and a <a href=\"https://e.com/47\">link</a>\n• 📈 line 48 with <b>bold</b> and a <a href=\"https://e.com/48\">link</a>\n• 📈 line 49 with <b>bold</b> and a <a href=\"https://e.com/49\">link</a>\n• 📈 line 50 with <b>bold</b> and a <a href=\"https://e.com/50\">link</a>\n• 📈 line 51 with <b>bold</b> and a <a href=\"https://e.com/51\">link</a>\n• 📈 line 52 with <b>bold</b> and a <a href=\"https://e.com/52\">link</a>\n• 📈 line 53 with <b>bold</b> and a <a href=\"https://e.com/53\">link</a>\n• 📈 line 54 with <b>bold</b> and a <a href=\"https://e.com/54\">link</a>\n• 📈 line 55 with <b>bold</b> and a <a href=\"https://e.com/55\">link</a>\n• 📈 line 56 with <b>bold</b> and a <a href=\"https://e.com/56\">link</a>\n• 📈 line 57 with <b>bold</b> and a <a href=\"https://e.com/57\">link</a>\n• 📈 line 58 with <b>bold</b> and a <a href=\"https://e.com/58\">link</a>\n• 📈 line 59 with <b>bold</b> and a <a href=\"https://e.com/59\">link</a>",
+      "plain": "• 📈 line 0 with bold and a link (https://e.com/0)\n• 📈 line 1 with bold and a link (https://e.com/1)\n• 📈 line 2 with bold and a link (https://e.com/2)\n• 📈 line 3 with bold and a link (https://e.com/3)\n• 📈 line 4 with bold and a link (https://e.com/4)\n• 📈 line 5 with bold and a link (https://e.com/5)\n• 📈 line 6 with bold and a link (https://e.com/6)\n• 📈 line 7 with bold and a link (https://e.com/7)\n• 📈 line 8 with bold and a link (https://e.com/8)\n• 📈 line 9 with bold and a link (https://e.com/9)\n• 📈 line 10 with bold and a link (https://e.com/10)\n• 📈 line 11 with bold and a link (https://e.com/11)\n• 📈 line 12 with bold and a link (https://e.com/12)\n• 📈 line 13 with bold and a link (https://e.com/13)\n• 📈 line 14 with bold and a link (https://e.com/14)\n• 📈 line 15 with bold and a link (https://e.com/15)\n• 📈 line 16 with bold and a link (https://e.com/16)\n• 📈 line 17 with bold and a link (https://e.com/17)\n• 📈 line 18 with bold and a link (https://e.com/18)\n• 📈 line 19 with bold and a link (https://e.com/19)\n• 📈 line 20 with bold and a link (https://e.com/20)\n• 📈 line 21 with bold and a link (https://e.com/21)\n• 📈 line 22 with bold and a link (https://e.com/22)\n• 📈 line 23 with bold and a link (https://e.com/23)\n• 📈 line 24 with bold and a link (https://e.com/24)\n• 📈 line 25 with bold and a link (https://e.com/25)\n• 📈 line 26 with bold and a link (https://e.com/26)\n• 📈 line 27 with bold and a link (https://e.com/27)\n• 📈 line 28 with bold and a link (https://e.com/28)\n• 📈 line 29 with bold and a link (https://e.com/29)\n• 📈 line 30 with bold and a link (https://e.com/30)\n• 📈 line 31 with bold and a link (https://e.com/31)\n• 📈 line 32 with bold and a link (https://e.com/32)\n• 📈 line 33 with bold and a link (https://e.com/33)\n• 📈 line 34 with bold and a link (https://e.com/34)\n• 📈 line 35 with bold and a link (https://e.com/35)\n• 📈 line 36 with bold and a link (https://e.com/36)\n• 📈 line 37 with bold and a link (https://e.com/37)\n• 📈 line 38 with bold and a link (https://e.com/38)\n• 📈 line 39 with bold and a link (https://e.com/39)\n• 📈 line 40 with bold and a link (https://e.com/40)\n• 📈 line 41 with bold and a link (https://e.com/41)\n• 📈 line 42 with bold and a link (https://e.com/42)\n• 📈 line 43 with bold and a link (https://e.com/43)\n• 📈 line 44 with bold and a link (https://e.com/44)\n• 📈 line 45 with bold and a link (https://e.com/45)\n• 📈 line 46 with bold and a link (https://e.com/46)\n• 📈 line 47 with bold and a link (https://e.com/47)\n• 📈 line 48 with bold and a link (https://e.com/48)\n• 📈 line 49 with bold and a link (https://e.com/49)\n• 📈 line 50 with bold and a link (https://e.com/50)\n• 📈 line 51 with bold and a link (https://e.com/51)\n• 📈 line 52 with bold and a link (https://e.com/52)\n• 📈 line 53 with bold and a link (https://e.com/53)\n• 📈 line 54 with bold and a link (https://e.com/54)\n• 📈 line 55 with bold and a link (https://e.com/55)\n• 📈 line 56 with bold and a link (https://e.com/56)\n• 📈 line 57 with bold and a link (https://e.com/57)\n• 📈 line 58 with bold and a link (https://e.com/58)\n• 📈 line 59 with bold and a link (https://e.com/59)",
+      "stripped": "- 📈 line 0 with **bold** and a [link](https://e.com/0)\n- 📈 line 1 with **bold** and a [link](https://e.com/1)\n- 📈 line 2 with **bold** and a [link](https://e.com/2)\n- 📈 line 3 with **bold** and a [link](https://e.com/3)\n- 📈 line 4 with **bold** and a [link](https://e.com/4)\n- 📈 line 5 with **bold** and a [link](https://e.com/5)\n- 📈 line 6 with **bold** and a [link](https://e.com/6)\n- 📈 line 7 with **bold** and a [link](https://e.com/7)\n- 📈 line 8 with **bold** and a [link](https://e.com/8)\n- 📈 line 9 with **bold** and a [link](https://e.com/9)\n- 📈 line 10 with **bold** and a [link](https://e.com/10)\n- 📈 line 11 with **bold** and a [link](https://e.com/11)\n- 📈 line 12 with **bold** and a [link](https://e.com/12)\n- 📈 line 13 with **bold** and a [link](https://e.com/13)\n- 📈 line 14 with **bold** and a [link](https://e.com/14)\n- 📈 line 15 with **bold** and a [link](https://e.com/15)\n- 📈 line 16 with **bold** and a [link](https://e.com/16)\n- 📈 line 17 with **bold** and a [link](https://e.com/17)\n- 📈 line 18 with **bold** and a [link](https://e.com/18)\n- 📈 line 19 with **bold** and a [link](https://e.com/19)\n- 📈 line 20 with **bold** and a [link](https://e.com/20)\n- 📈 line 21 with **bold** and a [link](https://e.com/21)\n- 📈 line 22 with **bold** and a [link](https://e.com/22)\n- 📈 line 23 with **bold** and a [link](https://e.com/23)\n- 📈 line 24 with **bold** and a [link](https://e.com/24)\n- 📈 line 25 with **bold** and a [link](https://e.com/25)\n- 📈 line 26 with **bold** and a [link](https://e.com/26)\n- 📈 line 27 with **bold** and a [link](https://e.com/27)\n- 📈 line 28 with **bold** and a [link](https://e.com/28)\n- 📈 line 29 with **bold** and a [link](https://e.com/29)\n- 📈 line 30 with **bold** and a [link](https://e.com/30)\n- 📈 line 31 with **bold** and a [link](https://e.com/31)\n- 📈 line 32 with **bold** and a [link](https://e.com/32)\n- 📈 line 33 with **bold** and a [link](https://e.com/33)\n- 📈 line 34 with **bold** and a [link](https://e.com/34)\n- 📈 line 35 with **bold** and a [link](https://e.com/35)\n- 📈 line 36 with **bold** and a [link](https://e.com/36)\n- 📈 line 37 with **bold** and a [link](https://e.com/37)\n- 📈 line 38 with **bold** and a [link](https://e.com/38)\n- 📈 line 39 with **bold** and a [link](https://e.com/39)\n- 📈 line 40 with **bold** and a [link](https://e.com/40)\n- 📈 line 41 with **bold** and a [link](https://e.com/41)\n- 📈 line 42 with **bold** and a [link](https://e.com/42)\n- 📈 line 43 with **bold** and a [link](https://e.com/43)\n- 📈 line 44 with **bold** and a [link](https://e.com/44)\n- 📈 line 45 with **bold** and a [link](https://e.com/45)\n- 📈 line 46 with **bold** and a [link](https://e.com/46)\n- 📈 line 47 with **bold** and a [link](https://e.com/47)\n- 📈 line 48 with **bold** and a [link](https://e.com/48)\n- 📈 line 49 with **bold** and a [link](https://e.com/49)\n- 📈 line 50 with **bold** and a [link](https://e.com/50)\n- 📈 line 51 with **bold** and a [link](https://e.com/51)\n- 📈 line 52 with **bold** and a [link](https://e.com/52)\n- 📈 line 53 with **bold** and a [link](https://e.com/53)\n- 📈 line 54 with **bold** and a [link](https://e.com/54)\n- 📈 line 55 with **bold** and a [link](https://e.com/55)\n- 📈 line 56 with **bold** and a [link](https://e.com/56)\n- 📈 line 57 with **bold** and a [link](https://e.com/57)\n- 📈 line 58 with **bold** and a [link](https://e.com/58)\n- 📈 line 59 with **bold** and a [link](https://e.com/59)",
+      "html_to_plain": "• 📈 line 0 with bold and a link (https://e.com/0)\n• 📈 line 1 with bold and a link (https://e.com/1)\n• 📈 line 2 with bold and a link (https://e.com/2)\n• 📈 line 3 with bold and a link (https://e.com/3)\n• 📈 line 4 with bold and a link (https://e.com/4)\n• 📈 line 5 with bold and a link (https://e.com/5)\n• 📈 line 6 with bold and a link (https://e.com/6)\n• 📈 line 7 with bold and a link (https://e.com/7)\n• 📈 line 8 with bold and a link (https://e.com/8)\n• 📈 line 9 with bold and a link (https://e.com/9)\n• 📈 line 10 with bold and a link (https://e.com/10)\n• 📈 line 11 with bold and a link (https://e.com/11)\n• 📈 line 12 with bold and a link (https://e.com/12)\n• 📈 line 13 with bold and a link (https://e.com/13)\n• 📈 line 14 with bold and a link (https://e.com/14)\n• 📈 line 15 with bold and a link (https://e.com/15)\n• 📈 line 16 with bold and a link (https://e.com/16)\n• 📈 line 17 with bold and a link (https://e.com/17)\n• 📈 line 18 with bold and a link (https://e.com/18)\n• 📈 line 19 with bold and a link (https://e.com/19)\n• 📈 line 20 with bold and a link (https://e.com/20)\n• 📈 line 21 with bold and a link (https://e.com/21)\n• 📈 line 22 with bold and a link (https://e.com/22)\n• 📈 line 23 with bold and a link (https://e.com/23)\n• 📈 line 24 with bold and a link (https://e.com/24)\n• 📈 line 25 with bold and a link (https://e.com/25)\n• 📈 line 26 with bold and a link (https://e.com/26)\n• 📈 line 27 with bold and a link (https://e.com/27)\n• 📈 line 28 with bold and a link (https://e.com/28)\n• 📈 line 29 with bold and a link (https://e.com/29)\n• 📈 line 30 with bold and a link (https://e.com/30)\n• 📈 line 31 with bold and a link (https://e.com/31)\n• 📈 line 32 with bold and a link (https://e.com/32)\n• 📈 line 33 with bold and a link (https://e.com/33)\n• 📈 line 34 with bold and a link (https://e.com/34)\n• 📈 line 35 with bold and a link (https://e.com/35)\n• 📈 line 36 with bold and a link (https://e.com/36)\n• 📈 line 37 with bold and a link (https://e.com/37)\n• 📈 line 38 with bold and a link (https://e.com/38)\n• 📈 line 39 with bold and a link (https://e.com/39)\n• 📈 line 40 with bold and a link (https://e.com/40)\n• 📈 line 41 with bold and a link (https://e.com/41)\n• 📈 line 42 with bold and a link (https://e.com/42)\n• 📈 line 43 with bold and a link (https://e.com/43)\n• 📈 line 44 with bold and a link (https://e.com/44)\n• 📈 line 45 with bold and a link (https://e.com/45)\n• 📈 line 46 with bold and a link (https://e.com/46)\n• 📈 line 47 with bold and a link (https://e.com/47)\n• 📈 line 48 with bold and a link (https://e.com/48)\n• 📈 line 49 with bold and a link (https://e.com/49)\n• 📈 line 50 with bold and a link (https://e.com/50)\n• 📈 line 51 with bold and a link (https://e.com/51)\n• 📈 line 52 with bold and a link (https://e.com/52)\n• 📈 line 53 with bold and a link (https://e.com/53)\n• 📈 line 54 with bold and a link (https://e.com/54)\n• 📈 line 55 with bold and a link (https://e.com/55)\n• 📈 line 56 with bold and a link (https://e.com/56)\n• 📈 line 57 with bold and a link (https://e.com/57)\n• 📈 line 58 with bold and a link (https://e.com/58)\n• 📈 line 59 with bold and a link (https://e.com/59)"
+    },
+    "unicode-name": {
+      "input": "Société Générale moved *sharply*",
+      "html": "Société Générale moved <i>sharply</i>",
+      "plain": "Société Générale moved sharply",
+      "stripped": "Société Générale moved *sharply*",
+      "html_to_plain": "Société Générale moved sharply"
+    },
+    "mixed": {
+      "input": "## **Today**\n\n- 🔴 **SELL** Alphabet at **+13.8%** — see [filing](https://sec.gov/a?b=1)\n- ⚪ HOLD IBM\n\n> not advice\n\n```\ncode & <tags>\n```\n\n💡 *take the gain*",
+      "html": "<b>Today</b>\n• 🔴 <b>SELL</b> Alphabet at <b>+13.8%</b> — see <a href=\"https://sec.gov/a?b=1\">filing</a>\n• ⚪ HOLD IBM\n\n&gt; not advice\n\n<pre>code &amp; &lt;tags&gt;</pre>\n\n💡 <i>take the gain</i>",
+      "plain": "Today\n\n• 🔴 SELL Alphabet at +13.8% — see filing (https://sec.gov/a?b=1)\n• ⚪ HOLD IBM\nnot advice\n\ncode & <tags>\n\n💡 take the gain",
+      "stripped": "## **Today**\n\n- 🔴 **SELL** Alphabet at **+13.8%** — see [filing](https://sec.gov/a?b=1)\n- ⚪ HOLD IBM\n\n> not advice\n\n```\ncode & <tags>\n```\n\n💡 *take the gain*",
+      "html_to_plain": "Today\n• 🔴 SELL Alphabet at +13.8% — see filing (https://sec.gov/a?b=1)\n• ⚪ HOLD IBM\n\n> not advice\n\ncode & <tags>\n\n💡 take the gain"
+    }
+  },
+  "model_labels": {
+    "claude-haiku-4-5-20251001": "Haiku 4.5",
+    "claude-opus-4-1-20250805": "Opus 4.1",
+    "claude-sonnet-4-5": "Sonnet 4.5",
+    "claude-3-5-haiku-latest": "3 5 haiku latest",
+    "claude-": "claude-",
+    "llama3.2:latest": "llama3.2:latest",
+    "": "unknown",
+    "   ": "unknown"
+  },
+  "rule": "──────────────"
+}

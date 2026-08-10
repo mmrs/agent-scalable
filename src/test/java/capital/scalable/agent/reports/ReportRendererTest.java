@@ -1,0 +1,168 @@
+package capital.scalable.agent.reports;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+import capital.scalable.agent.broker.SessionMode;
+import capital.scalable.agent.engine.Action;
+import capital.scalable.agent.engine.Verdict;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.beans.factory.annotation.Autowired;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The rendered brief is what the user actually reads, so these assert on the document rather than
+ * on the model that produced it.
+ */
+class ReportRendererTest extends capital.scalable.agent.BaseIT {
+
+	@Autowired
+	private ReportRenderer renderer;
+
+	private static Verdict verdict(String isin, String name, Action action, String pct, boolean muted) {
+		return new Verdict(isin, name, "TST", action, muted,
+				new BigDecimal("10"), new BigDecimal("110"), new BigDecimal("100"),
+				new BigDecimal("1100"), new BigDecimal("100"), new BigDecimal(pct),
+				new BigDecimal("7.0"), new BigDecimal("-10.0"), null, null, null,
+				Verdict.Toward.PAST_SELL_LEVEL, null);
+	}
+
+	private static PortfolioReport report(SessionMode mode, ReportFindings findings, boolean omitted) {
+		Verdict sell = verdict("US1", "Alpha Corp", Action.SELL, "12.5", false);
+		Verdict muted = verdict("US2", "Beta Ltd", Action.SELL, "9.0", true);
+		return new PortfolioReport(LocalDate.of(2026, 8, 9), "EUR", mode, "MONITOR",
+				new BigDecimal("48269.82"), new BigDecimal("3180.22"),
+				new BigDecimal("6226.62"), new BigDecimal("16.02"),
+				List.of(sell), List.of(sell, muted),
+				List.of("Gamma (US3): 5 units held but the broker reports no price."),
+				findings, omitted, java.time.LocalTime.of(16, 17), 4,
+				new BigDecimal("182.40"), new BigDecimal("0.38"),
+				List.of(new capital.scalable.agent.engine.WatchItem("US9", "Delta Inc", "DLT",
+						new BigDecimal("42.10"), "EUR", false, new BigDecimal("40.00"))));
+	}
+
+	@Test
+	@DisplayName("the session mode is stamped, and UNKNOWN is stamped as UNKNOWN")
+	void stampsSessionMode() {
+		String html = this.renderer.render(report(SessionMode.UNKNOWN, ReportFindings.none(), true));
+
+		assertThat(html).contains("SC SESSION UNKNOWN");
+		assertThat(html).contains("AGENT MONITOR");
+		assertThat(html).doesNotContain("SC SESSION READ-ONLY");
+	}
+
+	@Test
+	@DisplayName("a read-only session is stamped as such")
+	void stampsReadOnly() {
+		assertThat(this.renderer.render(report(SessionMode.READ_ONLY, ReportFindings.none(), true)))
+				.contains("SC SESSION READ-ONLY");
+	}
+
+	@Test
+	@DisplayName("the brief carries the dateline, the day change and the watchlist")
+	void rendersTheHeaderAndTheWatchlist() {
+		// Three things the port had been missing. The record being right is not enough — each has
+		// to reach the document, which is the half a model test cannot see.
+		String html = this.renderer.render(report(SessionMode.READ_ONLY, ReportFindings.none(), true));
+
+		assertThat(html).contains("generated 16:17 · 4 CLI calls");
+		assertThat(html).contains("Day change");
+		assertThat(html).contains("Watchlist").contains("Delta Inc");
+	}
+
+	@Test
+	@DisplayName("absent research is stated, not left as an empty section reading as 'no news'")
+	void statesOmittedResearch() {
+		String html = this.renderer.render(report(SessionMode.READ_ONLY, ReportFindings.none(), true));
+
+		assertThat(html).contains("No research was supplied");
+		assertThat(html).contains("figures above are complete and unaffected");
+	}
+
+	@Test
+	@DisplayName("supplied research is rendered with its source")
+	void rendersFindings() {
+		ReportFindings findings = new ReportFindings(Map.of("US1",
+				new ReportFindings.InstrumentFindings(
+						List.of(new ReportFindings.NewsItem("Beat estimates", "Reuters",
+								"https://example.invalid/a")),
+						LocalDate.of(2026, 7, 31), LocalDate.of(2026, 10, 29))));
+
+		String html = this.renderer.render(report(SessionMode.READ_ONLY, findings, false));
+
+		assertThat(html).contains("Beat estimates").contains("Reuters")
+				.contains("https://example.invalid/a");
+		assertThat(html).doesNotContain("No research was supplied");
+	}
+
+	@Test
+	@DisplayName("a muted verdict is shown and marked, never hidden")
+	void showsMutedDistinctly() {
+		String html = this.renderer.render(report(SessionMode.READ_ONLY, ReportFindings.none(), true));
+
+		// Suppression must not read as a rule that did not fire.
+		assertThat(html).contains("Beta Ltd");
+		assertThat(html).contains("(muted)");
+	}
+
+	@Test
+	@DisplayName("unevaluated holdings are reported rather than dropped from the document")
+	void reportsIssues() {
+		assertThat(this.renderer.render(report(SessionMode.READ_ONLY, ReportFindings.none(), true)))
+				.contains("Not evaluated")
+				.contains("no price");
+	}
+
+	@Test
+	@DisplayName("the figures come out of the model, not the template")
+	void rendersFigures() {
+		String html = this.renderer.render(report(SessionMode.READ_ONLY, ReportFindings.none(), true));
+
+		assertThat(html).contains("48,269.82").contains("Alpha Corp").contains("EUR");
+	}
+
+	@Test
+	@DisplayName("a sample is written out so the document can be looked at, not just asserted on")
+	void writesASampleForInspection() throws Exception {
+		java.nio.file.Path out = java.nio.file.Path.of(System.getProperty("sample.out", ""));
+		if (out.toString().isEmpty()) {
+			return;
+		}
+		ReportFindings findings = new ReportFindings(Map.of("US1",
+				new ReportFindings.InstrumentFindings(
+						List.of(new ReportFindings.NewsItem("Beat estimates, guided higher",
+								"Reuters", "https://example.invalid/a")),
+						LocalDate.of(2026, 7, 31), LocalDate.of(2026, 10, 29))));
+		java.nio.file.Files.writeString(out,
+				this.renderer.render(report(SessionMode.UNKNOWN, findings, false)));
+	}
+
+	@Test
+	@DisplayName("the same report renders identically twice")
+	void renderingIsDeterministic() {
+		PortfolioReport report = report(SessionMode.READ_ONLY, ReportFindings.none(), true);
+		assertThat(this.renderer.render(report)).isEqualTo(this.renderer.render(report));
+	}
+
+	@Test
+	@DisplayName("a supplied logo is embedded; an absent one leaves no broken image behind")
+	void logosAreEmbeddedWhenSupplied() {
+		// The cache was complete and wired to nothing, so every brief shipped logo-less while
+		// the feature appeared to exist. The data URI is the whole point: the brief is a file,
+		// and a file must not depend on a CDN being up to render.
+		PortfolioReport report = report(SessionMode.READ_ONLY, ReportFindings.none(), true);
+		String uri = "data:image/png;base64,AAAA";
+
+		String with = this.renderer.render(report, java.util.Map.of("US1", uri));
+		String without = this.renderer.render(report);
+
+		assertThat(with).contains(uri);
+		assertThat(without).doesNotContain("data:image").doesNotContain("<img");
+	}
+}

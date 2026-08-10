@@ -1,0 +1,228 @@
+package capital.scalable.agent.safety;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+
+import capital.scalable.agent.chat.AlertDelivery;
+import capital.scalable.agent.chat.AlertText;
+import capital.scalable.agent.chat.ChatAuthorisation;
+import capital.scalable.agent.chat.TelegramClient;
+import capital.scalable.agent.engine.Action;
+import capital.scalable.agent.engine.Verdict;
+import capital.scalable.agent.engine.WatchBand;
+import capital.scalable.agent.schedule.Announcement;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The second inventory: what the agent says when nobody asked.
+ *
+ * <p>{@code FeatureSurfaceTest} enumerates capabilities the user invokes, and every entry there is a
+ * tool with a name. Pushed messages have no tool to assert on, so they were absent from it entirely
+ * — the word "alert" did not appear — and that absence is why every difference between the two
+ * systems' alerts was found by reading code rather than by the test whose job it was.
+ *
+ * <p>A message that arrives unbidden deserves more scrutiny than one that was asked for, not less:
+ * it reaches a lock screen, it is the only part of the agent that acts without an audience, and it
+ * is the part a user cannot inspect before it happens.
+ *
+ * <p>Each entry is checked by sending it, not by reflecting on it: a method that exists but
+ * delivers nothing is exactly the failure this is meant to catch.
+ */
+class PushedMessageSurfaceTest {
+
+	/** A Telegram client that records instead of sending. */
+	private static final class Recording extends TelegramClient {
+
+		private final List<String> sent = new ArrayList<>();
+
+		private Recording() {
+			// The public constructor is safe here precisely because every method this test calls
+			// is overridden below: nothing in this class can reach the network.
+			super("test-token", java.time.Duration.ofSeconds(1));
+		}
+
+		@Override
+		public boolean isConfigured() {
+			return true;
+		}
+
+		// send() rather than sendMessage(): the real sendMessage delegates to it, so overriding
+		// the delegate records both callers. Stubbing only sendMessage left every alert's parse
+		// mode unobserved, which is how they all shipped with their HTML tags showing.
+		@Override
+		public List<Long> send(String chatId, String text, String parseMode) {
+			this.sent.add(text);
+			return List.of(1L);
+		}
+	}
+
+	private static final String CHAT = "4242";
+
+	/** Each pushed message, named, with the call that produces it. */
+	private static final Map<String, Function<AlertDelivery, AlertDelivery.Result>> PUSHED =
+			new LinkedHashMap<>(Map.of(
+					"verdict alert — a holding crossed its sell or buy line",
+					delivery -> delivery.deliver(List.of(Announcement.of(verdict()))),
+
+					"watchlist alert — a watched name moved past its band",
+					delivery -> delivery.deliverMoves(List.of(move())),
+
+					"operational notice — the agent reporting on itself",
+					delivery -> delivery.notifyOperational("monitoring resumed after a gap")));
+
+	/**
+	 * Pushed messages the previous system sends and this one does not yet.
+	 *
+	 * <p>Listed rather than omitted: an unsent message is invisible by nature, so the only way it
+	 * stays visible is to write it down next to the ones that work.
+	 */
+	private static final Map<String, String> OUTSTANDING = Map.of(
+			"earnings digest — who reports today",
+			"`scripts/runners/earnings.py` pushes it via `Alert.from_earnings`; the port has the "
+					+ "`get_earnings_calendar` tool but nothing that sends the digest unasked");
+
+	private static Verdict verdict() {
+		return new Verdict("US0378331005", "Apple", "AAPL", Action.SELL, false,
+				new BigDecimal("12"), new BigDecimal("292.40"), new BigDecimal("259.19"),
+				new BigDecimal("3508.80"), new BigDecimal("398.52"), new BigDecimal("12.8"),
+				new BigDecimal("7.0"), new BigDecimal("-10.0"), null, null, null,
+				Verdict.Toward.PAST_SELL_LEVEL, null);
+	}
+
+	private static WatchBand.Move move() {
+		return new WatchBand.Move("CA82509L1076", "Shopify", "SHOP", new BigDecimal("106.20"),
+				new BigDecimal("100.00"), new BigDecimal("6.2"), new BigDecimal("5.0"), "USD");
+	}
+
+	/** UNKNOWN has no notifier command, so the desktop channel is inert in these tests. */
+	private static capital.scalable.agent.platform.DesktopNotifier silentNotifier() {
+		return new capital.scalable.agent.platform.DesktopNotifier(
+				capital.scalable.agent.platform.Platform.UNKNOWN,
+				java.time.Duration.ofSeconds(1));
+	}
+
+	private static AlertDelivery deliveryTo(Recording telegram) {
+		return new AlertDelivery(telegram, new ChatAuthorisation(CHAT), new AlertText(),
+				CHAT, "EUR", silentNotifier());
+	}
+
+	@Test
+	@DisplayName("every pushed message named here actually reaches the chat")
+	void everyPushedMessageIsSent() {
+		List<String> silent = new ArrayList<>();
+		PUSHED.forEach((name, send) -> {
+			Recording telegram = new Recording();
+			AlertDelivery.Result result = send.apply(deliveryTo(telegram));
+			if (telegram.sent.isEmpty() || result.sent() == 0) {
+				silent.add(name);
+			}
+		});
+
+		assertThat(silent)
+				.as("claimed as pushed but nothing was sent:%n  %s", String.join("%n  ", silent))
+				.isEmpty();
+	}
+
+	@Test
+	@DisplayName("no pushed message carries a euro amount or a share count")
+	void nothingPushedCarriesAnAmount() {
+		// The one property that must hold across every message in this inventory, checked here
+		// rather than per-message so a new entry cannot be added without it applying.
+		PUSHED.forEach((name, send) -> {
+			Recording telegram = new Recording();
+			send.apply(deliveryTo(telegram));
+			assertThat(telegram.sent).as(name)
+					.allSatisfy(text -> assertThat(text)
+							.doesNotContain("398.52").doesNotContain(" shares"));
+		});
+	}
+
+	@Test
+	@DisplayName("an unauthorised chat receives none of them")
+	void noneReachesAnUnauthorisedChat() {
+		PUSHED.forEach((name, send) -> {
+			Recording telegram = new Recording();
+			AlertDelivery elsewhere = new AlertDelivery(telegram, new ChatAuthorisation(CHAT),
+					new AlertText(), "9999", "EUR", silentNotifier());
+
+			send.apply(elsewhere);
+
+			assertThat(telegram.sent).as("%s must not reach an unconfigured chat", name).isEmpty();
+		});
+	}
+
+	@Test
+	@DisplayName("the desktop banner carries what Telegram's does not, and that is the point")
+	void theLocalChannelIsDeliberatelyDifferent() {
+		// The asymmetry is the design, so it is asserted rather than left to be rediscovered.
+		// Telegram crosses a third party and is redacted; the banner is drawn on the user's own
+		// screen and withholds nothing. A later refactor that "unifies" the two texts would either
+		// leak amounts to a relay or hide them from the person the alert is for — and both would
+		// pass every other test in this file.
+		List<String> banners = new ArrayList<>();
+		Recording telegram = new Recording();
+		AlertDelivery delivery = new AlertDelivery(telegram, new ChatAuthorisation(CHAT),
+				new AlertText(), CHAT, "EUR",
+				new capital.scalable.agent.platform.DesktopNotifier(
+						capital.scalable.agent.platform.Platform.UNKNOWN,
+						java.time.Duration.ofSeconds(1)) {
+					@Override
+					public boolean notify(String title, String body, String group) {
+						banners.add(title + "\n" + body);
+						return true;
+					}
+				});
+
+		delivery.deliver(List.of(capital.scalable.agent.schedule.Announcement.of(verdict())));
+
+		assertThat(banners).as("the cycle must reach the local channel at all").hasSize(1);
+		assertThat(banners.get(0)).as("the local banner keeps the full reading")
+				.contains("398.52").contains("12 shares");
+		assertThat(telegram.sent).as("the same event, redacted for the relay")
+				.allSatisfy(text -> assertThat(text)
+						.doesNotContain("398.52").doesNotContain(" shares"));
+	}
+
+	@Test
+	@DisplayName("the desktop banner is raised even when no chat is configured")
+	void theLocalChannelDoesNotDependOnTelegram() {
+		// The regression this pins: gating the banner on the Telegram destination meant a machine
+		// with no bot token alerted nowhere at all, while every status surface reported it working.
+		List<String> banners = new ArrayList<>();
+		AlertDelivery delivery = new AlertDelivery(new Recording(), new ChatAuthorisation(""),
+				new AlertText(), "", "EUR",
+				new capital.scalable.agent.platform.DesktopNotifier(
+						capital.scalable.agent.platform.Platform.UNKNOWN,
+						java.time.Duration.ofSeconds(1)) {
+					@Override
+					public boolean notify(String title, String body, String group) {
+						banners.add(title);
+						return true;
+					}
+				});
+
+		delivery.deliver(List.of(capital.scalable.agent.schedule.Announcement.of(verdict())));
+		delivery.deliverMoves(List.of(move()));
+
+		assertThat(banners).hasSize(2);
+	}
+
+	@Test
+	@DisplayName("the outstanding list is honest, and does not describe something already sent")
+	void outstandingIsHonest() {
+		OUTSTANDING.forEach((message, why) -> {
+			System.out.println("[pushed] outstanding: " + message + " — " + why);
+			assertThat(why).as("%s must say why", message).isNotBlank();
+			assertThat(PUSHED.keySet())
+					.as("%s is listed as outstanding but also as delivered", message)
+					.noneMatch(delivered -> delivered.startsWith(message.split(" — ")[0]));
+		});
+	}
+}

@@ -1,0 +1,22 @@
+# Development profile — the default when no profile is named.
+#
+# Carries one variable, and it is the one that is not a credential: a localhost URI
+# has no password. Everything that is a credential — the MCP bearer token, the bot
+# token, the chat id, the market API key — lives in secret/dev.yaml, the
+# same as prod. The only difference between the two profiles is which database the
+# non-secret variable points at.
+spring:
+  config:
+    # One candidate. There were two — this path and a `../secret/` fallback — from
+    # when the project lived under server/ and the suite ran from there: the
+    # fallback resolved, tests loaded the real credentials, and a test cycle
+    # delivered seven real alerts to a real phone. Moving the project to the root
+    # removed the second directory that made two candidates seem necessary.
+    import:
+      - "optional:file:./secret/dev.yaml"
+
+# Local, and deliberately visible: pointing development at the cloud tier would
+# consume its capacity and mix real state with experiments. ProdDatabaseGuard
+# refuses this value under the prod profile, so the two cannot be swapped by
+# accident.
+MONGO_URI: "mongodb://localhost:27017/agent-scalable"

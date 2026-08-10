@@ -1,10 +1,9 @@
 # Earnings digest (who reports today/tomorrow, and how it moved)
 
-A third bot, alongside [pnl](scheduling.md) (the P&L monitor) and
-[telegram](bot.md) (the chat bot). No LLM, no tokens — like the monitor, it is a
-handful of read-only calls and a verdict, not a conversation. Twice a day it
-checks your held and watched tickers for two things Scalable's own alerts don't
-cover:
+A second schedule, alongside the [monitor](scheduling.md) and the
+[chat bridge](bot.md). No model, no tokens — like the monitor, it is a handful of
+read-only calls and a rule, not a conversation. Three times a day it checks your
+held and watched tickers for two things Scalable's own alerts don't cover:
 
 - **Does this ticker report earnings today (or tomorrow)?**
 - **How did it move on the last trading day?**
@@ -14,12 +13,12 @@ banner, Telegram).
 
 ```
 snapshot (holdings + watchlist)
-    │  ticker / finance_symbol per instrument
+    │  ticker / finance-symbol per instrument
     ▼
-finance.py (Finnhub — free tier, token-authenticated)
+FinanceClient (Finnhub — free tier, token-authenticated)
     │  earnings calendar
     ▼
-earnings.py → alerts.dispatch() → macOS / Telegram
+EarningsSchedule → EarningsDigest → AlertDelivery → desktop banner / Telegram
 ```
 
 ---
@@ -27,13 +26,15 @@ earnings.py → alerts.dispatch() → macOS / Telegram
 ## Where each number comes from
 
 **The price move is not fetched from Finnhub.** It's read straight from the same
-broker snapshot the monitor already takes — `Holding.day_change_pct` /
-`WatchItem.day_change_pct`, computed from the broker's own `price` and
-`prev_close`. That's the account's own figure, already trusted everywhere else in
+broker snapshot the monitor already takes — `Holding.dayChangePercent()` /
+`WatchItem.dayChangePercent()`, computed from the broker's own `price` and
+`previousClose`. That's the account's own figure, already trusted everywhere else in
 this project, and free (no extra HTTP call). Finnhub is used for exactly one
 thing: the earnings calendar, which the broker doesn't have at all. If the broker
-snapshot is missing a `prev_close` for some ticker, the bot falls back to one
-quote lookup per such ticker — never invented, never guessed.
+snapshot is missing a `previousClose` for some ticker — which on this account is
+the usual case — the digest falls back to one quote lookup for it. Never invented,
+never guessed: a move that stays unknown is carded as
+"last-close move unavailable", which is a different claim from a move of zero.
 
 ## Symbol resolution
 
@@ -43,17 +44,17 @@ field at all, so **every** instrument the bot checks needs an explicit override.
 By default the broker's own `ticker` field is used if present; when it isn't (the
 normal case), override per instrument:
 
-```toml
-[[instrument]]
-isin           = "CA82509L1076"
-name           = "Shopify"
-finance_symbol = "SHOP"
+```yaml
+instruments:
+  - isin: "CA82509L1076"
+    name: "Shopify"
+    finance-symbol: "SHOP"
 ```
 
 An instrument with neither a broker ticker nor an override is skipped — not
 guessed at. The shipped config carries overrides for most real holdings and
 watchlist names, resolved and quote-verified against Finnhub (never guessed);
-see the comment block above the `[[instrument]]` entries in `config/agent.toml`
+see the comment block above the `[[instrument]]` entries in ``application.yaml``
 for exactly which ISINs were left unmapped and why (private companies, unnamed
 instruments, listings Finnhub's free tier doesn't serve, or genuinely ambiguous
 share classes).
@@ -69,42 +70,34 @@ earnings date but not necessarily an identical last-day price move.
 
 ## Setup
 
-```toml
-[earnings]
-enabled          = true                  # flip to false to turn it off
-times            = ["07:30", "15:15", "22:45"]  # Berlin local — heads-up, pre-US-open, post-US-close
-days             = ["mon", "tue", "wed", "thu", "fri"]   # cron day-of-week; weekends never fire
-tomorrow_from    = "23:45"                # Berlin local — a run at/after this checks TOMORROW's
-                                          # calendar; before it, today's. See "Horizon" below.
-timeout_seconds  = 8                     # per Finnhub HTTP request
-move_alert_pct   = 0.0                   # only card a move whose |%| ≥ this (0 = every reporter)
-watchlist        = true                  # include watchlist names, not just held ones
+```yaml
+agent:
+  earnings:
+    enabled: true            # false removes the schedule; nothing else changes
+    times: ["07:30", "15:15", "22:45"]   # Berlin local — heads-up, pre-US-open, post-US-close
+    days: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
+    tomorrow-from: "23:45"   # at/after this a run checks TOMORROW. See "Horizon" below.
+    tick: "1m"               # how often the schedule looks for a due slot
+    move-alert-pct: 0.0      # only card a move whose |%| reaches this (0 = every reporter)
+    watchlist: true          # include watchlist names, not just held ones
+    include-portfolio-pnl: true   # append the holding's unrealized %; held names only
 ```
 
-Requires a free `FINNHUB_API_KEY` in `config/secrets.toml` — sign up at
+The times are read in the exchange's zone (`agent.market-hours.zone`), not the
+machine's, so a travelling laptop does not move when the digest fires.
+
+Requires a free `FINNHUB_API_KEY` in ``secret/prod.yaml`` — sign up at
 [finnhub.io/register](https://finnhub.io/register) (no card needed).
 
-Delivery reuses the [alerts](alerts.md) channel seam — this bot only builds the
-`earnings` alert kind and fires it through the same `alerts.dispatch()` the
-monitor uses. Turn it on or off **per channel** by adding or removing `"earnings"`
-from `alerts.<channel>.kinds`, exactly like `"sell"` / `"buy"`:
+Delivery goes through `AlertDelivery`, the same seam the monitor's alerts use, so
+a card reaches both channels: the desktop banner and the configured Telegram chat.
+The destination is checked rather than trusted — a card goes to the configured
+chat or nowhere.
 
-```toml
-[alerts.telegram]
-kinds = ["sell", "buy", "earnings"]
-```
-
-Then run it:
-
-```bash
-./sc-agent earnings                  # one pass, right now
-./sc-agent bot calendar start        # turn on the scheduled digest (fires at earnings.times)
-./sc-agent bot calendar stop
-./sc-agent bot calendar status       # is it scheduled? show the last log lines
-```
-
-Logs: `tail -f data/earnings.log`. See [Scheduling](scheduling.md) for how the
-`times` schedule is installed as cron entries.
+There is nothing to start or stop. The schedule runs in-process (see
+[Scheduling](scheduling.md)); `agent.earnings.enabled: false` removes it. The same
+question can also be asked on demand with `get_earnings_calendar`, which answers
+for held instruments only and sends nothing.
 
 ## Horizon: today vs. tomorrow
 
@@ -120,30 +113,30 @@ they track the US session: a heads-up before Europe opens, one before the US
 open, and one after the US close when most reporters have actually reported.
 That last one is 22:45 rather than 22:15 (≈16:45 ET, not 16:15) so it clears the
 16:30 ET slot most after-close reporters use — an earlier run cards them as ⏳
-pending, since `is_reported` follows Finnhub's `epsActual` and nothing else. The
+pending, since `reported` follows Finnhub's `epsActual` and nothing else. The
 "tomorrow" path stays available for a time set after 23:45; nothing currently
 uses it. The card's own text always says which ("Reports today" / "Reports
 tomorrow"), so a run's horizon is never ambiguous.
 
 ## Weekdays only
 
-`earnings.days` (default `mon`–`fri`) becomes the cron day-of-week field, so a
-scheduled run that would land on a Saturday or Sunday never fires — companies
-report on trading days. List all seven to go back to running daily.
+`agent.earnings.days` (default Monday–Friday) is checked before anything else, so
+a slot landing on a Saturday or Sunday never fires — companies report on trading
+days. List all seven to go back to running daily.
 
 This interacts with the horizon above: because no shipped run crosses the 23:45
 boundary, weekday-only scheduling loses nothing. If you ever move a time past
-23:45 to get advance notice, add `"sun"` to `days` — otherwise Monday's reporters
+23:45 to get advance notice, add `SUNDAY` to `days` — otherwise Monday's reporters
 would have no night-before run to announce them.
 
 ## No dedup — every run fires independently
 
-Unlike the monitor's interval polling, the earnings bot's schedule *is* its
-trigger — it only runs at the configured `times` on the configured `days`, so
-there's no market-hours-style skip logic inside `earnings.py` itself. It also does **not** track same-calendar-date
+Unlike the monitor's interval polling, the digest's schedule *is* its trigger — it
+only runs at the configured `times` on the configured `days`, so there is no
+market-hours skip logic inside it. It also does **not** track same-calendar-date
 repetition: each scheduled run re-checks every candidate fresh and fires again on
 whatever's true right now (⏳ pending vs ✅ reported, from the provider's own
-`is_reported` flag), with no memory of what a previous run already alerted. A
+`reported` flag), with no memory of what a previous run already alerted. A
 ticker reporting today can show up in more than one run's alerts — duplicates
 across the day's runs are accepted, not suppressed.
 
@@ -151,17 +144,21 @@ across the day's runs are accepted, not suppressed.
 
 Earnings dates and last-day price moves are public market data — there is nothing
 to redact here the way SELL/BUY alerts redact euro amounts and share counts. The
-Telegram card carries only the company name, ticker, and the move percentage.
+boundary is satisfied by construction rather than by redaction: an `EarningsHit`
+carries prices and percentages and has no share count or position value on it to
+omit, which is why the card needs no redacted twin the way a verdict alert does.
 
 ---
 
 ## Verify before trusting it
 
-- **`./sc-agent --offline earnings --force`** runs a full offline pass against
+- **Running the server with `agent.broker.fixtures` set** does a full offline pass against
   `tests/fixtures/finance/` — no network call, safe to run anytime.
 - **A held ticker with a `finance_symbol` override and a same-day earnings
   fixture** is the fastest way to see a real card end-to-end without waiting for
   an actual earnings date.
 - **Finnhub's free tier is US-exchange-only and rate-limited.** A failed or
   403'd lookup for one ticker is logged and skipped — it never crashes the pass
-  or blocks the rest of the digest.
+  or blocks the rest of the digest. Requests are paced
+  (`agent.market.min-request-interval`, default 1.1s) so a full pass stays under
+  the per-minute cap instead of losing tail-end tickers to silent 429s.

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<title th:text="'Realized P&amp;L — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Realized P&amp;L</title>
+	<style>
+		:root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
+		        --bg:#fbfbfc; --card:#fff; --warn:#8a6100; --warnline:#e8c37a; }
+		@media (prefers-color-scheme: dark) {
+			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
+			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20; }
+		}
+		* { box-sizing:border-box; }
+		body { margin:0; background:var(--bg); color:var(--ink);
+		       font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+		.wrap { max-width:940px; margin:0 auto; padding:32px 20px 64px; }
+		.kicker { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+		h1 { font-size:26px; margin:6px 0 4px; font-weight:650; }
+		h2 { font-size:15px; margin:34px 0 12px; font-weight:650; }
+		.badges { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 26px; }
+		.badge { font-size:11px; letter-spacing:.06em; padding:4px 9px; border-radius:999px;
+		         border:1px solid var(--line); color:var(--muted); }
+		.badge.warn { color:var(--warn); border-color:var(--warnline); }
+		.headline { padding:18px; background:var(--card); border:1px solid var(--line);
+		            border-radius:12px; }
+		.headline .v { font-size:28px; font-weight:650; }
+		.up { color:var(--up); } .down { color:var(--down); }
+		.warnbox { margin:16px 0; padding:12px 14px; border:1px solid var(--warnline);
+		           border-radius:10px; color:var(--warn); font-size:13px; }
+		table { width:100%; border-collapse:collapse; font-size:14px; }
+		th,td { text-align:right; padding:9px 10px; border-bottom:1px solid var(--line);
+		        white-space:nowrap; }
+		th:first-child, td:first-child { text-align:left; white-space:normal; }
+		th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
+		     font-weight:600; }
+		.scroll { overflow-x:auto; border:1px solid var(--line); border-radius:12px;
+		          background:var(--card); }
+		.note { font-size:12.5px; color:var(--muted); margin-top:10px; }
+	</style>
+</head>
+<body>
+<div class="wrap">
+	<div class="kicker">Scalable Portfolio Agent</div>
+	<h1 th:text="'Realized P&amp;L — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Realized P&amp;L</h1>
+
+	<div class="badges">
+		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn'"
+		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
+		<span class="badge" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
+	</div>
+
+	<div class="headline">
+		<div class="note">Realized on positions you have sold</div>
+		<div class="v" th:classappend="${report.total.signum() >= 0} ? 'up' : 'down'"
+		     th:text="${#numbers.formatDecimal(report.total, 1, 'COMMA', 2, 'POINT')} + ' ' + ${report.currency}">—</div>
+	</div>
+
+	<!-- Prominent, not a footnote: a total that quietly excludes sales with no cost basis
+	     reads as complete when it is not. -->
+	<div th:if="${report.hasUnmatched()}" class="warnbox">
+		<strong th:text="${#lists.size(report.unmatched)} + ' sale(s) had no matching purchase'">0</strong>
+		— transferred in, or older than the broker's history reaches. They have no cost basis, are
+		excluded from the total above, and are never given an invented one.
+		<ul class="note">
+			<li th:each="u : ${report.unmatched}"
+			    th:text="${u.name()} + ' — ' + ${#numbers.formatDecimal(u.quantity(), 1, 'COMMA', 0, 'POINT')} + ' units on ' + ${#temporals.format(u.when(), 'dd MMM yyyy')}"></li>
+		</ul>
+	</div>
+
+	<div th:unless="${report.hasSales()}" class="note">
+		No sales in the available history, so there is nothing realized to report.
+	</div>
+
+	<div th:if="${report.hasSales()}">
+		<h2>By instrument</h2>
+		<div class="scroll">
+			<table>
+				<thead><tr>
+					<th>Instrument</th><th>Sales</th><th>Units</th>
+					<th>Proceeds</th><th>Cost</th><th>Realized</th>
+				</tr></thead>
+				<tbody>
+				<tr th:each="row : ${report.byInstrument()}">
+					<td th:text="${row.name()}">Name</td>
+					<td th:text="${row.sales()}">0</td>
+					<td th:text="${#numbers.formatDecimal(row.quantity(), 1, 'COMMA', 0, 'POINT')}">0</td>
+					<td th:text="${#numbers.formatDecimal(row.proceeds(), 1, 'COMMA', 2, 'POINT')}">0</td>
+					<td th:text="${#numbers.formatDecimal(row.cost(), 1, 'COMMA', 2, 'POINT')}">0</td>
+					<td th:classappend="${row.gain().signum() >= 0} ? 'up' : 'down'"
+					    th:text="${#numbers.formatDecimal(row.gain(), 1, 'COMMA', 2, 'POINT')}">0</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<!-- Monthly and yearly, both rendered. The previous system offered one table with a
+		     toggle between them; a static file has no toggle, and showing only the year would
+		     hide a bad quarter inside a good one. -->
+		<h2>By month</h2>
+		<div class="scroll">
+			<table>
+				<thead><tr><th>Month</th><th>Sales</th><th>Realized</th><th>Cumulative</th></tr></thead>
+				<tbody>
+				<tr th:each="row : ${report.byMonth()}">
+					<td th:text="${row.key()}">2026-08</td>
+					<td th:text="${row.sales()}">0</td>
+					<td th:classappend="${row.gain().signum() >= 0} ? 'up' : 'down'"
+					    th:text="${#numbers.formatDecimal(row.gain(), 1, 'COMMA', 2, 'POINT')}">0</td>
+					<td th:classappend="${row.cumulative().signum() >= 0} ? 'up' : 'down'"
+					    th:text="${#numbers.formatDecimal(row.cumulative(), 1, 'COMMA', 2, 'POINT')}">0</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<h2>By year</h2>
+		<div class="scroll">
+			<table>
+				<thead><tr><th>Year</th><th>Sales</th><th>Realized</th><th>Cumulative</th></tr></thead>
+				<tbody>
+				<tr th:each="row : ${report.byYear()}">
+					<td th:text="${row.year()}">2026</td>
+					<td th:text="${row.sales()}">0</td>
+					<td th:classappend="${row.gain().signum() >= 0} ? 'up' : 'down'"
+					    th:text="${#numbers.formatDecimal(row.gain(), 1, 'COMMA', 2, 'POINT')}">0</td>
+					<td th:classappend="${row.cumulative().signum() >= 0} ? 'up' : 'down'"
+					    th:text="${#numbers.formatDecimal(row.cumulative(), 1, 'COMMA', 2, 'POINT')}">0</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<h2>Every sale</h2>
+		<div class="scroll">
+			<table>
+				<thead><tr>
+					<th>Date</th><th>Instrument</th><th>Units</th>
+					<th>Proceeds</th><th>Cost</th><th>Gain</th><th>%</th>
+				</tr></thead>
+				<tbody>
+				<tr th:each="s : ${report.sales}">
+					<td th:text="${#temporals.format(s.when(), 'dd MMM yyyy')}">date</td>
+					<td th:text="${s.name()}">Name</td>
+					<td th:text="${#numbers.formatDecimal(s.quantity(), 1, 'COMMA', 0, 'POINT')}">0</td>
+					<td th:text="${#numbers.formatDecimal(s.proceeds(), 1, 'COMMA', 2, 'POINT')}">0</td>
+					<td th:text="${#numbers.formatDecimal(s.cost(), 1, 'COMMA', 2, 'POINT')}">0</td>
+					<td th:classappend="${s.gain().signum() >= 0} ? 'up' : 'down'"
+					    th:text="${#numbers.formatDecimal(s.gain(), 1, 'COMMA', 2, 'POINT')}">0</td>
+					<td th:if="${s.gainPercent() != null}"
+					    th:text="${#numbers.formatDecimal(s.gainPercent(), 1, 'COMMA', 2, 'POINT')} + '%'">—</td>
+					<td th:unless="${s.gainPercent() != null}">—</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+		<div class="note">
+			FIFO: each sale is matched against the oldest still-open purchases, fees included on
+			both sides.
+		</div>
+	</div>
+</div>
+</body>
+</html>

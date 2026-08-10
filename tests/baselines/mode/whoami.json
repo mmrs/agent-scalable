@@ -1,0 +1,101 @@
+{
+  "cases": {
+    "flag-true": {
+      "payload": {
+        "readOnly": true
+      },
+      "mode": "READ-ONLY"
+    },
+    "flag-false": {
+      "payload": {
+        "readOnly": false
+      },
+      "mode": "READ-WRITE"
+    },
+    "flag-wins-over-mode": {
+      "payload": {
+        "readOnly": false,
+        "mode": "read-only"
+      },
+      "mode": "READ-WRITE"
+    },
+    "flag-as-string": {
+      "payload": {
+        "readOnly": "true"
+      },
+      "mode": "READ-ONLY"
+    },
+    "nested-flag": {
+      "payload": {
+        "session": {
+          "readOnly": true
+        }
+      },
+      "mode": "READ-ONLY"
+    },
+    "mode-hyphen": {
+      "payload": {
+        "mode": "read-only"
+      },
+      "mode": "READ-ONLY"
+    },
+    "mode-underscore": {
+      "payload": {
+        "mode": "read_only"
+      },
+      "mode": "READ-ONLY"
+    },
+    "mode-space": {
+      "payload": {
+        "mode": "read only"
+      },
+      "mode": "READ-ONLY"
+    },
+    "mode-suffix-ro": {
+      "payload": {
+        "mode": "session-read-ro"
+      },
+      "mode": "READ-ONLY"
+    },
+    "mode-trade": {
+      "payload": {
+        "mode": "trade"
+      },
+      "mode": "READ-WRITE"
+    },
+    "mode-readonly-plus-trade": {
+      "payload": {
+        "mode": "read-only+trade"
+      },
+      "mode": "READ-WRITE"
+    },
+    "mode-readonly-execute": {
+      "payload": {
+        "mode": "read-only (execute allowed)"
+      },
+      "mode": "READ-WRITE"
+    },
+    "scopes-read": {
+      "payload": {
+        "scopes": [
+          "read",
+          "profile"
+        ]
+      },
+      "mode": "READ-ONLY"
+    },
+    "scopes-trade": {
+      "payload": {
+        "scopes": [
+          "read",
+          "trade"
+        ]
+      },
+      "mode": "READ-WRITE"
+    },
+    "empty": {
+      "payload": {},
+      "mode": "UNKNOWN"
+    }
+  }
+}

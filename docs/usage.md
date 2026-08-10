@@ -1,98 +1,92 @@
-# Usage stats (cli / api / http calls per day)
+# Usage stats (calls, tokens and cost per day)
 
-The agent makes three kinds of outbound call. This feature counts them, per day,
-so you can see how much work each part of the agent is doing — and, for the
-Claude bot, how many tokens it spent.
+The agent makes three kinds of outbound call. This counts them per day, so the
+cost of running it is visible rather than inferred — and for model calls it also
+records what they consumed.
 
 | Kind | What it is | Where it's counted |
 |---|---|---|
-| `cli` | a `sc` broker read | [`ScClient.run`](../scripts/broker/sc_client.py) — the one place that shells out to `sc` |
-| `api` | a Claude LLM answer (carries token counts + cost) | [`ClaudeBackend.answer`](../scripts/chat/chat_backends.py) |
-| `http` | an outbound HTTP request (Telegram, logo CDN) | [`telegram_api`](../scripts/chat/telegram_api.py), [`logos`](../scripts/market/logos.py) |
+| `CLI` | a `sc` broker read | `ScClient.run` — the one place that shells out to `sc` |
+| `API` | a model answer; carries token counts and cost | `ClaudeBackend.answer` |
+| `HTTP` | an outbound HTTP request | `TelegramClient`, `FinanceClient`, `LogoCache` |
 
-Each call is appended as one JSON line to `data/usage_events.log`, tagged with
-the **feature** that made it — the `sc-agent` subcommand running at the time
-(`status`, `why`, `report`, `monitor`, `earnings`, `chat`, `bot`). That tag is what lets the
-rollup break usage down per feature as well as in total.
+Counting happens at the chokepoint, not at the call site: a new caller cannot
+forget to report itself. Each call is one document in the `usage_events`
+collection, tagged with the **feature** that made it — `live` or `fixture` for a
+broker read, `chat` for a model answer, `telegram` or `market` for HTTP — so a
+tally can be attributed rather than only totalled.
 
-> **Alerts** are pushed during a `monitor` run, so their Telegram sends count
-> under the `monitor` feature (the event `name` is `sendMessage`). The bot's own
-> replies and polls count under `bot` (`sendMessage` / `getUpdates`).
+Recording is best effort and never throws. Telemetry that can fail a real call is
+worse than no telemetry: it would turn a full disk into a missed alert.
 
-Recording only happens inside a real `sc-agent` invocation, and only when
-`[usage] track = true`. It is best-effort: a logging failure never interrupts a
-broker read, an alert, or a bot reply.
+---
+
+## What a model call carries
+
+An `API` event carries the figures the CLI reported for that run, alongside the
+fact that it happened:
+
+| Field | Meaning |
+|---|---|
+| `tokensIn` / `tokensOut` | the answer's input and output tokens |
+| `cacheReadTokens` / `cacheWriteTokens` | prompt cache reads and writes |
+| `costUsd` | what the run cost, to six decimal places |
+
+Six places because a single answer costs fractions of a cent; rounding to cents
+would report a day of real spend as zero. On a Claude **subscription** login the
+CLI reports `0` (runs are covered by the plan rather than billed per token), so
+the token counts are the meaningful figure there. For account-wide usage across
+every Claude Code session, use `/usage` in an interactive `claude` session.
+
+A call whose envelope carries no accounting is still counted, with no figures —
+an unpriced answer must be distinguishable from no answer at all.
 
 ---
 
 ## See the rollup
 
-```bash
-./sc-agent stats
-```
-
-```
-  2026-08-04
-    total     cli 42  api 7  http 15    9,600↓ 2,540↑ tok   $0.0000
-    bot       api 7  http 12            9,600↓ 2,540↑ tok
-    monitor   cli 18  http 3
-    status    cli 24
-
-  wrote /…/data/usage_stats.json
-```
-
-The top `total` line is the grand total across every feature for that day; each
-following line is one feature. The command also writes the same data to
-`data/usage_stats.json`:
+Ask for `get_usage_today`:
 
 ```json
 {
-  "generated_at": "2026-08-04T13:45:15",
-  "days": {
-    "2026-08-04": {
-      "totals":    {"cli": 42, "api": 7, "http": 15, "tokens_in": 9600, "tokens_out": 2540, "cost_usd": 0.0},
-      "by_feature": {
-        "bot":     {"cli": 0, "api": 7, "http": 12, "tokens_in": 9600, "tokens_out": 2540, "cost_usd": 0.0},
-        "monitor": {"cli": 18, "api": 0, "http": 3,  "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0},
-        "status":  {"cli": 24, "api": 0, "http": 0,  "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0}
-      }
-    }
-  }
+  "day": "2026-08-09",
+  "brokerCalls": 42, "modelCalls": 7, "httpCalls": 15, "total": 64,
+  "tokensIn": 9600, "tokensOut": 2540,
+  "cacheReadTokens": 1200, "cacheWriteTokens": 300,
+  "costUsd": 0.0125
 }
 ```
 
-Or query the raw event log directly with `jq`:
+The figures are summed on read rather than kept as a running total. The events
+are already there, and a counter would answer only the question it was
+incremented for — this way the same log can be re-sliced by feature, by model or
+by hour afterwards.
 
-```bash
-jq -s 'map(select(.kind=="cli")) | length' data/usage_events.log   # total sc reads
-jq -s 'map(.tokens_out // 0) | add'         data/usage_events.log   # total output tokens
-```
+---
+
+## Where it lives
+
+`usage_events` is the only collection that grows without bound, so it is also the
+only one with a TTL — `agent.usage.retention`, 90 days by default. Alert state,
+cycle state and the lot ledger never expire, because expiry there would re-fire
+sent alerts or destroy cost basis.
+
+Without a database the recorder still counts, in memory, and the tally then means
+"since the last restart". A durable tally always wins over the in-memory one:
+reporting this process's tokens beside every process's call count would
+understate spend while the count looked right.
 
 ---
 
 ## Relationship to the bot audit log
 
-Two different records, on purpose:
+Two records, on purpose:
 
-- **`data/usage_events.log`** — one terse line per *call*, across the whole
-  agent, for counting. No question or answer text.
-- **`data/bot_audit.log`** — the bot's full question/answer trail (see
-  [Telegram bot → Audit log](bot.md#audit-log)). Richer, bot-only.
+- **`usage_events`** — one terse document per *call*, across the whole agent, for
+  counting. No question or answer text.
+- **the chat audit log** — the bridge's full question/answer trail (see
+  [Telegram bot → Audit log](bot.md#audit-log)). Richer, chat-only.
 
-The bot's Claude token counts appear in both: as an `api` event here, and inside
-the matching audit record's `usage` block there.
-
----
-
-## Turn it off
-
-```toml
-[usage]
-track = false
-```
-
-Nothing is recorded, and `./sc-agent stats` simply reports no usage. On a Claude
-**subscription** login `cost_usd` is typically `0` (runs are covered by your plan,
-not billed per token) — the token counts are the meaningful figure. For
-account-wide usage across all your Claude Code sessions, use `/usage` in an
-interactive `claude` session.
+A model answer's token counts appear in both: as an `API` event here, and inside
+the matching audit record's usage block there. They travel together from one
+parse of the CLI's JSON envelope, so the two cannot drift apart.

@@ -1,0 +1,53 @@
+{
+  "cases": {
+    "up-at-threshold": {
+      "anchor": 100.0,
+      "price": 105.0,
+      "alerted": true,
+      "move_pct": 5.0,
+      "threshold_pct": 5.0
+    },
+    "up-just-under": {
+      "anchor": 100.0,
+      "price": 104.99,
+      "alerted": false,
+      "move_pct": null,
+      "threshold_pct": null
+    },
+    "down-at-threshold": {
+      "anchor": 100.0,
+      "price": 97.0,
+      "alerted": true,
+      "move_pct": -3.0,
+      "threshold_pct": 3.0
+    },
+    "down-just-under": {
+      "anchor": 100.0,
+      "price": 97.01,
+      "alerted": false,
+      "move_pct": null,
+      "threshold_pct": null
+    },
+    "down-four-percent": {
+      "anchor": 100.0,
+      "price": 96.0,
+      "alerted": true,
+      "move_pct": -4.0,
+      "threshold_pct": 3.0
+    },
+    "up-four-percent": {
+      "anchor": 100.0,
+      "price": 104.0,
+      "alerted": false,
+      "move_pct": null,
+      "threshold_pct": null
+    },
+    "unchanged": {
+      "anchor": 100.0,
+      "price": 100.0,
+      "alerted": false,
+      "move_pct": null,
+      "threshold_pct": null
+    }
+  }
+}
