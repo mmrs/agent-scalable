@@ -19,9 +19,29 @@
 	<properties>
 		<java.version>25</java.version>
 		<spring-ai.version>2.0.0</spring-ai.version>
+		<testcontainers.version>1.21.3</testcontainers.version>
 	</properties>
 
 	<dependencies>
+		<!-- Compile-time only: generated loggers and constructors, never in the jar. -->
+		<dependency>
+			<groupId>org.projectlombok</groupId>
+			<artifactId>lombok</artifactId>
+			<optional>true</optional>
+		</dependency>
+		<!-- Versioned schema migrations, the exact salesforce-mediator strategy:
+		     @EnableMongock + a ConnectionDriver bean, M00N change units recorded in
+		     mongockChangeLog and guarded by mongockLock. The raw sync driver, not the
+		     Spring Data one — the latter targets Spring Data Mongo 4, this project is
+		     on 5. -->
+		<dependency>
+			<groupId>io.mongock</groupId>
+			<artifactId>mongock-springboot</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.mongock</groupId>
+			<artifactId>mongodb-sync-v4-driver</artifactId>
+		</dependency>
 		<!-- Streamable HTTP MCP transport (design D1). -->
 		<dependency>
 			<groupId>org.springframework.ai</groupId>
@@ -72,6 +92,30 @@
 			<artifactId>spring-security-test</artifactId>
 			<scope>test</scope>
 		</dependency>
+		<!--
+			The database the persistence tests run against, started and stopped by the test run
+			itself. Before this they probed 127.0.0.1:27017 and skipped when nothing answered, so
+			the guarantees most worth having — that alert state survives a restart, that the
+			migration changelog applies — were the ones that quietly never ran. Worse, only the
+			repository tests probed: a test booting the full context just handed the driver an
+			unreachable address, and its default is to retry rather than fail, so the suite hung
+			for half an hour instead of reporting anything.
+		-->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-testcontainers</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>mongodb</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>junit-jupiter</artifactId>
+			<scope>test</scope>
+		</dependency>
 		<!-- Enforces the "no threshold literals in code" rule (task 3.7). -->
 		<dependency>
 			<groupId>com.tngtech.archunit</groupId>
@@ -84,9 +128,25 @@
 	<dependencyManagement>
 		<dependencies>
 			<dependency>
+				<groupId>io.mongock</groupId>
+				<artifactId>mongock-bom</artifactId>
+				<version>5.5.1</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
 				<groupId>org.springframework.ai</groupId>
 				<artifactId>spring-ai-bom</artifactId>
 				<version>${spring-ai.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<!-- Versions for the test database container. The Boot parent manages
+			     spring-boot-testcontainers but not the org.testcontainers modules themselves. -->
+			<dependency>
+				<groupId>org.testcontainers</groupId>
+				<artifactId>testcontainers-bom</artifactId>
+				<version>${testcontainers.version}</version>
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>
@@ -98,6 +158,22 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+
+			<!-- JDK 23+ no longer runs annotation processors found on the classpath, so
+			     Lombok must be named explicitly or @Slf4j silently generates nothing. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<configuration>
+					<annotationProcessorPaths>
+						<path>
+							<groupId>org.projectlombok</groupId>
+							<artifactId>lombok</artifactId>
+							<version>${lombok.version}</version>
+						</path>
+					</annotationProcessorPaths>
+				</configuration>
 			</plugin>
 
 			<!--

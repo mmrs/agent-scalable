@@ -3,7 +3,9 @@ package capital.scalable.agent.schedule;
 import java.util.ArrayList;
 import java.util.List;
 
-import capital.scalable.agent.chat.AlertDelivery;
+import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.schedule.service.MonitorCycle;
+import capital.scalable.agent.schedule.service.MonitorSchedule;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

@@ -74,9 +74,6 @@ one caught something real:
 - **`EveryTestAssertsSomethingTest`** — every test must contain something that can fail. It
   found six offenders on its first run, and all six were the detector's fault rather than
   the suite's, which is its own lesson.
-- **`NothingIsBuiltAndUnreachableTest`** — a class that is constructed and never called. Four
-  components had passing unit tests and did nothing; a unit verified in isolation is still
-  verified when isolation is the bug.
 - **`ClaimedTestsExistTest`** — a test named in the task notes must exist.
 
 Two habits worth copying from the history here. **Mutate before you trust a guard**: break

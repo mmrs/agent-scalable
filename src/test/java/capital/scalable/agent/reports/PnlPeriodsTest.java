@@ -4,8 +4,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-import capital.scalable.agent.broker.SessionMode;
-import capital.scalable.agent.engine.RealizedLedger;
+import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.engine.service.RealizedLedger;
+import capital.scalable.agent.reports.service.PnlReport;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,8 +29,9 @@ class PnlPeriodsTest {
 	}
 
 	private static PnlReport reportOf(RealizedLedger.Sale... sales) {
-		return PnlReport.from(LocalDate.of(2026, 8, 9), SessionMode.READ_ONLY, "MONITOR",
-				new RealizedLedger.Report(List.of(sales), List.of(), "EUR"));
+		return PnlReport.from(LocalDate.of(2026, 8, 9), java.time.LocalTime.of(7, 30),
+				SessionMode.READ_ONLY, "MONITOR",
+				new RealizedLedger.Report(List.of(sales), List.of(), "EUR"), 0);
 	}
 
 	@Test
@@ -125,5 +127,74 @@ class PnlPeriodsTest {
 		assertThat(report.byMonth()).isEmpty();
 		assertThat(report.byYear()).isEmpty();
 		assertThat(report.hasSales()).isFalse();
+	}
+
+	@Test
+	@DisplayName("a day is its own period, keyed so it sorts as text")
+	void daily() {
+		PnlReport report = reportOf(
+				sale("2026-05-04", "A", "Alpha", "110", "100"),
+				sale("2026-05-04", "B", "Beta", "220", "200"),
+				sale("2026-05-19", "A", "Alpha", "330", "300"));
+
+		assertThat(report.byPeriod(PnlReport.Granularity.DAY))
+				.extracting(PnlReport.ByPeriod::key)
+				.containsExactly("2026-05-19", "2026-05-04");
+		assertThat(report.byPeriod(PnlReport.Granularity.DAY).get(1).sales())
+				.as("two sales on one day are one row, not two")
+				.isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("a week is the ISO week, and January's split week keeps its own year")
+	void weeklyUsesIsoWeekBasedYear() {
+		// 29 December 2025 is a Monday in ISO week 1 of 2026, and 4 January 2026 is the Sunday
+		// that ends it. Keyed by calendar year they would split into 2025-W01 and 2026-W01 — two
+		// rows for one week, one of them filed under a year that week never ran in.
+		PnlReport report = reportOf(
+				sale("2025-12-29", "A", "Alpha", "110", "100"),
+				sale("2026-01-04", "A", "Alpha", "220", "200"));
+
+		assertThat(report.byPeriod(PnlReport.Granularity.WEEK))
+				.extracting(PnlReport.ByPeriod::key)
+				.containsExactly("2026-W01");
+		assertThat(report.byPeriod(PnlReport.Granularity.WEEK).get(0).sales()).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("week keys zero-pad, so they sort as text in true order")
+	void weekKeysSortAsText() {
+		PnlReport report = reportOf(
+				sale("2026-02-02", "A", "Alpha", "110", "100"),      // W06
+				sale("2026-06-01", "A", "Alpha", "220", "200"));     // W23
+
+		// "2026-W6" would sort after "2026-W23" and put the running total out of order while
+		// every individual row still looked right.
+		assertThat(report.byPeriod(PnlReport.Granularity.WEEK))
+				.extracting(PnlReport.ByPeriod::key)
+				.containsExactly("2026-W23", "2026-W06");
+	}
+
+	@Test
+	@DisplayName("every grouping the page offers is carried into it")
+	void seriesCarriesEveryGrouping() {
+		PnlReport report = reportOf(sale("2026-05-04", "A", "Alpha", "110", "100"));
+
+		assertThat(report.series()).containsOnlyKeys("day", "week", "month", "year");
+		assertThat(report.series().get("day")).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("the serialised series is already rounded, so the page never rounds a figure")
+	void seriesIsRoundedForTheClient() {
+		// A half-cent sent raw is rounded by JavaScript under different rules than the renderer
+		// uses, and the table and the chart beside it then disagree by a cent — with nothing on
+		// the page to say which is right.
+		PnlReport report = reportOf(sale("2026-05-04", "A", "Alpha", "100.125", "100"));
+
+		assertThat(report.series().get("month").get(0).gain())
+				.isEqualByComparingTo("0.13")
+				.satisfies(v -> assertThat(v.scale()).isEqualTo(2));
+		assertThat(report.series().get("month").get(0).cumulative().scale()).isEqualTo(2);
 	}
 }

@@ -5,14 +5,16 @@ import java.util.Optional;
 
 import tools.jackson.databind.JsonNode;
 
-import capital.scalable.agent.broker.Normaliser;
-import capital.scalable.agent.broker.ScClient;
-import capital.scalable.agent.broker.SessionMode;
-import capital.scalable.agent.broker.SessionModeDetector;
+import capital.scalable.agent.broker.service.Normaliser;
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.broker.service.SessionModeDetector;
 import capital.scalable.agent.config.AgentProperties;
-import capital.scalable.agent.engine.Holding;
-import capital.scalable.agent.engine.Verdict;
-import capital.scalable.agent.engine.VerdictEngine;
+import capital.scalable.agent.engine.model.Holding;
+import capital.scalable.agent.engine.model.Verdict;
+import capital.scalable.agent.engine.service.VerdictEngine;
+
+import lombok.RequiredArgsConstructor;
 
 /**
  * The portfolio as the agent understands it: positions read from the broker, judged by the engine.
@@ -21,6 +23,7 @@ import capital.scalable.agent.engine.VerdictEngine;
  * so a verdict cannot differ depending on who asked. The previous system guaranteed this by
  * everything calling the same script; here it is a single service.
  */
+@RequiredArgsConstructor
 public class PortfolioService {
 
 	/** Everything one read produced, including what could not be evaluated. */
@@ -30,7 +33,7 @@ public class PortfolioService {
 			String currency,
 			List<Verdict> verdicts,
 			List<Holding> holdings,
-			List<capital.scalable.agent.engine.WatchItem> watchlist,
+			List<capital.scalable.agent.engine.model.WatchItem> watchlist,
 			List<String> issues,
 			java.math.BigDecimal totalValue,
 			java.math.BigDecimal cash,
@@ -62,7 +65,7 @@ public class PortfolioService {
 			if (absolute == null || cost.compareTo(java.math.BigDecimal.ZERO) == 0) {
 				return null;
 			}
-			return absolute.divide(cost, capital.scalable.agent.engine.Decimals.MATH)
+			return absolute.divide(cost, capital.scalable.agent.engine.model.Decimals.MATH)
 					.multiply(new java.math.BigDecimal("100"));
 		}
 
@@ -98,7 +101,7 @@ public class PortfolioService {
 			if (opening.compareTo(java.math.BigDecimal.ZERO) == 0) {
 				return null;
 			}
-			return absolute.divide(opening, capital.scalable.agent.engine.Decimals.MATH)
+			return absolute.divide(opening, capital.scalable.agent.engine.model.Decimals.MATH)
 					.multiply(new java.math.BigDecimal("100"));
 		}
 
@@ -155,16 +158,6 @@ public class PortfolioService {
 
 	private final String currency;
 
-	public PortfolioService(ScClient client, Normaliser normaliser, VerdictEngine engine,
-			SessionModeDetector modes, AgentProperties properties, String currency) {
-		this.client = client;
-		this.normaliser = normaliser;
-		this.engine = engine;
-		this.modes = modes;
-		this.properties = properties;
-		this.currency = currency;
-	}
-
 	public Snapshot snapshot() {
 		// Counted as a delta rather than assumed. The mode check may be served from cache and the
 		// two optional reads may fail, so the number of calls a snapshot actually costs is a
@@ -204,7 +197,7 @@ public class PortfolioService {
 
 		// The watchlist is read too: these are instruments the user asked to be told about, and
 		// a monitor that silently ignored them would drop a capability without any error.
-		List<capital.scalable.agent.engine.WatchItem> watchlist = this.normaliser
+		List<capital.scalable.agent.engine.model.WatchItem> watchlist = this.normaliser
 				.normaliseWatchlist(this.client.run("broker watchlist"), this.currency);
 
 		return new Snapshot(mode.session(), agentMode(), this.currency,

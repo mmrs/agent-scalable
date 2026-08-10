@@ -3,9 +3,11 @@ package capital.scalable.agent.mcp;
 import java.math.BigDecimal;
 import java.util.List;
 
-import capital.scalable.agent.engine.Verdict;
+import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.portfolio.PortfolioService;
-import capital.scalable.agent.schedule.MonitoringCoverage;
+import capital.scalable.agent.schedule.service.MonitoringCoverage;
+
+import lombok.RequiredArgsConstructor;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -20,6 +22,7 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
  * <p>There is deliberately no tool that places an order, and none that establishes a session.
  * {@code SafetyPerimeterTest} enumerates this surface and fails if one ever appears.
  */
+@RequiredArgsConstructor
 public class PortfolioTools {
 
 	private final PortfolioService portfolio;
@@ -29,14 +32,6 @@ public class PortfolioTools {
 	private final java.time.Clock clock;
 
 	private final capital.scalable.agent.config.AgentProperties properties;
-
-	public PortfolioTools(PortfolioService portfolio, MonitoringCoverage coverage,
-			java.time.Clock clock, capital.scalable.agent.config.AgentProperties properties) {
-		this.portfolio = portfolio;
-		this.coverage = coverage;
-		this.clock = clock;
-		this.properties = properties;
-	}
 
 	/**
 	 * The symbol to look this instrument up under, which is not always the broker's ticker.
@@ -112,7 +107,7 @@ public class PortfolioTools {
 			BigDecimal dayChangePercent,
 			boolean staleQuote) {
 
-		static WatchedInstrument of(capital.scalable.agent.engine.WatchItem item,
+		static WatchedInstrument of(capital.scalable.agent.engine.model.WatchItem item,
 				String researchSymbol) {
 			return new WatchedInstrument(item.isin(), item.name(), item.ticker(), researchSymbol,
 					item.price(), item.currency(), item.dayChangePercent(), item.staleQuote());

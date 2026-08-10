@@ -2,9 +2,11 @@ package capital.scalable.agent.mcp;
 
 import java.util.List;
 
-import capital.scalable.agent.chat.PollerSupervisor;
-import capital.scalable.agent.chat.TelegramClient;
-import capital.scalable.agent.market.FinanceClient;
+import capital.scalable.agent.chat.service.PollerSupervisor;
+import capital.scalable.agent.chat.client.TelegramClient;
+import capital.scalable.agent.market.client.FinanceClient;
+
+import lombok.RequiredArgsConstructor;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.beans.factory.ObjectProvider;
@@ -22,6 +24,7 @@ import org.springframework.beans.factory.ObjectProvider;
  * consolidation removed, and would let a model silence monitoring — which is a decision for
  * whoever runs the machine, through the supervisor, not through a tool.
  */
+@RequiredArgsConstructor
 public class BotTools {
 
 	/**
@@ -38,14 +41,6 @@ public class BotTools {
 	private final FinanceClient finance;
 
 	private final boolean monitorEnabled;
-
-	public BotTools(ObjectProvider<PollerSupervisor> chatPoller, TelegramClient telegram,
-			FinanceClient finance, boolean monitorEnabled) {
-		this.chatPoller = chatPoller;
-		this.telegram = telegram;
-		this.finance = finance;
-		this.monitorEnabled = monitorEnabled;
-	}
 
 	@McpTool(name = "get_background_status",
 			description = "What the agent's background work is doing: the scheduled monitor, the "

@@ -80,7 +80,7 @@ server/                       ← the application
     mcp/                      ← the tools a host can call
     reports/                  ← the three rendered documents
     schedule/                 ← the in-process monitor
-    store/                    ← MongoDB, and the in-memory fallback
+    migrations/               ← Mongock change units (salesforce-mediator style)
   src/main/resources/
     application.yaml          ← every tunable and every declared secret variable
     application-{dev,prod}.yaml

@@ -1,6 +1,6 @@
 package capital.scalable.agent.config;
 
-import capital.scalable.agent.chat.PollerSupervisor;
+import capital.scalable.agent.chat.service.PollerSupervisor;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

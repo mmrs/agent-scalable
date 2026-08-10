@@ -5,15 +5,27 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1"/>
 	<title th:text="'Realized P&amp;L — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Realized P&amp;L</title>
 	<style>
+		/* --accent is the cumulative line, and it is a third hue rather than a tint of up/down
+		   because cumulative is a different measure, not a better or worse one. Checked against
+		   both surfaces and against up/down for colour-vision separation before it was chosen. */
 		:root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
-		        --bg:#fbfbfc; --card:#fff; --warn:#8a6100; --warnline:#e8c37a; }
+		        --bg:#fbfbfc; --card:#fff; --warn:#8a6100; --warnline:#e8c37a; --accent:#1d4ed8;
+		        --grid:#eceef1;
+		        --text:'Verdana','Geneva','Tahoma',sans-serif;
+		        /* Every figure is set in this, and tabular-nums with it: a column of money is read
+		           by comparing digits in the same position down the column, which a proportional
+		           face breaks even when the values are right-aligned. */
+		        --mono:'Consolas','SF Mono','Menlo','DejaVu Sans Mono','Roboto Mono',ui-monospace,
+		               monospace; }
 		@media (prefers-color-scheme: dark) {
+			/* Stepped for this surface, not lightened from the light values. */
 			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
-			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20; }
+			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20;
+			        --accent:#7aa2f7; --grid:#23272b; }
 		}
 		* { box-sizing:border-box; }
 		body { margin:0; background:var(--bg); color:var(--ink);
-		       font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+		       font:14px/1.55 var(--text); }
 		.wrap { max-width:940px; margin:0 auto; padding:32px 20px 64px; }
 		.kicker { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
 		h1 { font-size:26px; margin:6px 0 4px; font-weight:650; }
@@ -24,25 +36,89 @@
 		.badge.warn { color:var(--warn); border-color:var(--warnline); }
 		.headline { padding:18px; background:var(--card); border:1px solid var(--line);
 		            border-radius:12px; }
-		.headline .v { font-size:28px; font-weight:650; }
+		.headline .v { font-family:var(--mono); font-size:32px; font-weight:700;
+		               font-variant-numeric:tabular-nums; letter-spacing:-.01em; }
 		.up { color:var(--up); } .down { color:var(--down); }
 		.warnbox { margin:16px 0; padding:12px 14px; border:1px solid var(--warnline);
 		           border-radius:10px; color:var(--warn); font-size:13px; }
-		table { width:100%; border-collapse:collapse; font-size:14px; }
+		table { width:100%; border-collapse:collapse; font-size:13.5px; }
 		th,td { text-align:right; padding:9px 10px; border-bottom:1px solid var(--line);
 		        white-space:nowrap; }
-		th:first-child, td:first-child { text-align:left; white-space:normal; }
+		/* Figures in Consolas, names in the text face — the first column of every table here is
+		   the label and the rest are numbers. */
+		td { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+		th:first-child, td:first-child { text-align:left; white-space:normal;
+		                                 font-family:var(--text); }
 		th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
-		     font-weight:600; }
+		     font-weight:700; font-family:var(--text); }
+		th.sort { cursor:pointer; user-select:none; }
+		th.sort:hover { color:var(--accent); }
+		th.sort::after { content:"\2195"; opacity:.35; margin-left:4px; font-size:9px; }
+		th.sort.asc::after { content:"\2191"; opacity:.9; }
+		th.sort.desc::after { content:"\2193"; opacity:.9; }
 		.scroll { overflow-x:auto; border:1px solid var(--line); border-radius:12px;
 		          background:var(--card); }
 		.note { font-size:12.5px; color:var(--muted); margin-top:10px; }
+		.dateline { font-size:12.5px; color:var(--muted); }
+		.privacy { margin:14px 0 0; padding:9px 12px; border-left:3px solid var(--line);
+		           font-size:12.5px; color:var(--muted); }
+		.foot { margin-top:44px; padding-top:14px; border-top:1px solid var(--line);
+		        font-size:12px; color:var(--muted); display:flex; gap:10px; flex-wrap:wrap;
+		        justify-content:space-between; }
+
+		.periodhead { display:flex; align-items:flex-end; justify-content:space-between;
+		              gap:16px; flex-wrap:wrap; }
+		.controls { display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+		            margin:34px 0 12px; font-size:12.5px; color:var(--muted); }
+		.controls label { display:flex; align-items:center; gap:6px; }
+		.controls input, .controls select { font:inherit; color:var(--ink); background:var(--card);
+		                  border:1px solid var(--line); border-radius:8px; padding:4px 7px; }
+		.controls select { font-weight:700; }
+		.plain { font:inherit; cursor:pointer; color:var(--muted); background:var(--card);
+		         border:1px solid var(--line); border-radius:8px; padding:5px 11px; }
+		.chartcard { border:1px solid var(--line); border-radius:12px; background:var(--card);
+		             padding:14px 14px 10px; }
+		#chart { position:relative; }
+		#chart svg { width:100%; height:auto; display:block; }
+		.grid { stroke:var(--grid); stroke-width:1; }
+		.zero { stroke:var(--muted); stroke-width:1; opacity:.55; }
+		.ylab, .xlab { fill:var(--muted); font-size:11px; }
+		.ylab { text-anchor:end; } .xlab { text-anchor:middle; }
+		.gainline { fill:none; stroke-width:2; }
+		.gainarea { opacity:.13; stroke:none; }
+		.cumline { fill:none; stroke:var(--accent); stroke-width:2; }
+		/* A 2px surface ring, so a marker sitting on the line it belongs to stays countable. */
+		.dot { stroke:var(--card); stroke-width:2; }
+		.hit { fill:transparent; }
+		.guide { stroke:var(--muted); stroke-dasharray:3 3; }
+		.legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--muted);
+		          padding:10px 2px 2px; }
+		.legend .sw { display:inline-block; width:10px; height:10px; border-radius:3px;
+		              margin-right:6px; vertical-align:-1px; }
+		.legend .sw.gain { background:var(--up); } .legend .sw.cum { background:var(--accent); }
+		.legend .dim { opacity:.8; }
+		.tip { position:absolute; pointer-events:none; opacity:0; transform:translate(-50%,-100%);
+		       background:var(--card); border:1px solid var(--line); border-radius:9px;
+		       padding:7px 10px; font-size:12.5px; color:var(--ink); white-space:nowrap;
+		       box-shadow:0 6px 20px rgba(0,0,0,.13); transition:opacity .08s; }
+		.tip b { display:block; margin-bottom:3px; }
+		.tip .k { color:var(--muted); } .tip .v { font-variant-numeric:tabular-nums; }
+		@media (prefers-reduced-motion: reduce) { .tip { transition:none; } }
 	</style>
 </head>
 <body>
 <div class="wrap">
 	<div class="kicker">Scalable Portfolio Agent</div>
 	<h1 th:text="'Realized P&amp;L — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Realized P&amp;L</h1>
+	<div class="dateline" th:text="${report.dateline()}">generated 00:00 · 0 sale(s)</div>
+
+	<!-- Said on the file itself rather than in the message that carried it: a report is forwarded,
+	     saved and synced away from whatever was said when it was sent, and this is the one place
+	     that travels with it. -->
+	<div class="privacy">
+		A personal account statement, generated for its owner. If it reached you and was not meant
+		to, please delete it rather than keep or pass it on.
+	</div>
 
 	<div class="badges">
 		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn'"
@@ -53,7 +129,7 @@
 	<div class="headline">
 		<div class="note">Realized on positions you have sold</div>
 		<div class="v" th:classappend="${report.total.signum() >= 0} ? 'up' : 'down'"
-		     th:text="${#numbers.formatDecimal(report.total, 1, 'COMMA', 2, 'POINT')} + ' ' + ${report.currency}">—</div>
+		     th:text="${report.currencySign()} + ${#numbers.formatDecimal(report.total, 1, 'COMMA', 2, 'POINT')}">—</div>
 	</div>
 
 	<!-- Prominent, not a footnote: a total that quietly excludes sales with no cost basis
@@ -73,12 +149,79 @@
 	</div>
 
 	<div th:if="${report.hasSales()}">
-		<h2>By instrument</h2>
+		<!-- Grouping and range are the page's, not the build's: both series are serialised below,
+		     so switching one re-reads figures already in the file rather than asking for a new
+		     report. The tables under it render from the same array the chart plots, which is what
+		     keeps a filtered chart and its table from disagreeing. -->
+		<div class="periodhead">
+			<h2>Over time</h2>
+			<div class="controls">
+				<label for="grain">View
+					<select id="grain" onchange="setGrain(this.value)">
+						<option value="day">Daily</option>
+						<option value="week">Weekly</option>
+						<option value="month" selected>Monthly</option>
+						<option value="year">Yearly</option>
+					</select>
+				</label>
+				<!-- Dates, not months: one input has to bound all four grains, and a date is the
+				     only one that can express a bound inside a week. -->
+				<label>From <input type="date" id="from" onchange="applyRange()"/></label>
+				<label>To <input type="date" id="to" onchange="applyRange()"/></label>
+				<button type="button" class="plain" onclick="resetRange()">All</button>
+			</div>
+		</div>
+
+		<div class="chartcard">
+			<div id="chart"></div>
+			<!-- Two series, so a legend is not optional. Sign is carried by the zero line and by
+			     the signed value in the tooltip as well as by hue, which is what makes the
+			     gain/loss pair readable without relying on telling green from red. -->
+			<div class="legend">
+				<span><i class="sw gain"></i>Realized in period</span>
+				<span><i class="sw cum"></i>Cumulative</span>
+				<span class="dim">above the line is a gain, below is a loss</span>
+			</div>
+		</div>
+
 		<div class="scroll">
-			<table>
+			<table class="sortable" data-sort="0:text:desc">
 				<thead><tr>
-					<th>Instrument</th><th>Sales</th><th>Units</th>
-					<th>Proceeds</th><th>Cost</th><th>Realized</th>
+					<th class="sort" data-type="text" id="periodHead">Month</th>
+					<th class="sort" data-type="num">Sales</th>
+					<th class="sort" data-type="num">Realized</th>
+					<th class="sort" data-type="num">Cumulative</th></tr></thead>
+				<tbody id="periodBody">
+				<!-- Rendered by the script from the same filtered array as the chart. The static
+				     rows below are what a reader with no JavaScript gets: every month, unfiltered,
+				     rather than an empty table. -->
+				<tr th:each="row : ${report.byMonth()}">
+					<td th:text="${row.key()}">2026-08</td>
+					<td th:text="${row.sales()}">0</td>
+					<td th:classappend="${row.gain().signum() >= 0} ? 'up' : 'down'"
+					    th:text="${#numbers.formatDecimal(row.gain(), 1, 'COMMA', 2, 'POINT')}">0</td>
+					<td th:classappend="${row.cumulative().signum() >= 0} ? 'up' : 'down'"
+					    th:text="${#numbers.formatDecimal(row.cumulative(), 1, 'COMMA', 2, 'POINT')}">0</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<!-- Totals per instrument, last: it answers "which names made the money", which is a
+		     different question from "how did it accumulate" and is read after it. The per-sale
+		     table that used to sit here is gone — several hundred rows nobody reads, and on a
+		     phone it was most of the file. The groupings above reach a single day, which is as
+		     fine-grained as the question ever got. -->
+		<h2>Total by instrument</h2>
+		<div class="scroll">
+			<table class="sortable" data-sort="5:num:desc">
+				<thead><tr>
+					<th class="sort" data-type="text">Instrument</th>
+					<th class="sort" data-type="num">Sales</th>
+					<th class="sort" data-type="num">Units</th>
+					<th class="sort" data-type="num">Proceeds</th>
+					<th class="sort" data-type="num">Cost</th>
+					<th class="sort" data-type="num">Realized</th>
 				</tr></thead>
 				<tbody>
 				<tr th:each="row : ${report.byInstrument()}">
@@ -93,72 +236,205 @@
 				</tbody>
 			</table>
 		</div>
-
-		<!-- Monthly and yearly, both rendered. The previous system offered one table with a
-		     toggle between them; a static file has no toggle, and showing only the year would
-		     hide a bad quarter inside a good one. -->
-		<h2>By month</h2>
-		<div class="scroll">
-			<table>
-				<thead><tr><th>Month</th><th>Sales</th><th>Realized</th><th>Cumulative</th></tr></thead>
-				<tbody>
-				<tr th:each="row : ${report.byMonth()}">
-					<td th:text="${row.key()}">2026-08</td>
-					<td th:text="${row.sales()}">0</td>
-					<td th:classappend="${row.gain().signum() >= 0} ? 'up' : 'down'"
-					    th:text="${#numbers.formatDecimal(row.gain(), 1, 'COMMA', 2, 'POINT')}">0</td>
-					<td th:classappend="${row.cumulative().signum() >= 0} ? 'up' : 'down'"
-					    th:text="${#numbers.formatDecimal(row.cumulative(), 1, 'COMMA', 2, 'POINT')}">0</td>
-				</tr>
-				</tbody>
-			</table>
-		</div>
-
-		<h2>By year</h2>
-		<div class="scroll">
-			<table>
-				<thead><tr><th>Year</th><th>Sales</th><th>Realized</th><th>Cumulative</th></tr></thead>
-				<tbody>
-				<tr th:each="row : ${report.byYear()}">
-					<td th:text="${row.year()}">2026</td>
-					<td th:text="${row.sales()}">0</td>
-					<td th:classappend="${row.gain().signum() >= 0} ? 'up' : 'down'"
-					    th:text="${#numbers.formatDecimal(row.gain(), 1, 'COMMA', 2, 'POINT')}">0</td>
-					<td th:classappend="${row.cumulative().signum() >= 0} ? 'up' : 'down'"
-					    th:text="${#numbers.formatDecimal(row.cumulative(), 1, 'COMMA', 2, 'POINT')}">0</td>
-				</tr>
-				</tbody>
-			</table>
-		</div>
-
-		<h2>Every sale</h2>
-		<div class="scroll">
-			<table>
-				<thead><tr>
-					<th>Date</th><th>Instrument</th><th>Units</th>
-					<th>Proceeds</th><th>Cost</th><th>Gain</th><th>%</th>
-				</tr></thead>
-				<tbody>
-				<tr th:each="s : ${report.sales}">
-					<td th:text="${#temporals.format(s.when(), 'dd MMM yyyy')}">date</td>
-					<td th:text="${s.name()}">Name</td>
-					<td th:text="${#numbers.formatDecimal(s.quantity(), 1, 'COMMA', 0, 'POINT')}">0</td>
-					<td th:text="${#numbers.formatDecimal(s.proceeds(), 1, 'COMMA', 2, 'POINT')}">0</td>
-					<td th:text="${#numbers.formatDecimal(s.cost(), 1, 'COMMA', 2, 'POINT')}">0</td>
-					<td th:classappend="${s.gain().signum() >= 0} ? 'up' : 'down'"
-					    th:text="${#numbers.formatDecimal(s.gain(), 1, 'COMMA', 2, 'POINT')}">0</td>
-					<td th:if="${s.gainPercent() != null}"
-					    th:text="${#numbers.formatDecimal(s.gainPercent(), 1, 'COMMA', 2, 'POINT')} + '%'">—</td>
-					<td th:unless="${s.gainPercent() != null}">—</td>
-				</tr>
-				</tbody>
-			</table>
-		</div>
 		<div class="note">
 			FIFO: each sale is matched against the oldest still-open purchases, fees included on
 			both sides.
 		</div>
 	</div>
+
+	<div class="foot">
+		<span>Scalable Portfolio Agent · realized figures from your broker's own trade history</span>
+		<span th:text="${report.currency} + ' · ' + ${#temporals.format(report.date, 'dd MMM yyyy')}">EUR</span>
+	</div>
 </div>
+
+<script th:inline="javascript">
+/*<![CDATA[*/
+// Both groupings, as the engine computed them. The page never derives a figure — it filters
+// this array and formats what it finds, so a number on the chart is a number from the ledger.
+const SERIES = /*[[${report.series()}]]*/ {"month": [], "year": []};
+// The sign, resolved server-side, so the chart and the headline above it agree on one glyph.
+const CURRENCY = /*[[${report.currencySign()}]]*/ "€";
+
+let grain = "month";
+let from = "";
+let to = "";
+
+const el = (id) => document.getElementById(id);
+// The minus sits outside the sign — "-€1.18", not "€-1.18" — so a loss is legible at a glance
+// in a column where the sign itself repeats on every row.
+const fmt = (v) => (v < 0 ? "-" : "") + CURRENCY
+		+ Math.abs(v).toLocaleString(undefined,
+				{minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+// The keys are "2026-08-10", "2026-W32", "2026-08" and "2026" — all zero-padded, so within one
+// grouping they sort as text in true order. A bound therefore has to be rewritten into the shape
+// of the grouping it filters, not compared across shapes: "2026-08-10" sorts before "2026-W32"
+// and would hide the whole year.
+function bound(value) {
+	if (grain === "year") return value.slice(0, 4);
+	if (grain === "month") return value.slice(0, 7);
+	if (grain === "week") return isoWeek(value);
+	return value;
+}
+
+// ISO-8601, matching the server's key: the week belongs to the year containing its Thursday, so
+// the days either side of New Year land in the same week the ledger put them in.
+function isoWeek(iso) {
+	const d = new Date(iso + "T00:00:00Z");
+	if (isNaN(d)) return iso;
+	const monday = (d.getUTCDay() + 6) % 7;
+	d.setUTCDate(d.getUTCDate() - monday + 3);
+	const thursdayYear = d.getUTCFullYear();
+	const jan4 = new Date(Date.UTC(thursdayYear, 0, 4));
+	const firstThursday = new Date(jan4);
+	firstThursday.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + 3);
+	const week = 1 + Math.round((d - firstThursday) / 604800000);
+	return thursdayYear + "-W" + String(week).padStart(2, "0");
+}
+
+function rows() {
+	return (SERIES[grain] || []).filter((d) => {
+		if (from && d.key < bound(from)) return false;
+		if (to && d.key > bound(to)) return false;
+		return true;
+	});
+}
+
+const HEADING = {day: "Day", week: "Week", month: "Month", year: "Year"};
+
+function setGrain(next) {
+	grain = next;
+	el("periodHead").textContent = HEADING[next];
+	draw();
+}
+
+function applyRange() {
+	from = el("from").value;
+	to = el("to").value;
+	draw();
+}
+
+function resetRange() {
+	from = to = "";
+	el("from").value = el("to").value = "";
+	draw();
+}
+
+function table(data) {
+	el("periodBody").innerHTML = data.map((d) => {
+		const g = d.gain >= 0 ? "up" : "down";
+		const c = d.cumulative >= 0 ? "up" : "down";
+		return `<tr><td>${d.key}</td><td>${d.sales}</td>`
+				+ `<td class="${g}">${fmt(d.gain)}</td>`
+				+ `<td class="${c}">${fmt(d.cumulative)}</td></tr>`;
+	}).join("");
+	// The rows are new elements, so the chosen order has to be reapplied rather than assumed.
+	const table = el("periodBody").closest("table");
+	// Guarded on both: the first draw runs before the sorting fragment has loaded, and there is
+	// no chosen order to reapply until it has.
+	if (table && table._sort && window.applySort) window.applySort(table);
+}
+
+function draw() {
+	const data = rows();
+	const chart = el("chart");
+	table(data);
+	if (!data.length) {
+		chart.innerHTML = '<p class="note">No sales in this range.</p>';
+		return;
+	}
+
+	const W = 860, H = 340, ml = 74, mr = 16, mt = 16, mb = 44;
+	const iw = W - ml - mr, ih = H - mt - mb, n = data.length;
+	const gains = data.map((d) => d.gain), cums = data.map((d) => d.cumulative);
+	// Zero is always in view: an axis that starts at the smallest value makes a modest gain look
+	// like a reversal. Both series share one scale — two y-axes would let them be scaled into any
+	// relationship the reader cares to see.
+	let lo = Math.min(0, ...gains, ...cums), hi = Math.max(0, ...gains, ...cums);
+	if (lo === hi) hi = lo + 1;
+	const pad = (hi - lo) * 0.08;
+	lo -= pad; hi += pad;
+	const y = (v) => mt + ih * (1 - (v - lo) / (hi - lo));
+	const x = (i) => n === 1 ? ml + iw / 2 : ml + iw * (i / (n - 1));
+
+	let s = "";
+	for (let t = 0; t <= 4; t++) {
+		const v = lo + (hi - lo) * t / 4, yy = y(v).toFixed(1);
+		s += `<line class="grid" x1="${ml}" y1="${yy}" x2="${W - mr}" y2="${yy}"/>`;
+		const label = Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + "k" : Math.round(v);
+		s += `<text class="ylab" x="${ml - 9}" y="${(y(v) + 4).toFixed(1)}">${label}</text>`;
+	}
+	s += `<line class="zero" x1="${ml}" y1="${y(0).toFixed(1)}" x2="${W - mr}" y2="${y(0).toFixed(1)}"/>`;
+
+	const pts = data.map((d, i) => `${x(i).toFixed(1)},${y(d.gain).toFixed(1)}`).join(" ");
+	const last = data[data.length - 1].gain >= 0 ? "var(--up)" : "var(--down)";
+	s += `<polygon class="gainarea" style="fill:${last}" points="${ml},${y(0).toFixed(1)} ${pts} `
+			+ `${x(n - 1).toFixed(1)},${y(0).toFixed(1)}"/>`;
+	s += `<polyline class="gainline" style="stroke:${last}" points="${pts}"/>`;
+	s += `<polyline class="cumline" points="${data.map((d, i) =>
+			`${x(i).toFixed(1)},${y(d.cumulative).toFixed(1)}`).join(" ")}"/>`;
+
+	// Markers only when they stay countable; past that they merge into the line they sit on.
+	if (n <= 40) {
+		data.forEach((d, i) => {
+			s += `<circle class="dot" cx="${x(i).toFixed(1)}" cy="${y(d.cumulative).toFixed(1)}" `
+					+ `r="4" fill="var(--accent)"/>`;
+			s += `<circle class="dot" cx="${x(i).toFixed(1)}" cy="${y(d.gain).toFixed(1)}" r="4" `
+					+ `fill="${d.gain >= 0 ? "var(--up)" : "var(--down)"}"/>`;
+		});
+	}
+
+	const step = Math.ceil(n / 10);
+	data.forEach((d, i) => {
+		if (i % step === 0 || i === n - 1) {
+			s += `<text class="xlab" x="${x(i).toFixed(1)}" y="${H - mb + 22}">${d.key}</text>`;
+		}
+	});
+
+	s += `<line id="guide" class="guide" x1="0" y1="${mt}" x2="0" y2="${H - mb}" opacity="0"/>`;
+	s += `<rect class="hit" x="${ml}" y="${mt}" width="${iw}" height="${ih}"/>`;
+	chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Realized profit and `
+			+ `loss per period with the running cumulative">${s}</svg><div class="tip"></div>`;
+
+	const svg = chart.querySelector("svg"), tip = chart.querySelector(".tip");
+	const guide = chart.querySelector("#guide");
+	const show = (i) => {
+		const d = data[i], gx = x(i);
+		guide.setAttribute("x1", gx); guide.setAttribute("x2", gx); guide.setAttribute("opacity", "1");
+		const box = svg.getBoundingClientRect();
+		tip.style.left = (box.width * gx / W) + "px";
+		tip.style.top = (box.height * (Math.min(y(d.gain), y(d.cumulative)) - 8) / H) + "px";
+		tip.innerHTML = `<b>${d.key}</b><span class="k">realized</span> `
+				+ `<span class="v">${fmt(d.gain)}</span><br><span class="k">cumulative</span> `
+				+ `<span class="v">${fmt(d.cumulative)}</span><br>`
+				+ `<span class="k">${d.sales} sale(s)</span>`;
+		tip.style.opacity = 1;
+	};
+	const nearest = (ev) => {
+		const box = svg.getBoundingClientRect();
+		const px = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - box.left) / box.width * W;
+		let best = 0;
+		for (let i = 1; i < n; i++) {
+			if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i;
+		}
+		show(best);
+	};
+	const hit = svg.querySelector(".hit");
+	hit.addEventListener("mousemove", nearest);
+	hit.addEventListener("touchmove", nearest);
+	hit.addEventListener("touchstart", nearest);
+	hit.addEventListener("mouseleave", () => {
+		tip.style.opacity = 0;
+		guide.setAttribute("opacity", "0");
+	});
+}
+
+
+draw();
+/*]]>*/
+</script>
+<!-- After draw(), so the period table exists before its default order is applied. -->
+<th:block th:replace="~{fragments/sorting :: sorting}"></th:block>
 </body>
 </html>

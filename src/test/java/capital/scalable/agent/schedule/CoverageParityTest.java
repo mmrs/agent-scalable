@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 
 import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.schedule.service.MarketHours;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -58,7 +59,7 @@ class CoverageParityTest {
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 								DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),
 				new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
-				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2),
+				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, false),
 				new AgentProperties.UsageProperties(java.time.Duration.ofDays(90)),
 				List.of()));
 	}

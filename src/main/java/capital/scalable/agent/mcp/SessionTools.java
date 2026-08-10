@@ -1,8 +1,11 @@
 package capital.scalable.agent.mcp;
 
-import capital.scalable.agent.broker.ScClient;
-import capital.scalable.agent.broker.SessionTerminator;
-import capital.scalable.agent.broker.SessionModeDetector;
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.service.SessionTerminator;
+import capital.scalable.agent.broker.service.SessionModeDetector;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -20,21 +23,15 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
  * tells a caller it must come from the user, and {@code SessionToolsTest} pins that an unconfirmed
  * call does nothing.
  */
+@Slf4j
+@RequiredArgsConstructor
 public class SessionTools {
-
-	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SessionTools.class);
 
 	private final ScClient client;
 
 	private final SessionModeDetector modes;
 
 	private final SessionTerminator terminator;
-
-	public SessionTools(ScClient client, SessionModeDetector modes, SessionTerminator terminator) {
-		this.client = client;
-		this.modes = modes;
-		this.terminator = terminator;
-	}
 
 	/**
 	 * @param mode READ-ONLY, READ-WRITE, UNKNOWN, NOT LOGGED IN, and so on — reported as
@@ -49,7 +46,7 @@ public class SessionTools {
 	public SessionStatus getSessionStatus() {
 		SessionModeDetector.Status status = this.modes.detect(this.client);
 		return new SessionStatus(status.session().label(), status.subject(), status.detail(),
-				status.session() == capital.scalable.agent.broker.SessionMode.READ_ONLY);
+				status.session() == capital.scalable.agent.broker.model.SessionMode.READ_ONLY);
 	}
 
 	/** What a logout request did, or why it did nothing. */
@@ -71,7 +68,7 @@ public class SessionTools {
 			return new LogoutResult(false, "Not logged out. This ends a session the user has to "
 					+ "re-establish themselves, so it runs only on an explicit request.");
 		}
-		capital.scalable.agent.broker.SessionTerminator.Outcome outcome = this.terminator.logout();
+		capital.scalable.agent.broker.service.SessionTerminator.Outcome outcome = this.terminator.logout();
 		// Whatever the outcome, the remembered mode may now describe a session that no longer
 		// exists. Reporting a stale READ-ONLY is the one failure this tool must not cause.
 		this.modes.invalidate();

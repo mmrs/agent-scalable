@@ -7,14 +7,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-import capital.scalable.agent.chat.AlertDelivery;
-import capital.scalable.agent.chat.AlertText;
-import capital.scalable.agent.chat.ChatAuthorisation;
-import capital.scalable.agent.chat.TelegramClient;
-import capital.scalable.agent.engine.Action;
-import capital.scalable.agent.engine.Verdict;
-import capital.scalable.agent.engine.WatchBand;
-import capital.scalable.agent.schedule.Announcement;
+import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.chat.service.AlertText;
+import capital.scalable.agent.chat.service.ChatAuthorisation;
+import capital.scalable.agent.chat.client.TelegramClient;
+import capital.scalable.agent.engine.model.Action;
+import capital.scalable.agent.engine.model.Verdict;
+import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.schedule.model.Announcement;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -180,7 +180,7 @@ class PushedMessageSurfaceTest {
 					}
 				});
 
-		delivery.deliver(List.of(capital.scalable.agent.schedule.Announcement.of(verdict())));
+		delivery.deliver(List.of(capital.scalable.agent.schedule.model.Announcement.of(verdict())));
 
 		assertThat(banners).as("the cycle must reach the local channel at all").hasSize(1);
 		assertThat(banners.get(0)).as("the local banner keeps the full reading")
@@ -208,7 +208,7 @@ class PushedMessageSurfaceTest {
 					}
 				});
 
-		delivery.deliver(List.of(capital.scalable.agent.schedule.Announcement.of(verdict())));
+		delivery.deliver(List.of(capital.scalable.agent.schedule.model.Announcement.of(verdict())));
 		delivery.deliverMoves(List.of(move()));
 
 		assertThat(banners).hasSize(2);

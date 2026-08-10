@@ -41,13 +41,19 @@ class PnlToolIntegrationTest extends capital.scalable.agent.BaseIT {
 		String html = java.nio.file.Files.readString(
 				java.nio.file.Path.of(this.tools.buildPnlReport().path()));
 
-		assertThat(html).contains("Realized P&amp;L").contains("Every sale");
+		// The per-sale table was removed deliberately: the groupings reach a single day, so the
+		// question it answered is answered above it, and several hundred rows were most of the
+		// file on a phone.
+		assertThat(html).contains("Realized P&amp;L").doesNotContain("Every sale");
 		assertThat(html).contains("SC SESSION");
 
 		// The sections restored under 7.62. A template can render without them and still look
 		// like a report — the failure is a heading that is simply absent, which nothing else here
-		// would notice.
-		assertThat(html).contains("By month").contains("By year").contains("Cumulative");
+		// would notice. The two fixed tables became one table over a chosen grouping, so what is
+		// checked now is that all four groupings and the running total reach the page.
+		assertThat(html).contains("Over time").contains("Cumulative");
+		assertThat(html).as("every grouping the page offers must carry data into the file")
+				.contains("\"month\"").contains("\"year\"").contains("\"week\"").contains("\"day\"");
 		assertThat(html).as("the gain alone cannot be checked without both sides of it")
 				.contains("Proceeds").contains("Cost");
 	}

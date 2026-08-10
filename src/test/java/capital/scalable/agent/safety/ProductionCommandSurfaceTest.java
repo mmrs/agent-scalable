@@ -1,8 +1,9 @@
 package capital.scalable.agent.safety;
 
-import capital.scalable.agent.broker.CommandGuard;
-import capital.scalable.agent.broker.CommandGuard.ForbiddenCommandException;
-import capital.scalable.agent.broker.CommandGuard.SupervisedCommandException;
+import capital.scalable.agent.broker.client.CommandGuard.ForbiddenCommandException;
+import capital.scalable.agent.broker.client.CommandGuard.SupervisedCommandException;
+import capital.scalable.agent.broker.client.CommandGuard;
+import capital.scalable.agent.portfolio.config.PortfolioConfiguration;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

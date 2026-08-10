@@ -1,5 +1,7 @@
 package capital.scalable.agent;
 
+import io.mongock.runner.springboot.EnableMongock;
+
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
@@ -11,6 +13,7 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
  * exists anywhere in this application, and none that establishes a broker session. That is
  * enforced by absence rather than by checks — see {@code safety-perimeter} in the specs.
  */
+@EnableMongock
 @SpringBootApplication
 @ConfigurationPropertiesScan
 public class AgentServerApplication {

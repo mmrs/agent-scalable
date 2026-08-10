@@ -103,25 +103,18 @@ Look for `"chat":{"id": 123456789}` in the response. That number is your chat ID
 
 **3. Add credentials**
 
-In ``secret/prod.yaml``:
+In `secret/<profile>.yaml` (git-ignored; see `secret/prod.yaml.example`):
 
-```toml
-[secrets]
-TELEGRAM_BOT_TOKEN = "123456789:AAF..."
-TELEGRAM_CHAT_ID   = "123456789"
+```yaml
+TELEGRAM_BOT_TOKEN: "123456789:AAF..."
+TELEGRAM_CHAT_ID: "123456789"
 ```
 
-**4. Enable the channel**
+**4. Choose what reaches it**
 
-In ``application.yaml``:
-
-```toml
-[alerts.telegram]
-enabled = true
-kinds   = ["sell"]    # adjust as you like
-```
-
-The change takes effect on the next monitor cycle — no restart needed.
+In `application.yaml`, `agent.alerts.telegram-kinds` names the kinds this channel
+receives (see below). Configuration is read at startup, so restart the server after
+changing it.
 
 ---
 
@@ -146,24 +139,24 @@ you can see at a glance whether the situation is developing.
 
 ## Per-channel kinds
 
-Each channel independently controls which alert kinds it receives:
+Each channel independently controls which alert kinds it receives, under
+`agent.alerts` in `application.yaml`:
 
-```toml
-[alerts]
-kinds = ["sell", "buy"]       # the default for channels that don't override
-
-[alerts.macos]
-kinds = ["sell", "buy", "earnings", "watch"]   # macOS shows everything
-
-[alerts.telegram]
-kinds = ["sell"]              # Telegram shows SELL only (lower volume)
+```yaml
+alerts:
+  desktop-kinds: [BUY]                          # banners: BUY only
+  telegram-kinds: [SELL, BUY, WATCH, EARNINGS]  # the phone gets everything
 ```
 
-A channel with no `kinds` key inherits the global `alerts.kinds`. Note the global
-default is `["sell", "buy"]`, so `earnings` and `watch` reach a channel **only** if
-that channel names them explicitly — adding a new kind to the code never starts
-delivering it on its own.
+A kind reaches a channel **only** if named for it — there is no inherited default,
+and both lists are required, so a channel that is silent is silent because the file
+says so. An empty list is a deliberately quiet channel. Adding a new kind to the
+code never starts delivering it on its own.
 
-`watch` is the one to think about before enabling: it applies to every name on
+On-request messages are not routed by this: a sample alert, a report sent to chat
+and a monitor health notice arrive regardless, because something the user asked
+for is not something to filter.
+
+`WATCH` is the one to think about before enabling: it applies to every name on
 your watchlist, which is typically far more instruments than you hold. Start with
-a wide band in `[monitor.watch]` and narrow it once you have seen the volume.
+a wide band in `agent.watch` and narrow it once you have seen the volume.

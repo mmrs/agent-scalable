@@ -1,0 +1,75 @@
+package capital.scalable.agent.reports.service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Locale;
+
+import capital.scalable.agent.engine.model.Action;
+import capital.scalable.agent.engine.model.Verdict;
+
+/**
+ * The sentence an alert carries in the local journal.
+ *
+ * <p>Distinct from what Telegram receives, and deliberately so: a chat message crosses a third
+ * party and therefore omits the euro amount and the share count, while this line is written to a
+ * file on the user's own disk and is the only place the full reading is preserved. Reproduced from
+ * the previous system character for character against frozen baselines, because it is the record a
+ * user goes back to weeks later to ask what the agent actually said.
+ */
+public final class AlertHeadline {
+
+	private AlertHeadline() {
+	}
+
+	public static String of(Verdict verdict, String currency) {
+		if (verdict.profitLossPercent() == null || verdict.profitLossAbsolute() == null) {
+			return quantity(verdict.quantity()) + " shares at " + currency + " "
+					+ money(verdict.price()) + " — no cost basis reported.";
+		}
+
+		boolean gain = verdict.profitLossAbsolute().signum() >= 0;
+		String base = quantity(verdict.quantity())
+				+ (isOne(verdict.quantity()) ? " share" : " shares")
+				+ ", bought around " + currency + " "
+				+ money(verdict.averageCost() == null ? BigDecimal.ZERO : verdict.averageCost())
+				+ " — now " + currency + " " + money(verdict.price()) + ", "
+				+ (gain ? "up " : "down ") + percent(verdict.profitLossPercent().abs())
+				+ "% (" + signedMoney(verdict.profitLossAbsolute()) + " " + currency + ").";
+
+		if (verdict.action() == Action.SELL) {
+			return base + " Past your " + trimmed(verdict.sellPercent()) + "% take-profit line.";
+		}
+		if (verdict.action() == Action.BUY) {
+			return base + " Past your " + trimmed(verdict.buyPercent())
+					+ "% dip line — could average down.";
+		}
+		return base;
+	}
+
+	private static boolean isOne(BigDecimal quantity) {
+		return quantity != null && quantity.compareTo(BigDecimal.ONE) == 0;
+	}
+
+	/** Python's {@code %g}: no trailing zeros, no decimal point when whole. */
+	private static String quantity(BigDecimal value) {
+		return value == null ? "0" : value.stripTrailingZeros().toPlainString();
+	}
+
+	private static String money(BigDecimal value) {
+		return String.format(Locale.US, "%,.2f", value);
+	}
+
+	private static String signedMoney(BigDecimal value) {
+		return String.format(Locale.US, "%+,.2f", value);
+	}
+
+	private static String percent(BigDecimal value) {
+		return value.setScale(1, RoundingMode.HALF_UP).toPlainString();
+	}
+
+	/** Python's {@code %+g} on a threshold: a sign, and no pointless {@code .0}. */
+	private static String trimmed(BigDecimal value) {
+		BigDecimal plain = value.stripTrailingZeros();
+		return (plain.signum() >= 0 ? "+" : "") + plain.toPlainString();
+	}
+}

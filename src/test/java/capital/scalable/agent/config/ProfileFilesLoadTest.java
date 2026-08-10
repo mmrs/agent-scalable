@@ -47,10 +47,27 @@ class ProfileFilesLoadTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "application.yaml", "application-dev.yaml", "application-prod.yaml" })
+	@ValueSource(strings = { "application.yaml", "application-dev.yaml", "application-prod.yaml",
+			"instruments.yaml" })
 	@DisplayName("every profile file parses into properties")
 	void everyProfileFileParses(String name) throws IOException {
 		assertThat(load(name).getSource()).isNotNull();
+	}
+
+	@Test
+	@DisplayName("the instrument table has one home, and application.yaml imports it")
+	void instrumentTableIsImportedFromItsOwnFile() throws IOException {
+		// Binding is relaxed: were the import line lost, agent.instruments would bind empty and
+		// earnings lookups would go dark while everything appeared to work.
+		assertThat(load("application.yaml").getProperty("spring.config.import[0]").toString())
+				.isEqualTo("classpath:instruments.yaml");
+		assertThat(load("application.yaml").getProperty("agent.instruments[0].isin"))
+				.as("the table must not creep back into application.yaml — one home")
+				.isNull();
+
+		PropertySource<?> instruments = load("instruments.yaml");
+		assertThat(instruments.getProperty("agent.instruments[0].isin")).isNotNull();
+		assertThat(instruments.getProperty("agent.instruments[0].finance-symbol")).isNotNull();
 	}
 
 	@Test

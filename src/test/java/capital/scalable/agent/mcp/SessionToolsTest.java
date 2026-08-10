@@ -3,8 +3,8 @@ package capital.scalable.agent.mcp;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import capital.scalable.agent.broker.SessionModeDetector;
-import capital.scalable.agent.broker.SessionTerminator;
+import capital.scalable.agent.broker.service.SessionModeDetector;
+import capital.scalable.agent.broker.service.SessionTerminator;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

@@ -1,5 +1,6 @@
 package capital.scalable.agent.schedule;
 
+import capital.scalable.agent.schedule.service.MonitorSchedule;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;

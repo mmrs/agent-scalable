@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "reports", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "8791", "--directory", "output"], "port": 8791 }
+    { "name": "reports", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "8791", "--directory", "output"], "port": 8791 },
+    { "name": "agent-prod", "runtimeExecutable": "./mvnw", "runtimeArgs": ["spring-boot:run", "-Dspring-boot.run.profiles=prod"], "port": 8721 }
   ]
 }

@@ -10,12 +10,13 @@ show the change, and apply it once they agree.
 
 ## Two destinations
 
-**The `agent:` section of `server/src/main/resources/application.yaml`** — anything with a *number* in it. The
+**The `agent:` section of `src/main/resources/application.yaml`** — anything with a *number* in it. The
 `agent.verdict` thresholds (`sell-profit-pct`, `buy-dip-pct`, `min-abs-gain`, and the
 re-alert gates `sell-realert-up-pct` / `sell-realert-down-pct` / `buy-realert-up-pct` /
 `buy-realert-down-pct`), the watchlist band under `agent.watch`
-(`up-percent` / `down-percent`), market hours, and per-instrument overrides / mutes in
-the `agent.instruments` list.
+(`up-percent` / `down-percent`), and market hours. Per-instrument overrides / mutes go
+in the `agent.instruments` list, which lives in its own file:
+`src/main/resources/instruments.yaml` (imported by application.yaml, same binding).
 
 There is no time-based cooldown — re-alerting is purely movement-based, so an
 instruction like "don't repeat that for an hour" has no key to write to. Say so

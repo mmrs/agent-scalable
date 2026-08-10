@@ -7,6 +7,11 @@ import java.nio.file.Path;
 import java.util.List;
 
 import capital.scalable.agent.config.VerdictProperties;
+import capital.scalable.agent.engine.model.Action;
+import capital.scalable.agent.engine.model.AlertKey;
+import capital.scalable.agent.engine.model.AlertState;
+import capital.scalable.agent.engine.model.Verdict;
+import capital.scalable.agent.engine.service.RealertGate;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,7 +70,7 @@ class RealertParityTest {
 					new BigDecimal(expected.get("current").asString()));
 
 			AlertState state = AlertState.of(java.util.Map.of(
-					AlertState.key(verdict), new BigDecimal(expected.get("previous").asString())));
+					AlertKey.of(verdict), new BigDecimal(expected.get("previous").asString())));
 			RealertGate.Outcome outcome =
 					new RealertGate().apply(List.of(verdict), state, THRESHOLDS, false);
 

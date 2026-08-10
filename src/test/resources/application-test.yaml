@@ -55,7 +55,10 @@ agent:
 
 # Local, and a distinct name: if a test ever does reach a real MongoDB it writes somewhere
 # obviously disposable rather than into the database a developer is using.
-MONGO_URI: "mongodb://localhost:27017/agent-scalable-test"
+# A short selection timeout so a missing database fails in seconds. Without it the driver
+# retries for thirty seconds and then again, and a suite with no database hangs rather than
+# reporting anything. Tests that extend BaseIT get a real container address instead.
+MONGO_URI: "mongodb://localhost:27017/agent-scalable-test?serverSelectionTimeoutMS=3000"
 
 # Blank means off, which is the correct posture for a test: the chat bridge does not
 # start, market data is unavailable and says so, and nothing can reach a real account.
@@ -66,3 +69,9 @@ FINNHUB_API_KEY: ""
 # Long enough to satisfy the minimum. Individual tests still override it where the value
 # matters to what they assert.
 AGENT_TOKEN: "test-token-that-is-long-enough-32ch"
+
+# No migrations under test: the suite must run with no database at all, and a fixture
+# run must never write a changelog. Migration behaviour is tested directly against a
+# throwaway database instead.
+mongock:
+  enabled: false

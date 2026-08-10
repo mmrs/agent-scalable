@@ -5,10 +5,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import capital.scalable.agent.engine.Action;
-import capital.scalable.agent.engine.Verdict;
-import capital.scalable.agent.engine.WatchBand;
-import capital.scalable.agent.reports.AlertArchive;
+import capital.scalable.agent.engine.model.Action;
+import capital.scalable.agent.engine.model.Verdict;
+import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.reports.service.AlertArchive;
+import capital.scalable.agent.schedule.model.Announcement;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

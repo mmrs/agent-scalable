@@ -5,8 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import capital.scalable.agent.broker.CommandGuard;
-import capital.scalable.agent.broker.ScClient;
+import capital.scalable.agent.broker.client.CommandGuard;
+import capital.scalable.agent.broker.client.ScClient;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -144,7 +144,7 @@ class SafetyPerimeterTest extends capital.scalable.agent.BaseIT {
 		@DisplayName("an expired session names the command the user must run, and stops")
 		void expiredSessionNamesTheCommand() {
 			// Never a retry, never a prompt a model might try to satisfy.
-			assertThat(new capital.scalable.agent.broker.BrokerException.SessionExpired()
+			assertThat(new capital.scalable.agent.broker.exception.BrokerException.SessionExpired()
 					.getMessage())
 					.contains("sc login --local-read-only")
 					.contains("supervised");
@@ -158,8 +158,8 @@ class SafetyPerimeterTest extends capital.scalable.agent.BaseIT {
 		@Test
 		@DisplayName("an unpriced holding produces no percentage rather than a zero")
 		void noPercentWithoutAPrice() {
-			capital.scalable.agent.engine.Holding unpriced =
-					new capital.scalable.agent.engine.Holding("X", "No Quote", null,
+			capital.scalable.agent.engine.model.Holding unpriced =
+					new capital.scalable.agent.engine.model.Holding("X", "No Quote", null,
 							java.math.BigDecimal.ONE, null, java.math.BigDecimal.TEN, "EUR");
 
 			assertThat(unpriced.unrealizedPercent()).isNull();
@@ -170,7 +170,7 @@ class SafetyPerimeterTest extends capital.scalable.agent.BaseIT {
 		@Test
 		@DisplayName("a zero cost basis yields no return rather than an infinite one")
 		void noReturnOnNothing() {
-			assertThat(new capital.scalable.agent.engine.Holding("X", "Free", null,
+			assertThat(new capital.scalable.agent.engine.model.Holding("X", "Free", null,
 					java.math.BigDecimal.ONE, java.math.BigDecimal.TEN, java.math.BigDecimal.ZERO,
 					"EUR").unrealizedPercent()).isNull();
 		}

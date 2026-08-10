@@ -10,7 +10,7 @@ src/main/java/capital/scalable/agent/
   mcp/        the thirteen tools and one prompt a host can call
   reports/    the three rendered documents and the archive they live in
   schedule/   the in-process monitor, market hours, coverage, health
-  store/      MongoDB repositories and the in-memory fallback
+  migrations/ Mongock M00N change units applying entity-declared indexes
   security/   bearer token, loopback guard, prod database guard
   config/     every tunable, bound and validated in one place
   platform/   what differs per operating system, behind one seam
@@ -19,6 +19,20 @@ src/main/java/capital/scalable/agent/
 
 Each package answers one question. The boundaries are load-bearing rather than tidy: three
 of them exist so that a rule can be enforced by structure instead of by discipline.
+
+Domains that mix kinds of code are layered inside: `model/` for the value types passed
+between layers, `service/` for the logic, `client/` where the domain wraps an external
+system (`sc`, Telegram, the market API), `exception/` for the domain's failures,
+`config/` for the Spring assembly class, `entity/` for database-mapped classes with
+their `@Indexed`/`@CompoundIndex` declarations (`usage/entity/UsageEvent` is the
+first), and `repository/` for their persistence — interfaces plus the Mongo and
+in-memory implementations, with the fixture-never-persists gate shared through
+`config/FixtureRun` so the safety rule cannot drift between domains. The root-level
+`migrations` package is the salesforce-mediator strategy exactly: `@EnableMongock`, a
+`ConnectionDriver` from `MongockConfig`, an explicit client from `MongoConfig`, and
+`M00N` change units extending `AbstractCreateIndex<T>`, which applies the indexes an
+entity declares. There is no `dto` layer: records serve the purpose, and inventing
+wrappers for them would be ceremony.
 
 ---
 

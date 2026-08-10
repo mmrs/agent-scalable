@@ -3,10 +3,12 @@ package capital.scalable.agent.reports;
 import java.math.BigDecimal;
 import java.util.List;
 
-import capital.scalable.agent.broker.Normaliser;
-import capital.scalable.agent.broker.SessionMode;
-import capital.scalable.agent.engine.Holding;
+import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.broker.service.Normaliser;
+import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.reports.model.ReportFindings;
+import capital.scalable.agent.reports.service.PortfolioReport;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

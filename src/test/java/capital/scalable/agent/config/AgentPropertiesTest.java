@@ -31,6 +31,7 @@ class AgentPropertiesTest {
 			"agent.monitor.snapshot-retention=90d",
 			"agent.usage.retention=90d",
 			"agent.reports.max-news-per-instrument=2",
+			"agent.reports.watchlist-day-change=false",
 			"agent.watch.enabled=true",
 			"agent.watch.up-percent=5.0",
 			"agent.watch.down-percent=3.0",

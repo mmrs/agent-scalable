@@ -4,11 +4,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneOffset;
 
-import capital.scalable.agent.broker.CachedSessionMode;
-import capital.scalable.agent.broker.ScClient;
-import capital.scalable.agent.broker.SessionMode;
-import capital.scalable.agent.broker.SessionModeDetector;
-import capital.scalable.agent.broker.SessionTerminator;
+import capital.scalable.agent.broker.service.CachedSessionMode;
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.broker.service.SessionModeDetector;
+import capital.scalable.agent.broker.service.SessionTerminator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

@@ -12,6 +12,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import capital.scalable.agent.config.VerdictProperties;
+import capital.scalable.agent.engine.model.Holding;
+import capital.scalable.agent.engine.model.Verdict;
+import capital.scalable.agent.engine.service.VerdictEngine;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

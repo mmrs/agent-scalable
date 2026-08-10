@@ -1,5 +1,7 @@
 package capital.scalable.agent.reports;
 
+import capital.scalable.agent.reports.service.MarketReport;
+import capital.scalable.agent.reports.service.ReportRenderer;
 import java.time.LocalDate;
 import java.util.List;
 

@@ -12,7 +12,9 @@ import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import capital.scalable.agent.engine.RealizedLedger.Report;
+import capital.scalable.agent.engine.model.Trade;
+import capital.scalable.agent.engine.service.RealizedLedger.Report;
+import capital.scalable.agent.engine.service.RealizedLedger;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

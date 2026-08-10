@@ -1,5 +1,10 @@
 package capital.scalable.agent.engine;
 
+import capital.scalable.agent.engine.model.AlertKey;
+import capital.scalable.agent.engine.model.AlertState;
+import capital.scalable.agent.engine.model.Holding;
+import capital.scalable.agent.engine.model.WatchItem;
+import capital.scalable.agent.engine.service.StatePruner;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -64,8 +69,8 @@ class PruneParityTest {
 		cases.propertyNames().forEach(name -> {
 			JsonNode expected = cases.get(name);
 
-			Map<String, BigDecimal> readings = new LinkedHashMap<>();
-			expected.get("before").forEach(key -> readings.put(key.asString(), BigDecimal.ONE));
+			Map<AlertKey, BigDecimal> readings = new LinkedHashMap<>();
+			expected.get("before").forEach(key -> readings.put(parse(key.asString()), BigDecimal.ONE));
 			AlertState state = AlertState.of(readings);
 
 			StatePruner.Result result = new StatePruner().prune(state,
@@ -76,12 +81,19 @@ class PruneParityTest {
 					.as("%s: dropped count", name)
 					.isEqualTo(expected.get("dropped").asInt());
 
-			List<String> remaining = new ArrayList<>();
-			expected.get("remaining").forEach(key -> remaining.add(key.asString()));
+			List<AlertKey> remaining = new ArrayList<>();
+			expected.get("remaining").forEach(key -> remaining.add(parse(key.asString())));
 			assertThat(state.readings().keySet())
 					.as("%s: surviving keys", name)
 					.containsExactlyInAnyOrderElementsOf(remaining);
 		});
+	}
+
+	/** The baseline predates {@link AlertKey} and freezes keys as {@code isin|KIND} strings. */
+	private static AlertKey parse(String frozen) {
+		int separator = frozen.lastIndexOf('|');
+		return new AlertKey(frozen.substring(0, separator),
+				AlertKey.Kind.valueOf(frozen.substring(separator + 1)));
 	}
 
 	@Test

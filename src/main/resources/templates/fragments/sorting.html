@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Click-to-sort, shared by every report that renders a table.
+
+  A fragment rather than a copy in each template: the reports are separate files by design — each
+  has to keep working from a mail attachment with no server behind it — but the behaviour is one
+  behaviour, and three copies of it drift. Each table declares its own default in
+  data-sort="index:type:direction", so the order a reader first sees is a decision written beside
+  the table rather than whatever order the engine happened to emit.
+-->
+<script th:fragment="sorting">
+/*<![CDATA[*/
+(function () {
+	// Figures are formatted with thousands separators, a currency sign and sometimes a percent, so
+	// the digits have to be recovered before they can be compared. A cell holding no number sorts
+	// as -Infinity rather than as zero, which would file it among the small values instead of at
+	// the end — "unknown" is not "none".
+	function cellNumber(cell) {
+		var value = parseFloat(cell.textContent.replace(/[^0-9.\-]/g, ""));
+		return isNaN(value) ? -Infinity : value;
+	}
+
+	function sortTable(table, index, type, dir) {
+		var body = table.tBodies[0];
+		var rows = Array.prototype.slice.call(body.rows);
+		rows.sort(function (a, b) {
+			if (!a.cells[index] || !b.cells[index]) return 0;
+			return type === "num"
+					? (cellNumber(a.cells[index]) - cellNumber(b.cells[index])) * dir
+					: a.cells[index].textContent.trim()
+							.localeCompare(b.cells[index].textContent.trim()) * dir;
+		});
+		rows.forEach(function (r) { body.appendChild(r); });
+		table.tHead.querySelectorAll("th.sort").forEach(function (th, i) {
+			th.classList.remove("asc", "desc");
+			if (i === index) th.classList.add(dir > 0 ? "asc" : "desc");
+		});
+		table._sort = {index: index, type: type, dir: dir};
+	}
+
+	window.applySort = function (table) {
+		if (table && table._sort) {
+			sortTable(table, table._sort.index, table._sort.type, table._sort.dir);
+		}
+	};
+
+	document.querySelectorAll("table.sortable").forEach(function (table) {
+		table.tHead.querySelectorAll("th.sort").forEach(function (th, index) {
+			th.addEventListener("click", function () {
+				// A repeat click reverses; a new column starts ascending for text and descending
+				// for numbers, which is the useful end of each — names from A, money from the
+				// largest.
+				var type = th.dataset.type || "text";
+				var dir = th.classList.contains("asc") ? -1
+						: th.classList.contains("desc") ? 1
+						: (type === "num" ? -1 : 1);
+				sortTable(table, index, type, dir);
+			});
+		});
+		var spec = (table.dataset.sort || "0:text:asc").split(":");
+		table._sort = {index: Number(spec[0]), type: spec[1], dir: spec[2] === "desc" ? -1 : 1};
+		window.applySort(table);
+	});
+})();
+/*]]>*/
+</script>
+</body>
+</html>

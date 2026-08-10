@@ -6,13 +6,13 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 
-import capital.scalable.agent.broker.BrokerException;
-import capital.scalable.agent.broker.CommandGuard;
-import capital.scalable.agent.broker.Normaliser;
-import capital.scalable.agent.broker.ScClient;
-import capital.scalable.agent.broker.SessionModeDetector;
+import capital.scalable.agent.broker.exception.BrokerException;
+import capital.scalable.agent.broker.client.CommandGuard;
+import capital.scalable.agent.broker.service.Normaliser;
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.service.SessionModeDetector;
 import capital.scalable.agent.config.AgentProperties;
-import capital.scalable.agent.engine.VerdictEngine;
+import capital.scalable.agent.engine.service.VerdictEngine;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,7 +70,7 @@ class DegradedSnapshotTest {
 								java.time.DayOfWeek.FRIDAY)),
 				new AgentProperties.WatchProperties(true, new java.math.BigDecimal("5"),
 						new java.math.BigDecimal("3")),
-				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2),
+				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, false),
 				new AgentProperties.UsageProperties(java.time.Duration.ofDays(90)),
 				List.of());
 		return new PortfolioService(client, new Normaliser(), new VerdictEngine(),

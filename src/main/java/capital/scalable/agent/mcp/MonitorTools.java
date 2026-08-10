@@ -1,7 +1,9 @@
 package capital.scalable.agent.mcp;
 
-import capital.scalable.agent.schedule.MonitorCycle;
-import capital.scalable.agent.schedule.MonitorSchedule;
+import capital.scalable.agent.schedule.service.MonitorCycle;
+import capital.scalable.agent.schedule.service.MonitorSchedule;
+
+import lombok.RequiredArgsConstructor;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -14,21 +16,14 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
  * cannot behave differently from a scheduled one — which is the property that made the previous
  * system's `./sc-agent monitor` trustworthy as a debugging tool.
  */
+@RequiredArgsConstructor
 public class MonitorTools {
 
 	private final MonitorSchedule schedule;
 
 	private final capital.scalable.agent.portfolio.PortfolioService portfolio;
 
-	private final capital.scalable.agent.chat.AlertDelivery delivery;
-
-	public MonitorTools(MonitorSchedule schedule,
-			capital.scalable.agent.portfolio.PortfolioService portfolio,
-			capital.scalable.agent.chat.AlertDelivery delivery) {
-		this.schedule = schedule;
-		this.portfolio = portfolio;
-		this.delivery = delivery;
-	}
+	private final capital.scalable.agent.chat.service.AlertDelivery delivery;
 
 	/**
 	 * @param missed cycles that should have run and did not, detected by comparing the last

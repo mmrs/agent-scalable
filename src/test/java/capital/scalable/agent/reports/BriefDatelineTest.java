@@ -5,9 +5,11 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
-import capital.scalable.agent.broker.SessionMode;
-import capital.scalable.agent.engine.Action;
-import capital.scalable.agent.engine.Verdict;
+import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.engine.model.Action;
+import capital.scalable.agent.engine.model.Verdict;
+import capital.scalable.agent.reports.model.ReportFindings;
+import capital.scalable.agent.reports.service.PortfolioReport;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

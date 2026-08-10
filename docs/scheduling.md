@@ -51,6 +51,13 @@ three platforms, and the values are escaped for each: XML entities for the plist
 doubled `%` for systemd, because a directory named `R&D` is legal on a filesystem and
 fatal in an unescaped plist.
 
+**The application never touches the supervisor.** Nothing in it runs `launchctl` or
+`systemctl`, writes into `~/Library/LaunchAgents`, or checks what is loaded; the server
+behaves identically whether launchd, systemd or a terminal started it.
+`SupervisorDescriptor` only renders the text — no command emits the file, so installing
+supervision means writing the definition out yourself and loading it, the operator's own
+deliberate action. The commands below assume that file is already in place.
+
 ### macOS
 
 A **LaunchAgent**, not a LaunchDaemon. A daemon runs outside the user session and cannot

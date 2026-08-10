@@ -1,0 +1,12 @@
+# Line endings for the Maven wrapper.
+#
+# mvnw is a POSIX shell script. With core.autocrlf=true — the usual setting on a
+# Windows checkout — git rewrites its LF to CRLF, and every line then carries a
+# trailing \r. A Linux shell folds that \r into the last token of the line, so
+# running ./mvnw under WSL fails with "set: Illegal option -" rather than
+# anything that names the real problem. Pinning eol=lf keeps the script runnable
+# from WSL while the rest of the checkout stays CRLF.
+mvnw text eol=lf
+
+# The batch wrapper is the mirror image: cmd.exe wants CRLF.
+mvnw.cmd text eol=crlf

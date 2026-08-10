@@ -5,19 +5,29 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1"/>
 	<title th:text="'Portfolio Brief — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Portfolio Brief</title>
 	<style>
+		/* Same tokens as the P/L report, so the two read as one system rather than as two
+		   documents that happen to come from the same agent. */
 		:root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
-		        --bg:#fbfbfc; --card:#fff; }
+		        --bg:#fbfbfc; --card:#fff; --accent:#1d4ed8;
+		        --text:'Verdana','Geneva','Tahoma',sans-serif;
+		        --mono:'Consolas','SF Mono','Menlo','DejaVu Sans Mono','Roboto Mono',ui-monospace,
+		               monospace; }
 		@media (prefers-color-scheme: dark) {
 			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
-			        --bg:#131517; --card:#1b1e21; }
+			        --bg:#131517; --card:#1b1e21; --accent:#7aa2f7; }
 		}
 		* { box-sizing:border-box; }
 		body { margin:0; background:var(--bg); color:var(--ink);
-		       font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+		       font:14px/1.55 var(--text); }
 		.wrap { max-width:940px; margin:0 auto; padding:32px 20px 64px; }
 		.kicker { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
 		h1 { font-size:26px; margin:6px 0 4px; font-weight:650; }
 		.dateline { font-size:13px; color:var(--muted); }
+		.privacy { margin:14px 0 0; padding:9px 12px; border-left:3px solid var(--line);
+		           font-size:12.5px; color:var(--muted); }
+		.foot { margin-top:44px; padding-top:14px; border-top:1px solid var(--line);
+		        font-size:12px; color:var(--muted); display:flex; gap:10px; flex-wrap:wrap;
+		        justify-content:space-between; }
 		h2 { font-size:15px; margin:34px 0 12px; font-weight:650; }
 		.badges { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 26px; }
 		.badge { font-size:11px; letter-spacing:.06em; padding:4px 9px; border-radius:999px;
@@ -34,17 +44,31 @@
 		       border-radius:5px; margin-right:8px; }
 		.tag.SELL { background:rgba(15,122,61,.12); color:var(--up); }
 		.tag.BUY  { background:rgba(179,38,30,.12); color:var(--down); }
-		table { width:100%; border-collapse:collapse; font-size:14px; }
+		table { width:100%; border-collapse:collapse; font-size:13.5px; }
 		th,td { text-align:right; padding:9px 10px; border-bottom:1px solid var(--line);
 		        white-space:nowrap; }
-		th:first-child, td:first-child { text-align:left; white-space:normal; }
+		td { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+		th:first-child, td:first-child { text-align:left; white-space:normal;
+		                                 font-family:var(--text); }
 		th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
-		     font-weight:600; }
+		     font-weight:700; font-family:var(--text); }
+		th.sort { cursor:pointer; user-select:none; }
+		th.sort:hover { color:var(--accent); }
+		th.sort::after { content:"\2195"; opacity:.35; margin-left:4px; font-size:9px; }
+		th.sort.asc::after { content:"\2191"; opacity:.9; }
+		th.sort.desc::after { content:"\2193"; opacity:.9; }
+		.stat-v { font-family:var(--mono); font-variant-numeric:tabular-nums; }
 		.scroll { overflow-x:auto; border:1px solid var(--line); border-radius:12px;
 		          background:var(--card); }
 		.note, .omitted { font-size:12.5px; color:var(--muted); margin-top:10px; }
 		.omitted { padding:12px 14px; border:1px dashed var(--line); border-radius:10px; }
 		.news li { margin-bottom:5px; }
+		.news { margin-top:6px; }
+		/* Set apart from the headlines above it — it is a date, not a story. */
+		.earnings { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+		.earningslist { margin-top:8px; font-size:13px; }
+		.earningslist td { border-bottom:0; padding:3px 0; }
+		.earningslist td:last-child { text-align:right; color:var(--muted); }
 		a { color:inherit; }
 		.logo { width:20px; height:20px; vertical-align:middle; border-radius:4px;
 		        margin-right:6px; object-fit:contain; }
@@ -56,6 +80,13 @@
 	<h1 th:text="'Portfolio Brief — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Portfolio Brief</h1>
 	<div class="dateline" th:text="${report.dateline()}">generated 00:00 · 0 CLI calls · 0 holdings</div>
 
+	<!-- Said on the file itself rather than in the message that carried it: a report is forwarded,
+	     saved and synced away from whatever was said when it was sent. -->
+	<div class="privacy">
+		A personal account statement, generated for its owner. If it reached you and was not meant
+		to, please delete it rather than keep or pass it on.
+	</div>
+
 	<!-- Stamped on every artifact. UNKNOWN is stamped as UNKNOWN, never softened. -->
 	<div class="badges">
 		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn'"
@@ -65,23 +96,24 @@
 
 	<div class="stats">
 		<div><span class="stat-l">Total value</span>
-			<span class="stat-v" th:text="${report.currency} + ' ' + ${#numbers.formatDecimal(report.totalValue, 1, 'COMMA', 2, 'POINT')}">—</span></div>
+			<span class="stat-v" th:text="${report.currencySign()} + ${#numbers.formatDecimal(report.totalValue, 1, 'COMMA', 2, 'POINT')}">—</span></div>
 		<div th:if="${report.unrealisedAbsolute != null}"><span class="stat-l">Unrealised</span>
 			<span class="stat-v"
 			      th:classappend="${report.unrealisedAbsolute.signum() >= 0} ? 'up' : 'down'"
-			      th:text="${#numbers.formatDecimal(report.unrealisedAbsolute, 1, 'COMMA', 2, 'POINT')} + ' ' + ${report.currency}">—</span></div>
+			      th:text="${report.unrealisedAbsolute.signum() < 0 ? '-' : ''} + ${report.currencySign()}
+			               + ${#numbers.formatDecimal(report.unrealisedAbsolute.abs(), 1, 'COMMA', 2, 'POINT')}">—</span></div>
 		<!-- Always shown, even when unknown. Omitting the row when the broker reports no previous
 		     close would make an unreported day look like a day with nothing to report. -->
 		<div><span class="stat-l">Day change</span>
 			<span th:if="${report.hasDayChange()}" class="stat-v"
 			      th:classappend="${report.dayChangeAbsolute.signum() >= 0} ? 'up' : 'down'"
 			      th:text="${#numbers.formatDecimal(report.dayChangePercent, 1, 'COMMA', 2, 'POINT')} + '% · '
-			               + ${#numbers.formatDecimal(report.dayChangeAbsolute, 1, 'COMMA', 2, 'POINT')}
-			               + ' ' + ${report.currency}">—</span>
+			               + ${report.dayChangeAbsolute.signum() < 0 ? '-' : ''} + ${report.currencySign()}
+			               + ${#numbers.formatDecimal(report.dayChangeAbsolute.abs(), 1, 'COMMA', 2, 'POINT')}">—</span>
 			<span th:unless="${report.hasDayChange()}" class="stat-v"
 			      title="The broker reported no previous close, so today&#39;s move cannot be computed.">—</span></div>
 		<div th:if="${report.cash != null}"><span class="stat-l">Cash</span>
-			<span class="stat-v" th:text="${report.currency} + ' ' + ${#numbers.formatDecimal(report.cash, 1, 'COMMA', 2, 'POINT')}">—</span></div>
+			<span class="stat-v" th:text="${report.currencySign()} + ${#numbers.formatDecimal(report.cash, 1, 'COMMA', 2, 'POINT')}">—</span></div>
 	</div>
 
 	<h2 th:if="${report.hasActionable()}">What to look at</h2>
@@ -94,8 +126,8 @@
 		</div>
 		<div class="note">
 			<span th:text="${#numbers.formatDecimal(v.quantity(), 1, 'COMMA', 0, 'POINT')} + ' shares'">0</span>,
-			bought around <span th:text="${report.currency} + ' ' + ${v.averageCost()}">0</span> —
-			now <span th:text="${report.currency} + ' ' + ${v.price()}">0</span>,
+			bought around <span th:text="${report.currencySign()} + ${v.averageCost()}">0</span> —
+			now <span th:text="${report.currencySign()} + ${v.price()}">0</span>,
 			<span th:classappend="${v.profitLossPercent().signum() >= 0} ? 'up' : 'down'"
 			      th:text="${#numbers.formatDecimal(v.profitLossPercent(), 1, 'COMMA', 1, 'POINT')} + '%'">0%</span>.
 		</div>
@@ -103,10 +135,17 @@
 
 	<h2>Holdings <span class="note" th:text="${#lists.size(report.holdings)} + ' positions'"></span></h2>
 	<div class="scroll">
-		<table>
+		<!-- Sorted by name by default: the brief is read to find a specific holding, and a table
+		     ordered by any figure means hunting for it. Every other order is one click away. -->
+		<table class="sortable" data-sort="0:text:asc">
 			<thead><tr>
-				<th>Instrument</th><th>Qty</th><th>Avg cost</th><th>Price</th>
-				<th>Value</th><th>P/L</th><th>Verdict</th>
+				<th class="sort" data-type="text">Instrument</th>
+				<th class="sort" data-type="num">Qty</th>
+				<th class="sort" data-type="num">Avg cost</th>
+				<th class="sort" data-type="num">Price</th>
+				<th class="sort" data-type="num">Value</th>
+				<th class="sort" data-type="num">P/L</th>
+				<th class="sort" data-type="text">Verdict</th>
 			</tr></thead>
 			<tbody>
 			<tr th:each="v : ${report.holdings}">
@@ -135,17 +174,28 @@
 		<h2>Watchlist <span class="note"
 		    th:text="${#lists.size(report.watchlist)} + ' instruments'"></span></h2>
 		<div class="scroll">
-			<table>
-				<thead><tr><th>Instrument</th><th>Price</th><th>Day</th></tr></thead>
+			<table class="sortable" data-sort="0:text:asc">
+				<thead><tr>
+					<th class="sort" data-type="text">Instrument</th>
+					<th class="sort" data-type="num">Price</th>
+					<!-- Absent, not empty. The broker's watchlist response has no previous close,
+					     so without the per-name quote calls this column can only ever be dashes,
+					     and a column of dashes reads as a broken report. -->
+					<th th:if="${watchlistDayChange}" class="sort" data-type="num">Day</th>
+				</tr></thead>
 				<tbody>
 				<tr th:each="w : ${report.watchlistByDayChange()}">
-					<td><span th:text="${w.name()}">Name</span>
+					<td><img th:if="${logos != null && logos[w.isin()] != null}"
+					         th:src="${logos[w.isin()]}" class="logo" alt=""/><span
+					         th:text="${w.name()}">Name</span>
 						<span class="note" th:if="${w.ticker() != null}" th:text="${w.ticker()}"></span></td>
-					<td th:text="${w.currency()} + ' ' + ${#numbers.formatDecimal(w.price(), 1, 'COMMA', 2, 'POINT')}">—</td>
-					<td th:if="${w.dayChangePercent() != null}"
+					<td th:text="${report.currencySign()} + ${#numbers.formatDecimal(w.price(), 1, 'COMMA', 2, 'POINT')}">—</td>
+					<!-- A dash here means this one name could not be quoted, which is worth showing
+					     — unlike a whole column of them, which means the column should not exist. -->
+					<td th:if="${watchlistDayChange and w.dayChangePercent() != null}"
 					    th:classappend="${w.dayChangePercent().signum() >= 0} ? 'up' : 'down'"
 					    th:text="${#numbers.formatDecimal(w.dayChangePercent(), 1, 'COMMA', 2, 'POINT')} + '%'">—</td>
-					<td th:unless="${w.dayChangePercent() != null}">—</td>
+					<td th:if="${watchlistDayChange and w.dayChangePercent() == null}">—</td>
 				</tr>
 				</tbody>
 			</table>
@@ -166,7 +216,13 @@
 	<div th:unless="${report.researchOmitted}">
 		<!-- th:with (precedence 600) runs after th:if (300), so the condition cannot use `f`
 		     and must repeat the lookup. -->
-		<div th:each="v : ${report.holdings}" th:if="${report.findingsFor(v.isin()) != null}"
+		<!-- News first, and only for holdings that actually have some. A holding with a date and
+		     no headlines used to take a card of its own in this run, which put a lone earnings
+		     line between two news cards and read as one of the stories. Dates are collected
+		     underneath instead. -->
+		<div th:each="v : ${report.holdings}"
+		     th:if="${report.findingsFor(v.isin()) != null
+		             and !#lists.isEmpty(report.findingsFor(v.isin()).news())}"
 		     th:with="f=${report.findingsFor(v.isin())}" class="card">
 			<strong th:text="${v.name()}">Name</strong>
 			<ul class="news note">
@@ -175,10 +231,30 @@
 					<span th:text="' — ' + ${item.source()}"></span>
 				</li>
 			</ul>
-			<div class="note" th:if="${f.nextEarnings() != null}"
-			     th:text="'Next earnings: ' + ${#temporals.format(f.nextEarnings(), 'dd MMM yyyy')}"></div>
+		</div>
+
+		<!-- Every confirmed date in one place at the bottom, whether or not that holding also had
+		     news — a calendar is read as a list, not hunted for across cards. -->
+		<div th:if="${report.hasUpcomingEarnings()}" class="card">
+			<strong>Upcoming earnings</strong>
+			<table class="earningslist">
+				<tr th:each="v : ${report.holdings}"
+				    th:if="${report.findingsFor(v.isin()) != null
+				            and report.findingsFor(v.isin()).nextEarnings() != null}"
+				    th:with="f=${report.findingsFor(v.isin())}">
+					<td th:text="${v.name()}">Name</td>
+					<td class="earnings"
+					    th:text="${#temporals.format(f.nextEarnings(), 'dd MMM yyyy')}">date</td>
+				</tr>
+			</table>
 		</div>
 	</div>
+
+	<div class="foot">
+		<span>Scalable Portfolio Agent · monitors and suggests, never trades</span>
+		<span th:text="${#temporals.format(report.date, 'dd MMM yyyy')}">date</span>
+	</div>
 </div>
+<th:block th:replace="~{fragments/sorting :: sorting}"></th:block>
 </body>
 </html>

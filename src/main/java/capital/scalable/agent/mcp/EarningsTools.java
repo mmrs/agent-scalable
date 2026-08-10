@@ -5,28 +5,34 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-import capital.scalable.agent.chat.AlertDelivery;
+import capital.scalable.agent.chat.service.AlertDelivery;
 import capital.scalable.agent.config.AgentProperties;
-import capital.scalable.agent.market.FinanceClient;
-import capital.scalable.agent.market.MarketDataException;
+import capital.scalable.agent.market.client.FinanceClient;
+import capital.scalable.agent.market.exception.MarketDataException;
 import capital.scalable.agent.portfolio.PortfolioService;
-import capital.scalable.agent.schedule.EarningsDigest;
+import capital.scalable.agent.schedule.service.EarningsDigest;
+
+import lombok.RequiredArgsConstructor;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 
 /**
- * Which held instruments report earnings on a given day.
+ * Which of the instruments you follow report earnings on a given day.
  *
- * <p>Only instruments actually held are looked up, so the number of calls is bounded by the
- * portfolio rather than by a watchlist that can grow without limit — the market-data API is rate
- * limited and shared with the quote path.
+ * <p>Holdings and, when {@code agent.earnings.watchlist} is on, watched names — the same set the
+ * scheduled digest covers. It was holdings only, to bound the market-data calls against a
+ * watchlist that can grow without limit; the cost of that bound was a calendar that answered
+ * "who reports today" with half the list silently missing, while the digest answered the same
+ * question with all of it. The rate limit is real but is handled where it belongs, by
+ * {@code agent.market.min-request-interval}, not by leaving names out of an answer.
  *
  * <p>Two distinctions the previous system was careful about and this keeps. A calendar date says a
  * report is <em>scheduled</em>; only an actual EPS figure says it happened. And the horizon —
  * today or tomorrow — is stated, so an early-warning entry never reads as something that has
  * already occurred.
  */
+@RequiredArgsConstructor
 public class EarningsTools {
 
 	private final PortfolioService portfolio;
@@ -41,15 +47,8 @@ public class EarningsTools {
 
 	private final AlertDelivery delivery;
 
-	public EarningsTools(PortfolioService portfolio, FinanceClient finance, Clock clock,
-			AgentProperties properties, EarningsDigest digest, AlertDelivery delivery) {
-		this.portfolio = portfolio;
-		this.finance = finance;
-		this.clock = clock;
-		this.properties = properties;
-		this.digest = digest;
-		this.delivery = delivery;
-	}
+	/** Bound separately from AgentProperties, and read here for the one flag: watchlist coverage. */
+	private final capital.scalable.agent.config.EarningsProperties earnings;
 
 	/**
 	 * @param reported false means scheduled but not yet out
@@ -62,10 +61,15 @@ public class EarningsTools {
 	public record EarningsReport(boolean available, String reason, List<EarningsHit> hits) {
 	}
 
+	/** A holding or a watched name reduced to what the lookup needs, so one loop covers both. */
+	private record Named(String isin, String name, String ticker) {
+	}
+
 	@McpTool(name = "get_earnings_calendar",
-			description = "Which of the currently held instruments report earnings today or "
-					+ "tomorrow. Reports whether results are actually out, not merely scheduled. "
-					+ "Requires a market-data API key; without one it says so and reports nothing.")
+			description = "Which followed instruments report earnings today or tomorrow — holdings "
+					+ "and, when watchlist coverage is enabled, watched names too. Reports whether "
+					+ "results are actually out, not merely scheduled. Requires a market-data API "
+					+ "key; without one it says so and reports nothing.")
 	public EarningsReport getEarningsCalendar(
 			@McpToolParam(description = "Also check tomorrow, for an early warning",
 					required = false) Boolean includeTomorrow) {
@@ -82,8 +86,23 @@ public class EarningsTools {
 				? List.of(today, today.plusDays(1))
 				: List.of(today);
 
+		// Holdings and, when configured, watchlist names — the same set the scheduled digest
+		// covers. They answer the same question and disagreeing is the failure: this tool reported
+		// only GoPro for a day on which a watchlist name was also reporting, and nothing in the
+		// answer said a whole half of the list had not been looked at.
+		var snapshot = this.portfolio.snapshot();
+		java.util.List<Named> candidates = new ArrayList<>();
+		for (var verdict : snapshot.verdicts()) {
+			candidates.add(new Named(verdict.isin(), verdict.name(), verdict.ticker()));
+		}
+		if (this.earnings.includesWatchlist()) {
+			for (var watched : snapshot.watchlist()) {
+				candidates.add(new Named(watched.isin(), watched.name(), watched.ticker()));
+			}
+		}
+
 		List<EarningsHit> hits = new ArrayList<>();
-		for (var verdict : this.portfolio.snapshot().verdicts()) {
+		for (Named verdict : candidates) {
 			// The configured symbol wins over the broker ticker, which is absent for most
 			// holdings — without this the calendar would silently return nothing at all.
 			String symbol = this.properties.instrumentFor(verdict.isin()).symbolOr(verdict.ticker());
@@ -133,7 +152,11 @@ public class EarningsTools {
 				? "tomorrow" : "today";
 
 		EarningsDigest.Pass pass = this.digest.runOn(LocalDate.now(this.clock), when);
-		AlertDelivery.Result result = this.delivery.deliverEarnings(pass.hits());
+		// An empty pass still sends, matching the schedule: asking for the digest and getting no
+		// message back is the same ambiguity as a silent slot.
+		AlertDelivery.Result result = pass.hits().isEmpty()
+				? this.delivery.deliverNoEarnings(pass.horizon(), pass.candidates())
+				: this.delivery.deliverEarnings(pass.hits());
 		return new DigestSent(pass.horizon(), pass.hits().size(), pass.candidates(),
 				result.sent(), result.failed(), pass.reason());
 	}

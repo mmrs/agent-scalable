@@ -1,0 +1,173 @@
+package capital.scalable.agent.engine.service;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * A running high and low. The danger is not getting the arithmetic wrong — it is letting this
+ * become a reason to send a message, which would notify on every upward tick of a rising position.
+ */
+class ExtremeTrackerTest {
+
+	private static final String ISIN = "US0378331005";
+
+	private static final Instant T0 = Instant.parse("2026-08-09T10:00:00Z");
+
+	private final ExtremeTracker tracker = new ExtremeTracker();
+
+	private static Map<String, BigDecimal> price(String value) {
+		return Map.of(ISIN, new BigDecimal(value));
+	}
+
+	@Nested
+	@DisplayName("first sighting")
+	class FirstSighting {
+
+		@Test
+		@DisplayName("seeds silently rather than declaring an all-time high on day one")
+		void seedsSilently() {
+			ExtremeTracker.Outcome outcome =
+					ExtremeTrackerTest.this.tracker.update(Map.of(), price("100"), T0, false);
+
+			assertThat(outcome.flags()).isEmpty();
+			assertThat(outcome.extremes().get(ISIN).high()).isEqualByComparingTo("100");
+			assertThat(outcome.extremes().get(ISIN).low()).isEqualByComparingTo("100");
+		}
+
+		@Test
+		@DisplayName("a seeding run records without reporting")
+		void seedingRunIsSilent() {
+			Map<String, ExtremeTracker.Extreme> known = Map.of(ISIN,
+					new ExtremeTracker.Extreme(new BigDecimal("100"), T0, new BigDecimal("100"), T0));
+
+			assertThat(ExtremeTrackerTest.this.tracker.update(known, price("200"), T0, true).flags())
+					.isEmpty();
+		}
+	}
+
+	@Nested
+	@DisplayName("setting records")
+	class Records {
+
+		private ExtremeTracker.Outcome from(String seedPrice, String thenPrice) {
+			ExtremeTracker.Outcome seeded = ExtremeTrackerTest.this.tracker
+					.update(Map.of(), price(seedPrice), T0, false);
+			return ExtremeTrackerTest.this.tracker
+					.update(seeded.extremes(), price(thenPrice), T0.plusSeconds(60), false);
+		}
+
+		@Test
+		@DisplayName("a higher price sets a new high")
+		void newHigh() {
+			ExtremeTracker.Outcome outcome = from("100", "120");
+
+			assertThat(ExtremeTracker.flagsFor(outcome.flags(), ISIN).newHigh()).isTrue();
+			assertThat(outcome.extremes().get(ISIN).high()).isEqualByComparingTo("120");
+			// The low is untouched, and so is when it was set.
+			assertThat(outcome.extremes().get(ISIN).low()).isEqualByComparingTo("100");
+			assertThat(outcome.extremes().get(ISIN).whenLow()).isEqualTo(T0);
+		}
+
+		@Test
+		@DisplayName("a lower price sets a new low")
+		void newLow() {
+			ExtremeTracker.Outcome outcome = from("100", "80");
+
+			assertThat(ExtremeTracker.flagsFor(outcome.flags(), ISIN).newLow()).isTrue();
+			assertThat(outcome.extremes().get(ISIN).low()).isEqualByComparingTo("80");
+		}
+
+		@Test
+		@DisplayName("a price inside the range sets nothing")
+		void insideRangeIsQuiet() {
+			ExtremeTracker.Outcome seeded = ExtremeTrackerTest.this.tracker
+					.update(Map.of(), price("100"), T0, false);
+			ExtremeTracker.Outcome wider = ExtremeTrackerTest.this.tracker
+					.update(seeded.extremes(), price("120"), T0, false);
+
+			assertThat(ExtremeTrackerTest.this.tracker
+					.update(wider.extremes(), price("110"), T0, false).flags()).isEmpty();
+		}
+
+		@Test
+		@DisplayName("equalling a record does not set one")
+		void equallingIsNotSetting() {
+			assertThat(from("100", "100").flags()).isEmpty();
+		}
+
+		@Test
+		@DisplayName("the record survives a quiet cycle")
+		void recordSurvivesQuietCycles() {
+			ExtremeTracker.Outcome high = from("100", "150");
+			ExtremeTracker.Outcome quiet = ExtremeTrackerTest.this.tracker
+					.update(high.extremes(), price("120"), T0, false);
+
+			assertThat(quiet.extremes().get(ISIN).high()).isEqualByComparingTo("150");
+		}
+	}
+
+	@Nested
+	@DisplayName("what is ignored")
+	class Ignored {
+
+		@Test
+		@DisplayName("an absent or non-positive price sets no record")
+		void badPricesAreIgnored() {
+			java.util.Map<String, BigDecimal> prices = new java.util.HashMap<>();
+			prices.put(ISIN, null);
+			assertThat(ExtremeTrackerTest.this.tracker.update(Map.of(), prices, T0, false)
+					.extremes()).isEmpty();
+
+			assertThat(ExtremeTrackerTest.this.tracker
+					.update(Map.of(), Map.of(ISIN, BigDecimal.ZERO), T0, false).extremes()).isEmpty();
+		}
+	}
+
+	@Nested
+	@DisplayName("pruning")
+	class Pruning {
+
+		@Test
+		@DisplayName("instruments no longer held or watched are forgotten")
+		void staleAreForgotten() {
+			Map<String, ExtremeTracker.Extreme> known = Map.of(
+					ISIN, new ExtremeTracker.Extreme(BigDecimal.TEN, T0, BigDecimal.ONE, T0),
+					"GONE", new ExtremeTracker.Extreme(BigDecimal.TEN, T0, BigDecimal.ONE, T0));
+
+			assertThat(ExtremeTrackerTest.this.tracker.prune(known, Set.of(ISIN)))
+					.containsOnlyKeys(ISIN);
+		}
+
+		@Test
+		@DisplayName("an empty live set prunes nothing — a blip is not a liquidation")
+		void emptyLiveSetPrunesNothing() {
+			Map<String, ExtremeTracker.Extreme> known = Map.of(
+					ISIN, new ExtremeTracker.Extreme(BigDecimal.TEN, T0, BigDecimal.ONE, T0));
+
+			assertThat(ExtremeTrackerTest.this.tracker.prune(known, Set.of())).hasSize(1);
+		}
+	}
+
+	@Test
+	@DisplayName("a new record is never itself a reason to alert")
+	void neverCausesAnAlert() {
+		// The tracker returns flags for decoration only. Nothing here emits, and nothing that
+		// emits consults it — otherwise a rising position would notify on every upward tick.
+		ExtremeTracker.Outcome outcome = this.tracker.update(
+				Map.of(ISIN, new ExtremeTracker.Extreme(new BigDecimal("100"), T0,
+						new BigDecimal("100"), T0)),
+				price("500"), T0, false);
+
+		assertThat(ExtremeTracker.flagsFor(outcome.flags(), ISIN).any()).isTrue();
+		assertThat(ExtremeTracker.Outcome.class.getMethods())
+				.noneMatch(method -> method.getName().toLowerCase().contains("alert"));
+	}
+}

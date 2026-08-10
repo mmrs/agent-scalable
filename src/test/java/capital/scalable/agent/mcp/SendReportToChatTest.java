@@ -1,0 +1,134 @@
+package capital.scalable.agent.mcp;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+
+import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.reports.service.ReportArchive;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Sending a built report to the chat.
+ *
+ * <p>The tool takes a <em>kind</em> and never a path. That is the whole security argument: a chat
+ * answer is written by a model reading untrusted text, and a path parameter would make "upload
+ * this file to Telegram" reachable from anything that model could be talked into. These cases pin
+ * the resolution to the archive.
+ */
+class SendReportToChatTest extends capital.scalable.agent.BaseIT {
+
+	@TempDir
+	static Path output;
+
+	@DynamicPropertySource
+	static void reportDirectory(DynamicPropertyRegistry registry) {
+		registry.add("agent.reports.output-dir", () -> output.toString());
+	}
+
+	@Autowired
+	private ReportTools tools;
+
+	@Autowired
+	private ReportArchive archive;
+
+	/** Records what it was handed rather than reaching Telegram. */
+	private static final class CapturingDelivery extends AlertDelivery {
+
+		private final List<Path> sent = new ArrayList<>();
+
+		CapturingDelivery() {
+			super(null, null, null, "chat", "EUR", null);
+		}
+
+		@Override
+		public Result deliverReport(Path file, String caption) {
+			this.sent.add(file);
+			return new Result(1, 0);
+		}
+	}
+
+	private ReportTools withDelivery(CapturingDelivery delivery) {
+		return new ReportTools(null, null, this.archive, Clock.systemUTC(), null, null, null, null,
+				delivery);
+	}
+
+	@Test
+	@DisplayName("an unknown kind is refused by name rather than guessed at")
+	void unknownKind() {
+		ReportTools.SentReport result = withDelivery(new CapturingDelivery())
+				.sendReport("holdings", null);
+
+		assertThat(result.sent()).isZero();
+		assertThat(result.reason()).contains("portfolio, pnl or market");
+	}
+
+	@Test
+	@DisplayName("a kind with nothing built says so, and says to build it first")
+	void nothingBuilt() {
+		ReportTools.SentReport result = withDelivery(new CapturingDelivery())
+				.sendReport("market", null);
+
+		assertThat(result.sent()).isZero();
+		assertThat(result.reason()).contains("Build it first");
+	}
+
+	@Test
+	@DisplayName("the newest report of the kind is what goes, and it is the file on disk")
+	void sendsNewest() {
+		this.tools.buildPnlReport();
+		CapturingDelivery delivery = new CapturingDelivery();
+
+		ReportTools.SentReport result = withDelivery(delivery).sendReport("pnl", null);
+
+		assertThat(result.sent()).isEqualTo(1);
+		assertThat(delivery.sent).hasSize(1);
+		// The archive's own file, not a name assembled by the tool.
+		assertThat(delivery.sent.get(0)).isEqualTo(this.archive.list(ReportArchive.Kind.PNL)
+				.get(0).path());
+	}
+
+	@Test
+	@DisplayName("a date with no report is refused rather than falling back to the newest")
+	void missingDateDoesNotFallBack() {
+		this.tools.buildPnlReport();
+		CapturingDelivery delivery = new CapturingDelivery();
+
+		ReportTools.SentReport result = withDelivery(delivery).sendReport("pnl", "2020-01-01");
+
+		// Falling back would send a report for a different day than the one asked for, which is
+		// the one failure the user cannot see from the message.
+		assertThat(result.sent()).isZero();
+		assertThat(delivery.sent).isEmpty();
+		assertThat(result.reason()).contains("2020-01-01");
+	}
+
+	@Test
+	@DisplayName("an unparseable date is refused rather than treated as absent")
+	void badDate() {
+		ReportTools.SentReport result = withDelivery(new CapturingDelivery())
+				.sendReport("pnl", "yesterday");
+
+		assertThat(result.sent()).isZero();
+		assertThat(result.reason()).contains("Not a date");
+	}
+
+	@Test
+	@DisplayName("no chat channel is reported, not thrown")
+	void noDelivery() {
+		ReportTools noChannel = new ReportTools(null, null, this.archive, Clock.systemUTC(), null,
+				null, null, null, null);
+
+		assertThat(noChannel.sendReport("pnl", null).reason())
+				.contains("No delivery channel");
+	}
+}

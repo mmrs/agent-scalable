@@ -7,6 +7,7 @@ credential?*
 
 ```
 src/main/resources/application.yaml        every tunable; secrets as ${VARIABLE}
+src/main/resources/instruments.yaml        the instrument lookup table — imported by application.yaml
 src/main/resources/application-dev.yaml    profile override: local database
 src/main/resources/application-prod.yaml   profile override: import the secrets
 secret/dev.yaml, secret/prod.yaml                 the variable values — git-ignored
@@ -134,6 +135,18 @@ A watched name has no cost basis, so the only thing sayable about it is that it 
 Both values gate the change from the **anchor** — the price it last spoke at — not from
 where you first saw it.
 
+### `alerts` — which kinds reach which channel
+
+```yaml
+alerts:
+  desktop-kinds: [BUY]
+  telegram-kinds: [SELL, BUY, WATCH, EARNINGS]
+```
+
+A kind reaches a channel only if named for it; an empty list is a deliberately quiet
+channel, and both lists are required. On-request messages — samples, reports, health
+notices — bypass this. See [Alerts](alerts.md#per-channel-kinds).
+
 ### `market-hours`
 
 ```yaml
@@ -154,10 +167,12 @@ usage:
   retention: "90d"
 ```
 
-Applied as a TTL index at startup. Usage events are the only collection that grows
-without bound, so this window is what decides how large the database gets. An existing
-window is retuned with `collMod` rather than recreated, because MongoDB rejects a
-same-named index with different options.
+Declared on the `UsageEvent` entity (`@Indexed`, window through the `${agent.usage.retention}`
+placeholder — no literal in code) and applied by migration `M001` — the salesforce-mediator
+strategy: `@EnableMongock` runs `M00N` change units once each, recorded in `mongockChangeLog`.
+Usage events are the only collection that grows without bound, so this window is what decides
+how large the database gets. Editing it after first deployment requires a new `M00N` migration,
+because a live index cannot be re-created with different options.
 
 Alert state, the cycle clock and the lot ledger deliberately have **no** TTL. Expiring
 those corrupts behaviour rather than reclaiming space — re-firing alerts you have seen,
@@ -170,6 +185,7 @@ ever added.
 reports:
   output-dir: "output"
   max-news-per-instrument: 2
+  watchlist-day-change: false
 ```
 
 `output-dir` is relative to the working directory, so **start the server from the
@@ -179,6 +195,15 @@ into it, and `list_reports` finds nothing.
 `max-news-per-instrument` is enforced when the report is built, not requested of whoever
 did the research. The previous system had the same setting with only a skill instruction
 behind it, so the number in configuration and the number in the brief were unrelated.
+
+`watchlist-day-change` decides whether the brief carries a day change — for watched names
+and for the portfolio total alike. It is off by default because neither broker response
+carries a previous close: `broker holdings` and `broker watchlist` both return a current
+price and nothing about yesterday, so the figure has to be recovered from a quote, one
+call per name. On this account that is roughly ninety extra reads and twenty seconds,
+which the brief's own dateline then reports. Off, the watchlist column is omitted rather
+than rendered as a column of dashes, and the portfolio day change reads `—` with a
+tooltip saying why.
 
 ### `chat`
 
@@ -254,6 +279,10 @@ image.
 ---
 
 ## Per-holding overrides
+
+The `agent.instruments` list lives in `src/main/resources/instruments.yaml` — its own
+file only because 78 entries would bury the tunables, imported by `application.yaml`
+into the same binding.
 
 ```yaml
 instruments:

@@ -1,7 +1,7 @@
 package capital.scalable.agent.portfolio;
 
-import capital.scalable.agent.schedule.MonitorCycle;
-import capital.scalable.agent.schedule.MonitorSchedule;
+import capital.scalable.agent.schedule.service.MonitorCycle;
+import capital.scalable.agent.schedule.service.MonitorSchedule;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

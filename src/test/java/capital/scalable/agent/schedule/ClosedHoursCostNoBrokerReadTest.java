@@ -9,12 +9,16 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 
-import capital.scalable.agent.chat.AlertDelivery;
+import capital.scalable.agent.chat.service.AlertDelivery;
 import capital.scalable.agent.config.AgentProperties;
-import capital.scalable.agent.engine.VerdictEngine;
+import capital.scalable.agent.engine.service.VerdictEngine;
 import capital.scalable.agent.portfolio.PortfolioService;
-import capital.scalable.agent.store.AlertJournal;
-import capital.scalable.agent.store.InMemoryRepositories;
+import capital.scalable.agent.schedule.model.Announcement;
+import capital.scalable.agent.schedule.service.MarketHours;
+import capital.scalable.agent.schedule.service.MonitorCycle;
+import capital.scalable.agent.schedule.service.MonitorSchedule;
+import capital.scalable.agent.schedule.repository.AlertJournal;
+import capital.scalable.agent.schedule.repository.InMemoryRepositories;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,7 +48,7 @@ class ClosedHoursCostNoBrokerReadTest {
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 							DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),
 			new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
-			new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2),
+			new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, false),
 			new AgentProperties.UsageProperties(Duration.ofDays(90)), List.of());
 
 	/** Fails the test the moment anything asks it for a snapshot. */
@@ -75,10 +79,10 @@ class ClosedHoursCostNoBrokerReadTest {
 
 	private static MonitorSchedule scheduleAt(ZonedDateTime now) {
 		MonitorCycle cycle = new MonitorCycle(new MarketHours(PROPERTIES), new VerdictEngine(),
-				new capital.scalable.agent.engine.RealertGate(),
-				new capital.scalable.agent.engine.WatchBand(),
-				new capital.scalable.agent.engine.StatePruner(),
-				new capital.scalable.agent.engine.ExtremeTracker(),
+				new capital.scalable.agent.engine.service.RealertGate(),
+				new capital.scalable.agent.engine.service.WatchBand(),
+				new capital.scalable.agent.engine.service.StatePruner(),
+				new capital.scalable.agent.engine.service.ExtremeTracker(),
 				new AlertJournal(InMemoryRepositories.alertState()),
 				InMemoryRepositories.cycleState(), InMemoryRepositories.extremeState(),
 				PROPERTIES);
