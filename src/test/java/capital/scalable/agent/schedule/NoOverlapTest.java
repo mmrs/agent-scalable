@@ -1,6 +1,7 @@
 package capital.scalable.agent.schedule;
 
-import capital.scalable.agent.schedule.service.MonitorSchedule;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -8,10 +9,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.DisplayName;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.schedule.service.MonitorSchedule;
 
 import org.springframework.boot.task.ThreadPoolTaskSchedulerBuilder;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;

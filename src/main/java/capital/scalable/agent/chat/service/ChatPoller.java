@@ -8,15 +8,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.client.TelegramMarkup;
 import capital.scalable.agent.chat.exception.BackendException;
-import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
-
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import capital.scalable.agent.config.ChatProperties;
 
 /**
  * Asks Telegram for questions and answers them.

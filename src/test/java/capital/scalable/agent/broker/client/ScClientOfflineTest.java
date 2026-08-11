@@ -1,9 +1,12 @@
 package capital.scalable.agent.broker.client;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 import capital.scalable.agent.broker.client.CommandGuard.ForbiddenCommandException;
@@ -12,9 +15,6 @@ import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.broker.client.FixtureNames;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.exception.BrokerException;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -104,8 +104,8 @@ class ScClientOfflineTest {
 	@DisplayName("flag order does not change which fixture is chosen")
 	void flagOrderIsIrrelevant() {
 		assertThat(FixtureNames.candidatesFor("broker chart",
-				new java.util.LinkedHashMap<>(Map.of("timeframe", "6m", "isin", "X"))))
+				new LinkedHashMap<>(Map.of("timeframe", "6m", "isin", "X"))))
 				.isEqualTo(FixtureNames.candidatesFor("broker chart",
-						new java.util.LinkedHashMap<>(Map.of("isin", "X", "timeframe", "6m"))));
+						new LinkedHashMap<>(Map.of("isin", "X", "timeframe", "6m"))));
 	}
 }

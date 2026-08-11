@@ -1,12 +1,15 @@
 package capital.scalable.agent.chat.service;
 
+import java.util.Locale;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBand;
 
@@ -52,7 +55,7 @@ public class AlertText {
 	 */
 	public String forVerdict(Verdict verdict, String currency, BigDecimal previousPercent,
 			boolean high, boolean low) {
-		boolean buying = capital.scalable.agent.engine.model.Action.BUY == verdict.action();
+		boolean buying = Action.BUY == verdict.action();
 		BigDecimal threshold = buying ? verdict.buyPercent() : verdict.sellPercent();
 		return compose(buying ? BUY_EMOJI : SELL_EMOJI, verdict.action().name(), verdict.name(),
 				verdict.ticker(), verdict.price(), null, verdict.profitLossPercent(),
@@ -112,7 +115,7 @@ public class AlertText {
 		// is meaningless for a watch move — its percentage already is that move, with nothing left
 		// to diff against — and that is why the whole line used to be dropped for one. The band is
 		// the part that says why this arrived now and how far the next one is.
-		java.util.List<String> third = new java.util.ArrayList<>();
+		List<String> third = new ArrayList<>();
 		if (previousPrice == null && previousPercent != null && value != null
 				&& value.compareTo(previousPercent) != 0) {
 			BigDecimal delta = value.subtract(previousPercent);
@@ -137,7 +140,7 @@ public class AlertText {
 		List<String> words = Arrays.stream(name.replace(",", " ").split("\\s+"))
 				.filter(w -> !w.isBlank()).toList();
 		List<String> kept = words.stream()
-				.filter(w -> !NAME_NOISE.contains(strip(w).toLowerCase(java.util.Locale.ROOT)))
+				.filter(w -> !NAME_NOISE.contains(strip(w).toLowerCase(Locale.ROOT)))
 				.collect(Collectors.toList());
 		if (kept.isEmpty()) {
 			kept = words;
@@ -165,8 +168,8 @@ public class AlertText {
 	 */
 	private static String money(BigDecimal amount, String currency) {
 		String code = (currency == null || currency.isBlank()) ? "EUR"
-				: currency.toUpperCase(java.util.Locale.ROOT);
-		String figure = String.format(java.util.Locale.US, "%,.2f", amount);
+				: currency.toUpperCase(Locale.ROOT);
+		String figure = String.format(Locale.US, "%,.2f", amount);
 		return "EUR".equals(code) ? "€" + figure : escape(code) + " " + figure;
 	}
 

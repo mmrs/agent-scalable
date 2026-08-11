@@ -4,12 +4,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import capital.scalable.agent.engine.model.Trade;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import capital.scalable.agent.engine.model.Trade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

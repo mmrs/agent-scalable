@@ -1,8 +1,5 @@
 package capital.scalable.agent.engine.service;
 
-import capital.scalable.agent.engine.model.AlertKey;
-import capital.scalable.agent.engine.model.AlertState;
-import capital.scalable.agent.engine.model.WatchItem;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -14,6 +11,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import capital.scalable.agent.engine.model.AlertKey;
+import capital.scalable.agent.engine.model.AlertState;
+import capital.scalable.agent.engine.model.WatchItem;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

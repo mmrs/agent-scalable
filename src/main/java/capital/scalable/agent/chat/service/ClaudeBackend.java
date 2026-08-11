@@ -1,7 +1,10 @@
 package capital.scalable.agent.chat.service;
 
+import java.util.Locale;
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -9,14 +12,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import capital.scalable.agent.chat.exception.BackendException;
-import capital.scalable.agent.config.ChatProperties;
-import capital.scalable.agent.usage.UsageRecorder;
-
+import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import lombok.RequiredArgsConstructor;
+import capital.scalable.agent.chat.exception.BackendException;
+import capital.scalable.agent.config.ChatProperties;
+import capital.scalable.agent.usage.UsageRecorder;
 
 /**
  * Answers by running Claude Code headless, in this repository.
@@ -148,12 +150,12 @@ public class ClaudeBackend implements AnswerBackend {
 		Path err = null;
 		Process process;
 		try {
-			out = java.nio.file.Files.createTempFile("agent-chat-", ".out");
-			err = java.nio.file.Files.createTempFile("agent-chat-", ".err");
+			out = Files.createTempFile("agent-chat-", ".out");
+			err = Files.createTempFile("agent-chat-", ".err");
 			process = new ProcessBuilder(command(question))
 					.directory(this.workingDirectory.toFile())
 					.redirectInput(ProcessBuilder.Redirect.from(
-							new java.io.File(nullDevice())))
+							new File(nullDevice())))
 					.redirectOutput(out.toFile())
 					.redirectError(err.toFile())
 					.start();
@@ -201,13 +203,13 @@ public class ClaudeBackend implements AnswerBackend {
 	}
 
 	private static String nullDevice() {
-		return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT)
+		return System.getProperty("os.name", "").toLowerCase(Locale.ROOT)
 				.startsWith("windows") ? "NUL" : "/dev/null";
 	}
 
 	private static String read(Path path) {
 		try {
-			return new String(java.nio.file.Files.readAllBytes(path), StandardCharsets.UTF_8);
+			return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
 		}
 		catch (IOException ex) {
 			return "";
@@ -217,7 +219,7 @@ public class ClaudeBackend implements AnswerBackend {
 	private static void delete(Path path) {
 		if (path != null) {
 			try {
-				java.nio.file.Files.deleteIfExists(path);
+				Files.deleteIfExists(path);
 			}
 			catch (IOException ex) {
 				// A leftover temp file is not worth failing an answered question over.

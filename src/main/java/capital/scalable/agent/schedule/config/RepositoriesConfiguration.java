@@ -1,5 +1,7 @@
 package capital.scalable.agent.schedule.config;
 
+import lombok.extern.slf4j.Slf4j;
+
 import capital.scalable.agent.config.FixtureRun;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
 import capital.scalable.agent.schedule.repository.CycleStateRepository;
@@ -8,8 +10,6 @@ import capital.scalable.agent.schedule.repository.InMemoryRepositories;
 import capital.scalable.agent.schedule.repository.MongoAlertStateRepository;
 import capital.scalable.agent.schedule.repository.MongoCycleStateRepository;
 import capital.scalable.agent.schedule.repository.MongoExtremeStateRepository;
-
-import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;

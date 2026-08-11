@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
@@ -82,7 +83,7 @@ public class ExtremeTracker {
 	}
 
 	/** Forget instruments that are neither held nor watched, so the record stays bounded. */
-	public Map<String, Extreme> prune(Map<String, Extreme> known, java.util.Set<String> live) {
+	public Map<String, Extreme> prune(Map<String, Extreme> known, Set<String> live) {
 		if (live.isEmpty()) {
 			return known;   // an empty response is a blip, not a liquidation
 		}

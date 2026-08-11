@@ -2,6 +2,7 @@ package capital.scalable.agent.engine.service;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -121,7 +122,7 @@ class ExtremeTrackerTest {
 		@Test
 		@DisplayName("an absent or non-positive price sets no record")
 		void badPricesAreIgnored() {
-			java.util.Map<String, BigDecimal> prices = new java.util.HashMap<>();
+			Map<String, BigDecimal> prices = new HashMap<>();
 			prices.put(ISIN, null);
 			assertThat(ExtremeTrackerTest.this.tracker.update(Map.of(), prices, T0, false)
 					.extremes()).isEmpty();

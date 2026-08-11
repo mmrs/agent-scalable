@@ -1,18 +1,23 @@
 package capital.scalable.agent.market.client;
 
-import capital.scalable.agent.market.exception.MarketDataException;
-import java.math.BigDecimal;
 import java.net.URI;
+import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import capital.scalable.agent.engine.model.Decimals;
+import capital.scalable.agent.market.exception.MarketDataException;
 
 /**
  * The only place this application calls a public finance API.
@@ -46,7 +51,7 @@ public class FinanceClient {
 
 	private long lastRequestNanos;
 
-	private java.util.function.Consumer<String> usage = name -> { };
+	private Consumer<String> usage = name -> { };
 
 	public FinanceClient(String apiKey, Duration timeout) {
 		this(apiKey, timeout, Duration.ZERO, BASE);
@@ -99,7 +104,7 @@ public class FinanceClient {
 
 	/** Whether market data can be fetched at all. */
 	/** Attach a tally. Optional. */
-	public void recordUsageWith(java.util.function.Consumer<String> usage) {
+	public void recordUsageWith(Consumer<String> usage) {
 		this.usage = usage;
 	}
 
@@ -119,7 +124,7 @@ public class FinanceClient {
 				return Optional.empty();
 			}
 			return Optional.of(this.price.subtract(this.previousClose)
-					.divide(this.previousClose, capital.scalable.agent.engine.model.Decimals.MATH)
+					.divide(this.previousClose, Decimals.MATH)
 					.multiply(new BigDecimal("100")));
 		}
 	}
@@ -131,21 +136,21 @@ public class FinanceClient {
 	 *     figure, never from the calendar date. A date says a report is <em>scheduled</em>; only
 	 *     an actual figure says it happened.
 	 */
-	public record Earnings(String symbol, java.time.LocalDate date, boolean reported,
+	public record Earnings(String symbol, LocalDate date, boolean reported,
 			BigDecimal epsEstimate, BigDecimal epsActual) {
 	}
 
 	/** Empty when the instrument has no entry for that date — absence is not a failure. */
-	public java.util.Optional<Earnings> earnings(String symbol, java.time.LocalDate date) {
+	public Optional<Earnings> earnings(String symbol, LocalDate date) {
 		JsonNode body = get("/calendar/earnings?from=" + date + "&to=" + date
 				+ "&symbol=" + encode(symbol), "earnings");
 		JsonNode rows = body == null ? null : body.get("earningsCalendar");
 		if (rows == null || !rows.isArray() || rows.isEmpty()) {
-			return java.util.Optional.empty();
+			return Optional.empty();
 		}
 		JsonNode row = rows.get(0);
 		BigDecimal actual = decimal(row, "epsActual");
-		return java.util.Optional.of(new Earnings(symbol, date, actual != null,
+		return Optional.of(new Earnings(symbol, date, actual != null,
 				decimal(row, "epsEstimate"), actual));
 	}
 
@@ -180,7 +185,7 @@ public class FinanceClient {
 			}
 			return MAPPER.readTree(response.body());
 		}
-		catch (java.io.IOException ex) {
+		catch (IOException ex) {
 			throw new MarketDataException("could not reach " + path, ex);
 		}
 		catch (InterruptedException ex) {

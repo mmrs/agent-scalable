@@ -1,8 +1,9 @@
 package capital.scalable.agent.broker.client;
 
-import capital.scalable.agent.broker.exception.BrokerException;
 import java.time.Duration;
 import java.util.function.Supplier;
+
+import capital.scalable.agent.broker.exception.BrokerException;
 
 /**
  * How a broker call is retried, and how a rate limit is treated differently.

@@ -1,7 +1,8 @@
 package capital.scalable.agent.migrations;
 
-import capital.scalable.agent.usage.entity.UsageEvent;
 import io.mongock.api.annotations.ChangeUnit;
+
+import capital.scalable.agent.usage.entity.UsageEvent;
 
 import org.springframework.data.mongodb.core.MongoTemplate;
 

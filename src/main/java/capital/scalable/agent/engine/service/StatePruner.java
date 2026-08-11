@@ -1,12 +1,14 @@
 package capital.scalable.agent.engine.service;
 
+import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+
 import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
-import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
@@ -63,7 +65,7 @@ public class StatePruner {
 				&& !live.contains(key.isin()));
 	}
 
-	private static int dropWhere(AlertState state, java.util.function.Predicate<AlertKey> stale) {
+	private static int dropWhere(AlertState state, Predicate<AlertKey> stale) {
 		List<AlertKey> doomed = state.readings().keySet().stream().filter(stale).toList();
 		doomed.forEach(state::forget);
 		return doomed.size();

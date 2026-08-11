@@ -2,11 +2,11 @@ package capital.scalable.agent.mcp;
 
 import java.util.List;
 
-import capital.scalable.agent.chat.service.PollerSupervisor;
-import capital.scalable.agent.chat.client.TelegramClient;
-import capital.scalable.agent.market.client.FinanceClient;
-
 import lombok.RequiredArgsConstructor;
+
+import capital.scalable.agent.chat.client.TelegramClient;
+import capital.scalable.agent.chat.service.PollerSupervisor;
+import capital.scalable.agent.market.client.FinanceClient;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.beans.factory.ObjectProvider;

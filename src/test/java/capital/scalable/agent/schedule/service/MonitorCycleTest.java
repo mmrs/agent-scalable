@@ -9,24 +9,31 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.config.VerdictProperties;
 import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.Verdict;
+import capital.scalable.agent.engine.model.WatchItem;
+import capital.scalable.agent.engine.service.ExtremeTracker;
 import capital.scalable.agent.engine.service.RealertGate;
+import capital.scalable.agent.engine.service.StatePruner;
 import capital.scalable.agent.engine.service.VerdictEngine;
+import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.schedule.exception.StoreUnavailableException;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.repository.AlertJournal;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
 import capital.scalable.agent.schedule.repository.CycleStateRepository;
+import capital.scalable.agent.schedule.repository.ExtremeStateRepository;
 import capital.scalable.agent.schedule.repository.InMemoryRepositories;
-import capital.scalable.agent.schedule.exception.StoreUnavailableException;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -50,9 +57,9 @@ class MonitorCycleTest {
 					LocalTime.of(7, 30), LocalTime.of(23, 0),
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 							DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),
-			new AgentProperties.WatchProperties(true, new java.math.BigDecimal("5"), new java.math.BigDecimal("3")),
+			new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
 				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, false),
-				new AgentProperties.UsageProperties(java.time.Duration.ofDays(90)), java.util.List.of());
+				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 
 	private static Instant berlin(String when) {
 		return LocalDateTime.parse(when).atZone(BERLIN).toInstant();
@@ -76,22 +83,29 @@ class MonitorCycleTest {
 	}
 
 	private static Fixture fixture(AgentProperties properties,
-			capital.scalable.agent.schedule.repository.ExtremeStateRepository extremeState) {
+			ExtremeStateRepository extremeState) {
+		return fixture(properties, extremeState,
+				InstrumentSettings.of());
+	}
+
+	private static Fixture fixture(AgentProperties properties,
+			ExtremeStateRepository extremeState,
+			InstrumentSettings instruments) {
 		AlertStateRepository alerts = InMemoryRepositories.alertState();
 		CycleStateRepository cycles = InMemoryRepositories.cycleState();
 		List<Verdict> delivered = new ArrayList<>();
 		MonitorCycle cycle = new MonitorCycle(new MarketHours(properties), new VerdictEngine(),
-				new RealertGate(), new capital.scalable.agent.engine.service.WatchBand(),
-				new capital.scalable.agent.engine.service.StatePruner(),
-				new capital.scalable.agent.engine.service.ExtremeTracker(),
-				new AlertJournal(alerts), cycles, extremeState, properties);
+				new RealertGate(), new WatchBand(),
+				new StatePruner(),
+				new ExtremeTracker(),
+				new AlertJournal(alerts), cycles, extremeState, properties, instruments);
 		return new Fixture(cycle, delivered, cycles, alerts);
 	}
 
-	private static AgentProperties withInstrument(AgentProperties.InstrumentProperties instrument) {
-		return new AgentProperties(PROPERTIES.verdict(), PROPERTIES.monitor(),
-				PROPERTIES.marketHours(), PROPERTIES.watch(), PROPERTIES.reports(),
-				PROPERTIES.usage(), List.of(instrument));
+	/** The cycle with one instrument's stored settings in force. */
+	private static Fixture fixtureWith(AgentProperties.InstrumentProperties instrument) {
+		return fixture(PROPERTIES, InMemoryRepositories.extremeState(),
+				InstrumentSettings.of(instrument));
 	}
 
 	@Test
@@ -186,7 +200,7 @@ class MonitorCycleTest {
 		AlertStateRepository failing = new AlertStateRepository() {
 			@Override
 			public AlertState load() {
-				return AlertState.of(java.util.Map.of(
+				return AlertState.of(Map.of(
 						new AlertKey("US0378331005", AlertKey.Kind.SELL), new BigDecimal("5.0")));
 			}
 
@@ -197,11 +211,12 @@ class MonitorCycleTest {
 		};
 		List<Verdict> delivered = new ArrayList<>();
 		MonitorCycle cycle = new MonitorCycle(new MarketHours(PROPERTIES), new VerdictEngine(),
-				new RealertGate(), new capital.scalable.agent.engine.service.WatchBand(),
-				new capital.scalable.agent.engine.service.StatePruner(),
-				new capital.scalable.agent.engine.service.ExtremeTracker(),
+				new RealertGate(), new WatchBand(),
+				new StatePruner(),
+				new ExtremeTracker(),
 				new AlertJournal(failing), InMemoryRepositories.cycleState(),
-				InMemoryRepositories.extremeState(), PROPERTIES);
+				InMemoryRepositories.extremeState(), PROPERTIES,
+				InstrumentSettings.of());
 
 		assertThatExceptionOfType(StoreUnavailableException.class).isThrownBy(() ->
 				cycle.run(berlin("2026-08-07T10:00:00"), List.of(holding("120")),
@@ -227,22 +242,22 @@ class MonitorCycleTest {
 	private static Fixture fixtureWithWatching(boolean enabled) {
 		AgentProperties properties = new AgentProperties(THRESHOLDS, PROPERTIES.monitor(),
 				PROPERTIES.marketHours(),
-				new AgentProperties.WatchProperties(enabled, new java.math.BigDecimal("5"),
-						new java.math.BigDecimal("3")),
-				PROPERTIES.reports(), PROPERTIES.usage(), PROPERTIES.instruments());
+				new AgentProperties.WatchProperties(enabled, new BigDecimal("5"),
+						new BigDecimal("3")),
+				PROPERTIES.reports(), PROPERTIES.usage());
 		AlertStateRepository alerts = InMemoryRepositories.alertState();
 		CycleStateRepository cycles = InMemoryRepositories.cycleState();
 		MonitorCycle cycle = new MonitorCycle(new MarketHours(properties), new VerdictEngine(),
-				new RealertGate(), new capital.scalable.agent.engine.service.WatchBand(),
-				new capital.scalable.agent.engine.service.StatePruner(),
-				new capital.scalable.agent.engine.service.ExtremeTracker(),
+				new RealertGate(), new WatchBand(),
+				new StatePruner(),
+				new ExtremeTracker(),
 				new AlertJournal(alerts), cycles, InMemoryRepositories.extremeState(),
-				properties);
+				properties, InstrumentSettings.of());
 		return new Fixture(cycle, new ArrayList<>(), cycles, alerts);
 	}
 
-	private static capital.scalable.agent.engine.model.WatchItem watched(String price) {
-		return new capital.scalable.agent.engine.model.WatchItem("CA82509L1076", "Shopify", "SHOP",
+	private static WatchItem watched(String price) {
+		return new WatchItem("CA82509L1076", "Shopify", "SHOP",
 				new BigDecimal(price), "EUR", false);
 	}
 
@@ -252,7 +267,7 @@ class MonitorCycleTest {
 		// agent.watch.enabled was bound and never read: turning watching off changed nothing and
 		// said nothing, while the Python engine gates the whole watchlist on it.
 		Fixture off = fixtureWithWatching(false);
-		List<capital.scalable.agent.engine.service.WatchBand.Move> moves = new ArrayList<>();
+		List<WatchBand.Move> moves = new ArrayList<>();
 
 		off.cycle().run(berlin("2026-08-10T10:00:00"), List.of(), List.of(watched("100")),
 				list -> off.delivered().addAll(list.stream().map(Announcement::verdict).toList()), moves::addAll, false);
@@ -267,7 +282,7 @@ class MonitorCycleTest {
 	void watchingOnStillWorks() {
 		// The control: without it, the test above would pass on a cycle that never watches at all.
 		Fixture on = fixtureWithWatching(true);
-		List<capital.scalable.agent.engine.service.WatchBand.Move> moves = new ArrayList<>();
+		List<WatchBand.Move> moves = new ArrayList<>();
 
 		on.cycle().run(berlin("2026-08-10T10:00:00"), List.of(), List.of(watched("100")),
 				list -> on.delivered().addAll(list.stream().map(Announcement::verdict).toList()), moves::addAll, false);
@@ -305,7 +320,7 @@ class MonitorCycleTest {
 	void extremesSurviveARestart() {
 		// They lived in a field before, so every restart was a quiet amnesia: "highest since
 		// tracking began" restarted at that day's price and the 🔺 flag decorated non-records.
-		capital.scalable.agent.schedule.repository.ExtremeStateRepository store =
+		ExtremeStateRepository store =
 				InMemoryRepositories.extremeState();
 
 		Fixture first = fixture(PROPERTIES, store);
@@ -333,8 +348,8 @@ class MonitorCycleTest {
 		// The snapshot path applied the mute and the cycle did not, so `get_portfolio_status`
 		// showed a holding as muted while the monitor kept alerting it at the global line —
 		// the exact inversion of "a muted rule must never read as a rule that did not trigger".
-		Fixture f = fixture(withInstrument(new AgentProperties.InstrumentProperties(
-				"US0378331005", "Apple", null, true, "muted in test", null, null)));
+		Fixture f = fixtureWith(new AgentProperties.InstrumentProperties(
+				"US0378331005", "Apple", null, true, "muted in test", null, null));
 
 		f.cycle().run(berlin("2026-08-10T10:00:00"), List.of(holding("110")), List.of(),
 				list -> f.delivered().addAll(list.stream().map(Announcement::verdict).toList()),
@@ -351,8 +366,8 @@ class MonitorCycleTest {
 	@Test
 	@DisplayName("a per-instrument threshold override governs the scheduled cycle")
 	void perInstrumentThresholdGovernsTheCycle() {
-		Fixture f = fixture(withInstrument(new AgentProperties.InstrumentProperties(
-				"US0378331005", "Apple", null, null, null, new BigDecimal("40.0"), null)));
+		Fixture f = fixtureWith(new AgentProperties.InstrumentProperties(
+				"US0378331005", "Apple", null, null, null, new BigDecimal("40.0"), null));
 
 		f.cycle().run(berlin("2026-08-10T10:00:00"), List.of(holding("110")), List.of(),
 				list -> f.delivered().addAll(list.stream().map(Announcement::verdict).toList()),

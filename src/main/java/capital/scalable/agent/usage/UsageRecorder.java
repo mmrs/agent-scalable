@@ -8,6 +8,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.DoubleAdder;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.ToLongBiFunction;
 
 /**
  * Counts outbound calls, and never gets in their way.
@@ -162,15 +164,15 @@ public class UsageRecorder {
 	}
 
 	/** Where earlier runs are read from; the default knows nothing before this process. */
-	private java.util.function.ToLongBiFunction<LocalDate, Kind> history = (day, kind) -> 0L;
+	private ToLongBiFunction<LocalDate, Kind> history = (day, kind) -> 0L;
 
-	private java.util.function.Function<LocalDate, Spend> spendHistory = day -> Spend.NONE;
+	private Function<LocalDate, Spend> spendHistory = day -> Spend.NONE;
 
-	public void readHistoryFrom(java.util.function.ToLongBiFunction<LocalDate, Kind> history) {
+	public void readHistoryFrom(ToLongBiFunction<LocalDate, Kind> history) {
 		this.history = history;
 	}
 
-	public void readSpendFrom(java.util.function.Function<LocalDate, Spend> spendHistory) {
+	public void readSpendFrom(Function<LocalDate, Spend> spendHistory) {
 		this.spendHistory = spendHistory;
 	}
 

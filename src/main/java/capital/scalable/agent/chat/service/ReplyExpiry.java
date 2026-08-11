@@ -1,12 +1,14 @@
 package capital.scalable.agent.chat.service;
 
-import capital.scalable.agent.chat.client.TelegramClient;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
 import lombok.RequiredArgsConstructor;
+
+import capital.scalable.agent.chat.client.TelegramClient;
 
 /**
  * Deletes the bot's own replies once their time is up.
@@ -32,7 +34,7 @@ public class ReplyExpiry {
 
 	private final Duration window;
 
-	private final java.time.Clock clock;
+	private final Clock clock;
 
 	private final List<Pending> pending = new ArrayList<>();
 

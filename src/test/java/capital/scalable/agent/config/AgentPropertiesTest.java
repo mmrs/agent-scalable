@@ -1,6 +1,7 @@
 package capital.scalable.agent.config;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,7 +52,7 @@ class AgentPropertiesTest {
 			.withUserConfiguration(EnableAgentProperties.class);
 
 	private static String[] without(String property) {
-		return java.util.Arrays.stream(COMPLETE)
+		return Arrays.stream(COMPLETE)
 				.filter(entry -> !entry.startsWith(property + "="))
 				.toArray(String[]::new);
 	}

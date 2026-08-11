@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -35,7 +36,7 @@ class SkillsCanReadWhatTheyAreToldToTest {
 	private static final Path MCP = Path.of("src/main/java/capital/scalable/agent/mcp");
 
 	/** Backticked identifiers that are prose rather than an API: skill names, config sections. */
-	private static final java.util.Set<String> NOT_AN_API = java.util.Set.of(
+	private static final Set<String> NOT_AN_API = Set.of(
 			"portfolio", "research", "instruct", "portfolio-report", "market-report");
 
 	private static String allSources(Path directory) throws IOException {

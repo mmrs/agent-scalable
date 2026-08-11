@@ -1,17 +1,21 @@
 package capital.scalable.agent.reports.service;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
+import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.reports.model.ReportFindings;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -42,9 +46,9 @@ class ReportRendererTest extends capital.scalable.agent.BaseIT {
 				new BigDecimal("6226.62"), new BigDecimal("16.02"),
 				List.of(sell), List.of(sell, muted),
 				List.of("Gamma (US3): 5 units held but the broker reports no price."),
-				findings, omitted, java.time.LocalTime.of(16, 17), 4,
+				findings, omitted, LocalTime.of(16, 17), 4,
 				new BigDecimal("182.40"), new BigDecimal("0.38"),
-				List.of(new capital.scalable.agent.engine.model.WatchItem("US9", "Delta Inc", "DLT",
+				List.of(new WatchItem("US9", "Delta Inc", "DLT",
 						new BigDecimal("42.10"), "EUR", false, new BigDecimal("40.00"))));
 	}
 
@@ -133,7 +137,7 @@ class ReportRendererTest extends capital.scalable.agent.BaseIT {
 	@Test
 	@DisplayName("a sample is written out so the document can be looked at, not just asserted on")
 	void writesASampleForInspection() throws Exception {
-		java.nio.file.Path out = java.nio.file.Path.of(System.getProperty("sample.out", ""));
+		Path out = Path.of(System.getProperty("sample.out", ""));
 		if (out.toString().isEmpty()) {
 			return;
 		}
@@ -142,7 +146,7 @@ class ReportRendererTest extends capital.scalable.agent.BaseIT {
 						List.of(new ReportFindings.NewsItem("Beat estimates, guided higher",
 								"Reuters", "https://example.invalid/a")),
 						LocalDate.of(2026, 7, 31), LocalDate.of(2026, 10, 29))));
-		java.nio.file.Files.writeString(out,
+		Files.writeString(out,
 				this.renderer.render(report(SessionMode.UNKNOWN, findings, false)));
 	}
 
@@ -162,7 +166,7 @@ class ReportRendererTest extends capital.scalable.agent.BaseIT {
 		PortfolioReport report = report(SessionMode.READ_ONLY, ReportFindings.none(), true);
 		String uri = "data:image/png;base64,AAAA";
 
-		String with = this.renderer.render(report, java.util.Map.of("US1", uri));
+		String with = this.renderer.render(report, Map.of("US1", uri));
 		String without = this.renderer.render(report);
 
 		assertThat(with).contains(uri);

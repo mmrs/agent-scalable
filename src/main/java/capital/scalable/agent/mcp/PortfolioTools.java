@@ -1,13 +1,16 @@
 package capital.scalable.agent.mcp;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.List;
 
+import lombok.RequiredArgsConstructor;
+
+import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.engine.model.Verdict;
+import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.portfolio.PortfolioService;
 import capital.scalable.agent.schedule.service.MonitoringCoverage;
-
-import lombok.RequiredArgsConstructor;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -29,9 +32,9 @@ public class PortfolioTools {
 
 	private final MonitoringCoverage coverage;
 
-	private final java.time.Clock clock;
+	private final Clock clock;
 
-	private final capital.scalable.agent.config.AgentProperties properties;
+	private final InstrumentSettings instruments;
 
 	/**
 	 * The symbol to look this instrument up under, which is not always the broker's ticker.
@@ -53,7 +56,7 @@ public class PortfolioTools {
 	}
 
 	private String researchSymbol(String isin, String brokerTicker) {
-		String symbol = this.properties.instrumentFor(isin).symbolOr(brokerTicker);
+		String symbol = this.instruments.forIsin(isin).symbolOr(brokerTicker);
 		return (symbol == null || symbol.isBlank()) ? null : symbol;
 	}
 
@@ -107,7 +110,7 @@ public class PortfolioTools {
 			BigDecimal dayChangePercent,
 			boolean staleQuote) {
 
-		static WatchedInstrument of(capital.scalable.agent.engine.model.WatchItem item,
+		static WatchedInstrument of(WatchItem item,
 				String researchSymbol) {
 			return new WatchedInstrument(item.isin(), item.name(), item.ticker(), researchSymbol,
 					item.price(), item.currency(), item.dayChangePercent(), item.staleQuote());

@@ -1,5 +1,6 @@
 package capital.scalable.agent.platform;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -143,7 +144,7 @@ public class DesktopNotifier {
 		List<String> directories = new ArrayList<>(LOOKUP);
 		String path = System.getenv("PATH");
 		if (path != null) {
-			directories.addAll(List.of(path.split(java.io.File.pathSeparator)));
+			directories.addAll(List.of(path.split(File.pathSeparator)));
 		}
 		for (String directory : directories) {
 			if (directory == null || directory.isBlank()) {

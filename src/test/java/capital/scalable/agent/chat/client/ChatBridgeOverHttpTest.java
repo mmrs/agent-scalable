@@ -8,21 +8,11 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-
-import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.chat.client.TelegramClient;
-import capital.scalable.agent.chat.service.AnswerBackend;
-import capital.scalable.agent.chat.service.ChatAudit;
-import capital.scalable.agent.chat.service.ChatAuthorisation;
-import capital.scalable.agent.chat.service.ChatPoller;
-import capital.scalable.agent.chat.service.ReplyExpiry;
-import capital.scalable.agent.config.ChatProperties;
-import capital.scalable.agent.chat.repository.ChatOffsetRepository;
-import capital.scalable.agent.schedule.repository.InMemoryRepositories;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -31,6 +21,18 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.chat.client.TelegramClient;
+import capital.scalable.agent.chat.repository.ChatOffsetRepository;
+import capital.scalable.agent.chat.repository.InMemoryChatOffset;
+import capital.scalable.agent.chat.service.AnswerBackend;
+import capital.scalable.agent.chat.service.ChatAudit;
+import capital.scalable.agent.chat.service.ChatAuthorisation;
+import capital.scalable.agent.chat.service.ChatPoller;
+import capital.scalable.agent.chat.service.ReplyExpiry;
+import capital.scalable.agent.config.ChatProperties;
+import capital.scalable.agent.schedule.repository.InMemoryRepositories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -144,7 +146,7 @@ class ChatBridgeOverHttpTest {
 	@DisplayName("a question makes the round trip and the answer comes back over the wire")
 	void answersOverHttp() {
 		queueUpdate(500, CHAT, "how am I doing?");
-		ChatOffsetRepository offsets = new capital.scalable.agent.chat.repository.InMemoryChatOffset();
+		ChatOffsetRepository offsets = new InMemoryChatOffset();
 
 		pollerWith(question -> new AnswerBackend.Answer("**All quiet.**",
 				AnswerBackend.Usage.NONE), offsets).runCycle();
@@ -171,7 +173,7 @@ class ChatBridgeOverHttpTest {
 	@DisplayName("the offset actually sent is the stored one, so nothing is answered twice")
 	void offsetIsSentOnTheNextPoll() {
 		queueUpdate(500, CHAT, "first");
-		ChatOffsetRepository offsets = new capital.scalable.agent.chat.repository.InMemoryChatOffset();
+		ChatOffsetRepository offsets = new InMemoryChatOffset();
 		ChatPoller poller = pollerWith(
 				question -> new AnswerBackend.Answer("ok", AnswerBackend.Usage.NONE), offsets);
 
@@ -193,7 +195,7 @@ class ChatBridgeOverHttpTest {
 
 		pollerWith(question -> {
 			throw new AssertionError("the model must not be asked");
-		}, new capital.scalable.agent.chat.repository.InMemoryChatOffset()).runCycle();
+		}, new InMemoryChatOffset()).runCycle();
 
 		assertThat(of("sendMessage")).as("nothing may go out for an unauthorised chat").isEmpty();
 	}
@@ -222,7 +224,7 @@ class ChatBridgeOverHttpTest {
 				{"ok":false,"error_code":400,"description":"Bad Request: can't parse entities"}""";
 
 		pollerWith(question -> new AnswerBackend.Answer("**All quiet.**",
-				AnswerBackend.Usage.NONE), new capital.scalable.agent.chat.repository.InMemoryChatOffset()).runCycle();
+				AnswerBackend.Usage.NONE), new InMemoryChatOffset()).runCycle();
 
 		List<Received> sends = of("sendMessage");
 		assertThat(sends).as("the HTML attempt and the plain-text retry").hasSize(2);
@@ -242,7 +244,7 @@ class ChatBridgeOverHttpTest {
 				.repeat(200);
 
 		pollerWith(question -> new AnswerBackend.Answer(longAnswer, AnswerBackend.Usage.NONE),
-				new capital.scalable.agent.chat.repository.InMemoryChatOffset()).runCycle();
+				new InMemoryChatOffset()).runCycle();
 
 		List<Received> sends = of("sendMessage");
 		assertThat(sends).hasSizeGreaterThan(1);
@@ -277,7 +279,7 @@ class ChatBridgeOverHttpTest {
 		ReplyExpiry expiry = new ReplyExpiry(telegram, Duration.ofHours(2), clock);
 		ChatPoller poller = new ChatPoller(properties(), telegram, new ChatAuthorisation(CHAT),
 				question -> new AnswerBackend.Answer("ok", AnswerBackend.Usage.NONE),
-				new capital.scalable.agent.chat.repository.InMemoryChatOffset(),
+				new InMemoryChatOffset(),
 				new ChatAudit(Path.of("target/unused-audit.jsonl"), false, "claude", "m", true,
 						clock),
 				expiry, () -> SessionMode.READ_ONLY, false, clock);
@@ -318,7 +320,7 @@ class ChatBridgeOverHttpTest {
 		}
 
 		@Override
-		public Clock withZone(java.time.ZoneId zone) {
+		public Clock withZone(ZoneId zone) {
 			return this;
 		}
 	}

@@ -4,15 +4,16 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.stream.IntStream;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.reports.model.ReportFindings;
 import capital.scalable.agent.reports.service.PortfolioReport;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,7 +34,7 @@ class BriefDatelineTest {
 	}
 
 	private static PortfolioReport report(LocalTime at, long calls, int holdings) {
-		List<Verdict> all = java.util.stream.IntStream.range(0, holdings)
+		List<Verdict> all = IntStream.range(0, holdings)
 				.mapToObj(i -> holding("US" + i, "Name " + i)).toList();
 		return new PortfolioReport(LocalDate.of(2026, 8, 9), "EUR", SessionMode.READ_ONLY,
 				"MONITOR", new BigDecimal("1000"), new BigDecimal("10"), new BigDecimal("100"),

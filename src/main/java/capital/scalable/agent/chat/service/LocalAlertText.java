@@ -9,6 +9,7 @@ import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBand;
 import capital.scalable.agent.reports.service.AlertHeadline;
 import capital.scalable.agent.reports.service.WatchHeadline;
+import capital.scalable.agent.schedule.model.EarningsHit;
 
 /**
  * The desktop banner: title and body, with nothing withheld.
@@ -87,7 +88,7 @@ public final class LocalAlertText {
 	 * holds nothing to withhold — no share count and no position value — so the two texts differ
 	 * only in markup.
 	 */
-	public static Banner forEarnings(capital.scalable.agent.schedule.model.EarningsHit hit) {
+	public static Banner forEarnings(EarningsHit hit) {
 		String status = hit.reported() ? "✅" : "⏳";
 		String verb = hit.reported() ? "Reported" : "Reports";
 		String when = hit.horizon() + (hit.estimatedDate() ? " (estimated date)" : "");

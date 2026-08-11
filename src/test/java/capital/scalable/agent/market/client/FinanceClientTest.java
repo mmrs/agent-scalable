@@ -1,6 +1,7 @@
 package capital.scalable.agent.market.client;
 
-import capital.scalable.agent.market.exception.MarketDataException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.time.Duration;
 
@@ -10,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import capital.scalable.agent.market.exception.MarketDataException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -77,8 +80,8 @@ class FinanceClientTest {
 		}
 
 		private static String stackTraceOf(Throwable throwable) {
-			java.io.StringWriter writer = new java.io.StringWriter();
-			throwable.printStackTrace(new java.io.PrintWriter(writer));
+			StringWriter writer = new StringWriter();
+			throwable.printStackTrace(new PrintWriter(writer));
 			return writer.toString();
 		}
 	}

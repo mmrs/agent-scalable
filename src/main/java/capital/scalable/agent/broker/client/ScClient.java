@@ -1,6 +1,5 @@
 package capital.scalable.agent.broker.client;
 
-import capital.scalable.agent.broker.exception.BrokerException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -9,11 +8,14 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-
-import tools.jackson.databind.JsonNode;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.JsonNode;
+
+import capital.scalable.agent.broker.exception.BrokerException;
 
 /**
  * The only place this application runs {@code sc}.
@@ -42,7 +44,7 @@ public class ScClient {
 	private final Path fixtures;
 
 	/** Counted at the chokepoint so a new caller cannot forget to report itself. */
-	private java.util.function.BiConsumer<String, Boolean> usage = (command, offline) -> { };
+	private BiConsumer<String, Boolean> usage = (command, offline) -> { };
 
 	/** Transient failures are retried; a rate limit waits far longer. Never retries a refusal. */
 	private RetryPolicy retries = new RetryPolicy(1, Duration.ZERO, 1);
@@ -58,7 +60,7 @@ public class ScClient {
 	}
 
 	/** Attach a tally. Optional: the client works identically without one. */
-	public void recordUsageWith(java.util.function.BiConsumer<String, Boolean> usage) {
+	public void recordUsageWith(BiConsumer<String, Boolean> usage) {
 		this.usage = usage;
 	}
 
@@ -78,8 +80,8 @@ public class ScClient {
 	 * chokepoint. A brief states the number it took to build, and a number assembled by the
 	 * caller counting its own calls would drift the moment one moved.
 	 */
-	private final java.util.concurrent.atomic.AtomicLong invocations =
-			new java.util.concurrent.atomic.AtomicLong();
+	private final AtomicLong invocations =
+			new AtomicLong();
 
 	public long invocationCount() {
 		return this.invocations.get();

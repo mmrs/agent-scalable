@@ -38,8 +38,10 @@ Deleting that import was the cutover flip, and the generator, the TOML and the t
 that policed the chain retired with the Python system.
 
 ```
-application.yaml   the agent section: 25 bound keys; instruments.yaml carries the 78-entry table
+application.yaml   the agent section: 25 bound keys
                    + every secret declared as ${VARIABLE}, no values
+M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
+                   and changed after that only through set_instrument_override
 ```
 
 The agent section is deliberately **not** a full conversion of the TOML. The TOML it succeeded held 90 keys; `AgentProperties` binds 22. CLI invocation and safety settings live under Spring's own
@@ -91,11 +93,13 @@ never sees them, and a build-failing test keeps credential shapes out of every t
 
 ## What it exposes
 
-Sixteen MCP tools and one prompt. Ten of the tools carry over a terminal subcommand, and
+Seventeen MCP tools and one prompt. Ten of the tools carry over a terminal subcommand, and
 `FeatureSurfaceTest` maps those against the CLI and fails naming anything claimed but missing;
-the other six — `get_thresholds`, `get_session_status`, `get_background_status`,
-`send_earnings_digest`, `send_sample_alert` and `send_report` — answer questions the CLI
-never had a command for.
+the other seven — `get_thresholds`, `get_session_status`, `get_background_status`,
+`send_earnings_digest`, `send_sample_alert`, `send_report` and `set_instrument_override` —
+answer questions the CLI never had a command for. `set_instrument_override` is the only one
+that writes anything: a mute, a per-name threshold or a corrected market-data symbol, all
+per-instrument, with no path from it to a safety setting.
 
 - `get_portfolio_status`, `explain_verdict` — holdings and the arithmetic behind a verdict
 - `build_portfolio_report`, `build_pnl_report`, `build_market_report`, `list_reports`,

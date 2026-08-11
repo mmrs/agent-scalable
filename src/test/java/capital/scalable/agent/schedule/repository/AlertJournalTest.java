@@ -5,14 +5,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;

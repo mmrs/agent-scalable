@@ -1,17 +1,18 @@
 package capital.scalable.agent.reports;
 
+import java.util.Locale;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.reports.model.ReportFindings;
 import capital.scalable.agent.reports.service.PortfolioReport;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -26,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BriefWatchlistTest {
 
 	private static WatchItem watched(String name, String price, String previousClose) {
-		return new WatchItem("US-" + name, name, name.substring(0, 3).toUpperCase(java.util.Locale.ROOT),
+		return new WatchItem("US-" + name, name, name.substring(0, 3).toUpperCase(Locale.ROOT),
 				new BigDecimal(price), "EUR", false,
 				previousClose == null ? null : new BigDecimal(previousClose));
 	}

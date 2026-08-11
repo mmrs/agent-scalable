@@ -2,14 +2,15 @@ package capital.scalable.agent.reports;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.service.RealizedLedger;
 import capital.scalable.agent.reports.service.PnlReport;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -29,7 +30,7 @@ class PnlPeriodsTest {
 	}
 
 	private static PnlReport reportOf(RealizedLedger.Sale... sales) {
-		return PnlReport.from(LocalDate.of(2026, 8, 9), java.time.LocalTime.of(7, 30),
+		return PnlReport.from(LocalDate.of(2026, 8, 9), LocalTime.of(7, 30),
 				SessionMode.READ_ONLY, "MONITOR",
 				new RealizedLedger.Report(List.of(sales), List.of(), "EUR"), 0);
 	}

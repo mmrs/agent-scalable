@@ -1,7 +1,8 @@
 package capital.scalable.agent.chat.service;
 
-import capital.scalable.agent.chat.exception.BackendException;
 import java.util.Map;
+
+import capital.scalable.agent.chat.exception.BackendException;
 
 /**
  * The brain behind a chat reply: one question in, one answer out.

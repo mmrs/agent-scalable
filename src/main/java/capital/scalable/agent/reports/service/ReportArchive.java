@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -108,7 +109,7 @@ public class ReportArchive {
 		// Here rather than at each caller. Three tools write reports, and an index refreshed by
 		// convention is one a fourth writer forgets — which shows up as a report that exists and
 		// is unreachable from the page the user has bookmarked.
-		new ArchiveIndex(this, java.time.ZoneId.systemDefault()).refresh();
+		new ArchiveIndex(this, ZoneId.systemDefault()).refresh();
 		return target;
 	}
 

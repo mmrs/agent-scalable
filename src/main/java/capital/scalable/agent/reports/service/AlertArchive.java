@@ -10,10 +10,10 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 
+import lombok.extern.slf4j.Slf4j;
+
 import capital.scalable.agent.engine.service.WatchBand;
 import capital.scalable.agent.schedule.model.Announcement;
-
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * The local record of what the agent said, and why.

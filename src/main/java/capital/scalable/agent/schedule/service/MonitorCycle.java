@@ -1,10 +1,18 @@
 package capital.scalable.agent.schedule.service;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
+import lombok.RequiredArgsConstructor;
+
 import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
@@ -19,8 +27,7 @@ import capital.scalable.agent.engine.service.WatchBand;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.repository.AlertJournal;
 import capital.scalable.agent.schedule.repository.CycleStateRepository;
-
-import lombok.RequiredArgsConstructor;
+import capital.scalable.agent.schedule.repository.ExtremeStateRepository;
 
 /**
  * One intraday cycle: read positions, judge them, and say only what has not been said.
@@ -65,9 +72,11 @@ public class MonitorCycle {
 
 	private final CycleStateRepository cycles;
 
-	private final capital.scalable.agent.schedule.repository.ExtremeStateRepository extremeStore;
+	private final ExtremeStateRepository extremeStore;
 
 	private final AgentProperties properties;
+
+	private final InstrumentSettings instruments;
 
 	/** Null for a muted instrument, or for none at all when watching is off. */
 	private WatchBand.Band bandFor(String isin) {
@@ -76,7 +85,7 @@ public class MonitorCycle {
 			// said nothing. The Python engine gates the whole watchlist on it.
 			return null;
 		}
-		return this.properties.instrumentFor(isin).isMuted() ? null
+		return this.instruments.forIsin(isin).isMuted() ? null
 				: new WatchBand.Band(this.properties.watch().upPercent(),
 						this.properties.watch().downPercent());
 	}
@@ -126,7 +135,7 @@ public class MonitorCycle {
 		// line here made the two paths disagree — status showed a mute the monitor ignored.
 		List<Verdict> verdicts = this.engine.rank(holdings.stream()
 				.map(holding -> {
-					var overrides = this.properties.instrumentFor(holding.isin());
+					var overrides = this.instruments.forIsin(holding.isin());
 					return this.engine.evaluate(holding,
 							overrides.applyTo(this.properties.verdict()),
 							overrides.isMuted(), overrides.note());
@@ -135,7 +144,7 @@ public class MonitorCycle {
 
 		// Captured before the gate, which records this cycle's readings into the same state: after
 		// it runs, "the reading at the last alert" is this one.
-		java.util.Map<String, java.math.BigDecimal> previousReadings = new java.util.HashMap<>();
+		Map<String, BigDecimal> previousReadings = new HashMap<>();
 		for (Verdict verdict : verdicts) {
 			if (verdict.action() == Action.HOLD) {
 				continue;   // a HOLD has no key; nothing was ever recorded for one
@@ -161,7 +170,7 @@ public class MonitorCycle {
 		// never dropped while something still needs it this cycle.
 		// Runs every cycle, alert or not: a high set on a quiet day is still a high. It never
 		// causes a message — the flags only decorate one already being sent.
-		java.util.Map<String, java.math.BigDecimal> prices = new java.util.HashMap<>();
+		Map<String, BigDecimal> prices = new HashMap<>();
 		holdings.forEach(holding -> prices.put(holding.isin(), holding.price()));
 		watchlist.forEach(item -> prices.put(item.isin(), item.price()));
 		ExtremeTracker.Outcome records = this.extremes.update(this.extremeStore.load(), prices,
@@ -173,7 +182,7 @@ public class MonitorCycle {
 		// delivered — the same ordering argument the journal makes. Pruning here is not
 		// housekeeping: an instrument sold last year keeping a durable high would decorate its
 		// re-purchase with a record from a position that no longer exists.
-		java.util.Set<String> live = new java.util.HashSet<>();
+		Set<String> live = new HashSet<>();
 		holdings.forEach(holding -> live.add(holding.isin()));
 		watchlist.forEach(item -> live.add(item.isin()));
 		this.extremeStore.save(this.extremes.prune(records.extremes(), live));

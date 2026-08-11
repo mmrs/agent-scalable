@@ -1,17 +1,16 @@
 package capital.scalable.agent.config;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalTime;
 import java.util.List;
 
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
-
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
-
-import java.time.DayOfWeek;
 
 /**
  * Every tunable the agent has, bound in one place.
@@ -45,22 +44,7 @@ public record AgentProperties(
 		ReportProperties reports,
 
 		@Valid @NotNull(message = "agent.usage is required")
-		UsageProperties usage,
-
-		/** Per-instrument overrides. Absent is legitimate; an empty list is not an error. */
-		List<InstrumentProperties> instruments) {
-
-	public AgentProperties {
-		instruments = instruments == null ? List.of() : List.copyOf(instruments);
-	}
-
-	/** The overrides applying to one instrument, or empty when it has none. */
-	public InstrumentProperties instrumentFor(String isin) {
-		return this.instruments.stream()
-				.filter(instrument -> instrument.isin().equalsIgnoreCase(isin))
-				.findFirst()
-				.orElse(InstrumentProperties.none(isin));
-	}
+		UsageProperties usage) {
 
 	/** How often the monitor runs, and how long its output is kept. */
 	public record MonitorProperties(
@@ -97,9 +81,9 @@ public record AgentProperties(
 	 */
 	public record WatchProperties(
 			@NotNull(message = "agent.watch.enabled is required") Boolean enabled,
-			@NotNull(message = "agent.watch.up-percent is required") java.math.BigDecimal upPercent,
+			@NotNull(message = "agent.watch.up-percent is required") BigDecimal upPercent,
 			@NotNull(message = "agent.watch.down-percent is required")
-			java.math.BigDecimal downPercent) {
+			BigDecimal downPercent) {
 
 		public boolean isEnabled() {
 			return Boolean.TRUE.equals(this.enabled);
@@ -107,11 +91,15 @@ public record AgentProperties(
 	}
 
 	/**
-	 * One instrument's overrides.
+	 * One instrument's settings, as the engine consumes them.
+	 *
+	 * <p>No longer bound from configuration: the table lives in the {@code instruments} collection and
+	 * is served by {@code InstrumentTableService}. This stays here as the shape, because the thresholds
+	 * it overrides are {@link VerdictProperties}.
 	 *
 	 * @param financeSymbol the symbol the market-data API knows this by, when the broker's ticker
-	 *     is absent or different. The shipped configuration carries 78 of these, so ignoring them
-	 *     means reporting no earnings at all while appearing to work.
+	 *     is absent or different. The shipped table carries 78 of these, so ignoring them means
+	 *     reporting no earnings at all while appearing to work.
 	 * @param muted the holding still receives a verdict; it simply never alerts
 	 */
 	public record InstrumentProperties(
@@ -120,10 +108,11 @@ public record AgentProperties(
 			String financeSymbol,
 			Boolean muted,
 			String note,
-			java.math.BigDecimal verdictSellProfitPct,
-			java.math.BigDecimal verdictBuyDipPct) {
+			BigDecimal verdictSellProfitPct,
+			BigDecimal verdictBuyDipPct) {
 
-		static InstrumentProperties none(String isin) {
+		/** Public because the merged table in config.repository returns it for an unknown ISIN. */
+		public static InstrumentProperties none(String isin) {
 			return new InstrumentProperties(isin, null, null, null, null, null, null);
 		}
 

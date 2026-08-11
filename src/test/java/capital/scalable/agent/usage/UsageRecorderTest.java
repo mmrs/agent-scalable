@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -83,10 +84,10 @@ class UsageRecorderTest {
 	void spendAccumulates() {
 		UsageRecorder recorder = UsageRecorder.inMemory(FIXED);
 		recorder.record(UsageRecorder.Kind.API, "claude-opus-5", "chat",
-				java.util.Map.of(UsageRecorder.TOKENS_IN, 9_600, UsageRecorder.TOKENS_OUT, 2_540,
+				Map.of(UsageRecorder.TOKENS_IN, 9_600, UsageRecorder.TOKENS_OUT, 2_540,
 						UsageRecorder.COST_USD, 0.0125));
 		recorder.record(UsageRecorder.Kind.API, "claude-opus-5", "chat",
-				java.util.Map.of(UsageRecorder.TOKENS_IN, 400, UsageRecorder.TOKENS_OUT, 60,
+				Map.of(UsageRecorder.TOKENS_IN, 400, UsageRecorder.TOKENS_OUT, 60,
 						UsageRecorder.COST_USD, 0.002));
 
 		UsageRecorder.Spend spend = recorder.spendFor(TODAY);
@@ -112,7 +113,7 @@ class UsageRecorderTest {
 	void durableSpendWins() {
 		UsageRecorder recorder = UsageRecorder.inMemory(FIXED);
 		recorder.record(UsageRecorder.Kind.API, "m", "chat",
-				java.util.Map.of(UsageRecorder.TOKENS_IN, 5));
+				Map.of(UsageRecorder.TOKENS_IN, 5));
 		recorder.readSpendFrom(day -> new UsageRecorder.Spend(9_000, 1_000, 0, 0, 0.5));
 
 		// Otherwise a restart reports this process's tokens beside every process's call count,
@@ -125,7 +126,7 @@ class UsageRecorderTest {
 	void eventsCarryFigures() {
 		List<UsageRecorder.Event> written = new ArrayList<>();
 		new UsageRecorder(FIXED, written::add).record(UsageRecorder.Kind.API, "m", "chat",
-				java.util.Map.of(UsageRecorder.TOKENS_IN, 12));
+				Map.of(UsageRecorder.TOKENS_IN, 12));
 
 		assertThat(written).singleElement().satisfies(event ->
 				assertThat(event.figures()).containsEntry(UsageRecorder.TOKENS_IN, 12));

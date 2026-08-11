@@ -1,20 +1,27 @@
 package capital.scalable.agent.portfolio;
 
+import java.util.Locale;
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
-
-import tools.jackson.databind.JsonNode;
-
-import capital.scalable.agent.broker.service.Normaliser;
-import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.broker.service.SessionModeDetector;
-import capital.scalable.agent.config.AgentProperties;
-import capital.scalable.agent.engine.model.Holding;
-import capital.scalable.agent.engine.model.Verdict;
-import capital.scalable.agent.engine.service.VerdictEngine;
+import java.util.function.Function;
 
 import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.JsonNode;
+
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.broker.service.Normaliser;
+import capital.scalable.agent.broker.service.SessionModeDetector;
+import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.engine.model.Decimals;
+import capital.scalable.agent.engine.model.Holding;
+import capital.scalable.agent.engine.model.Verdict;
+import capital.scalable.agent.engine.model.WatchItem;
+import capital.scalable.agent.engine.service.VerdictEngine;
 
 /**
  * The portfolio as the agent understands it: positions read from the broker, judged by the engine.
@@ -33,10 +40,10 @@ public class PortfolioService {
 			String currency,
 			List<Verdict> verdicts,
 			List<Holding> holdings,
-			List<capital.scalable.agent.engine.model.WatchItem> watchlist,
+			List<WatchItem> watchlist,
 			List<String> issues,
-			java.math.BigDecimal totalValue,
-			java.math.BigDecimal cash,
+			BigDecimal totalValue,
+			BigDecimal cash,
 			/** Broker reads this snapshot cost, which a brief states so the figure can be judged. */
 			long brokerCalls) {
 
@@ -47,26 +54,26 @@ public class PortfolioService {
 		 * previous system reports. This is offered alongside it because the two differ, and a
 		 * reader comparing the headline against the rows beneath deserves to know which is which.
 		 */
-		public java.math.BigDecimal securitiesValue() {
+		public BigDecimal securitiesValue() {
 			return sum(Holding::value);
 		}
 
-		public java.math.BigDecimal unrealisedAbsolute() {
+		public BigDecimal unrealisedAbsolute() {
 			return sum(Holding::unrealizedAbsolute);
 		}
 
 		/** Null when nothing has a cost basis — a return on nothing is not a number. */
-		public java.math.BigDecimal unrealisedPercent() {
-			java.math.BigDecimal absolute = unrealisedAbsolute();
-			java.math.BigDecimal cost = this.holdings.stream()
+		public BigDecimal unrealisedPercent() {
+			BigDecimal absolute = unrealisedAbsolute();
+			BigDecimal cost = this.holdings.stream()
 					.filter(holding -> holding.averageCost() != null && holding.quantity() != null)
 					.map(holding -> holding.averageCost().multiply(holding.quantity()))
-					.reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-			if (absolute == null || cost.compareTo(java.math.BigDecimal.ZERO) == 0) {
+					.reduce(BigDecimal.ZERO, BigDecimal::add);
+			if (absolute == null || cost.compareTo(BigDecimal.ZERO) == 0) {
 				return null;
 			}
-			return absolute.divide(cost, capital.scalable.agent.engine.model.Decimals.MATH)
-					.multiply(new java.math.BigDecimal("100"));
+			return absolute.divide(cost, Decimals.MATH)
+					.multiply(new BigDecimal("100"));
 		}
 
 		/**
@@ -79,38 +86,38 @@ public class PortfolioService {
 		 * Summing over holdings that lack it and calling the result zero would print a confident
 		 * "€0.00 today" on every brief.
 		 */
-		public java.math.BigDecimal dayChangeAbsolute() {
+		public BigDecimal dayChangeAbsolute() {
 			List<Holding> movers = this.holdings.stream()
 					.filter(holding -> holding.dayChangeAbsolute() != null)
 					.toList();
 			return movers.isEmpty() ? null : movers.stream()
 					.map(Holding::dayChangeAbsolute)
-					.reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+					.reduce(BigDecimal.ZERO, BigDecimal::add);
 		}
 
 		/** Measured against what the position opened at, not what it is worth now. */
-		public java.math.BigDecimal dayChangePercent() {
-			java.math.BigDecimal absolute = dayChangeAbsolute();
+		public BigDecimal dayChangePercent() {
+			BigDecimal absolute = dayChangeAbsolute();
 			if (absolute == null) {
 				return null;
 			}
-			java.math.BigDecimal opening = this.holdings.stream()
+			BigDecimal opening = this.holdings.stream()
 					.filter(holding -> holding.previousClose() != null && holding.quantity() != null)
 					.map(holding -> holding.previousClose().multiply(holding.quantity()))
-					.reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-			if (opening.compareTo(java.math.BigDecimal.ZERO) == 0) {
+					.reduce(BigDecimal.ZERO, BigDecimal::add);
+			if (opening.compareTo(BigDecimal.ZERO) == 0) {
 				return null;
 			}
-			return absolute.divide(opening, capital.scalable.agent.engine.model.Decimals.MATH)
-					.multiply(new java.math.BigDecimal("100"));
+			return absolute.divide(opening, Decimals.MATH)
+					.multiply(new BigDecimal("100"));
 		}
 
-		private java.math.BigDecimal sum(
-				java.util.function.Function<Holding, java.math.BigDecimal> field) {
+		private BigDecimal sum(
+				Function<Holding, BigDecimal> field) {
 			return this.holdings.stream()
 					.map(field)
-					.filter(java.util.Objects::nonNull)
-					.reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+					.filter(Objects::nonNull)
+					.reduce(BigDecimal.ZERO, BigDecimal::add);
 		}
 
 		public Snapshot {
@@ -126,7 +133,7 @@ public class PortfolioService {
 		}
 
 		public Optional<Verdict> find(String query) {
-			String needle = query == null ? "" : query.strip().toUpperCase(java.util.Locale.ROOT);
+			String needle = query == null ? "" : query.strip().toUpperCase(Locale.ROOT);
 			if (needle.isEmpty()) {
 				return Optional.empty();
 			}
@@ -142,7 +149,7 @@ public class PortfolioService {
 		}
 
 		private static String upper(String value) {
-			return value == null ? "" : value.toUpperCase(java.util.Locale.ROOT);
+			return value == null ? "" : value.toUpperCase(Locale.ROOT);
 		}
 	}
 
@@ -155,6 +162,8 @@ public class PortfolioService {
 	private final SessionModeDetector modes;
 
 	private final AgentProperties properties;
+
+	private final InstrumentSettings instruments;
 
 	private final String currency;
 
@@ -176,7 +185,7 @@ public class PortfolioService {
 		// verdict but never alerts, and a holding may carry its own thresholds.
 		List<Verdict> verdicts = this.engine.rank(positions.holdings().stream()
 				.map(holding -> {
-					var overrides = this.properties.instrumentFor(holding.isin());
+					var overrides = this.instruments.forIsin(holding.isin());
 					return this.engine.evaluate(holding,
 							overrides.applyTo(this.properties.verdict()),
 							overrides.isMuted(), overrides.note());
@@ -197,8 +206,16 @@ public class PortfolioService {
 
 		// The watchlist is read too: these are instruments the user asked to be told about, and
 		// a monitor that silently ignored them would drop a capability without any error.
-		List<capital.scalable.agent.engine.model.WatchItem> watchlist = this.normaliser
+		List<WatchItem> watchlist = this.normaliser
 				.normaliseWatchlist(this.client.run("broker watchlist"), this.currency);
+
+		// Every ISIN this read touched, so an instrument nothing knows about becomes a row somebody
+		// can see. Holdings included, not only watched names: a holding with no market-data symbol is
+		// invisible to earnings and news while the brief looks complete.
+		List<String> seen = new ArrayList<>();
+		positions.holdings().forEach(holding -> seen.add(holding.isin()));
+		watchlist.forEach(item -> seen.add(item.isin()));
+		this.instruments.observe(seen);
 
 		return new Snapshot(mode.session(), agentMode(), this.currency,
 				verdicts, positions.holdings(), watchlist, positions.issues(),
@@ -224,7 +241,7 @@ public class PortfolioService {
 	}
 
 	/** A figure the broker did not supply is null, never zero. */
-	private static java.math.BigDecimal decimalAt(JsonNode root, String... path) {
+	private static BigDecimal decimalAt(JsonNode root, String... path) {
 		JsonNode node = root;
 		for (String segment : path) {
 			if (node == null) {
@@ -235,7 +252,7 @@ public class PortfolioService {
 		if (node == null || node.isNull() || !node.isNumber()) {
 			return null;
 		}
-		return new java.math.BigDecimal(node.asText());
+		return new BigDecimal(node.asText());
 	}
 
 	/**

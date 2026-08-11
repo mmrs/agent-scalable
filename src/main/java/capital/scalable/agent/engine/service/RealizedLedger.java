@@ -1,7 +1,5 @@
 package capital.scalable.agent.engine.service;
 
-import capital.scalable.agent.engine.model.Decimals;
-import capital.scalable.agent.engine.model.Trade;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayDeque;
@@ -11,6 +9,9 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import capital.scalable.agent.engine.model.Decimals;
+import capital.scalable.agent.engine.model.Trade;
 
 import org.springframework.stereotype.Service;
 

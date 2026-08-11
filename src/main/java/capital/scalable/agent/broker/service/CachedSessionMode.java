@@ -1,13 +1,14 @@
 package capital.scalable.agent.broker.service;
 
-import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.model.SessionMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;
 
 import lombok.RequiredArgsConstructor;
+
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.model.SessionMode;
 
 /**
  * Remembers the session mode for a while instead of asking every time.

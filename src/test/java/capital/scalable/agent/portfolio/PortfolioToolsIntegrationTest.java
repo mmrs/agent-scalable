@@ -1,9 +1,11 @@
 package capital.scalable.agent.portfolio;
 
-import capital.scalable.agent.mcp.PortfolioTools;
+import java.math.BigDecimal;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.mcp.PortfolioTools;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -65,7 +67,7 @@ class PortfolioToolsIntegrationTest extends capital.scalable.agent.BaseIT {
 		// there is no table to paraphrase incorrectly.
 		PortfolioTools.HoldingVerdict verdict = this.tools.getPortfolioStatus().verdicts().get(0);
 
-		assertThat(verdict.price()).isInstanceOf(java.math.BigDecimal.class);
+		assertThat(verdict.price()).isInstanceOf(BigDecimal.class);
 		assertThat(verdict.profitLossPercent()).isNotNull();
 	}
 

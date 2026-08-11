@@ -3,12 +3,14 @@ package capital.scalable.agent.usage.repository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.function.Consumer;
+
+import org.bson.Document;
 
 import capital.scalable.agent.usage.UsageRecorder;
 import capital.scalable.agent.usage.entity.UsageEvent;
 
-import org.bson.Document;
 import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -87,7 +89,7 @@ public class MongoUsageLog implements Consumer<UsageRecorder.Event> {
 			UsageRecorder.FIGURES.forEach(name -> group.append(name,
 					new Document("$sum", "$" + name)));
 			Document summed = this.mongo.getCollection(COLLECTION)
-					.aggregate(java.util.List.of(
+					.aggregate(List.of(
 							new Document("$match", new Document("day", day.toString())),
 							new Document("$group", group)))
 					.first();

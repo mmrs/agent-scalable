@@ -63,6 +63,7 @@ character for character by frozen parity baselines.
 | [Safety Model](safety.md) | How trading and login are blocked — the full trust chain |
 | [Architecture](architecture.md) | Codebase tour, module responsibilities, design decisions |
 | [Contributing](contributing.md) | Development setup, running tests, fixtures and parity baselines |
+| [Conventions](conventions.md) | How the code is shaped: layer naming, Spring Data, comments, tests |
 | [Limitations](limitations.md) | Honest list of what this tool does not do |
 | [Privacy](privacy.md) | Where data lives, what leaves your machine, and the redaction boundary |
 | [Legal & Disclaimer](legal.md) | No investment advice, no affiliation, liability notice |

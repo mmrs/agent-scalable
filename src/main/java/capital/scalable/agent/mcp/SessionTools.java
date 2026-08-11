@@ -1,11 +1,12 @@
 package capital.scalable.agent.mcp;
 
-import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.service.SessionTerminator;
-import capital.scalable.agent.broker.service.SessionModeDetector;
-
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.broker.service.SessionModeDetector;
+import capital.scalable.agent.broker.service.SessionTerminator;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -46,7 +47,7 @@ public class SessionTools {
 	public SessionStatus getSessionStatus() {
 		SessionModeDetector.Status status = this.modes.detect(this.client);
 		return new SessionStatus(status.session().label(), status.subject(), status.detail(),
-				status.session() == capital.scalable.agent.broker.model.SessionMode.READ_ONLY);
+				status.session() == SessionMode.READ_ONLY);
 	}
 
 	/** What a logout request did, or why it did nothing. */
@@ -68,7 +69,7 @@ public class SessionTools {
 			return new LogoutResult(false, "Not logged out. This ends a session the user has to "
 					+ "re-establish themselves, so it runs only on an explicit request.");
 		}
-		capital.scalable.agent.broker.service.SessionTerminator.Outcome outcome = this.terminator.logout();
+		SessionTerminator.Outcome outcome = this.terminator.logout();
 		// Whatever the outcome, the remembered mode may now describe a session that no longer
 		// exists. Reporting a stale READ-ONLY is the one failure this tool must not cause.
 		this.modes.invalidate();

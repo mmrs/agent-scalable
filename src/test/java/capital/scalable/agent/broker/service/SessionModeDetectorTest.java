@@ -1,18 +1,19 @@
 package capital.scalable.agent.broker.service;
 
-import capital.scalable.agent.broker.client.CommandGuard;
-import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.model.SessionMode;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
-
-import tools.jackson.databind.ObjectMapper;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.ObjectMapper;
+
+import capital.scalable.agent.broker.client.CommandGuard;
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.model.SessionMode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -147,7 +148,7 @@ class SessionModeDetectorTest {
 			// user is looking at. The enum constant existed and nothing could ever produce it.
 			ScClient absent = ScClient.live("/nonexistent/sc",
 					new CommandGuard(List.of(), List.of("whoami")),
-					java.time.Duration.ofSeconds(5));
+					Duration.ofSeconds(5));
 
 			SessionModeDetector.Status status =
 					SessionModeDetectorTest.this.detector.detect(absent);

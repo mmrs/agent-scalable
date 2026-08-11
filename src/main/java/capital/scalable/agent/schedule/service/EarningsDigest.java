@@ -6,17 +6,17 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 
-import capital.scalable.agent.config.AgentProperties;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
 import capital.scalable.agent.config.EarningsProperties;
+import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.market.exception.MarketDataException;
 import capital.scalable.agent.portfolio.PortfolioService;
 import capital.scalable.agent.schedule.model.EarningsHit;
-
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * One earnings-digest pass: which held and watched instruments report on the day being checked,
@@ -47,7 +47,7 @@ public class EarningsDigest {
 
 	private final FinanceClient finance;
 
-	private final AgentProperties properties;
+	private final InstrumentSettings instruments;
 
 	private final EarningsProperties earnings;
 
@@ -179,7 +179,7 @@ public class EarningsDigest {
 	}
 
 	private String symbolFor(String isin, String ticker) {
-		String symbol = this.properties.instrumentFor(isin).symbolOr(ticker);
+		String symbol = this.instruments.forIsin(isin).symbolOr(ticker);
 		return symbol == null || symbol.isBlank() ? null : symbol;
 	}
 }

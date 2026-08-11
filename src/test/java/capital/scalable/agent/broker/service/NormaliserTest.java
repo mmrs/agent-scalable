@@ -1,16 +1,17 @@
 package capital.scalable.agent.broker.service;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-
-import capital.scalable.agent.engine.model.Holding;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import capital.scalable.agent.engine.model.Holding;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -35,9 +36,9 @@ class NormaliserTest {
 		private JsonNode fixture(String name) {
 			Path path = Path.of("tests", "fixtures", name).toAbsolutePath().normalize();
 			try {
-				return MAPPER.readTree(java.nio.file.Files.readString(path));
+				return MAPPER.readTree(Files.readString(path));
 			}
-			catch (java.io.IOException ex) {
+			catch (IOException ex) {
 				throw new IllegalStateException("fixture " + name + " unreadable", ex);
 			}
 		}

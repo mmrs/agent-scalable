@@ -1,9 +1,14 @@
 package capital.scalable.agent.mcp;
 
-import capital.scalable.agent.schedule.service.MonitorCycle;
-import capital.scalable.agent.schedule.service.MonitorSchedule;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 import lombok.RequiredArgsConstructor;
+
+import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.schedule.service.MonitorCycle;
+import capital.scalable.agent.schedule.service.MonitorSchedule;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -21,9 +26,9 @@ public class MonitorTools {
 
 	private final MonitorSchedule schedule;
 
-	private final capital.scalable.agent.portfolio.PortfolioService portfolio;
+	private final PortfolioService portfolio;
 
-	private final capital.scalable.agent.chat.service.AlertDelivery delivery;
+	private final AlertDelivery delivery;
 
 	/**
 	 * @param missed cycles that should have run and did not, detected by comparing the last
@@ -90,10 +95,10 @@ public class MonitorTools {
 							: "No holding with that ISIN is held.");
 		}
 
-		java.math.BigDecimal previous = null;
+		BigDecimal previous = null;
 		if (previousPercent != null && !previousPercent.isBlank()) {
 			try {
-				previous = new java.math.BigDecimal(previousPercent.strip().replace("%", ""));
+				previous = new BigDecimal(previousPercent.strip().replace("%", ""));
 			}
 			catch (NumberFormatException ex) {
 				return new SampleAlert(chosen.isin(), chosen.name(), chosen.action().name(), null,
@@ -104,7 +109,7 @@ public class MonitorTools {
 				"high".equalsIgnoreCase(extreme), "low".equalsIgnoreCase(extreme));
 		return new SampleAlert(chosen.isin(), chosen.name(), chosen.action().name(),
 				chosen.profitLossPercent() == null ? null
-						: chosen.profitLossPercent().setScale(2, java.math.RoundingMode.HALF_UP)
+						: chosen.profitLossPercent().setScale(2, RoundingMode.HALF_UP)
 								.toPlainString() + "%",
 				result.sent(), result.failed(), "ok");
 	}

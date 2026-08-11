@@ -3,16 +3,18 @@ package capital.scalable.agent.schedule;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBand;
 import capital.scalable.agent.reports.service.AlertArchive;
 import capital.scalable.agent.schedule.model.Announcement;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -42,7 +44,7 @@ class JournalWritesOneSectionPerCycleTest {
 	@Test
 	@DisplayName("verdicts and moves from one cycle share a single section")
 	void oneCycleOneSection(@TempDir Path root) throws Exception {
-		java.time.LocalDateTime when = java.time.LocalDateTime.parse("2026-08-10T09:57:00");
+		LocalDateTime when = LocalDateTime.parse("2026-08-10T09:57:00");
 
 		new AlertArchive(root).append(when, List.of(Announcement.of(verdict())),
 				List.of(move()), "EUR", "READ-ONLY", null);
@@ -60,7 +62,7 @@ class JournalWritesOneSectionPerCycleTest {
 		// The note is generated from the cycle's own missed count. It was passed as a literal null
 		// in the first version, so the explanation could never appear — the feature existed in the
 		// archive and was unreachable from the only thing that calls it.
-		java.time.LocalDateTime when = java.time.LocalDateTime.parse("2026-08-10T09:57:00");
+		LocalDateTime when = LocalDateTime.parse("2026-08-10T09:57:00");
 
 		new AlertArchive(root).append(when, List.of(Announcement.of(verdict())), List.of(),
 				"EUR", "READ-ONLY", "2607 cycle(s) were missed during market hours before this one.");

@@ -1,12 +1,13 @@
 package capital.scalable.agent.reports;
 
-import capital.scalable.agent.reports.service.MarketReport;
-import capital.scalable.agent.reports.service.ReportRenderer;
 import java.time.LocalDate;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.reports.service.MarketReport;
+import capital.scalable.agent.reports.service.ReportRenderer;
 
 import org.springframework.beans.factory.annotation.Autowired;
 

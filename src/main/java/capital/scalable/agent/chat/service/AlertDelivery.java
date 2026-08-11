@@ -1,16 +1,21 @@
 package capital.scalable.agent.chat.service;
 
+import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+
+import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.client.TelegramMarkup;
 import capital.scalable.agent.config.AlertKind;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBand;
-
-import lombok.extern.slf4j.Slf4j;
+import capital.scalable.agent.platform.DesktopNotifier;
+import capital.scalable.agent.schedule.model.Announcement;
+import capital.scalable.agent.schedule.model.EarningsHit;
 
 /**
  * Sends what the cycle decided to say.
@@ -75,7 +80,7 @@ public class AlertDelivery {
 
 	private final String currency;
 
-	private final capital.scalable.agent.platform.DesktopNotifier desktop;
+	private final DesktopNotifier desktop;
 
 	private final boolean offline;
 
@@ -83,13 +88,13 @@ public class AlertDelivery {
 
 	public AlertDelivery(TelegramClient telegram, ChatAuthorisation authorisation, AlertText text,
 			String chatId, String currency,
-			capital.scalable.agent.platform.DesktopNotifier desktop) {
+			DesktopNotifier desktop) {
 		this(telegram, authorisation, text, chatId, currency, desktop, false, Routing.all());
 	}
 
 	public AlertDelivery(TelegramClient telegram, ChatAuthorisation authorisation, AlertText text,
 			String chatId, String currency,
-			capital.scalable.agent.platform.DesktopNotifier desktop, boolean offline) {
+			DesktopNotifier desktop, boolean offline) {
 		this(telegram, authorisation, text, chatId, currency, desktop, offline, Routing.all());
 	}
 
@@ -101,7 +106,7 @@ public class AlertDelivery {
 	 */
 	public AlertDelivery(TelegramClient telegram, ChatAuthorisation authorisation, AlertText text,
 			String chatId, String currency,
-			capital.scalable.agent.platform.DesktopNotifier desktop, boolean offline,
+			DesktopNotifier desktop, boolean offline,
 			Routing routing) {
 		this.telegram = telegram;
 		this.authorisation = authorisation;
@@ -165,7 +170,7 @@ public class AlertDelivery {
 	 * synthetic, which is exactly why it carries a marker: a message on a phone that cannot be told
 	 * apart from a live alert is worse than no sample at all.
 	 */
-	public Result deliverSample(Verdict verdict, java.math.BigDecimal previousPercent,
+	public Result deliverSample(Verdict verdict, BigDecimal previousPercent,
 			boolean newHigh, boolean newLow) {
 		LocalAlertText.Banner banner = LocalAlertText.forVerdict(verdict, this.currency,
 				previousPercent);
@@ -218,7 +223,7 @@ public class AlertDelivery {
 	 * no journal to commit first: the digest keeps no state, so a lost card is re-sent by the next
 	 * slot rather than lost for good.
 	 */
-	public Result deliverEarnings(List<capital.scalable.agent.schedule.model.EarningsHit> hits) {
+	public Result deliverEarnings(List<EarningsHit> hits) {
 		if (hits.isEmpty()) {
 			return new Result(0, 0);
 		}
@@ -233,7 +238,7 @@ public class AlertDelivery {
 		}
 		int sent = 0;
 		int failed = 0;
-		for (capital.scalable.agent.schedule.model.EarningsHit hit : hits) {
+		for (EarningsHit hit : hits) {
 			try {
 				sendAlert(EarningsText.forHit(hit));
 				sent++;
@@ -279,7 +284,7 @@ public class AlertDelivery {
 	 * a report with its subject removed. The caller supplies the path — the archive resolves it, so
 	 * a chat answer names a kind and never a file.
 	 */
-	public Result deliverReport(java.nio.file.Path file, String caption) {
+	public Result deliverReport(Path file, String caption) {
 		if (this.offline || !this.telegram.isConfigured()
 				|| !this.authorisation.decide(this.chatId).authorised()) {
 			return new Result(0, 0);
@@ -331,7 +336,7 @@ public class AlertDelivery {
 		return new Result(sent, failed);
 	}
 
-	public Result deliver(List<capital.scalable.agent.schedule.model.Announcement> verdicts) {
+	public Result deliver(List<Announcement> verdicts) {
 		if (verdicts.isEmpty()) {
 			return new Result(0, 0);
 		}
@@ -350,7 +355,7 @@ public class AlertDelivery {
 
 		int sent = 0;
 		int failed = 0;
-		for (capital.scalable.agent.schedule.model.Announcement announcement : verdicts) {
+		for (Announcement announcement : verdicts) {
 			if (!this.routing.telegram().contains(kindOf(announcement))) {
 				continue;
 			}
@@ -374,7 +379,7 @@ public class AlertDelivery {
 	}
 
 	/** Announcements carry only actionable verdicts, so the action is always a routable kind. */
-	private static AlertKind kindOf(capital.scalable.agent.schedule.model.Announcement announcement) {
+	private static AlertKind kindOf(Announcement announcement) {
 		return AlertKind.valueOf(announcement.verdict().action().name());
 	}
 }

@@ -1,13 +1,15 @@
 package capital.scalable.agent.mcp;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import capital.scalable.agent.broker.service.SessionModeDetector;
-import capital.scalable.agent.broker.service.SessionTerminator;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.broker.service.SessionModeDetector;
+import capital.scalable.agent.broker.service.SessionTerminator;
+import capital.scalable.agent.usage.UsageRecorder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,7 +36,7 @@ class SessionToolsTest {
 
 		CountingTerminator() {
 			super("sc", Duration.ofSeconds(1),
-					capital.scalable.agent.usage.UsageRecorder.inMemory(java.time.Clock.systemUTC()));
+					UsageRecorder.inMemory(Clock.systemUTC()));
 		}
 
 		@Override
@@ -84,7 +86,7 @@ class SessionToolsTest {
 
 	/** A terminator whose exit code and output the test dictates. */
 	private static SessionTools toolsReporting(String output, int exitCode) {
-		return new SessionTools(null, new SessionModeDetector(), new SessionTerminator("sc", Duration.ofSeconds(1), capital.scalable.agent.usage.UsageRecorder.inMemory(java.time.Clock.systemUTC())) {
+		return new SessionTools(null, new SessionModeDetector(), new SessionTerminator("sc", Duration.ofSeconds(1), UsageRecorder.inMemory(Clock.systemUTC())) {
 			@Override
 			public Outcome logout() {
 				return new Outcome(output, exitCode);

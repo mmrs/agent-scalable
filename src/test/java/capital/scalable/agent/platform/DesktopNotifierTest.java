@@ -1,6 +1,7 @@
 package capital.scalable.agent.platform;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -41,7 +42,7 @@ class DesktopNotifierTest {
 				if (real.isEmpty()) {
 					return real;
 				}
-				List<String> argv = new java.util.ArrayList<>(List.of("/bin/echo"));
+				List<String> argv = new ArrayList<>(List.of("/bin/echo"));
 				argv.addAll(real.subList(1, real.size()));
 				return argv;
 			}

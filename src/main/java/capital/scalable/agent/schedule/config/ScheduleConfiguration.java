@@ -1,6 +1,10 @@
 package capital.scalable.agent.schedule.config;
 
+import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.ZoneId;
+import java.util.Set;
 
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.TradeNormaliser;
@@ -10,6 +14,12 @@ import capital.scalable.agent.chat.service.AlertText;
 import capital.scalable.agent.chat.service.ChatAuthorisation;
 import capital.scalable.agent.chat.service.PollerSupervisor;
 import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.AlertsProperties;
+import capital.scalable.agent.config.ChatProperties;
+import capital.scalable.agent.config.EarningsProperties;
+import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.config.repository.InstrumentRepository;
+import capital.scalable.agent.config.service.InstrumentTableService;
 import capital.scalable.agent.engine.service.ExtremeTracker;
 import capital.scalable.agent.engine.service.RealertGate;
 import capital.scalable.agent.engine.service.RealizedLedger;
@@ -17,26 +27,32 @@ import capital.scalable.agent.engine.service.StatePruner;
 import capital.scalable.agent.engine.service.VerdictEngine;
 import capital.scalable.agent.engine.service.WatchBand;
 import capital.scalable.agent.market.client.FinanceClient;
+import capital.scalable.agent.market.client.LogoCache;
+import capital.scalable.agent.mcp.AdvisoryPrompts;
 import capital.scalable.agent.mcp.BotTools;
 import capital.scalable.agent.mcp.EarningsTools;
+import capital.scalable.agent.mcp.InstrumentTools;
 import capital.scalable.agent.mcp.MonitorTools;
 import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.mcp.UsageTools;
 import capital.scalable.agent.platform.DesktopNotifier;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.reports.service.AlertArchive;
 import capital.scalable.agent.reports.service.ReportArchive;
 import capital.scalable.agent.reports.service.ReportRenderer;
+import capital.scalable.agent.schedule.repository.AlertJournal;
+import capital.scalable.agent.schedule.repository.AlertStateRepository;
+import capital.scalable.agent.schedule.repository.CycleStateRepository;
+import capital.scalable.agent.schedule.repository.ExtremeStateRepository;
 import capital.scalable.agent.schedule.service.EarningsDigest;
 import capital.scalable.agent.schedule.service.EarningsSchedule;
 import capital.scalable.agent.schedule.service.MarketHours;
 import capital.scalable.agent.schedule.service.MonitorCycle;
 import capital.scalable.agent.schedule.service.MonitorSchedule;
 import capital.scalable.agent.schedule.service.MonitoringCoverage;
-import capital.scalable.agent.schedule.repository.AlertJournal;
-import capital.scalable.agent.schedule.repository.AlertStateRepository;
-import capital.scalable.agent.schedule.repository.CycleStateRepository;
 import capital.scalable.agent.usage.UsageRecorder;
+import capital.scalable.agent.usage.repository.MongoUsageLog;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -86,7 +102,7 @@ public class ScheduleConfiguration {
 
 	@Bean
 	DesktopNotifier desktopNotifier(Platform platform,
-			@Value("${agent.notifications.timeout}") java.time.Duration timeout,
+			@Value("${agent.notifications.timeout}") Duration timeout,
 			@Value("${agent.notifications.enabled}") boolean enabled,
 			@Value("${agent.notifications.prefer-terminal-notifier}") boolean preferTerminalNotifier,
 			@Value("${agent.notifications.sender}") String sender,
@@ -96,7 +112,7 @@ public class ScheduleConfiguration {
 	}
 
 	@Bean
-	TelegramClient telegramClient(capital.scalable.agent.config.ChatProperties chat,
+	TelegramClient telegramClient(ChatProperties chat,
 			UsageRecorder usage) {
 		// One client for both directions. Outbound alerts and inbound questions share a token, so
 		// binding them to different property names would let the two halves disagree about which
@@ -109,25 +125,25 @@ public class ScheduleConfiguration {
 
 	@Bean
 	AlertDelivery alertDelivery(TelegramClient telegram,
-			capital.scalable.agent.config.ChatProperties chat,
-			capital.scalable.agent.config.AlertsProperties alerts, DesktopNotifier desktop,
+			ChatProperties chat,
+			AlertsProperties alerts, DesktopNotifier desktop,
 			@Value("${agent.currency:EUR}") String currency, ScClient client) {
 		// The client knows whether this run reads fixtures; delivery inherits that so fixture
 		// data can never reach a real chat, however the rest of the wiring is configured.
 		return new AlertDelivery(telegram, new ChatAuthorisation(chat.id()), new AlertText(),
 				chat.id(), currency, desktop, client.isOffline(),
-				new AlertDelivery.Routing(java.util.Set.copyOf(alerts.desktopKinds()),
-						java.util.Set.copyOf(alerts.telegramKinds())));
+				new AlertDelivery.Routing(Set.copyOf(alerts.desktopKinds()),
+						Set.copyOf(alerts.telegramKinds())));
 	}
 
 	@Bean
 	MonitorCycle monitorCycle(MarketHours marketHours, VerdictEngine engine, RealertGate gate,
 			WatchBand watchBand, StatePruner pruner, ExtremeTracker extremes,
 			AlertJournal journal, CycleStateRepository cycles,
-			capital.scalable.agent.schedule.repository.ExtremeStateRepository extremeState,
-			AgentProperties properties) {
+			ExtremeStateRepository extremeState,
+			AgentProperties properties, InstrumentSettings instruments) {
 		return new MonitorCycle(marketHours, engine, gate, watchBand, pruner, extremes, journal,
-				cycles, extremeState, properties);
+				cycles, extremeState, properties, instruments);
 	}
 
 	/**
@@ -144,11 +160,11 @@ public class ScheduleConfiguration {
 			matchIfMissing = true)
 	MonitorSchedule monitorSchedule(MonitorCycle cycle, PortfolioService portfolio,
 			AlertDelivery delivery, Clock clock,
-			capital.scalable.agent.reports.service.ReportArchive reports) {
+			ReportArchive reports) {
 		MonitorSchedule schedule = new MonitorSchedule(cycle, portfolio, delivery, clock);
 		// The journal goes beside the reports, so a fixture run redirects both together rather
 		// than leaving fixture-derived alerts in the live tree.
-		schedule.setJournal(new capital.scalable.agent.reports.service.AlertArchive(reports.root()));
+		schedule.setJournal(new AlertArchive(reports.root()));
 		return schedule;
 	}
 
@@ -165,12 +181,18 @@ public class ScheduleConfiguration {
 			return UsageRecorder.inMemory(clock);
 		}
 		// One place knows how to wire both directions.
-		return capital.scalable.agent.usage.repository.MongoUsageLog.recorderFor(operations, clock);
+		return MongoUsageLog.recorderFor(operations, clock);
 	}
 
 	@Bean
 	UsageTools usageTools(UsageRecorder recorder, Clock clock) {
 		return new UsageTools(recorder, clock);
+	}
+
+	@Bean
+	InstrumentTools instrumentTools(InstrumentRepository instruments,
+			InstrumentTableService table, Clock clock) {
+		return new InstrumentTools(instruments, table, clock);
 	}
 
 	/**
@@ -180,8 +202,8 @@ public class ScheduleConfiguration {
 	 * collaborators, since everything it needs to say is about work the host does before calling.
 	 */
 	@Bean
-	capital.scalable.agent.mcp.AdvisoryPrompts advisoryPrompts() {
-		return new capital.scalable.agent.mcp.AdvisoryPrompts();
+	AdvisoryPrompts advisoryPrompts() {
+		return new AdvisoryPrompts();
 	}
 
 	/**
@@ -191,13 +213,13 @@ public class ScheduleConfiguration {
 	@Bean
 	@ConditionalOnProperty(name = "agent.report.logos-enabled", havingValue = "true",
 			matchIfMissing = true)
-	capital.scalable.agent.market.client.LogoCache logoCache(
-			@Value("${agent.report.logo-cache-dir:data/logos}") java.nio.file.Path directory,
+	LogoCache logoCache(
+			@Value("${agent.report.logo-cache-dir:data/logos}") Path directory,
 			@Value("${agent.report.logo-url-template:https://assets.parqet.com/logos/isin/{isin}}")
 			String urlTemplate,
 			@Value("${agent.report.logo-max-bytes:262144}") long maxBytes,
-			@Value("${agent.report.logo-timeout:6s}") java.time.Duration timeout) {
-		return new capital.scalable.agent.market.client.LogoCache(directory, urlTemplate, maxBytes,
+			@Value("${agent.report.logo-timeout:6s}") Duration timeout) {
+		return new LogoCache(directory, urlTemplate, maxBytes,
 				timeout);
 	}
 
@@ -206,9 +228,9 @@ public class ScheduleConfiguration {
 			ReportArchive archive, Clock clock, ScClient client, TradeNormaliser trades,
 			RealizedLedger ledger,
 			org.springframework.beans.factory.ObjectProvider<
-					capital.scalable.agent.market.client.LogoCache> logos,
+					LogoCache> logos,
 			org.springframework.beans.factory.ObjectProvider<
-					capital.scalable.agent.chat.service.AlertDelivery> delivery) {
+					AlertDelivery> delivery) {
 		return new ReportTools(portfolio, renderer, archive, clock, client, trades, ledger,
 				logos.getIfAvailable(), delivery.getIfAvailable());
 	}
@@ -228,8 +250,8 @@ public class ScheduleConfiguration {
 
 	@Bean
 	FinanceClient financeClient(@Value("${agent.market.api-key:}") String apiKey,
-			@Value("${agent.market.timeout:10s}") java.time.Duration timeout,
-			@Value("${agent.market.min-request-interval:1100ms}") java.time.Duration minInterval,
+			@Value("${agent.market.timeout:10s}") Duration timeout,
+			@Value("${agent.market.min-request-interval:1100ms}") Duration minInterval,
 			UsageRecorder usage) {
 		FinanceClient client = new FinanceClient(apiKey, timeout, minInterval);
 		client.recordUsageWith(name -> usage.record(UsageRecorder.Kind.HTTP, name, "market"));
@@ -238,16 +260,16 @@ public class ScheduleConfiguration {
 
 	@Bean
 	EarningsTools earningsTools(PortfolioService portfolio, FinanceClient finance, Clock clock,
-			AgentProperties properties, EarningsDigest digest, AlertDelivery delivery,
-			capital.scalable.agent.config.EarningsProperties earnings) {
-		return new EarningsTools(portfolio, finance, clock, properties, digest, delivery, earnings);
+			InstrumentSettings instruments, EarningsDigest digest,
+			AlertDelivery delivery,
+			EarningsProperties earnings) {
+		return new EarningsTools(portfolio, finance, clock, instruments, digest, delivery, earnings);
 	}
 
 	@Bean
 	EarningsDigest earningsDigest(PortfolioService portfolio, FinanceClient finance,
-			AgentProperties properties,
-			capital.scalable.agent.config.EarningsProperties earnings) {
-		return new EarningsDigest(portfolio, finance, properties, earnings);
+			InstrumentSettings instruments, EarningsProperties earnings) {
+		return new EarningsDigest(portfolio, finance, instruments, earnings);
 	}
 
 	/**
@@ -259,12 +281,12 @@ public class ScheduleConfiguration {
 	@ConditionalOnProperty(name = "agent.earnings.enabled", havingValue = "true",
 			matchIfMissing = true)
 	EarningsSchedule earningsSchedule(EarningsDigest digest, AlertDelivery delivery,
-			capital.scalable.agent.config.EarningsProperties earnings, Clock clock,
+			EarningsProperties earnings, Clock clock,
 			AgentProperties properties) {
 		// The exchange's zone, not the machine's: the configured times are Berlin local, and a
 		// travelling laptop must not move when the digest fires.
 		return new EarningsSchedule(digest, delivery, earnings, clock,
-				java.time.ZoneId.of(properties.marketHours().zone()));
+				ZoneId.of(properties.marketHours().zone()));
 	}
 
 	@Bean

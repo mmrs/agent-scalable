@@ -1,10 +1,10 @@
 package capital.scalable.agent.portfolio;
 
-import capital.scalable.agent.schedule.service.MonitorCycle;
-import capital.scalable.agent.schedule.service.MonitorSchedule;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.schedule.service.MonitorCycle;
+import capital.scalable.agent.schedule.service.MonitorSchedule;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

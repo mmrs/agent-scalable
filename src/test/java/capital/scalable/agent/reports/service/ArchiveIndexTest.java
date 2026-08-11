@@ -3,12 +3,13 @@ package capital.scalable.agent.reports.service;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
-
-import capital.scalable.agent.config.AgentProperties;
+import java.time.ZoneId;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import capital.scalable.agent.config.AgentProperties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -31,7 +32,7 @@ class ArchiveIndexTest {
 
 	private static ReportArchive archiveAt(Path root) {
 		AgentProperties properties = new AgentProperties(null, null, null, null,
-				reportProperties(), null, java.util.List.of());
+				reportProperties(), null);
 		return new ReportArchive(properties, root);
 	}
 
@@ -75,7 +76,7 @@ class ArchiveIndexTest {
 		Files.createDirectories(root.resolve("alerts"));
 		Files.writeString(root.resolve("alerts").resolve("2026-08-09.md"), "# alerts");
 
-		new ArchiveIndex(archiveAt(root), java.time.ZoneId.systemDefault()).refresh();
+		new ArchiveIndex(archiveAt(root), ZoneId.systemDefault()).refresh();
 
 		assertThat(Files.readString(root.resolve("index.html")))
 				.contains("href=\"alerts/2026-08-09.md\"");
@@ -84,7 +85,7 @@ class ArchiveIndexTest {
 	@Test
 	@DisplayName("an empty archive still produces a page rather than a broken link")
 	void emptyArchiveStillRenders(@TempDir Path root) throws Exception {
-		new ArchiveIndex(archiveAt(root), java.time.ZoneId.systemDefault()).refresh();
+		new ArchiveIndex(archiveAt(root), ZoneId.systemDefault()).refresh();
 
 		assertThat(Files.readString(root.resolve("index.html"))).contains("None yet.");
 	}

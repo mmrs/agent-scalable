@@ -3,6 +3,7 @@ package capital.scalable.agent.broker.client;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * Decides whether a broker command may run, before any process exists.
@@ -92,6 +93,6 @@ public class CommandGuard {
 			catch (ForbiddenCommandException ex) {
 				return false;
 			}
-		}).collect(java.util.stream.Collectors.toUnmodifiableSet());
+		}).collect(Collectors.toUnmodifiableSet());
 	}
 }

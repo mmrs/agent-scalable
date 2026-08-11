@@ -1,5 +1,6 @@
 package capital.scalable.agent.schedule.service;
 
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
@@ -33,7 +34,7 @@ public class MarketHours {
 
 	private final LocalTime close;
 
-	private final Set<java.time.DayOfWeek> tradingDays;
+	private final Set<DayOfWeek> tradingDays;
 
 	private final Duration interval;
 

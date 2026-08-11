@@ -1,10 +1,12 @@
 package capital.scalable.agent.reports.service;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
-import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
+
+import org.springframework.stereotype.Service;
 
 /**
  * Renders a brief from a template the caller never sees.
@@ -30,7 +32,7 @@ public class ReportRenderer {
 	}
 
 	public String render(PortfolioReport report) {
-		return render(report, java.util.Map.of());
+		return render(report, Map.of());
 	}
 
 	/**
@@ -39,7 +41,7 @@ public class ReportRenderer {
 	 *     a report field: the logos are presentation, not findings, and the report record is what
 	 *     tests and tools assert against.
 	 */
-	public String render(PortfolioReport report, java.util.Map<String, String> logos) {
+	public String render(PortfolioReport report, Map<String, String> logos) {
 		return render(report, logos, false);
 	}
 
@@ -48,7 +50,7 @@ public class ReportRenderer {
 	 *     variable rather than a report field for the same reason as the logos: it is a decision
 	 *     about what to draw, not a finding, and the record is what tests assert against.
 	 */
-	public String render(PortfolioReport report, java.util.Map<String, String> logos,
+	public String render(PortfolioReport report, Map<String, String> logos,
 			boolean watchlistDayChange) {
 		Context context = new Context();
 		context.setVariable("report", report);

@@ -1,14 +1,15 @@
 package capital.scalable.agent.schedule;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.chat.service.AlertDelivery;
 import capital.scalable.agent.schedule.service.MonitorCycle;
 import capital.scalable.agent.schedule.service.MonitorSchedule;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,7 +50,7 @@ class MonitorScheduleAlarmTest {
 		private int step;
 
 		ScriptedSchedule(AlertDelivery delivery) {
-			super(null, null, delivery, java.time.Clock.systemUTC());
+			super(null, null, delivery, Clock.systemUTC());
 		}
 
 		ScriptedSchedule then(Object outcomeOrFailure) {

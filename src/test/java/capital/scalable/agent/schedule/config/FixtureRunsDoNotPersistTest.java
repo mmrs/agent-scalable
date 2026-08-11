@@ -1,12 +1,14 @@
 package capital.scalable.agent.schedule.config;
 
 
-import capital.scalable.agent.schedule.repository.MongoCycleStateRepository;
-import capital.scalable.agent.schedule.repository.MongoAlertStateRepository;
-import capital.scalable.agent.schedule.repository.CycleStateRepository;
-import capital.scalable.agent.schedule.repository.AlertStateRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.schedule.repository.AlertStateRepository;
+import capital.scalable.agent.schedule.repository.CycleStateRepository;
+import capital.scalable.agent.schedule.repository.MongoAlertStateRepository;
+import capital.scalable.agent.schedule.repository.MongoCycleStateRepository;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.mongodb.core.MongoOperations;
 

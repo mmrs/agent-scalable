@@ -2,15 +2,17 @@ package capital.scalable.agent.mcp;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneOffset;
 
-import capital.scalable.agent.broker.service.CachedSessionMode;
-import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.broker.service.SessionModeDetector;
-import capital.scalable.agent.broker.service.SessionTerminator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.broker.service.CachedSessionMode;
+import capital.scalable.agent.broker.service.SessionModeDetector;
+import capital.scalable.agent.broker.service.SessionTerminator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
@@ -30,7 +32,7 @@ import static org.mockito.Mockito.mock;
  */
 class LogoutForgetsTheCachedModeTest {
 
-	private static final Clock CLOCK = Clock.fixed(java.time.Instant.parse("2026-08-09T10:00:00Z"),
+	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-08-09T10:00:00Z"),
 			ZoneOffset.UTC);
 
 	/** Counts how often the real detection runs behind the cache. */

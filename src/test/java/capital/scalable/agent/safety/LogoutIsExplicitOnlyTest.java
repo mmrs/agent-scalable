@@ -1,18 +1,20 @@
 package capital.scalable.agent.safety;
 
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.SessionModeDetector;
 import capital.scalable.agent.broker.service.SessionTerminator;
 import capital.scalable.agent.mcp.SessionTools;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
+import capital.scalable.agent.usage.UsageRecorder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -30,7 +32,7 @@ class LogoutIsExplicitOnlyTest {
 
 		private CountingTerminator() {
 			super("sc", Duration.ofSeconds(1),
-					capital.scalable.agent.usage.UsageRecorder.inMemory(java.time.Clock.systemUTC()));
+					UsageRecorder.inMemory(Clock.systemUTC()));
 		}
 
 		@Override

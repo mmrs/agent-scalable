@@ -1,11 +1,16 @@
 package capital.scalable.agent.reports.service;
 
+import java.util.Locale;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.Verdict;
+import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.reports.model.ReportFindings;
 
 /**
@@ -42,7 +47,7 @@ public record PortfolioReport(
 		 * the dominant cost of running this agent, and a figure nobody can see is a figure nobody
 		 * manages.
 		 */
-		java.time.LocalTime generatedAt,
+		LocalTime generatedAt,
 		long brokerCalls,
 		/**
 		 * Today's move, or null when the broker reported no previous close for anything.
@@ -51,8 +56,8 @@ public record PortfolioReport(
 		 * on this account since 31 July, so a dash is the honest reading and is what the previous
 		 * system has been printing since.
 		 */
-		java.math.BigDecimal dayChangeAbsolute,
-		java.math.BigDecimal dayChangePercent,
+		BigDecimal dayChangeAbsolute,
+		BigDecimal dayChangePercent,
 		/**
 		 * Instruments watched but not held.
 		 *
@@ -61,7 +66,7 @@ public record PortfolioReport(
 		 * the user asked to be told about it, and a brief that silently drops the list answers a
 		 * question nobody asked.
 		 */
-		List<capital.scalable.agent.engine.model.WatchItem> watchlist) {
+		List<WatchItem> watchlist) {
 
 	public PortfolioReport {
 		actionable = List.copyOf(actionable);
@@ -81,11 +86,11 @@ public record PortfolioReport(
 	 * null day change has to sort last rather than as zero, and a template comparator that treats
 	 * "not reported" as "did not move" would bury the names that actually fell.
 	 */
-	public List<capital.scalable.agent.engine.model.WatchItem> watchlistByDayChange() {
-		List<capital.scalable.agent.engine.model.WatchItem> ordered =
-				new java.util.ArrayList<>(this.watchlist);
-		ordered.sort(java.util.Comparator
-				.comparing((capital.scalable.agent.engine.model.WatchItem item) ->
+	public List<WatchItem> watchlistByDayChange() {
+		List<WatchItem> ordered =
+				new ArrayList<>(this.watchlist);
+		ordered.sort(Comparator
+				.comparing((WatchItem item) ->
 						item.dayChangePercent() == null)
 				.thenComparing(item -> item.dayChangePercent() == null ? BigDecimal.ZERO
 						: item.dayChangePercent()));
@@ -98,7 +103,7 @@ public record PortfolioReport(
 	 * the realized report applies, so the two pages spell money the same way.
 	 */
 	public String currencySign() {
-		return switch (this.currency == null ? "" : this.currency.toUpperCase(java.util.Locale.ROOT)) {
+		return switch (this.currency == null ? "" : this.currency.toUpperCase(Locale.ROOT)) {
 			case "EUR" -> "€";
 			case "USD" -> "$";
 			case "GBP" -> "£";

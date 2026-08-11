@@ -1,10 +1,11 @@
 package capital.scalable.agent.chat.client;
 
-import capital.scalable.agent.chat.client.TelegramClient;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.chat.client.TelegramClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

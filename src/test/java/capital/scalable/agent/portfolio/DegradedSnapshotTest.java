@@ -1,22 +1,28 @@
 package capital.scalable.agent.portfolio;
 
+import java.time.DayOfWeek;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.stream.Stream;
-
-import capital.scalable.agent.broker.exception.BrokerException;
-import capital.scalable.agent.broker.client.CommandGuard;
-import capital.scalable.agent.broker.service.Normaliser;
-import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.service.SessionModeDetector;
-import capital.scalable.agent.config.AgentProperties;
-import capital.scalable.agent.engine.service.VerdictEngine;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import capital.scalable.agent.broker.client.CommandGuard;
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.exception.BrokerException;
+import capital.scalable.agent.broker.service.Normaliser;
+import capital.scalable.agent.broker.service.SessionModeDetector;
+import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.config.VerdictProperties;
+import capital.scalable.agent.engine.service.VerdictEngine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,24 +63,24 @@ class DegradedSnapshotTest {
 
 		ScClient client = ScClient.offline(GUARD, dir);
 		AgentProperties properties = new AgentProperties(
-				new capital.scalable.agent.config.VerdictProperties(
-						new java.math.BigDecimal("7.0"), new java.math.BigDecimal("-10.0"), null,
-						new java.math.BigDecimal("0.7"), new java.math.BigDecimal("0.5"),
-						new java.math.BigDecimal("1.5"), new java.math.BigDecimal("3.0")),
-				new AgentProperties.MonitorProperties(java.time.Duration.ofMinutes(1),
-						java.time.Duration.ofDays(90)),
+				new VerdictProperties(
+						new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
+						new BigDecimal("0.7"), new BigDecimal("0.5"),
+						new BigDecimal("1.5"), new BigDecimal("3.0")),
+				new AgentProperties.MonitorProperties(Duration.ofMinutes(1),
+						Duration.ofDays(90)),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
-						java.time.LocalTime.of(7, 30), java.time.LocalTime.of(23, 0),
-						List.of(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.TUESDAY,
-								java.time.DayOfWeek.WEDNESDAY, java.time.DayOfWeek.THURSDAY,
-								java.time.DayOfWeek.FRIDAY)),
-				new AgentProperties.WatchProperties(true, new java.math.BigDecimal("5"),
-						new java.math.BigDecimal("3")),
+						LocalTime.of(7, 30), LocalTime.of(23, 0),
+						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY,
+								DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY,
+								DayOfWeek.FRIDAY)),
+				new AgentProperties.WatchProperties(true, new BigDecimal("5"),
+						new BigDecimal("3")),
 				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, false),
-				new AgentProperties.UsageProperties(java.time.Duration.ofDays(90)),
-				List.of());
+				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 		return new PortfolioService(client, new Normaliser(), new VerdictEngine(),
-				new SessionModeDetector(), properties, "EUR");
+				new SessionModeDetector(), properties,
+				InstrumentSettings.of(), "EUR");
 	}
 
 	@Test

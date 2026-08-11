@@ -1,15 +1,16 @@
 package capital.scalable.agent.engine.service;
 
-import capital.scalable.agent.engine.model.AlertKey;
-import capital.scalable.agent.engine.model.AlertState;
-import capital.scalable.agent.engine.model.Holding;
-import capital.scalable.agent.engine.model.WatchItem;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.engine.model.AlertKey;
+import capital.scalable.agent.engine.model.AlertState;
+import capital.scalable.agent.engine.model.Holding;
+import capital.scalable.agent.engine.model.WatchItem;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

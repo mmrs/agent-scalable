@@ -1,13 +1,15 @@
 package capital.scalable.agent.schedule.repository;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.bson.Document;
+
 import capital.scalable.agent.engine.service.ExtremeTracker;
 
-import org.bson.Document;
 import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -56,7 +58,7 @@ public class MongoExtremeStateRepository implements ExtremeStateRepository {
 	}
 
 	private static void put(Document document, String name, BigDecimal value,
-			java.time.Instant when) {
+			Instant when) {
 		if (value != null) {
 			document.append(name, value.toPlainString());
 		}
@@ -71,7 +73,7 @@ public class MongoExtremeStateRepository implements ExtremeStateRepository {
 		return value == null ? null : new BigDecimal(value);
 	}
 
-	private static java.time.Instant instant(Document stored, String name) {
+	private static Instant instant(Document stored, String name) {
 		Date value = stored.getDate(name);
 		return value == null ? null : value.toInstant();
 	}

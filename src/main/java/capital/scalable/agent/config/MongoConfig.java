@@ -1,5 +1,7 @@
 package capital.scalable.agent.config;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import com.mongodb.ConnectionString;
@@ -10,8 +12,8 @@ import com.mongodb.WriteConcern;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import lombok.val;
-
 import org.bson.UuidRepresentation;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
@@ -44,10 +46,10 @@ public class MongoConfig extends AbstractMongoClientConfiguration {
 	}
 
 	@Override
-	protected java.util.Collection<String> getMappingBasePackages() {
+	protected Collection<String> getMappingBasePackages() {
 		// The default is this class's package, which holds no entities; without this the
 		// mapping context never learns them and the index resolver has nothing to resolve.
-		return java.util.List.of("capital.scalable.agent");
+		return List.of("capital.scalable.agent");
 	}
 
 	@Override

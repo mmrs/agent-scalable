@@ -1,22 +1,26 @@
 package capital.scalable.agent.safety;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.AlertDelivery;
 import capital.scalable.agent.chat.service.AlertText;
 import capital.scalable.agent.chat.service.ChatAuthorisation;
-import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.platform.DesktopNotifier;
+import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.schedule.model.Announcement;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,7 +49,7 @@ class PushedMessageSurfaceTest {
 		private Recording() {
 			// The public constructor is safe here precisely because every method this test calls
 			// is overridden below: nothing in this class can reach the network.
-			super("test-token", java.time.Duration.ofSeconds(1));
+			super("test-token", Duration.ofSeconds(1));
 		}
 
 		@Override
@@ -102,10 +106,10 @@ class PushedMessageSurfaceTest {
 	}
 
 	/** UNKNOWN has no notifier command, so the desktop channel is inert in these tests. */
-	private static capital.scalable.agent.platform.DesktopNotifier silentNotifier() {
-		return new capital.scalable.agent.platform.DesktopNotifier(
-				capital.scalable.agent.platform.Platform.UNKNOWN,
-				java.time.Duration.ofSeconds(1));
+	private static DesktopNotifier silentNotifier() {
+		return new DesktopNotifier(
+				Platform.UNKNOWN,
+				Duration.ofSeconds(1));
 	}
 
 	private static AlertDelivery deliveryTo(Recording telegram) {
@@ -170,9 +174,9 @@ class PushedMessageSurfaceTest {
 		Recording telegram = new Recording();
 		AlertDelivery delivery = new AlertDelivery(telegram, new ChatAuthorisation(CHAT),
 				new AlertText(), CHAT, "EUR",
-				new capital.scalable.agent.platform.DesktopNotifier(
-						capital.scalable.agent.platform.Platform.UNKNOWN,
-						java.time.Duration.ofSeconds(1)) {
+				new DesktopNotifier(
+						Platform.UNKNOWN,
+						Duration.ofSeconds(1)) {
 					@Override
 					public boolean notify(String title, String body, String group) {
 						banners.add(title + "\n" + body);
@@ -180,7 +184,7 @@ class PushedMessageSurfaceTest {
 					}
 				});
 
-		delivery.deliver(List.of(capital.scalable.agent.schedule.model.Announcement.of(verdict())));
+		delivery.deliver(List.of(Announcement.of(verdict())));
 
 		assertThat(banners).as("the cycle must reach the local channel at all").hasSize(1);
 		assertThat(banners.get(0)).as("the local banner keeps the full reading")
@@ -198,9 +202,9 @@ class PushedMessageSurfaceTest {
 		List<String> banners = new ArrayList<>();
 		AlertDelivery delivery = new AlertDelivery(new Recording(), new ChatAuthorisation(""),
 				new AlertText(), "", "EUR",
-				new capital.scalable.agent.platform.DesktopNotifier(
-						capital.scalable.agent.platform.Platform.UNKNOWN,
-						java.time.Duration.ofSeconds(1)) {
+				new DesktopNotifier(
+						Platform.UNKNOWN,
+						Duration.ofSeconds(1)) {
 					@Override
 					public boolean notify(String title, String body, String group) {
 						banners.add(title);
@@ -208,7 +212,7 @@ class PushedMessageSurfaceTest {
 					}
 				});
 
-		delivery.deliver(List.of(capital.scalable.agent.schedule.model.Announcement.of(verdict())));
+		delivery.deliver(List.of(Announcement.of(verdict())));
 		delivery.deliverMoves(List.of(move()));
 
 		assertThat(banners).hasSize(2);

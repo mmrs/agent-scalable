@@ -1,7 +1,9 @@
 package capital.scalable.agent.reports.service;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * The daily market brief.
@@ -19,7 +21,7 @@ import java.util.List;
  */
 public record MarketReport(
 		LocalDate date,
-		java.time.LocalTime generatedAt,
+		LocalTime generatedAt,
 		String asOfNote,
 		List<IndexLevel> indices,
 		List<IndexLevel> megaCaps,
@@ -59,7 +61,7 @@ public record MarketReport(
 		// Sources rather than broker calls, because this report makes none: every figure in it was
 		// researched and cited, and none of it came from the account. Counting what it is built
 		// from is the same service the other two do by counting what they spent.
-		int sources = (int) java.util.stream.Stream
+		int sources = (int) Stream
 				.concat(this.movingMarkets.stream(), this.watchlistNews.stream())
 				.filter(card -> card.url() != null && !card.url().isBlank())
 				.count();

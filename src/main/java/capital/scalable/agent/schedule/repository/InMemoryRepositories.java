@@ -1,10 +1,13 @@
 package capital.scalable.agent.schedule.repository;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import capital.scalable.agent.engine.model.AlertState;
+import capital.scalable.agent.engine.service.ExtremeTracker;
 
 /**
  * Repositories that keep everything in memory.
@@ -35,20 +38,20 @@ public final class InMemoryRepositories {
 
 	static final class InMemoryExtremeState implements ExtremeStateRepository {
 
-		private volatile java.util.Map<String, capital.scalable.agent.engine.service.ExtremeTracker.Extreme>
-				extremes = java.util.Map.of();
+		private volatile Map<String, ExtremeTracker.Extreme>
+				extremes = Map.of();
 
 		@Override
-		public java.util.Map<String, capital.scalable.agent.engine.service.ExtremeTracker.Extreme> load() {
+		public Map<String, ExtremeTracker.Extreme> load() {
 			// A copy, for the same reason AlertState hands one out: the persistent
 			// implementations cannot return a live view, and the two must not differ.
-			return new java.util.HashMap<>(this.extremes);
+			return new HashMap<>(this.extremes);
 		}
 
 		@Override
-		public void save(java.util.Map<String,
-				capital.scalable.agent.engine.service.ExtremeTracker.Extreme> extremes) {
-			this.extremes = java.util.Map.copyOf(extremes);
+		public void save(Map<String,
+				ExtremeTracker.Extreme> extremes) {
+			this.extremes = Map.copyOf(extremes);
 		}
 	}
 

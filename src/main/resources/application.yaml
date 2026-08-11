@@ -9,13 +9,6 @@ spring:
   application:
     name: agent-server
 
-  config:
-    # The 78-entry instrument lookup table lives in its own file so its length
-    # does not bury the tunables in this one. Same classpath, same binding —
-    # agent.instruments — and /instruct edits entries there.
-    import:
-      - "classpath:instruments.yaml"
-
   # Declared here, sourced from a named variable, overridden per profile. Every
   # secret in this file follows the same shape: the property is declared where it
   # is used, its value comes from ${VARIABLE}, and the variable is supplied either
@@ -50,6 +43,15 @@ spring:
 mongock:
   migration-scan-package: capital.scalable.agent.migrations
   transactional: false
+  # Runs during bean initialisation rather than after the context is up. The default
+  # ApplicationRunner fires once refresh() has returned, which is too late for two
+  # things that read the database on the way up: InstrumentTableService refreshes in
+  # its constructor, and @Scheduled tasks start on ContextRefreshedEvent — so on a
+  # fresh database the first monitor cycle could run before M002 had seeded the
+  # instrument table. Ordering is not the only guard (an empty table re-reads on every
+  # lookup, and seeding fills a discovered row rather than skipping it), but it is the
+  # one that keeps the window from existing in the first place.
+  runner-type: InitializingBean
 
 server:
   # Loopback only. Refusing any other address is enforced in code, not merely
@@ -77,6 +79,16 @@ agent:
 
   # The account's currency. Every figure the engine reports is in it.
   currency: "EUR"
+
+  instrument-table:
+    # How long the instrument table is reused before it is re-read. The ceiling on
+    # how stale a mute set from the other machine can be, and the floor on how often
+    # every cycle hits the collection — the table is small and read once per holding
+    # per cycle, so this is cheap either way. It does not apply to an empty table,
+    # which is re-read on every lookup until it is not. The rows are seeded by
+    # migration M002SeedInstruments and changed after that only through
+    # set_instrument_override.
+    refresh: "30s"
 
   broker:
     # The CLI the agent shells out to. Read commands only — ScClient rejects
@@ -289,6 +301,9 @@ agent:
         - "mcp__scalable__build_pnl_report"
         - "mcp__scalable__build_market_report"
         - "mcp__scalable__run_monitor_cycle"
+        # The only tool here that writes: four per-instrument fields, with no route
+        # to a global threshold or a safety setting. Added by hand, 11.08.2026.
+        - "mcp__scalable__set_instrument_override"
 
   usage:
     # How long the usage journal is kept. It gains roughly one document per

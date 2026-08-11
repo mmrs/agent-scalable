@@ -5,11 +5,11 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 
-import capital.scalable.agent.chat.service.AlertDelivery;
-import capital.scalable.agent.config.EarningsProperties;
-
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
+import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.config.EarningsProperties;
 
 import org.springframework.scheduling.annotation.Scheduled;
 

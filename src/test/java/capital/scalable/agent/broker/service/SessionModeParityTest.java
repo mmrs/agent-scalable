@@ -1,6 +1,5 @@
 package capital.scalable.agent.broker.service;
 
-import capital.scalable.agent.broker.service.SessionModeDetector;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,6 +8,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import capital.scalable.agent.broker.service.SessionModeDetector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

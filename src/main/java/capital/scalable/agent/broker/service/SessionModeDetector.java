@@ -1,12 +1,13 @@
 package capital.scalable.agent.broker.service;
 
-import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.exception.BrokerException;
-import capital.scalable.agent.broker.model.SessionMode;
 import java.util.List;
 import java.util.Locale;
 
 import tools.jackson.databind.JsonNode;
+
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.exception.BrokerException;
+import capital.scalable.agent.broker.model.SessionMode;
 
 /**
  * Works out what the broker session actually permits.

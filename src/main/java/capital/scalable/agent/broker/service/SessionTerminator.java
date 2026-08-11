@@ -1,17 +1,18 @@
 package capital.scalable.agent.broker.service;
 
+import java.util.Locale;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.usage.UsageRecorder;
-
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * Ends a broker session. The only thing in this application that can.
@@ -52,7 +53,7 @@ public class SessionTerminator {
 
 		/** True when the CLI said there was nothing to end, which is not a failure. */
 		public boolean hadNoSession() {
-			String text = this.output.toLowerCase(java.util.Locale.ROOT);
+			String text = this.output.toLowerCase(Locale.ROOT);
 			return text.contains("no active session") || text.contains("not logged in")
 					|| text.contains("no session");
 		}

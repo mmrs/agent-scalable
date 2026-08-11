@@ -1,13 +1,22 @@
 package capital.scalable.agent.chat.client;
 
 import java.net.URI;
+import java.util.UUID;
+import java.util.Locale;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -48,7 +57,7 @@ public class TelegramClient {
 
 	private final Duration reply;
 
-	private java.util.function.Consumer<String> usage = name -> { };
+	private Consumer<String> usage = name -> { };
 
 	public TelegramClient(String token, Duration longPoll) {
 		this(token, longPoll, longPoll.plusSeconds(15), BASE);
@@ -97,7 +106,7 @@ public class TelegramClient {
 	}
 
 	/** Attach a tally. Optional. */
-	public void recordUsageWith(java.util.function.Consumer<String> usage) {
+	public void recordUsageWith(Consumer<String> usage) {
 		this.usage = usage;
 	}
 
@@ -194,11 +203,11 @@ public class TelegramClient {
 		return List.copyOf(pieces);
 	}
 
-	private static final java.util.regex.Pattern TAG =
-			java.util.regex.Pattern.compile("<(/?)([a-zA-Z][a-zA-Z0-9-]*)([^>]*)>");
+	private static final Pattern TAG =
+			Pattern.compile("<(/?)([a-zA-Z][a-zA-Z0-9-]*)([^>]*)>");
 
-	private static final java.util.regex.Pattern TRAILING_ENTITY =
-			java.util.regex.Pattern.compile("&[#a-zA-Z0-9]*;?$");
+	private static final Pattern TRAILING_ENTITY =
+			Pattern.compile("&[#a-zA-Z0-9]*;?$");
 
 	/** Room reserved in each part for the tags a cut has to close and reopen. */
 	private static final int REOPEN_BUDGET = 96;
@@ -275,9 +284,9 @@ public class TelegramClient {
 	 */
 	private static List<String[]> openTags(String fragment) {
 		List<String[]> stack = new ArrayList<>();
-		java.util.regex.Matcher matcher = TAG.matcher(fragment);
+		Matcher matcher = TAG.matcher(fragment);
 		while (matcher.find()) {
-			String name = matcher.group(2).toLowerCase(java.util.Locale.ROOT);
+			String name = matcher.group(2).toLowerCase(Locale.ROOT);
 			if (matcher.group(1).isEmpty()) {
 				stack.add(new String[] { name, matcher.group(0) });
 			}
@@ -361,18 +370,18 @@ public class TelegramClient {
 	 * no JSON spelling of an upload. The caller chooses the file; nothing here resolves a path, so
 	 * a chat answer cannot name one.
 	 */
-	public void sendDocument(String chatId, java.nio.file.Path file, String caption) {
+	public void sendDocument(String chatId, Path file, String caption) {
 		if (!isConfigured()) {
 			throw new TelegramException("No Telegram bot token is configured.");
 		}
 		this.usage.accept("sendDocument");
 
-		String boundary = "agent" + java.util.UUID.randomUUID().toString().replace("-", "");
+		String boundary = "agent" + UUID.randomUUID().toString().replace("-", "");
 		byte[] body;
 		try {
 			body = multipart(boundary, chatId, file, caption);
 		}
-		catch (java.io.IOException ex) {
+		catch (IOException ex) {
 			// The name, not the path: this message can reach the chat.
 			throw new TelegramException("sendDocument could not read " + file.getFileName(), ex);
 		}
@@ -386,9 +395,9 @@ public class TelegramClient {
 		dispatch("sendDocument", request);
 	}
 
-	private static byte[] multipart(String boundary, String chatId, java.nio.file.Path file,
-			String caption) throws java.io.IOException {
-		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+	private static byte[] multipart(String boundary, String chatId, Path file,
+			String caption) throws IOException {
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		out.write(field(boundary, "chat_id", chatId));
 		if (caption != null && !caption.isBlank()) {
 			out.write(field(boundary, "caption", caption));
@@ -400,7 +409,7 @@ public class TelegramClient {
 		out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"document\"; "
 				+ "filename=\"" + name + "\"\r\nContent-Type: text/html\r\n\r\n")
 				.getBytes(StandardCharsets.UTF_8));
-		out.write(java.nio.file.Files.readAllBytes(file));
+		out.write(Files.readAllBytes(file));
 		out.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
 		return out.toByteArray();
 	}
@@ -427,7 +436,7 @@ public class TelegramClient {
 					+ envelope.path("description").asText("no description"),
 					envelope.path("error_code").asInt(0));
 		}
-		catch (java.io.IOException ex) {
+		catch (IOException ex) {
 			// The method, never the URI — the token is in the path.
 			throw new TelegramException(method + " could not be reached", ex);
 		}

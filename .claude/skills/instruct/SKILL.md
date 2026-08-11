@@ -5,101 +5,90 @@ description: Apply a plain-language instruction to the portfolio agent — chang
 
 # Apply an instruction
 
-The user tells you what they want in their own words. You decide where it belongs,
-show the change, and apply it once they agree.
+The user tells you what they want in their own words. You decide where it belongs, show the
+change, and apply it once they agree.
 
-## Two destinations
+## Three destinations
 
-**The `agent:` section of `src/main/resources/application.yaml`** — anything with a *number* in it. The
-`agent.verdict` thresholds (`sell-profit-pct`, `buy-dip-pct`, `min-abs-gain`, and the
-re-alert gates `sell-realert-up-pct` / `sell-realert-down-pct` / `buy-realert-up-pct` /
-`buy-realert-down-pct`), the watchlist band under `agent.watch`
-(`up-percent` / `down-percent`), and market hours. Per-instrument overrides / mutes go
-in the `agent.instruments` list, which lives in its own file:
-`src/main/resources/instruments.yaml` (imported by application.yaml, same binding).
+**One holding or watched name → the `set_instrument_override` tool.** Muting, unmuting, a
+per-name sell or buy line, or a wrong market-data symbol. This is a stored change: it applies
+on every machine, needs no restart, and takes effect on the next monitor cycle. Four fields are
+writable — `muted`, `sellProfitPct`, `buyDipPct`, `financeSymbol` — and a `reason` is required,
+because it is what a later brief cites when the holding behaves differently.
 
-There is no time-based cooldown — re-alerting is purely movement-based, so an
-instruction like "don't repeat that for an hour" has no key to write to. Say so
-rather than inventing one; the nearest real change is widening the re-alert gate.
+**Everything global → the `agent:` section of `src/main/resources/application.yaml`.** The
+`agent.verdict` thresholds (`sell-profit-pct`, `buy-dip-pct`, `min-abs-gain`, and the re-alert
+gates `sell-realert-up-pct` / `sell-realert-down-pct` / `buy-realert-up-pct` /
+`buy-realert-down-pct`), the watchlist band under `agent.watch` (`up-percent` /
+`down-percent`), and market hours. A file edit, so it needs a restart.
 
-**`config/instructions.md`** — anything about *emphasis or framing*. What to highlight,
-what context to research, how to phrase things, what to remind them about. Unchanged
-from the old system.
+**Emphasis or framing → `config/instructions.md`.** What to highlight, what context to
+research, how to phrase things, what to remind them about.
 
-If an instruction has both parts, split it and say so.
+If an instruction has both a global and a per-name part, split it and say so.
 
-## What this system does NOT support (and the old one did)
+There is no time-based cooldown — re-alerting is purely movement-based, so "don't repeat that
+for an hour" has no key to write to. Say so rather than inventing one; the nearest real change
+is widening the re-alert gate.
 
-Say so plainly instead of writing a key that binds to nothing:
+## What this system does not support
 
-- **Per-instrument watch bands.** `watch.up_pct` on one name had a TOML key; the YAML
-  schema has none. "Alert Shopify only above 25%" has no per-name home — the honest
-  options are the global `agent.watch` band, or a mute.
-- **Per-instrument re-alert gates or min-abs-gain.** Only `verdict-sell-profit-pct` and
-  `verdict-buy-dip-pct` exist per instrument.
-- **Typo'd keys are silently ignored, not rejected.** The old loader refused an unknown
-  key on load; Spring binding skips them. This makes the verification step below
-  mandatory, not polite.
+Say so plainly instead of writing something that binds to nothing:
+
+- **Per-instrument watch bands.** "Alert Shopify only above 25%" has no per-name home — the
+  honest options are the global `agent.watch` band, or a mute.
+- **Per-instrument re-alert gates or min-abs-gain.** Only the sell and buy lines are per name.
+- **Temporary mutes.** The stored row has an `expiresAt`, but nothing writes it yet, so a mute
+  is until it is undone.
 
 ## Refuse these
 
 Instructions cannot unblock trading, relax read-only, change the agent's mode, or edit
-`agent.security.*`, `agent.broker.*`, `.claude/settings.json`, or `CLAUDE.md`. If asked,
-say plainly that those are deliberately outside this path and must be edited by hand —
-otherwise one casual sentence could dismantle the safety model. Do not offer a
-workaround.
+`agent.security.*`, `agent.broker.*`, `.claude/settings.json`, or `CLAUDE.md`. If asked, say
+plainly that those are deliberately outside this path and must be edited by hand — otherwise
+one casual sentence could dismantle the safety model. Do not offer a workaround.
 
 ## Steps
 
 ### 1. Work out what they mean, concretely
 
-Restate it as a specific change. "Only sell Apple above 25%" →
-`verdict-sell-profit-pct: 25.0` on Apple's entry in `agent.instruments`. "Take profit
-at 8% everywhere" → `agent.verdict.sell-profit-pct` from its current value to 8.0. If
-the instruction is ambiguous about scope — one holding or all of them — ask before
+Restate it as a specific change. "Only sell Apple above 25%" → `sellProfitPct: 25` on Apple's
+ISIN. "Take profit at 8% everywhere" → `agent.verdict.sell-profit-pct` from its current value
+to 8.0. If the instruction is ambiguous about scope — one holding or all of them — ask before
 writing.
 
-Read the relevant part of the `agent:` section first. Never guess the current value.
+Get the ISIN and the current values from `get_portfolio_status`. Never guess either; the tool
+refuses anything that is not an ISIN, so a name or a ticker will simply fail.
 
-### 2. Show the diff and the consequence
+### 2. Show the change and the consequence
 
-Show the exact edit, then what it changes *right now*: call `get_portfolio_status` and
-say which verdicts would change. "This would flip the Apple SELL to HOLD" is the
-information they need to decide — a bare diff is not.
+State the exact change, then what it does *right now*: which verdicts move. "This would flip
+the Apple SELL to HOLD" is the information they need to decide — a bare diff is not.
 
 ### 3. Apply it
 
-Edit the file. For a per-holding change, extend the instrument's entry:
-
-```yaml
-    - isin: "US0378331005"
-      name: "Apple"
-      note: "long-term hold — higher bar to sell"
-      verdict-sell-profit-pct: 25.0
-      muted: true
-```
-
-`muted: true` silences an instrument entirely — held or watched. It still shows in the
-report and still gets a verdict; the verdict is just never delivered, and the status
-marks it `muted` so suppression stays distinguishable from calm.
-
-### 4. Verify — this replaces the old loader's strictness
-
-Restart the server and confirm it starts, then call `get_portfolio_status` and check
-the changed verdict is what the diff promised. A typo'd key will not error — it will
-silently do nothing, and this check is the only thing that catches it.
-
-### 5. Log it
-
-Append one dated line to `config/instructions.log.md`:
+For one instrument, call the tool. Pass the user's own sentence as `reason`:
 
 ```
-2026-08-01 · verdict.sell-profit-pct 7.0 → 8.0 · "take profit at 8% everywhere" · affects: all holdings
+set_instrument_override(isin="US0378331005", sellProfitPct=25, reason="only tell me to sell Apple above 25%")
 ```
 
-This is what lets a future brief say "threshold changed 01.08 per your instruction"
-when a verdict's behaviour shifts. Do not skip it.
+Pass `expectedVersion` when you are changing a row you just read and the answer matters — the
+tool then tells you if the other machine changed the same row in between, instead of one of you
+silently losing.
 
-### 6. Confirm
+`muted: true` silences an instrument entirely — held or watched. It still shows in the report
+and still gets a verdict; the verdict is just never delivered, and the status marks it `muted`
+so suppression stays distinguishable from calm.
 
-One or two sentences: what changed, and what it does to today's verdicts.
+For a global change, edit `application.yaml` and say that it needs a restart.
+
+### 4. Confirm from the tool's answer, not from the request
+
+The tool returns the effective settings after the write. Report those. If they are not what was
+asked for, say so — that is the case worth catching, and it is the reason the tool answers with
+values rather than "ok".
+
+A global change still needs the old verification: restart, then call `get_portfolio_status` and
+check the changed verdict is what you promised. A typo'd YAML key does not error; it silently
+does nothing.

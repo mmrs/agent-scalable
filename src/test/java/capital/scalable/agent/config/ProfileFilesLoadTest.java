@@ -3,7 +3,10 @@ package capital.scalable.agent.config;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,27 +50,25 @@ class ProfileFilesLoadTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "application.yaml", "application-dev.yaml", "application-prod.yaml",
-			"instruments.yaml" })
+	@ValueSource(strings = { "application.yaml", "application-dev.yaml", "application-prod.yaml" })
 	@DisplayName("every profile file parses into properties")
 	void everyProfileFileParses(String name) throws IOException {
 		assertThat(load(name).getSource()).isNotNull();
 	}
 
 	@Test
-	@DisplayName("the instrument table has one home, and application.yaml imports it")
-	void instrumentTableIsImportedFromItsOwnFile() throws IOException {
-		// Binding is relaxed: were the import line lost, agent.instruments would bind empty and
-		// earnings lookups would go dark while everything appeared to work.
-		assertThat(load("application.yaml").getProperty("spring.config.import[0]").toString())
-				.isEqualTo("classpath:instruments.yaml");
-		assertThat(load("application.yaml").getProperty("agent.instruments[0].isin"))
-				.as("the table must not creep back into application.yaml — one home")
-				.isNull();
+	@DisplayName("the instrument table is not configuration any more")
+	void instrumentTableIsNotBoundFromYaml() throws IOException {
+		// It lives in the `instruments` collection, seeded by M002SeedInstruments. A table that
+		// crept back into a property file would be a second source of truth for a mute, and the two
+		// would disagree silently — which is the failure the move was made to end.
+		PropertySource<?> application = load("application.yaml");
 
-		PropertySource<?> instruments = load("instruments.yaml");
-		assertThat(instruments.getProperty("agent.instruments[0].isin")).isNotNull();
-		assertThat(instruments.getProperty("agent.instruments[0].finance-symbol")).isNotNull();
+		assertThat(application.getProperty("agent.instruments[0].isin")).isNull();
+		assertThat(application.getProperty("spring.config.import[0]")).isNull();
+		assertThat(application.getProperty("agent.instrument-table.refresh"))
+				.as("the table's refresh window is a tunable and must be declared, not defaulted")
+				.isNotNull();
 	}
 
 	@Test
@@ -102,14 +103,14 @@ class ProfileFilesLoadTest {
 		// with a placeholder error and nothing telling them which value is missing. The templates
 		// are the only place the full set is written down.
 		String parent = Files.readString(Path.of("src/main/resources/application.yaml"));
-		java.util.regex.Matcher declared =
-				java.util.regex.Pattern.compile("\\$\\{([A-Z][A-Z0-9_]+)[:}]").matcher(parent);
+		Matcher declared =
+				Pattern.compile("\\$\\{([A-Z][A-Z0-9_]+)[:}]").matcher(parent);
 
 		String dev = Files.readString(Path.of("secret", "dev.yaml.example"));
 		String prod = Files.readString(Path.of("secret", "prod.yaml.example"));
 		String devProfile = Files.readString(Path.of("src/main/resources/application-dev.yaml"));
 
-		List<String> unexplained = new java.util.ArrayList<>();
+		List<String> unexplained = new ArrayList<>();
 		int found = 0;
 		while (declared.find()) {
 			found++;
@@ -185,7 +186,7 @@ class ProfileFilesLoadTest {
 	void allowedToolsStaysLast() throws IOException {
 		PropertySource<?> base = load("application.yaml");
 
-		List<String> args = new java.util.ArrayList<>();
+		List<String> args = new ArrayList<>();
 		for (int i = 0; base.getProperty("agent.chat.claude.extra-args[" + i + "]") != null; i++) {
 			args.add(base.getProperty("agent.chat.claude.extra-args[" + i + "]").toString());
 		}

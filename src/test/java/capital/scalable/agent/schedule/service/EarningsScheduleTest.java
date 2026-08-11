@@ -11,12 +11,12 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
 import capital.scalable.agent.chat.service.AlertDelivery;
 import capital.scalable.agent.config.EarningsProperties;
 import capital.scalable.agent.schedule.model.EarningsHit;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

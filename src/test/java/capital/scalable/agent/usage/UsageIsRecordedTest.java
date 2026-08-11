@@ -1,10 +1,10 @@
 package capital.scalable.agent.usage;
 
-import capital.scalable.agent.mcp.PortfolioTools;
-import capital.scalable.agent.mcp.UsageTools;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.mcp.PortfolioTools;
+import capital.scalable.agent.mcp.UsageTools;
 
 import org.springframework.beans.factory.annotation.Autowired;
 

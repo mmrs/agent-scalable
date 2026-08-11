@@ -1,23 +1,28 @@
 package capital.scalable.agent.chat.service;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.chat.client.TelegramClient;
-import capital.scalable.agent.chat.exception.BackendException;
-import capital.scalable.agent.config.ChatProperties;
-import capital.scalable.agent.chat.repository.ChatOffsetRepository;
-import capital.scalable.agent.schedule.repository.InMemoryRepositories;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.chat.client.TelegramClient;
+import capital.scalable.agent.chat.client.TelegramTestFailures;
+import capital.scalable.agent.chat.exception.BackendException;
+import capital.scalable.agent.chat.repository.ChatOffsetRepository;
+import capital.scalable.agent.chat.repository.InMemoryChatOffset;
+import capital.scalable.agent.config.ChatProperties;
+import capital.scalable.agent.schedule.exception.StoreUnavailableException;
+import capital.scalable.agent.schedule.repository.InMemoryRepositories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -95,7 +100,7 @@ class ChatPollerTest {
 	}
 
 	private static ChatAudit silentAudit() {
-		return new ChatAudit(java.nio.file.Path.of("target/unused-audit.jsonl"), false, "claude",
+		return new ChatAudit(Path.of("target/unused-audit.jsonl"), false, "claude",
 				"m", true, CLOCK);
 	}
 
@@ -120,7 +125,7 @@ class ChatPollerTest {
 			asked.incrementAndGet();
 			return new AnswerBackend.Answer("secret", AnswerBackend.Usage.NONE);
 		};
-		ChatPoller poller = poller(telegram, backend, new capital.scalable.agent.chat.repository.InMemoryChatOffset(),
+		ChatPoller poller = poller(telegram, backend, new InMemoryChatOffset(),
 				properties(true, Duration.ZERO));
 
 		boolean delivered = poller.handle(new TelegramClient.Update(1, "9999", "how am I doing?"));
@@ -135,7 +140,7 @@ class ChatPollerTest {
 	void replyCarriesTheHeader() {
 		RecordingTelegram telegram = new RecordingTelegram();
 		ChatPoller poller = poller(telegram, answering("All quiet."),
-				new capital.scalable.agent.chat.repository.InMemoryChatOffset(), properties(true, Duration.ZERO));
+				new InMemoryChatOffset(), properties(true, Duration.ZERO));
 
 		poller.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
 
@@ -153,7 +158,7 @@ class ChatPollerTest {
 		RecordingTelegram telegram = new RecordingTelegram();
 		ChatProperties properties = properties(true, Duration.ZERO);
 		ChatPoller poller = new ChatPoller(properties, telegram, new ChatAuthorisation(ALLOWED),
-				answering("All quiet."), new capital.scalable.agent.chat.repository.InMemoryChatOffset(), silentAudit(),
+				answering("All quiet."), new InMemoryChatOffset(), silentAudit(),
 				new ReplyExpiry(telegram, Duration.ZERO, CLOCK),
 				() -> {
 					throw new IllegalStateException("broker unreachable");
@@ -171,7 +176,7 @@ class ChatPollerTest {
 		AnswerBackend broken = question -> {
 			throw new BackendException("the model took longer than 120s");
 		};
-		ChatPoller poller = poller(telegram, broken, new capital.scalable.agent.chat.repository.InMemoryChatOffset(),
+		ChatPoller poller = poller(telegram, broken, new InMemoryChatOffset(),
 				properties(true, Duration.ZERO));
 
 		assertThat(poller.handle(new TelegramClient.Update(1, ALLOWED, "status?"))).isTrue();
@@ -186,7 +191,7 @@ class ChatPollerTest {
 		telegram.failFirstSendWith = new TelegramClient.TelegramException(
 				"sendMessage failed: can't parse entities", 400);
 		ChatPoller poller = poller(telegram, answering("**SELL** Alphabet"),
-				new capital.scalable.agent.chat.repository.InMemoryChatOffset(), properties(true, Duration.ZERO));
+				new InMemoryChatOffset(), properties(true, Duration.ZERO));
 
 		assertThat(poller.handle(new TelegramClient.Update(1, ALLOWED, "status?"))).isTrue();
 		assertThat(telegram.parseModes).containsExactly("");
@@ -197,11 +202,11 @@ class ChatPollerTest {
 	@DisplayName("a partial send is retried from where it stopped, not from the beginning")
 	void partialSendResumes() {
 		RecordingTelegram telegram = new RecordingTelegram();
-		telegram.failFirstSendWith = capital.scalable.agent.chat.client.TelegramTestFailures
+		telegram.failFirstSendWith = TelegramTestFailures
 				.partialSend("sendMessage failed: can't parse entities", 400, List.of(7L),
 						"the unsent rest");
 		ChatPoller poller = poller(telegram, answering("first half\nthe unsent rest"),
-				new capital.scalable.agent.chat.repository.InMemoryChatOffset(), properties(true, Duration.ZERO));
+				new InMemoryChatOffset(), properties(true, Duration.ZERO));
 
 		poller.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
 
@@ -225,7 +230,7 @@ class ChatPollerTest {
 			}
 			return new AnswerBackend.Answer("fine", AnswerBackend.Usage.NONE);
 		};
-		ChatPoller poller = poller(telegram, explodingOnce, new capital.scalable.agent.chat.repository.InMemoryChatOffset(),
+		ChatPoller poller = poller(telegram, explodingOnce, new InMemoryChatOffset(),
 				properties(true, Duration.ZERO));
 
 		long next = poller.pollOnce(0);
@@ -272,7 +277,7 @@ class ChatPollerTest {
 	void offsetIsPersisted() {
 		RecordingTelegram telegram = new RecordingTelegram();
 		telegram.queued = List.of(new TelegramClient.Update(77, ALLOWED, "hello"));
-		ChatOffsetRepository offsets = new capital.scalable.agent.chat.repository.InMemoryChatOffset();
+		ChatOffsetRepository offsets = new InMemoryChatOffset();
 
 		poller(telegram, answering("hi"), offsets, properties(true, Duration.ZERO)).runCycle();
 
@@ -300,7 +305,7 @@ class ChatPollerTest {
 			public void write(long offset) {
 				if (this.failNextWrite) {
 					this.failNextWrite = false;
-					throw new capital.scalable.agent.schedule.exception.StoreUnavailableException(
+					throw new StoreUnavailableException(
 							"store blip", new RuntimeException());
 				}
 				written.add(offset);
@@ -333,7 +338,7 @@ class ChatPollerTest {
 		ChatProperties properties = properties(true, Duration.ofHours(2));
 		ReplyExpiry expiry = new ReplyExpiry(telegram, Duration.ofHours(2), clock);
 		ChatPoller poller = new ChatPoller(properties, telegram, new ChatAuthorisation(ALLOWED),
-				answering("All quiet."), new capital.scalable.agent.chat.repository.InMemoryChatOffset(), silentAudit(), expiry,
+				answering("All quiet."), new InMemoryChatOffset(), silentAudit(), expiry,
 				() -> SessionMode.READ_ONLY, false, clock);
 
 		poller.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
@@ -387,7 +392,7 @@ class ChatPollerTest {
 		}
 
 		@Override
-		public Clock withZone(java.time.ZoneId zone) {
+		public Clock withZone(ZoneId zone) {
 			return this;
 		}
 	}

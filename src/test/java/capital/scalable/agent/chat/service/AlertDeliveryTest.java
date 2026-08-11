@@ -3,17 +3,23 @@ package capital.scalable.agent.chat.service;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.config.AlertKind;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
+import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.platform.DesktopNotifier;
+import capital.scalable.agent.platform.Platform;
+import capital.scalable.agent.schedule.model.Announcement;
+import capital.scalable.agent.schedule.model.EarningsHit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -24,10 +30,10 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 class AlertDeliveryTest {
 
 	/** Wraps verdicts as they arrive from a cycle, with no prior reading and no extreme. */
-	private static java.util.List<capital.scalable.agent.schedule.model.Announcement> announce(
-			capital.scalable.agent.engine.model.Verdict... verdicts) {
-		return java.util.Arrays.stream(verdicts)
-				.map(capital.scalable.agent.schedule.model.Announcement::of).toList();
+	private static List<Announcement> announce(
+			Verdict... verdicts) {
+		return Arrays.stream(verdicts)
+				.map(Announcement::of).toList();
 	}
 
 
@@ -81,10 +87,10 @@ class AlertDeliveryTest {
 	 * mock — the tests below are about what reaches Telegram, and a banner popping on the build
 	 * machine would be a side effect of running them.
 	 */
-	static capital.scalable.agent.platform.DesktopNotifier silentNotifier() {
-		return new capital.scalable.agent.platform.DesktopNotifier(
-				capital.scalable.agent.platform.Platform.UNKNOWN,
-				java.time.Duration.ofSeconds(1));
+	static DesktopNotifier silentNotifier() {
+		return new DesktopNotifier(
+				Platform.UNKNOWN,
+				Duration.ofSeconds(1));
 	}
 
 	@Test
@@ -221,7 +227,7 @@ class AlertDeliveryTest {
 		RecordingTelegram telegram = new RecordingTelegram(false);
 
 		delivery(telegram, MINE).deliverEarnings(List.of(
-				new capital.scalable.agent.schedule.model.EarningsHit("US1", "Apple Inc", "AAPL",
+				new EarningsHit("US1", "Apple Inc", "AAPL",
 						"tomorrow", false, false, new BigDecimal("1.0"), null, null, 1, null,
 						null, null, null, true)));
 
@@ -304,12 +310,12 @@ class AlertDeliveryTest {
 	class Routing {
 
 		/** UNKNOWN platform so nothing real pops; records what would have bannered. */
-		final class RecordingNotifier extends capital.scalable.agent.platform.DesktopNotifier {
+		final class RecordingNotifier extends DesktopNotifier {
 
 			private final List<String> banners = new ArrayList<>();
 
 			RecordingNotifier() {
-				super(capital.scalable.agent.platform.Platform.UNKNOWN, Duration.ofSeconds(1));
+				super(Platform.UNKNOWN, Duration.ofSeconds(1));
 			}
 
 			@Override
@@ -359,7 +365,7 @@ class AlertDeliveryTest {
 		void watchMovesAreRouted() {
 			RecordingTelegram telegram = new RecordingTelegram(false);
 			RecordingNotifier desktop = new RecordingNotifier();
-			var move = new capital.scalable.agent.engine.service.WatchBand.Move("US1", "Apple", "AAPL",
+			var move = new WatchBand.Move("US1", "Apple", "AAPL",
 					new BigDecimal("110"), new BigDecimal("100"), new BigDecimal("10"),
 					new BigDecimal("5"), "EUR");
 
@@ -379,7 +385,7 @@ class AlertDeliveryTest {
 					Set.of(AlertKind.EARNINGS), Set.of(AlertKind.SELL));
 
 			delivery.deliverEarnings(List.of(
-					new capital.scalable.agent.schedule.model.EarningsHit("US1", "Apple Inc", "AAPL",
+					new EarningsHit("US1", "Apple Inc", "AAPL",
 							"tomorrow", false, false, new BigDecimal("1.0"), null, null, 1, null,
 							null, null, null, true)));
 			delivery.deliverNoEarnings("today", 3);

@@ -1,18 +1,34 @@
 package capital.scalable.agent.mcp;
 
+import java.util.Locale;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.service.Normaliser;
 import capital.scalable.agent.broker.service.TradeNormaliser;
+import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.engine.model.Holding;
+import capital.scalable.agent.engine.model.Verdict;
+import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.RealizedLedger;
+import capital.scalable.agent.market.client.LogoCache;
 import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.reports.model.ReportFindings;
 import capital.scalable.agent.reports.service.MarketReport;
 import capital.scalable.agent.reports.service.PnlReport;
 import capital.scalable.agent.reports.service.PortfolioReport;
 import capital.scalable.agent.reports.service.ReportArchive;
-import capital.scalable.agent.reports.model.ReportFindings;
 import capital.scalable.agent.reports.service.ReportRenderer;
 
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -33,7 +49,7 @@ public class ReportTools {
 
 	private final ReportArchive archive;
 
-	private final java.time.Clock clock;
+	private final Clock clock;
 
 	private final ScClient client;
 
@@ -41,13 +57,13 @@ public class ReportTools {
 
 	private final RealizedLedger ledger;
 
-	private final capital.scalable.agent.market.client.LogoCache logos;
+	private final LogoCache logos;
 
 	/** Null when no chat channel is configured — the reports still build, they just cannot be sent. */
-	private final capital.scalable.agent.chat.service.AlertDelivery delivery;
+	private final AlertDelivery delivery;
 
 	public ReportTools(PortfolioService portfolio, ReportRenderer renderer, ReportArchive archive,
-			java.time.Clock clock, ScClient client, TradeNormaliser trades, RealizedLedger ledger) {
+			Clock clock, ScClient client, TradeNormaliser trades, RealizedLedger ledger) {
 		this(portfolio, renderer, archive, clock, client, trades, ledger, null);
 	}
 
@@ -57,15 +73,15 @@ public class ReportTools {
 	 *     offline means none happen
 	 */
 	public ReportTools(PortfolioService portfolio, ReportRenderer renderer, ReportArchive archive,
-			java.time.Clock clock, ScClient client, TradeNormaliser trades, RealizedLedger ledger,
-			capital.scalable.agent.market.client.LogoCache logos) {
+			Clock clock, ScClient client, TradeNormaliser trades, RealizedLedger ledger,
+			LogoCache logos) {
 		this(portfolio, renderer, archive, clock, client, trades, ledger, logos, null);
 	}
 
 	public ReportTools(PortfolioService portfolio, ReportRenderer renderer, ReportArchive archive,
-			java.time.Clock clock, ScClient client, TradeNormaliser trades, RealizedLedger ledger,
-			capital.scalable.agent.market.client.LogoCache logos,
-			capital.scalable.agent.chat.service.AlertDelivery delivery) {
+			Clock clock, ScClient client, TradeNormaliser trades, RealizedLedger ledger,
+			LogoCache logos,
+			AlertDelivery delivery) {
 		this.portfolio = portfolio;
 		this.renderer = renderer;
 		this.archive = archive;
@@ -95,21 +111,21 @@ public class ReportTools {
 		ReportArchive.Kind chosen;
 		try {
 			chosen = ReportArchive.Kind.valueOf(
-					(kind == null ? "" : kind.strip()).toUpperCase(java.util.Locale.ROOT));
+					(kind == null ? "" : kind.strip()).toUpperCase(Locale.ROOT));
 		}
 		catch (IllegalArgumentException ex) {
 			return new SentReport(kind, null, 0, 0,
 					"No such report kind. Use portfolio, pnl or market.");
 		}
 		if (this.delivery == null) {
-			return new SentReport(chosen.name().toLowerCase(java.util.Locale.ROOT), null, 0, 0,
+			return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
 					"No delivery channel is configured.");
 		}
 
 		List<ReportArchive.Stored> stored = this.archive.list(chosen);
 		if (stored.isEmpty()) {
-			return new SentReport(chosen.name().toLowerCase(java.util.Locale.ROOT), null, 0, 0,
-					"No " + chosen.name().toLowerCase(java.util.Locale.ROOT)
+			return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
+					"No " + chosen.name().toLowerCase(Locale.ROOT)
 							+ " report has been built yet. Build it first, then send it.");
 		}
 
@@ -121,20 +137,20 @@ public class ReportTools {
 			try {
 				wanted = this.archive.filenameFor(chosen, LocalDate.parse(date.strip()));
 			}
-			catch (java.time.format.DateTimeParseException ex) {
-				return new SentReport(chosen.name().toLowerCase(java.util.Locale.ROOT), null, 0, 0,
+			catch (DateTimeParseException ex) {
+				return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
 						"Not a date: " + date + ". Use 2026-08-10.");
 			}
 			pick = stored.stream().filter(s -> s.name().equals(wanted)).findFirst().orElse(null);
 			if (pick == null) {
-				return new SentReport(chosen.name().toLowerCase(java.util.Locale.ROOT), null, 0, 0,
-						"No " + chosen.name().toLowerCase(java.util.Locale.ROOT)
+				return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
+						"No " + chosen.name().toLowerCase(Locale.ROOT)
 								+ " report for " + date.strip() + ".");
 			}
 		}
 
 		var result = this.delivery.deliverReport(pick.path(), "📄 <b>" + escape(pick.name()) + "</b>");
-		return new SentReport(chosen.name().toLowerCase(java.util.Locale.ROOT), pick.name(),
+		return new SentReport(chosen.name().toLowerCase(Locale.ROOT), pick.name(),
 				result.sent(), result.failed(), result.failed() > 0 ? "delivery failed" : "ok");
 	}
 
@@ -149,13 +165,13 @@ public class ReportTools {
 	 * rather than sum the priced rows and call the total today's move. This only supplies the
 	 * field it was missing.
 	 */
-	private List<capital.scalable.agent.engine.model.Holding> withCloses(
-			List<capital.scalable.agent.engine.model.Holding> holdings) {
-		List<capital.scalable.agent.engine.model.Holding> out = new java.util.ArrayList<>();
+	private List<Holding> withCloses(
+			List<Holding> holdings) {
+		List<Holding> out = new ArrayList<>();
 		for (var held : holdings) {
-			java.math.BigDecimal close = held.previousClose() == null ? quoteClose(held.isin(),
+			BigDecimal close = held.previousClose() == null ? quoteClose(held.isin(),
 					held.price()) : held.previousClose();
-			out.add(close == null ? held : new capital.scalable.agent.engine.model.Holding(
+			out.add(close == null ? held : new Holding(
 					held.isin(), held.name(), held.ticker(), held.quantity(), held.price(),
 					held.averageCost(), held.currency(), close, held.reportedValue()));
 		}
@@ -163,9 +179,9 @@ public class ReportTools {
 	}
 
 	/** One quote, reduced to the close it implies. Null on any failure — a blank cell, not a stop. */
-	private java.math.BigDecimal quoteClose(String isin, java.math.BigDecimal price) {
+	private BigDecimal quoteClose(String isin, BigDecimal price) {
 		try {
-			return new capital.scalable.agent.broker.service.Normaliser().previousCloseFromQuote(
+			return new Normaliser().previousCloseFromQuote(
 					this.client.run("broker quote", Map.of("isin", isin)), price);
 		}
 		catch (RuntimeException ex) {
@@ -181,13 +197,13 @@ public class ReportTools {
 	 * name. A name whose quote fails or says nothing is returned unchanged rather than dropped —
 	 * a missing day change is a blank cell, and losing the row would lose the price with it.
 	 */
-	private List<capital.scalable.agent.engine.model.WatchItem> withDayChange(
-			List<capital.scalable.agent.engine.model.WatchItem> watchlist) {
-		List<capital.scalable.agent.engine.model.WatchItem> out = new java.util.ArrayList<>();
+	private List<WatchItem> withDayChange(
+			List<WatchItem> watchlist) {
+		List<WatchItem> out = new ArrayList<>();
 		for (var item : watchlist) {
 			// One unquotable name must not cost the whole table.
-			java.math.BigDecimal close = quoteClose(item.isin(), item.price());
-			out.add(close == null ? item : new capital.scalable.agent.engine.model.WatchItem(
+			BigDecimal close = quoteClose(item.isin(), item.price());
+			out.add(close == null ? item : new WatchItem(
 					item.isin(), item.name(), item.ticker(), item.price(), item.currency(),
 					item.staleQuote(), close));
 		}
@@ -201,17 +217,17 @@ public class ReportTools {
 	 * logo column that fills in for half of it reads as a rendering fault rather than as a
 	 * distinction between the halves.
 	 */
-	private java.util.Map<String, String> logosFor(
-			List<capital.scalable.agent.engine.model.Verdict> holdings,
-			List<capital.scalable.agent.engine.model.WatchItem> watchlist) {
+	private Map<String, String> logosFor(
+			List<Verdict> holdings,
+			List<WatchItem> watchlist) {
 		if (this.logos == null || this.client.isOffline()) {
-			return java.util.Map.of();
+			return Map.of();
 		}
-		java.util.Map<String, String> out = new java.util.HashMap<>();
+		Map<String, String> out = new HashMap<>();
 		for (var watched : watchlist) {
 			this.logos.dataUriFor(watched.isin()).ifPresent(uri -> out.put(watched.isin(), uri));
 		}
-		for (capital.scalable.agent.engine.model.Verdict holding : holdings) {
+		for (Verdict holding : holdings) {
 			this.logos.dataUriFor(holding.isin()).ifPresent(uri -> out.put(holding.isin(), uri));
 		}
 		return out;
@@ -236,7 +252,7 @@ public class ReportTools {
 		long spent = this.client.invocationCount() - before;
 
 		LocalDate today = LocalDate.now(this.clock);
-		PnlReport pnl = PnlReport.from(today, java.time.LocalTime.now(this.clock),
+		PnlReport pnl = PnlReport.from(today, LocalTime.now(this.clock),
 				snapshot.sessionMode(), snapshot.agentMode(), report, spent);
 
 		String path = this.archive.write(ReportArchive.Kind.PNL, today, this.renderer.render(pnl))
@@ -247,7 +263,7 @@ public class ReportTools {
 		// rounds them away and this return value did not, leaving the chat backend to quote a
 		// figure in fractions of a cent.
 		return new BuiltPnl(path, report.sales().size(), report.unmatched().size(),
-				report.total().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(),
+				report.total().setScale(2, RoundingMode.HALF_UP).toPlainString(),
 				report.currency());
 	}
 
@@ -277,7 +293,7 @@ public class ReportTools {
 					+ "presented as live", required = false) String asOfNote) {
 
 		LocalDate today = LocalDate.now(this.clock);
-		MarketReport report = new MarketReport(today, java.time.LocalTime.now(this.clock), asOfNote,
+		MarketReport report = new MarketReport(today, LocalTime.now(this.clock), asOfNote,
 				indices, megaCaps, movingMarkets, watchlistNews, sentiment, upcomingEarnings);
 
 		String path = this.archive.write(ReportArchive.Kind.MARKET, today,
@@ -360,7 +376,7 @@ public class ReportTools {
 				snapshot.unrealisedPercent(),
 				snapshot.actionable(), snapshot.verdicts(), snapshot.issues(),
 				findings, findings.isEmpty(),
-				java.time.LocalTime.now(this.clock), snapshot.brokerCalls(),
+				LocalTime.now(this.clock), snapshot.brokerCalls(),
 				snapshot.dayChangeAbsolute(), snapshot.dayChangePercent(), watchlist);
 
 		String path = this.archive
@@ -378,9 +394,9 @@ public class ReportTools {
 	@McpTool(name = "list_reports",
 			description = "Every report written so far, newest first, by type.")
 	public List<StoredReport> listReports() {
-		return java.util.Arrays.stream(ReportArchive.Kind.values())
+		return Arrays.stream(ReportArchive.Kind.values())
 				.flatMap(kind -> this.archive.list(kind).stream()
-						.map(stored -> new StoredReport(kind.name().toLowerCase(java.util.Locale.ROOT),
+						.map(stored -> new StoredReport(kind.name().toLowerCase(Locale.ROOT),
 								stored.name(), stored.path().toString(),
 								stored.modified().toString())))
 				.toList();
@@ -396,7 +412,7 @@ public class ReportTools {
 		if (research == null || research.isEmpty()) {
 			return ReportFindings.none();
 		}
-		Map<String, ReportFindings.InstrumentFindings> byIsin = new java.util.LinkedHashMap<>();
+		Map<String, ReportFindings.InstrumentFindings> byIsin = new LinkedHashMap<>();
 		for (Research entry : research) {
 			if (entry == null || entry.isin() == null) {
 				continue;
@@ -421,7 +437,7 @@ public class ReportTools {
 		try {
 			return LocalDate.parse(value.strip());
 		}
-		catch (java.time.format.DateTimeParseException ex) {
+		catch (DateTimeParseException ex) {
 			return null;
 		}
 	}

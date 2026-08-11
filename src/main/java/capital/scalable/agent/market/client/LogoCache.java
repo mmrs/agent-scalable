@@ -1,14 +1,17 @@
 package capital.scalable.agent.market.client;
 
+import java.net.URI;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -103,7 +106,7 @@ public class LogoCache {
 	 */
 	private Optional<byte[]> readCapped(InputStream body) throws IOException {
 		byte[] buffer = new byte[8192];
-		java.io.ByteArrayOutputStream collected = new java.io.ByteArrayOutputStream();
+		ByteArrayOutputStream collected = new ByteArrayOutputStream();
 		int read;
 		while ((read = body.read(buffer)) != -1) {
 			collected.write(buffer, 0, read);
@@ -130,16 +133,16 @@ public class LogoCache {
 	 * <p>Embedded rather than linked so a saved report stays self-contained: it renders with no
 	 * network, and opening an old brief does not quietly fetch anything.
 	 */
-	public java.util.Optional<String> dataUriFor(String isin) {
+	public Optional<String> dataUriFor(String isin) {
 		return logoFor(isin).map(bytes -> "data:" + mimeOf(bytes) + ";base64,"
-				+ java.util.Base64.getEncoder().encodeToString(bytes));
+				+ Base64.getEncoder().encodeToString(bytes));
 	}
 
 	/** Sniffed from the content, because the CDN's declared type is not always right. */
 	static String mimeOf(byte[] bytes) {
 		byte[] png = { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
 		if (bytes.length >= png.length
-				&& java.util.Arrays.equals(bytes, 0, png.length, png, 0, png.length)) {
+				&& Arrays.equals(bytes, 0, png.length, png, 0, png.length)) {
 			return "image/png";
 		}
 		return "image/svg+xml";

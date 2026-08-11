@@ -1,5 +1,6 @@
 package capital.scalable.agent.schedule.service;
 
+import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -9,12 +10,12 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
-import capital.scalable.agent.config.AgentProperties;
-import capital.scalable.agent.config.VerdictProperties;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.VerdictProperties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,9 +35,9 @@ class MarketHoursTest {
 						LocalTime.of(7, 30), LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 								DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),
-				new AgentProperties.WatchProperties(true, new java.math.BigDecimal("5"), new java.math.BigDecimal("3")),
+				new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
 				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, false),
-				new AgentProperties.UsageProperties(java.time.Duration.ofDays(90)), java.util.List.of()));
+				new AgentProperties.UsageProperties(Duration.ofDays(90))));
 	}
 
 	private static Instant berlin(String localDateTime) {

@@ -1,12 +1,13 @@
 package capital.scalable.agent.chat.service;
 
 import java.math.BigDecimal;
-
-import capital.scalable.agent.engine.model.Action;
-import capital.scalable.agent.engine.model.Verdict;
+import java.util.Arrays;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.engine.model.Action;
+import capital.scalable.agent.engine.model.Verdict;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -93,7 +94,7 @@ class AlertTextTest {
 		for (String[] figures : new String[][] {
 				{ "0.0", "0.00", "1" }, { "99.9", "123456.78", "1000" }, { "-4.2", "-9876.54", "7" } }) {
 			assertThat(textFor(figures[0], figures[1], figures[2]))
-					.as("figures %s", java.util.Arrays.toString(figures))
+					.as("figures %s", Arrays.toString(figures))
 					.doesNotContain(figures[1].replace("-", ""))
 					.doesNotContain(" shares");
 		}

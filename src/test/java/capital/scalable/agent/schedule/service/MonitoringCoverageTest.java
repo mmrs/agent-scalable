@@ -10,12 +10,21 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
-import capital.scalable.agent.config.AgentProperties;
-import capital.scalable.agent.schedule.repository.CycleStateRepository;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.config.VerdictProperties;
+import capital.scalable.agent.engine.service.ExtremeTracker;
+import capital.scalable.agent.engine.service.RealertGate;
+import capital.scalable.agent.engine.service.StatePruner;
+import capital.scalable.agent.engine.service.VerdictEngine;
+import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.schedule.repository.AlertJournal;
+import capital.scalable.agent.schedule.repository.CycleStateRepository;
+import capital.scalable.agent.schedule.repository.InMemoryRepositories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -31,7 +40,7 @@ class MonitoringCoverageTest {
 	private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
 	private static final AgentProperties PROPERTIES = new AgentProperties(
-			new capital.scalable.agent.config.VerdictProperties(
+			new VerdictProperties(
 					new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 					new BigDecimal("0.7"), new BigDecimal("0.5"),
 					new BigDecimal("1.5"), new BigDecimal("3.0")),
@@ -42,8 +51,7 @@ class MonitoringCoverageTest {
 							DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),
 			new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
 			new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, false),
-				new AgentProperties.UsageProperties(java.time.Duration.ofDays(90)),
-			List.of());
+				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 
 	private static Instant at(String local) {
 		return LocalDateTime.parse(local).atZone(BERLIN).toInstant();
@@ -116,18 +124,18 @@ class MonitoringCoverageTest {
 		// Saturday cycles run and skip (market closed). If a skip records a completed cycle, the
 		// stored timestamp moves to Saturday and Thursday and Friday vanish — the outage this
 		// whole class exists to report becomes invisible.
-		CycleStateRepository cycles = capital.scalable.agent.schedule.repository.InMemoryRepositories.cycleState();
+		CycleStateRepository cycles = InMemoryRepositories.cycleState();
 		cycles.recordCompleted(at("2026-08-05T10:32:26"));
 		MonitorCycle cycle = new MonitorCycle(new MarketHours(PROPERTIES),
-				new capital.scalable.agent.engine.service.VerdictEngine(),
-				new capital.scalable.agent.engine.service.RealertGate(),
-				new capital.scalable.agent.engine.service.WatchBand(),
-				new capital.scalable.agent.engine.service.StatePruner(),
-				new capital.scalable.agent.engine.service.ExtremeTracker(),
-				new capital.scalable.agent.schedule.repository.AlertJournal(
-						capital.scalable.agent.schedule.repository.InMemoryRepositories.alertState()),
-				cycles, capital.scalable.agent.schedule.repository.InMemoryRepositories.extremeState(),
-				PROPERTIES);
+				new VerdictEngine(),
+				new RealertGate(),
+				new WatchBand(),
+				new StatePruner(),
+				new ExtremeTracker(),
+				new AlertJournal(
+						InMemoryRepositories.alertState()),
+				cycles, InMemoryRepositories.extremeState(),
+				PROPERTIES, InstrumentSettings.of());
 
 		// Saturday evening: the machine is back, the market is shut, cycles tick and skip.
 		cycle.run(at("2026-08-08T22:04:00"), List.of(), List.of(), v -> { }, m -> { }, false);

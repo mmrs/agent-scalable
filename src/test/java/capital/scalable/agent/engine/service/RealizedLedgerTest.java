@@ -4,12 +4,12 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-import capital.scalable.agent.engine.model.Trade;
-import capital.scalable.agent.engine.service.RealizedLedger.Report;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.engine.model.Trade;
+import capital.scalable.agent.engine.service.RealizedLedger.Report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

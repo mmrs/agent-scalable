@@ -1,10 +1,5 @@
 package capital.scalable.agent.engine;
 
-import capital.scalable.agent.engine.model.AlertKey;
-import capital.scalable.agent.engine.model.AlertState;
-import capital.scalable.agent.engine.model.Holding;
-import capital.scalable.agent.engine.model.WatchItem;
-import capital.scalable.agent.engine.service.StatePruner;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -13,11 +8,18 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import capital.scalable.agent.engine.model.AlertKey;
+import capital.scalable.agent.engine.model.AlertState;
+import capital.scalable.agent.engine.model.Holding;
+import capital.scalable.agent.engine.model.WatchItem;
+import capital.scalable.agent.engine.service.StatePruner;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -50,7 +52,7 @@ class PruneParityTest {
 		return new WatchItem(isin, isin, null, BigDecimal.ONE, "EUR", false);
 	}
 
-	private static <T> List<T> mapNode(JsonNode array, java.util.function.Function<String, T> make) {
+	private static <T> List<T> mapNode(JsonNode array, Function<String, T> make) {
 		List<T> values = new ArrayList<>();
 		array.forEach(node -> values.add(make.apply(node.asString())));
 		return values;

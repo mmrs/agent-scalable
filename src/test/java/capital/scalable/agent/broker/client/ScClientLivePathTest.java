@@ -1,8 +1,5 @@
 package capital.scalable.agent.broker.client;
 
-import capital.scalable.agent.broker.client.CommandGuard;
-import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.exception.BrokerException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,6 +12,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
+
+import capital.scalable.agent.broker.client.CommandGuard;
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.exception.BrokerException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

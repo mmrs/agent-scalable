@@ -1,14 +1,16 @@
 package capital.scalable.agent.broker.client;
 
-import capital.scalable.agent.broker.exception.BrokerException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.broker.exception.BrokerException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -171,7 +173,7 @@ class RetryPolicyTest {
 			assertThat(RetryPolicyTest.this.waits).allMatch(wait -> wait == 100L);
 		}
 
-		private void policyCatching(java.util.function.Supplier<Object> call) {
+		private void policyCatching(Supplier<Object> call) {
 			try {
 				policy().execute(call);
 			}

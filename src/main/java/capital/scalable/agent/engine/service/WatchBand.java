@@ -1,12 +1,14 @@
 package capital.scalable.agent.engine.service;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+
 import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
 import capital.scalable.agent.engine.model.Decimals;
 import capital.scalable.agent.engine.model.WatchItem;
-import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
 
 import org.springframework.stereotype.Service;
 
@@ -56,7 +58,7 @@ public class WatchBand {
 	 * @param seed when true, establish anchors without reporting any move
 	 */
 	public Outcome evaluate(List<WatchItem> watchlist, AlertState state,
-			java.util.function.Function<String, Band> bandFor, Boolean seed) {
+			Function<String, Band> bandFor, Boolean seed) {
 		boolean seeding = (seed == null) ? state.isFresh() : seed;
 		List<Move> moves = new ArrayList<>();
 

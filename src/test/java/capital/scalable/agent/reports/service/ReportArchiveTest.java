@@ -1,19 +1,21 @@
 package capital.scalable.agent.reports.service;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
-import capital.scalable.agent.config.AgentProperties;
-import capital.scalable.agent.config.VerdictProperties;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.VerdictProperties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,9 +39,9 @@ class ReportArchiveTest {
 				new AgentProperties.MonitorProperties(Duration.ofMinutes(1), Duration.ofDays(90)),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
 						LocalTime.of(7, 30), LocalTime.of(23, 0), List.of()),
-				new AgentProperties.WatchProperties(true, new java.math.BigDecimal("5"), new java.math.BigDecimal("3")),
+				new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
 				new AgentProperties.ReportProperties(root.toString(), PORTFOLIO, PNL, MARKET, 2, false),
-				new AgentProperties.UsageProperties(Duration.ofDays(90)), java.util.List.of());
+				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 		return new ReportArchive(properties, root);
 	}
 
@@ -106,7 +108,7 @@ class ReportArchiveTest {
 		ReportArchive archive = archive(root);
 		Path older = archive.write(ReportArchive.Kind.PORTFOLIO, LocalDate.of(2026, 8, 1), "<html/>");
 		Files.setLastModifiedTime(older,
-				java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60_000));
+				FileTime.fromMillis(System.currentTimeMillis() - 60_000));
 		archive.write(ReportArchive.Kind.PORTFOLIO, LocalDate.of(2026, 8, 9), "<html/>");
 
 		// list() returns newest first, which is the property the archive actually guarantees.

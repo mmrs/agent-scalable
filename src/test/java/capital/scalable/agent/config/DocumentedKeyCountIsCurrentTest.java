@@ -1,6 +1,8 @@
 package capital.scalable.agent.config;
 
+import java.util.Locale;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Matcher;
@@ -102,14 +104,14 @@ class DocumentedKeyCountIsCurrentTest {
 								.matcher(Files.readString(p)).results();
 					}
 					catch (IOException ex) {
-						throw new java.io.UncheckedIOException(ex);
+						throw new UncheckedIOException(ex);
 					}
 				})
 				.map(m -> m.group(1)).distinct().count();
 
 		Matcher documented = Pattern.compile("(\\w+) MCP tools").matcher(Files.readString(DOC));
 		assertThat(documented.find()).as("the doc must state a tool count").isTrue();
-		assertThat(documented.group(1).toLowerCase(java.util.Locale.ROOT))
+		assertThat(documented.group(1).toLowerCase(Locale.ROOT))
 				.as("docs/java-server.md says %s MCP tools; %s are declared",
 						documented.group(1), declared)
 				.isEqualTo(numberWord(declared));

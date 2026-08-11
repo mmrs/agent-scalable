@@ -2,13 +2,18 @@ package capital.scalable.agent.broker.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 
 import tools.jackson.databind.JsonNode;
 
@@ -85,13 +90,13 @@ public class TradeNormaliser {
 		return fetchPages(flags -> client.run("broker transactions", flags), client.isOffline());
 	}
 
-	List<Trade> fetchPages(java.util.function.Function<Map<String, Object>, JsonNode> source,
+	List<Trade> fetchPages(Function<Map<String, Object>, JsonNode> source,
 			boolean offline) {
 		List<Extracted> all = new ArrayList<>();
-		java.util.Set<String> seen = new java.util.HashSet<>();
+		Set<String> seen = new HashSet<>();
 		String cursor = null;
 		for (int page = 0; page < MAX_PAGES; page++) {
-			Map<String, Object> flags = new java.util.LinkedHashMap<>();
+			Map<String, Object> flags = new LinkedHashMap<>();
 			flags.put("page_size", PAGE_SIZE);
 			if (cursor != null) {
 				flags.put("cursor", cursor);
@@ -120,7 +125,7 @@ public class TradeNormaliser {
 	}
 
 	/** A trade plus the two fields that only matter for ordering it. */
-	private record Extracted(Trade trade, java.time.LocalDateTime at, String txId) {
+	private record Extracted(Trade trade, LocalDateTime at, String txId) {
 	}
 
 	private static List<Extracted> extract(JsonNode raw) {
@@ -169,7 +174,7 @@ public class TradeNormaliser {
 				.toList();
 	}
 
-	private static java.time.LocalDateTime timestampOf(String value, LocalDate when) {
+	private static LocalDateTime timestampOf(String value, LocalDate when) {
 		// Local, not instant: `when` is the record's own local date, and sorting by instant
 		// while pairing by local date can invert a cross-day pair (a buy at 23:00-05:00 sorts
 		// after a date-only sell dated the next day). One clock for both keeps FIFO coherent.
@@ -181,7 +186,7 @@ public class TradeNormaliser {
 				// Fall through to the zone-less spelling.
 			}
 			try {
-				return java.time.LocalDateTime.parse(value);
+				return LocalDateTime.parse(value);
 			}
 			catch (DateTimeParseException ex) {
 				// Date-only spellings fall through to midnight below.

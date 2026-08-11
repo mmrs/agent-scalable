@@ -1,11 +1,12 @@
 package capital.scalable.agent.broker.client;
 
-import capital.scalable.agent.broker.exception.BrokerException;
 import java.util.List;
 import java.util.Locale;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import capital.scalable.agent.broker.exception.BrokerException;
 
 /**
  * Turns one {@code sc} response into data or into the right failure.

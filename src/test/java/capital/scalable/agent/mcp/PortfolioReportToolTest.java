@@ -2,6 +2,8 @@ package capital.scalable.agent.mcp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,13 +57,13 @@ class PortfolioReportToolTest extends capital.scalable.agent.BaseIT {
 		// The research arrives from a model following a skill instruction, and an instruction is not
 		// a limit. The previous system had this same setting with nothing enforcing it, so the
 		// number in configuration and the number in the brief were unrelated.
-		java.util.List<ReportTools.Headline> five = java.util.stream.IntStream.rangeClosed(1, 5)
+		List<ReportTools.Headline> five = IntStream.rangeClosed(1, 5)
 				.mapToObj(i -> new ReportTools.Headline("Headline number " + i, "Reuters",
 						"https://example.invalid/" + i))
 				.toList();
 
 		String html = Files.readString(Path.of(this.tools.buildPortfolioReport(
-				java.util.List.of(new ReportTools.Research("US0378331005", five, null))).path()));
+				List.of(new ReportTools.Research("US0378331005", five, null))).path()));
 
 		assertThat(html).contains("Headline number 1").contains("Headline number 2");
 		assertThat(html).doesNotContain("Headline number 3").doesNotContain("Headline number 5");

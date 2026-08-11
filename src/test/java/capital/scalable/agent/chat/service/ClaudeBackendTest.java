@@ -1,15 +1,20 @@
 package capital.scalable.agent.chat.service;
 
+import java.time.ZoneOffset;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
-
-import capital.scalable.agent.config.ChatProperties;
-import capital.scalable.agent.usage.UsageRecorder;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.config.ChatProperties;
+import capital.scalable.agent.usage.UsageRecorder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -102,11 +107,11 @@ class ClaudeBackendTest {
 				{"result":"fine, thanks","usage":{"input_tokens":9600,"output_tokens":2540,\
 				"cache_read_input_tokens":1200,"cache_creation_input_tokens":300},\
 				"total_cost_usd":0.0125}""");
-		// Fixed, not systemUTC: the recorder stamps the UTC day while LocalDate.now() reads the
+		// Fixed, not systemUTC: the recorder stamps the ZoneOffset.UTC day while LocalDate.now() reads the
 		// machine's zone, so between midnight and 02:00 Berlin the two named different days and
 		// this test failed on real spend that was recorded perfectly well.
-		Clock clock = Clock.fixed(java.time.Instant.parse("2026-06-15T12:00:00Z"),
-				java.time.ZoneOffset.UTC);
+		Clock clock = Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"),
+				ZoneOffset.UTC);
 		UsageRecorder recorder = UsageRecorder.inMemory(clock);
 
 		AnswerBackend.Answer answer = new ClaudeBackend(
@@ -115,7 +120,7 @@ class ClaudeBackendTest {
 
 		assertThat(answer.text()).isEqualTo("fine, thanks");
 
-		UsageRecorder.Spend spend = recorder.spendFor(java.time.LocalDate.now(clock));
+		UsageRecorder.Spend spend = recorder.spendFor(LocalDate.now(clock));
 		assertThat(spend.tokensIn()).isEqualTo(9_600);
 		assertThat(spend.tokensOut()).isEqualTo(2_540);
 		assertThat(spend.cacheReadTokens()).isEqualTo(1_200);
@@ -127,29 +132,29 @@ class ClaudeBackendTest {
 	@DisplayName("an envelope with no accounting still counts the call")
 	void unpricedAnswerStillCounts() {
 		Path fake = fakeClaude("{\"result\":\"fine, thanks\"}");
-		Clock clock = Clock.fixed(java.time.Instant.parse("2026-06-15T12:00:00Z"),
-				java.time.ZoneOffset.UTC);
+		Clock clock = Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"),
+				ZoneOffset.UTC);
 		UsageRecorder recorder = UsageRecorder.inMemory(clock);
 
 		new ClaudeBackend(properties(true, List.of(), fake.toString()), Path.of("."), recorder)
 				.answer("how am I doing?");
 
-		assertThat(recorder.countFor(java.time.LocalDate.now(clock), UsageRecorder.Kind.API))
+		assertThat(recorder.countFor(LocalDate.now(clock), UsageRecorder.Kind.API))
 				.isEqualTo(1);
-		assertThat(recorder.spendFor(java.time.LocalDate.now(clock)).isEmpty()).isTrue();
+		assertThat(recorder.spendFor(LocalDate.now(clock)).isEmpty()).isTrue();
 	}
 
 	/** A stand-in for the CLI that prints one fixed envelope and exits. */
 	private static Path fakeClaude(String envelope) {
 		try {
-			Path script = java.nio.file.Files.createTempFile("fake-claude-", ".sh");
-			java.nio.file.Files.writeString(script,
+			Path script = Files.createTempFile("fake-claude-", ".sh");
+			Files.writeString(script,
 					"#!/bin/bash\ncat <<'ENVELOPE'\n" + envelope + "\nENVELOPE\n");
 			script.toFile().setExecutable(true);
 			script.toFile().deleteOnExit();
 			return script;
 		}
-		catch (java.io.IOException ex) {
+		catch (IOException ex) {
 			throw new IllegalStateException(ex);
 		}
 	}

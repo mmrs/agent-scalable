@@ -1,7 +1,14 @@
 package capital.scalable.agent.reports;
 
+import java.time.LocalTime;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.Normaliser;
@@ -9,11 +16,6 @@ import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.portfolio.PortfolioService;
 import capital.scalable.agent.reports.model.ReportFindings;
 import capital.scalable.agent.reports.service.PortfolioReport;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -220,10 +222,10 @@ class DayChangeTest {
 	void theBriefStatesTheAbsence() {
 		// An omitted row reads as "nothing to report today". A dash reads as "not reported",
 		// which is what is true.
-		PortfolioReport report = new PortfolioReport(java.time.LocalDate.of(2026, 8, 9), "EUR",
+		PortfolioReport report = new PortfolioReport(LocalDate.of(2026, 8, 9), "EUR",
 				SessionMode.READ_ONLY, "MONITOR", new BigDecimal("1000"), new BigDecimal("10"),
 				new BigDecimal("100"), new BigDecimal("11.1"), List.of(), List.of(), List.of(),
-				ReportFindings.none(), true, java.time.LocalTime.NOON, 4, null, null, List.of());
+				ReportFindings.none(), true, LocalTime.NOON, 4, null, null, List.of());
 
 		assertThat(report.hasDayChange()).isFalse();
 	}

@@ -1,14 +1,14 @@
 package capital.scalable.agent.safety;
 
-import capital.scalable.agent.config.ConfigWriteGuard;
-import capital.scalable.agent.config.ConfigWriteGuard.ProtectedSettingException;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import capital.scalable.agent.config.ConfigWriteGuard.ProtectedSettingException;
+import capital.scalable.agent.config.ConfigWriteGuard;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;

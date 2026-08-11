@@ -1,0 +1,177 @@
+package capital.scalable.agent.config.service;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+
+import lombok.extern.slf4j.Slf4j;
+
+import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.config.entity.InstrumentEntity;
+import capital.scalable.agent.config.repository.InstrumentRepository;
+
+import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
+
+/**
+ * The instrument table as the engine sees it, held in memory and refreshed on a TTL.
+ *
+ * <p>Two properties matter more than the lookup itself.
+ *
+ * <p><b>The swap is atomic.</b> A monitor cycle reads this while a change may be arriving; it gets the
+ * table as it was before or as it is after, never a half-applied edit in which one holding is muted and
+ * its threshold is not.
+ *
+ * <p><b>A failure keeps the last good table.</b> An unreadable store leaves the previous read in place
+ * and says so, rather than serving an empty table — which would un-mute everything the moment the
+ * database wobbled, and look exactly like alerts working again.
+ */
+@Slf4j
+public class InstrumentTableService implements InstrumentSettings {
+
+	private final InstrumentRepository instruments;
+
+	private final Clock clock;
+
+	private final Duration ttl;
+
+	private final AtomicReference<Map<String, AgentProperties.InstrumentProperties>> table =
+			new AtomicReference<>(Map.of());
+
+	/**
+	 * Every ISIN the store holds a row for, expired ones included.
+	 *
+	 * <p>Separate from the table because {@link #observe} must not keep re-inserting a row it cannot
+	 * see: an expired row is filtered out of the table, so membership there would read as "unknown"
+	 * and attempt an insert every cycle, forever.
+	 */
+	private final AtomicReference<Set<String>> stored = new AtomicReference<>(Set.of());
+
+	private volatile Instant refreshedAt = Instant.EPOCH;
+
+	public InstrumentTableService(InstrumentRepository instruments, Clock clock, Duration ttl) {
+		this.instruments = instruments;
+		this.clock = clock;
+		this.ttl = ttl;
+		refresh();
+	}
+
+	/** Never null: an instrument nobody has configured still has defaults. */
+	@Override
+	public AgentProperties.InstrumentProperties forIsin(String isin) {
+		// An empty table is always stale. On a fresh database the seeding migration may not have run
+		// when this bean was built, and waiting out the TTL would mean a window with no mutes in force
+		// and no symbols — self-healing on the next lookup instead.
+		if (this.table.get().isEmpty()
+				|| Duration.between(this.refreshedAt, Instant.now(this.clock)).compareTo(this.ttl) >= 0) {
+			refresh();
+		}
+		AgentProperties.InstrumentProperties found = this.table.get().get(key(isin));
+		return Objects.isNull(found) ? AgentProperties.InstrumentProperties.none(isin) : found;
+	}
+
+	/**
+	 * Record an ISIN the table does not cover, once.
+	 *
+	 * <p>"Covered" is membership of the ISIN set already in memory, so the common case costs one lookup
+	 * per name and no database traffic — this runs on every snapshot, once a minute.
+	 *
+	 * <p>A failure is logged and swallowed. Discovery is bookkeeping; letting it propagate would cost
+	 * the snapshot its verdicts, and a monitor that stops judging positions because it could not write
+	 * a note is much the worse failure.
+	 */
+	@Override
+	public void observe(Collection<String> isins) {
+		if (CollectionUtils.isEmpty(isins)) {
+			return;
+		}
+
+		Set<String> known = this.stored.get();
+		List<String> unknown = new ArrayList<>();
+		for (String isin : isins) {
+			if (StringUtils.hasText(isin) && !known.contains(key(isin))
+					&& !unknown.contains(isin)) {
+				unknown.add(isin);
+			}
+		}
+		if (unknown.isEmpty()) {
+			return;
+		}
+
+		try {
+			List<String> recorded = new ArrayList<>();
+			for (String isin : unknown) {
+				if (this.instruments.insertIfAbsent(InstrumentEntity.discovered(isin))) {
+					recorded.add(isin);
+				}
+			}
+			if (!recorded.isEmpty()) {
+				// Said out loud: these are names on the account with no market-data symbol, so
+				// earnings and news skip them until one is set.
+				log.info("Instruments on the account with no table entry, recorded with no "
+						+ "market-data symbol: {}", recorded);
+				refresh();
+			}
+		}
+		catch (RuntimeException ex) {
+			log.warn("could not record newly seen instruments {}: {}", unknown, ex.toString());
+		}
+	}
+
+	/** Re-read and swap. Called on the TTL, and directly by a write that wants to be visible now. */
+	public final void refresh() {
+		Map<String, AgentProperties.InstrumentProperties> next = new HashMap<>();
+		Set<String> present = new HashSet<>();
+		Instant now = Instant.now(this.clock);
+		try {
+			for (InstrumentEntity row : this.instruments.all()) {
+				present.add(key(row.isin()));
+				// An expired row is ignored rather than applied, and deliberately not deleted: the
+				// history is the record of why the mute existed, and outlives the mute.
+				if (row.isActive(now)) {
+					next.put(key(row.isin()), propertiesOf(row));
+				}
+			}
+		}
+		catch (RuntimeException ex) {
+			// Named, not swallowed. A silent fallback is indistinguishable from a store that is
+			// simply empty, and the two call for opposite responses.
+			log.warn("instrument table unreadable, keeping the previous one ({} entries): {}",
+					this.table.get().size(), ex.toString());
+			this.refreshedAt = now;
+			return;
+		}
+		this.table.set(Map.copyOf(next));
+		this.stored.set(Set.copyOf(present));
+		this.refreshedAt = now;
+	}
+
+	/** How many instruments the table currently serves. Zero is worth noticing, hence public. */
+	public int size() {
+		return this.table.get().size();
+	}
+
+	private static AgentProperties.InstrumentProperties propertiesOf(InstrumentEntity row) {
+		return new AgentProperties.InstrumentProperties(row.isin(), row.name(), row.financeSymbol(),
+				row.muted(), row.note(), row.verdictSellProfitPct(), row.verdictBuyDipPct());
+	}
+
+	/**
+	 * Keys compare without case, as the tracked lookup always did — the broker and the table disagree
+	 * on case for some ISINs, and a case-sensitive map would serve defaults for a name that is muted.
+	 */
+	private static String key(String isin) {
+		return StringUtils.hasText(isin) ? isin.strip().toUpperCase(Locale.ROOT) : "";
+	}
+}

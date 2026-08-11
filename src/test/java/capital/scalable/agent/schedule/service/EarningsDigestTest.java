@@ -6,21 +6,23 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.EarningsProperties;
+import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.market.exception.MarketDataException;
 import capital.scalable.agent.portfolio.PortfolioService;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,7 +36,7 @@ class EarningsDigestTest {
 
 		private final Map<String, LocalDate> reporting;
 
-		private final Map<String, BigDecimal> quotes = new java.util.HashMap<>();
+		private final Map<String, BigDecimal> quotes = new HashMap<>();
 
 		private final List<String> quoted = new ArrayList<>();
 
@@ -77,7 +79,7 @@ class EarningsDigestTest {
 		private final Snapshot snapshot;
 
 		ScriptedPortfolio(List<Holding> holdings, List<WatchItem> watchlist) {
-			super(null, null, null, null, null, "EUR");
+			super(null, null, null, null, null, null, "EUR");
 			this.snapshot = new Snapshot(SessionMode.READ_ONLY, "offline", "EUR", List.of(),
 					holdings, watchlist, List.of(), null, null, 0);
 		}
@@ -95,11 +97,9 @@ class EarningsDigestTest {
 				new BigDecimal(threshold), watchlist, portfolioPnl);
 	}
 
-	private static AgentProperties properties(AgentProperties.InstrumentProperties... instruments) {
-		return new AgentProperties(null, null,
-				new AgentProperties.MarketHoursProperties("Europe/Berlin", LocalTime.of(7, 30),
-						LocalTime.of(23, 0), List.of(DayOfWeek.MONDAY)),
-				null, null, null, List.of(instruments));
+	private static InstrumentSettings properties(
+			AgentProperties.InstrumentProperties... instruments) {
+		return InstrumentSettings.of(instruments);
 	}
 
 	private static Holding holding(String isin, String ticker, String price, String previousClose,

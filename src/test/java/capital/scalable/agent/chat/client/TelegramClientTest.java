@@ -1,5 +1,7 @@
 package capital.scalable.agent.chat.client;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.time.Duration;
 
 import org.junit.jupiter.api.DisplayName;
@@ -32,8 +34,8 @@ class TelegramClientTest {
 	}
 
 	private static String stackTraceOf(Throwable throwable) {
-		java.io.StringWriter writer = new java.io.StringWriter();
-		throwable.printStackTrace(new java.io.PrintWriter(writer));
+		StringWriter writer = new StringWriter();
+		throwable.printStackTrace(new PrintWriter(writer));
 		return writer.toString();
 	}
 

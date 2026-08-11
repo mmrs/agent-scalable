@@ -1,5 +1,10 @@
 package capital.scalable.agent;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.Set;
+import java.util.regex.Pattern;
+
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -36,12 +41,12 @@ class ThresholdsAreNeverHardcodedTest {
 	 * A tunable is a number. An enum case such as {@code Toward.GAIN_FROM_SELL} is a name, not a
 	 * value, and flagging it would push the rule towards being suppressed rather than obeyed.
 	 */
-	private static final java.util.Set<String> NUMERIC_TYPES = java.util.Set.of(
-			java.math.BigDecimal.class.getName(), java.math.BigInteger.class.getName(),
+	private static final Set<String> NUMERIC_TYPES = Set.of(
+			BigDecimal.class.getName(), BigInteger.class.getName(),
 			Integer.class.getName(), Long.class.getName(), Double.class.getName(),
 			Float.class.getName(), "int", "long", "double", "float", "short");
 
-	private static final java.util.regex.Pattern TUNABLE_NAME = java.util.regex.Pattern.compile(
+	private static final Pattern TUNABLE_NAME = Pattern.compile(
 			"(?i).*(threshold|cooldown|interval|retention|percent|pct|min_?abs|sell_?profit"
 					+ "|buy_?dip|realert|refire|escalate|max_?age|limit|gain|dip).*");
 

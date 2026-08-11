@@ -1,12 +1,15 @@
 package capital.scalable.agent.chat.client;
 
-import capital.scalable.agent.chat.client.TelegramClient;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.chat.client.TelegramClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,7 +27,7 @@ class TelegramHtmlChunkingTest {
 
 	/** Every opening tag in a piece is closed within that same piece. */
 	private static void assertBalanced(String piece) {
-		java.util.Deque<String> open = new java.util.ArrayDeque<>();
+		Deque<String> open = new ArrayDeque<>();
 		Matcher matcher = TAG.matcher(piece);
 		while (matcher.find()) {
 			if (matcher.group(1).isEmpty()) {

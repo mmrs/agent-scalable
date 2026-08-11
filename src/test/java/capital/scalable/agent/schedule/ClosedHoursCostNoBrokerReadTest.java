@@ -9,19 +9,25 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
 import capital.scalable.agent.chat.service.AlertDelivery;
 import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.config.VerdictProperties;
+import capital.scalable.agent.engine.service.ExtremeTracker;
+import capital.scalable.agent.engine.service.RealertGate;
+import capital.scalable.agent.engine.service.StatePruner;
 import capital.scalable.agent.engine.service.VerdictEngine;
+import capital.scalable.agent.engine.service.WatchBand;
 import capital.scalable.agent.portfolio.PortfolioService;
 import capital.scalable.agent.schedule.model.Announcement;
+import capital.scalable.agent.schedule.repository.AlertJournal;
+import capital.scalable.agent.schedule.repository.InMemoryRepositories;
 import capital.scalable.agent.schedule.service.MarketHours;
 import capital.scalable.agent.schedule.service.MonitorCycle;
 import capital.scalable.agent.schedule.service.MonitorSchedule;
-import capital.scalable.agent.schedule.repository.AlertJournal;
-import capital.scalable.agent.schedule.repository.InMemoryRepositories;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -39,7 +45,7 @@ class ClosedHoursCostNoBrokerReadTest {
 	private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
 	private static final AgentProperties PROPERTIES = new AgentProperties(
-			new capital.scalable.agent.config.VerdictProperties(new BigDecimal("7.0"),
+			new VerdictProperties(new BigDecimal("7.0"),
 					new BigDecimal("-10.0"), null, new BigDecimal("0.7"), new BigDecimal("0.5"),
 					new BigDecimal("1.5"), new BigDecimal("3.0")),
 			new AgentProperties.MonitorProperties(Duration.ofMinutes(1), Duration.ofDays(90)),
@@ -49,13 +55,13 @@ class ClosedHoursCostNoBrokerReadTest {
 							DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),
 			new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
 			new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, false),
-			new AgentProperties.UsageProperties(Duration.ofDays(90)), List.of());
+			new AgentProperties.UsageProperties(Duration.ofDays(90)));
 
 	/** Fails the test the moment anything asks it for a snapshot. */
 	private static final class UntouchablePortfolio extends PortfolioService {
 
 		private UntouchablePortfolio() {
-			super(null, null, null, null, null, "EUR");
+			super(null, null, null, null, null, null, "EUR");
 		}
 
 		@Override
@@ -79,13 +85,13 @@ class ClosedHoursCostNoBrokerReadTest {
 
 	private static MonitorSchedule scheduleAt(ZonedDateTime now) {
 		MonitorCycle cycle = new MonitorCycle(new MarketHours(PROPERTIES), new VerdictEngine(),
-				new capital.scalable.agent.engine.service.RealertGate(),
-				new capital.scalable.agent.engine.service.WatchBand(),
-				new capital.scalable.agent.engine.service.StatePruner(),
-				new capital.scalable.agent.engine.service.ExtremeTracker(),
+				new RealertGate(),
+				new WatchBand(),
+				new StatePruner(),
+				new ExtremeTracker(),
 				new AlertJournal(InMemoryRepositories.alertState()),
 				InMemoryRepositories.cycleState(), InMemoryRepositories.extremeState(),
-				PROPERTIES);
+				PROPERTIES, InstrumentSettings.of());
 		return new MonitorSchedule(cycle, new UntouchablePortfolio(), new UntouchableDelivery(),
 				Clock.fixed(now.toInstant(), BERLIN));
 	}

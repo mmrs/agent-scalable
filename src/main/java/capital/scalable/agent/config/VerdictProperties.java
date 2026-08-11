@@ -1,8 +1,7 @@
 package capital.scalable.agent.config;
 
-import java.math.BigDecimal;
-
 import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
 
 /**
  * The thresholds that decide SELL, BUY and HOLD.

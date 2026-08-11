@@ -1,9 +1,11 @@
 package capital.scalable.agent.schedule;
 
-import capital.scalable.agent.schedule.service.MonitorCycle;
-import capital.scalable.agent.schedule.service.MonitorSchedule;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.mcp.PortfolioTools;
+import capital.scalable.agent.schedule.service.MonitorCycle;
+import capital.scalable.agent.schedule.service.MonitorSchedule;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -70,7 +72,7 @@ class MonitorScheduleIntegrationTest {
 	void monitoringIsOptOut() {
 		// The bean is conditional, so a context without it still serves tools and reports.
 		assertThat(this.context.getBeansOfType(MonitorSchedule.class)).isNotEmpty();
-		assertThat(this.context.getBean(capital.scalable.agent.mcp.PortfolioTools.class))
+		assertThat(this.context.getBean(PortfolioTools.class))
 				.isNotNull();
 	}
 }

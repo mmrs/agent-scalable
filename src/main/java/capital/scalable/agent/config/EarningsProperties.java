@@ -1,11 +1,12 @@
 package capital.scalable.agent.config;
 
-import java.time.DayOfWeek;
-import java.time.LocalTime;
-import java.util.List;
-
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.LocalTime;
+import java.util.List;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -59,11 +60,11 @@ public record EarningsProperties(
 		 * above are matched by a tick. Anything coarser than a minute would miss them.
 		 */
 		@NotNull(message = "agent.earnings.tick is required")
-		java.time.Duration tick,
+		Duration tick,
 
 		/** Only card a last-day move whose magnitude reaches this. Zero cards every reporter. */
 		@NotNull(message = "agent.earnings.move-alert-pct is required")
-		java.math.BigDecimal moveAlertPct,
+		BigDecimal moveAlertPct,
 
 		/** Include watchlist names, not only held ones. */
 		@NotNull(message = "agent.earnings.watchlist is required")

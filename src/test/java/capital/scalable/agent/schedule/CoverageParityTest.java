@@ -13,13 +13,14 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
-import capital.scalable.agent.config.AgentProperties;
-import capital.scalable.agent.schedule.service.MarketHours;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.VerdictProperties;
+import capital.scalable.agent.schedule.service.MarketHours;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,7 +50,7 @@ class CoverageParityTest {
 
 	private static MarketHours marketHoursWith(Duration interval) {
 		return new MarketHours(new AgentProperties(
-				new capital.scalable.agent.config.VerdictProperties(
+				new VerdictProperties(
 						new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 						new BigDecimal("0.7"), new BigDecimal("0.5"),
 						new BigDecimal("1.5"), new BigDecimal("3.0")),
@@ -60,8 +61,7 @@ class CoverageParityTest {
 								DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),
 				new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
 				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, false),
-				new AgentProperties.UsageProperties(java.time.Duration.ofDays(90)),
-				List.of()));
+				new AgentProperties.UsageProperties(Duration.ofDays(90))));
 	}
 
 	@Test

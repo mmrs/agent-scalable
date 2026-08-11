@@ -1,15 +1,19 @@
 package capital.scalable.agent.schedule.service;
 
 import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
-
-import capital.scalable.agent.chat.service.AlertDelivery;
-import capital.scalable.agent.portfolio.PortfolioService;
-import capital.scalable.agent.schedule.model.Announcement;
-import capital.scalable.agent.schedule.exception.StoreUnavailableException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
+import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.reports.service.AlertArchive;
+import capital.scalable.agent.schedule.exception.StoreUnavailableException;
+import capital.scalable.agent.schedule.model.Announcement;
 
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -39,9 +43,9 @@ public class MonitorSchedule {
 	private final MonitorHealth health = new MonitorHealth();
 
 	/** Optional: absent in tests that do not care about the journal, and in fixture runs. */
-	private capital.scalable.agent.reports.service.AlertArchive journal;
+	private AlertArchive journal;
 
-	public void setJournal(capital.scalable.agent.reports.service.AlertArchive journal) {
+	public void setJournal(AlertArchive journal) {
 		this.journal = journal;
 	}
 
@@ -88,11 +92,11 @@ public class MonitorSchedule {
 	 * agent takes an exclusive lock on both of its entry points for the same reason.
 	 */
 	/** Written after delivery, so a journal failure can never cost an alert. */
-	private void writeJournal(List<capital.scalable.agent.schedule.model.Announcement> announcements,
-			List<capital.scalable.agent.engine.service.WatchBand.Move> moves,
+	private void writeJournal(List<Announcement> announcements,
+			List<WatchBand.Move> moves,
 			PortfolioService.Snapshot snapshot, long missed) {
 		if (this.journal != null) {
-			this.journal.append(java.time.LocalDateTime.now(this.clock), announcements, moves,
+			this.journal.append(LocalDateTime.now(this.clock), announcements, moves,
 					snapshot.currency(), String.valueOf(snapshot.sessionMode()), gapNote(missed));
 		}
 	}
@@ -126,8 +130,8 @@ public class MonitorSchedule {
 		// Collected across both callbacks and written once. The cycle announces verdicts and
 		// watchlist moves through separate consumers, and journalling from each produced two
 		// timestamped sections for a single cycle — which reads back as two events.
-		List<capital.scalable.agent.schedule.model.Announcement> announced = new java.util.ArrayList<>();
-		List<capital.scalable.agent.engine.service.WatchBand.Move> moved = new java.util.ArrayList<>();
+		List<Announcement> announced = new ArrayList<>();
+		List<WatchBand.Move> moved = new ArrayList<>();
 
 		MonitorCycle.Outcome outcome = this.cycle.run(this.clock.instant(), snapshot.holdings(),
 				snapshot.watchlist(),

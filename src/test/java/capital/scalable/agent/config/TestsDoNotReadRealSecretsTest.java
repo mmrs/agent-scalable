@@ -1,9 +1,10 @@
 package capital.scalable.agent.config;
 
-import capital.scalable.agent.chat.service.PollerSupervisor;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.chat.service.PollerSupervisor;
+
 import org.springframework.beans.factory.annotation.Value;
 
 import static org.assertj.core.api.Assertions.assertThat;

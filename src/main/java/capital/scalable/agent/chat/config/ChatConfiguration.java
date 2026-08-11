@@ -3,11 +3,16 @@ package capital.scalable.agent.chat.config;
 import java.nio.file.Path;
 import java.time.Clock;
 
+import lombok.extern.slf4j.Slf4j;
+
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.SessionModeDetector;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.exception.BackendException;
+import capital.scalable.agent.chat.repository.ChatOffsetRepository;
+import capital.scalable.agent.chat.repository.InMemoryChatOffset;
+import capital.scalable.agent.chat.repository.MongoChatOffsetRepository;
 import capital.scalable.agent.chat.service.AnswerBackend;
 import capital.scalable.agent.chat.service.ChatAudit;
 import capital.scalable.agent.chat.service.ChatAuthorisation;
@@ -16,12 +21,7 @@ import capital.scalable.agent.chat.service.ClaudeBackend;
 import capital.scalable.agent.chat.service.PollerSupervisor;
 import capital.scalable.agent.chat.service.ReplyExpiry;
 import capital.scalable.agent.config.ChatProperties;
-import capital.scalable.agent.chat.repository.ChatOffsetRepository;
-import capital.scalable.agent.chat.repository.InMemoryChatOffset;
-import capital.scalable.agent.chat.repository.MongoChatOffsetRepository;
 import capital.scalable.agent.usage.UsageRecorder;
-
-import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;

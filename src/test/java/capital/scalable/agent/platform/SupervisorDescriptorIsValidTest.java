@@ -1,12 +1,12 @@
 package capital.scalable.agent.platform;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.junit.jupiter.api.DisplayName;
@@ -68,7 +68,7 @@ class SupervisorDescriptorIsValidTest {
 		factory.setValidating(false);
 		factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
 		var document = factory.newDocumentBuilder()
-				.parse(new java.io.ByteArrayInputStream(plist.getBytes(StandardCharsets.UTF_8)));
+				.parse(new ByteArrayInputStream(plist.getBytes(StandardCharsets.UTF_8)));
 
 		assertThat(document.getDocumentElement().getNodeName()).isEqualTo("plist");
 	}

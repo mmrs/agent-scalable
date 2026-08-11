@@ -1,18 +1,20 @@
 package capital.scalable.agent.mcp;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+import lombok.RequiredArgsConstructor;
+
 import capital.scalable.agent.chat.service.AlertDelivery;
-import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.EarningsProperties;
+import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.market.exception.MarketDataException;
 import capital.scalable.agent.portfolio.PortfolioService;
 import capital.scalable.agent.schedule.service.EarningsDigest;
-
-import lombok.RequiredArgsConstructor;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -41,14 +43,14 @@ public class EarningsTools {
 
 	private final Clock clock;
 
-	private final AgentProperties properties;
+	private final InstrumentSettings instruments;
 
 	private final EarningsDigest digest;
 
 	private final AlertDelivery delivery;
 
 	/** Bound separately from AgentProperties, and read here for the one flag: watchlist coverage. */
-	private final capital.scalable.agent.config.EarningsProperties earnings;
+	private final EarningsProperties earnings;
 
 	/**
 	 * @param reported false means scheduled but not yet out
@@ -91,7 +93,7 @@ public class EarningsTools {
 		// only GoPro for a day on which a watchlist name was also reporting, and nothing in the
 		// answer said a whole half of the list had not been looked at.
 		var snapshot = this.portfolio.snapshot();
-		java.util.List<Named> candidates = new ArrayList<>();
+		List<Named> candidates = new ArrayList<>();
 		for (var verdict : snapshot.verdicts()) {
 			candidates.add(new Named(verdict.isin(), verdict.name(), verdict.ticker()));
 		}
@@ -105,7 +107,7 @@ public class EarningsTools {
 		for (Named verdict : candidates) {
 			// The configured symbol wins over the broker ticker, which is absent for most
 			// holdings — without this the calendar would silently return nothing at all.
-			String symbol = this.properties.instrumentFor(verdict.isin()).symbolOr(verdict.ticker());
+			String symbol = this.instruments.forIsin(verdict.isin()).symbolOr(verdict.ticker());
 			if (symbol == null || symbol.isBlank()) {
 				continue;   // no symbol to look up; skipped rather than guessed from the name
 			}
@@ -161,7 +163,7 @@ public class EarningsTools {
 				result.sent(), result.failed(), pass.reason());
 	}
 
-	private static String text(java.math.BigDecimal value) {
+	private static String text(BigDecimal value) {
 		return value == null ? null : value.toPlainString();
 	}
 }

@@ -136,8 +136,8 @@ public class Normaliser {
 	 * and the current price so the rest of the system keeps working in closes — a watch item and a
 	 * holding then compute their day change the same way, from the same field.
 	 */
-	public java.math.BigDecimal previousCloseFromQuote(JsonNode raw, java.math.BigDecimal price) {
-		if (raw == null || price == null || price.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+	public BigDecimal previousCloseFromQuote(JsonNode raw, BigDecimal price) {
+		if (raw == null || price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
 			return null;
 		}
 		JsonNode result = raw.get("result") == null ? raw : raw.get("result");
@@ -154,11 +154,11 @@ public class Normaliser {
 			if (performance == null || performance.isNull()) {
 				return null;
 			}
-			java.math.BigDecimal factor = java.math.BigDecimal.ONE
-					.add(new java.math.BigDecimal(performance.asString()));
+			BigDecimal factor = BigDecimal.ONE
+					.add(new BigDecimal(performance.asString()));
 			// A factor of zero would mean the price fell to nothing since the close; it is a bad
 			// reading rather than a move, and dividing by it is how that becomes an exception.
-			return factor.compareTo(java.math.BigDecimal.ZERO) <= 0 ? null
+			return factor.compareTo(BigDecimal.ZERO) <= 0 ? null
 					: price.divide(factor, Decimals.MATH);
 		}
 		return null;
