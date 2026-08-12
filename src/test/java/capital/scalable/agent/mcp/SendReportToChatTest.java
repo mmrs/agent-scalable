@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import capital.scalable.agent.chat.service.AlertDelivery;
-import capital.scalable.agent.reports.service.ReportArchive;
+import capital.scalable.agent.reports.service.ReportArchiveService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -40,7 +40,7 @@ class SendReportToChatTest extends capital.scalable.agent.BaseIT {
 	private ReportTools tools;
 
 	@Autowired
-	private ReportArchive archive;
+	private ReportArchiveService archive;
 
 	/** Records what it was handed rather than reaching Telegram. */
 	private static final class CapturingDelivery extends AlertDelivery {
@@ -94,7 +94,7 @@ class SendReportToChatTest extends capital.scalable.agent.BaseIT {
 		assertThat(result.sent()).isEqualTo(1);
 		assertThat(delivery.sent).hasSize(1);
 		// The archive's own file, not a name assembled by the tool.
-		assertThat(delivery.sent.get(0)).isEqualTo(this.archive.list(ReportArchive.Kind.PNL)
+		assertThat(delivery.sent.get(0)).isEqualTo(this.archive.list(ReportArchiveService.Kind.PNL)
 				.get(0).path());
 	}
 

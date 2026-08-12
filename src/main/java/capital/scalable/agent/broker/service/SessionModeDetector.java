@@ -2,6 +2,7 @@ package capital.scalable.agent.broker.service;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 import tools.jackson.databind.JsonNode;
 
@@ -27,7 +28,7 @@ public class SessionModeDetector {
 	 *
 	 * <p>Nothing to forget here — this detector asks every time. It exists so a caller that has
 	 * just changed the session can say so without knowing whether the detector it holds caches,
-	 * and {@link CachedSessionMode} overrides it.
+	 * and {@link CachedSessionModeService} overrides it.
 	 */
 	public void invalidate() {
 	}
@@ -83,17 +84,16 @@ public class SessionModeDetector {
 		String subject = text(payload, "subject", "user", "userId", "sub", "email", "name");
 
 		Boolean readOnly = bool(payload, READ_ONLY_PATHS);
-		if (readOnly != null) {
+		if (Objects.nonNull(readOnly)) {
 			return new Status(readOnly ? SessionMode.READ_ONLY : SessionMode.READ_WRITE,
 					subject, "reported by the CLI");
 		}
 
 		String mode = lower(text(payload, MODE_PATHS.toArray(String[]::new)));
 		if (!mode.isBlank()) {
-			// Write evidence first, and it vetoes a read-only claim. The other order reported
-			// READ-ONLY for mode="read-only+trade" — a string naming a write verb — which is
-			// asserting read-only without having checked. The scopes branch below already reads it
-			// this way; this branch did not, and neither did the Python original.
+			// Write evidence first, and it vetoes a read-only claim. The other order reported READ-ONLY for
+			// mode="read-only+trade" — a string naming a write verb — which is asserting read-only without
+			// having checked. The scopes branch below already reads it this way; this one did not.
 			if (WRITE_SCOPE_HINTS.stream().anyMatch(mode::contains)) {
 				return new Status(SessionMode.READ_WRITE, subject, "reported as " + mode);
 			}
@@ -123,7 +123,7 @@ public class SessionModeDetector {
 		for (String path : paths) {
 			JsonNode node = root;
 			for (String segment : path.split("\\.")) {
-				if (node == null) {
+				if (Objects.isNull(node)) {
 					break;
 				}
 				node = node.get(segment);
@@ -144,7 +144,7 @@ public class SessionModeDetector {
 	 */
 	private static Boolean bool(JsonNode root, List<String> paths) {
 		JsonNode node = at(root, paths);
-		if (node == null) {
+		if (Objects.isNull(node)) {
 			return null;
 		}
 		if (node.isBoolean()) {

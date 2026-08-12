@@ -3,22 +3,22 @@ package capital.scalable.agent.chat.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
+import java.util.Objects;
 
-import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBand;
 import capital.scalable.agent.reports.service.AlertHeadline;
 import capital.scalable.agent.reports.service.WatchHeadline;
 import capital.scalable.agent.schedule.model.EarningsHit;
 
+import org.springframework.util.StringUtils;
+
 /**
  * The desktop banner: title and body, with nothing withheld.
  *
- * <p>The counterpart to {@link AlertText}. That one crosses a third party and therefore omits euro
- * amounts and share counts; this one is drawn on the user's own screen and carries the full
- * reading, the same way the local journal does. Two texts for two audiences is the whole point —
- * collapsing them would either leak amounts to Telegram or hide them from the person the alert is
- * for.
+ * <p>The counterpart to {@link AlertText}. That one crosses a third party and omits euro amounts and
+ * share counts; this one is drawn on the user's own screen and carries the full reading, as the local
+ * journal does. Collapsing them would leak amounts to Telegram or hide them from the person alerted.
  */
 public final class LocalAlertText {
 
@@ -102,13 +102,13 @@ public final class LocalAlertText {
 					.append(currency).append(money(hit.previousPrice())).append(" (")
 					.append(-hit.priceLookbackDays()).append(" day(s) ago)");
 		}
-		if (hit.epsEstimate() != null) {
+		if (Objects.nonNull(hit.epsEstimate())) {
 			body.append("\nEPS estimate ").append(twoDecimals(hit.epsEstimate()));
 			if (hit.reported() && hit.epsActual() != null) {
 				body.append(", actual ").append(twoDecimals(hit.epsActual()));
 			}
 		}
-		if (hit.portfolioPnlPercent() != null) {
+		if (Objects.nonNull(hit.portfolioPnlPercent())) {
 			body.append("\nPortfolio ").append(signedPercent(hit.portfolioPnlPercent())).append('%');
 		}
 		return new Banner("📅 " + hit.subject() + " — " + verb + " " + hit.horizon() + " " + status,
@@ -160,6 +160,6 @@ public final class LocalAlertText {
 	}
 
 	private static boolean blank(String text) {
-		return text == null || text.isBlank();
+		return !StringUtils.hasText(text);
 	}
 }

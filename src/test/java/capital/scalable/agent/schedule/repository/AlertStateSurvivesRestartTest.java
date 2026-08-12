@@ -5,16 +5,16 @@ import java.util.Map;
 
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
-
-import capital.scalable.agent.engine.model.AlertKey;
-import capital.scalable.agent.engine.model.AlertState;
-
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.engine.model.AlertKey;
+import capital.scalable.agent.engine.model.AlertState;
+
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -62,7 +62,9 @@ class AlertStateSurvivesRestartTest {
 
 	/** A repository over its own template, as a fresh process would have. */
 	private static AlertStateRepository freshProcess() {
-		return new MongoAlertStateRepository(new MongoTemplate(client, DATABASE));
+		return new MongoAlertStateRepository(new MongoRepositoryFactory(
+				new MongoTemplate(client, DATABASE))
+				.getRepository(AlertStateDocumentRepository.class));
 	}
 
 	@Test

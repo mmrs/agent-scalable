@@ -4,7 +4,7 @@ The [alerts](alerts.md) channel pushes messages *out*. The bot makes the same
 Telegram chat two-way: you type a question, it answers.
 
 ```
-You → Telegram → sc-agent bot → backend (Claude Code headless in this repo) → reply
+You → Telegram → agent server (chat poller) → backend (Claude Code headless in this repo) → reply
 ```
 
 It answers portfolio questions — *"how am I doing?"*, *"why are you telling me to
@@ -29,7 +29,7 @@ There is nothing to re-implement, and no way for the bot to place an order.
 - **Easy to swap.** Change `chat.model` to use a different model, or
   `chat.backend` to use a different brain, with no code change.
 - **Ollama (future).** A free, local `ollama` backend is stubbed in
-  ``ClaudeBackend``. It refuses to answer until it has a read-only tool
+  ``ClaudeBackendService``. It refuses to answer until it has a read-only tool
   loop, because a local model with no access to the portfolio tools would have to invent
   numbers — which [rule 3](safety.md) forbids.
 
@@ -98,7 +98,7 @@ the answer:
   bug must not cost you the answer. Set `chat.format = "plain"` to skip the
   markup entirely.
 - **Emoji** are the model's, guided by the standing prompt in
-  ``ClaudeBackend``: at most one per line, and only where it carries
+  ``ClaudeBackendService``: at most one per line, and only where it carries
   meaning (🔴 SELL, 🟢 BUY, ⚪ HOLD, 📈/📉 moves, ⚠️ risk or a muted rule,
   📅 dates, 📰 news, 💡 takeaway). They match the vocabulary the
   [alerts](alerts.md) already use, so both halves of the chat read alike.
@@ -223,7 +223,7 @@ If a question needs headless permission flags for read-only tools to run
 unattended, add them to `chat.claude.extra_args` — no code change. Keep the
 block-trading hook in place; it denies trades regardless of permission mode.
 
-The standing prompt in ``ClaudeBackend`` also fixes two failure modes
+The standing prompt in ``ClaudeBackendService`` also fixes two failure modes
 worth knowing about, because both produced a useless reply in practice:
 
 - **Routing.** *"What's happening with X"* is the `research` skill, not

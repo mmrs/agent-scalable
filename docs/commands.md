@@ -1,6 +1,6 @@
 # Tools
 
-There is no command line any more. The agent exposes **thirteen MCP tools and one
+There is no command line any more. The agent exposes **eighteen MCP tools and one
 prompt**, and you reach them by asking — in Claude, or over Telegram.
 
 That is the substantive change, not a cosmetic one. A CLI subcommand is a string a
@@ -8,7 +8,7 @@ model assembles and a shell interprets; a tool is a typed call with named parame
 that either exists or does not. "Never place an order" stops being a rule about what
 not to type and becomes the absence of anything to call.
 
-Ten of the thirteen carry over a former `./sc-agent` subcommand. A test maps those
+Ten of the eighteen carry over a former `./sc-agent` subcommand. A test maps those
 against the retired CLI and fails naming anything claimed but missing, so this list
 cannot quietly shrink.
 
@@ -85,6 +85,11 @@ earnings. Same split as the brief: the caller researches, the server renders. Se
 
 Every report written so far, newest first, by type.
 
+### `send_report`
+
+Sends an already-built report — the newest of a kind, or a given date's — to the
+configured chat as an HTML file. It only sends what is already on disk; build first.
+
 ---
 
 ## Monitoring
@@ -97,7 +102,13 @@ finish, because both read and write the same alert state.
 
 ### `get_background_status`
 
-What the background work is doing: the scheduled monitor, the chat poller, market data.
+What the background work is doing: the scheduled monitor, the earnings digest, report
+output, the chat poller, market data. Each says whether it is switched on, whether it has
+what it needs, and why it is in that state.
+
+The same reading is sent to the chat once when a prod deployment comes up — see
+[Scheduling](scheduling.md). Tool and notice share one service deliberately, so a
+start-up message cannot claim a component is fine while the tool calls it broken.
 
 Deliberately read-only. There is no start or stop here: that would recreate the process
 lifecycle the migration removed, and would let a model silence monitoring — a decision
@@ -108,6 +119,13 @@ for whoever runs the machine, through the supervisor.
 The day's tally of outbound calls, by kind — plus the tokens and dollars the model
 calls consumed. Broker reads dominate the count, which is why the number is worth
 seeing. See [Usage stats](usage.md).
+
+### `get_usage_total`
+
+The same tally summed over every day still recorded, with the first and last day it
+covers. The span is reported rather than assumed: `usage_events` expires on
+`agent.usage.retention`, so this is the total since `firstDay` and not since
+installation.
 
 ---
 
@@ -128,6 +146,32 @@ no counterpart that logs in, and no tool anywhere in the server that could.
 Who reports today and tomorrow among your holdings. Confirmed dates only. This is the
 on-demand half; the scheduled digest that pushes a card per reporter is described in
 [Earnings](earnings.md).
+
+### `send_earnings_digest`
+
+Runs the earnings digest now and delivers it, rather than waiting for the scheduled
+slot. Same pass, same cards, on demand.
+
+### `send_sample_alert`
+
+Sends one verdict alert built from a holding's real current reading, so the wiring —
+Telegram token, chat id, desktop notifier — can be proven end to end without waiting
+for a threshold to trip. It records no alert state, so it never suppresses a real
+alert; a supplied previous reading makes the card partly synthetic, and that part is
+marked as a sample.
+
+---
+
+## Changing what the agent knows
+
+### `set_instrument_override`
+
+The server's one write path: mute or unmute one holding or watched name, give it its
+own sell or buy line, or correct the symbol its earnings are looked up under. Stored in
+the database, so it applies on every machine, needs no restart, and takes effect on the
+next monitor cycle. A `reason` is required — it is what a later brief cites when the
+holding behaves differently. It cannot touch global thresholds or any safety setting;
+those are edited by hand, deliberately.
 
 ---
 

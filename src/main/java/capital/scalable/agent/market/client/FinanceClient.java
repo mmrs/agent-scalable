@@ -19,6 +19,8 @@ import tools.jackson.databind.ObjectMapper;
 import capital.scalable.agent.engine.model.Decimals;
 import capital.scalable.agent.market.exception.MarketDataException;
 
+import org.springframework.util.StringUtils;
+
 /**
  * The only place this application calls a public finance API.
  *
@@ -77,10 +79,9 @@ public class FinanceClient {
 	/**
 	 * Keeps consecutive requests at least the configured interval apart.
 	 *
-	 * <p>A digest pass covers every configured symbol, most needing two calls — well past the
-	 * free-tier per-minute cap when fired back to back. The provider answers the overflow with
-	 * 429s, each of which reads as "no data" for that symbol, so companies actually reporting
-	 * that day silently vanish from the digest. Pacing trades a slower pass for a complete one.
+	 * <p>A digest pass covers every configured symbol, most needing two calls — well past the free-tier
+	 * per-minute cap when fired back to back. The provider answers the overflow with 429s, each reading as
+	 * "no data", so companies actually reporting that day vanish. Pacing buys a slower but complete pass.
 	 */
 	private void pace() {
 		if (this.minInterval.isZero()) {
@@ -109,7 +110,7 @@ public class FinanceClient {
 	}
 
 	public boolean isAvailable() {
-		return this.apiKey != null && !this.apiKey.isBlank();
+		return StringUtils.hasText(this.apiKey);
 	}
 
 	/**

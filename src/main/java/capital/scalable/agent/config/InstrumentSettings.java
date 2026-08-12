@@ -29,8 +29,7 @@ public interface InstrumentSettings {
 	 *
 	 * <p>Called with every ISIN a read touched — holdings as well as watched names, since the trigger is
 	 * "nothing knows about this", not "it is watched". A holding with no market-data symbol is invisible
-	 * to earnings and news while the brief looks complete, and this is what turns it into a row somebody
-	 * can see.
+	 * to earnings and news while the brief looks complete; this turns it into a row somebody can see.
 	 *
 	 * <p>A no-op by default, so a caller never has to ask which implementation it holds.
 	 */

@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.broker.service.CachedSessionMode;
+import capital.scalable.agent.broker.service.CachedSessionModeService;
 import capital.scalable.agent.broker.service.SessionModeDetector;
 import capital.scalable.agent.broker.service.SessionTerminator;
 
@@ -51,7 +51,7 @@ class LogoutForgetsTheCachedModeTest {
 	@DisplayName("after a logout the mode is detected afresh, not served from the cache")
 	void logoutClearsTheCache() {
 		CountingDetector real = new CountingDetector();
-		CachedSessionMode cached = new CachedSessionMode(real, Duration.ofMinutes(5), CLOCK);
+		CachedSessionModeService cached = new CachedSessionModeService(real, Duration.ofMinutes(5), CLOCK);
 		ScClient client = mock(ScClient.class);
 		SessionTerminator terminator = mock(SessionTerminator.class);
 		given(terminator.logout()).willReturn(new SessionTerminator.Outcome("logged out", 0));

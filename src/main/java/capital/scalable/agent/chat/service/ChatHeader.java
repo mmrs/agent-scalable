@@ -14,9 +14,8 @@ import capital.scalable.agent.chat.client.TelegramMarkup;
  * </pre>
  *
  * <p>Two separate lines rather than one badge, because the session mode and the agent mode answer
- * different questions and a merged badge lets one stand in for the other. The session line is what
- * the broker actually reported: {@code UNKNOWN} appears when the check failed, and never
- * {@code READ-ONLY}, which would claim a guarantee nobody verified.
+ * different questions and a merged badge lets one stand in for the other. The session line is what the
+ * broker reported: {@code UNKNOWN} where the check failed, never an unverified {@code READ-ONLY}.
  */
 public final class ChatHeader {
 

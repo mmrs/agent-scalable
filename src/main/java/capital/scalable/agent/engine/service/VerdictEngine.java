@@ -3,6 +3,7 @@ package capital.scalable.agent.engine.service;
 import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 import capital.scalable.agent.config.VerdictProperties;
 import capital.scalable.agent.engine.model.Action;
@@ -20,16 +21,9 @@ import org.springframework.stereotype.Service;
  *   otherwise               → HOLD
  * </pre>
  *
- * <p>The Python engine carries an epsilon here, because a position bought at 100.00 and quoted at
- * 110.00 computes as 9.999999999999998% in IEEE-754 and a threshold of exactly 10% would not
- * fire. {@code BigDecimal} computes that case exactly, so the workaround is deliberately absent
- * rather than translated — see design D8 and {@code VerdictEngineTest}.
- *
- * <p>That holds because the arithmetic deciding a verdict divides by a cost basis and by 100,
- * which have exact decimal forms at the scales the broker quotes. It is not a general property:
- * division with no exact decimal form (a third, say) still rounds at {@code DECIMAL128}, as
- * {@code RealizedLedgerTest} demonstrates. Derived money is therefore compared within a
- * tolerance, never bit-for-bit.
+ * <p>The Python engine's epsilon is deliberately absent, not lost: it existed because 100.00 → 110.00
+ * is 9.999999999999998% in IEEE-754 so an exact 10% threshold would not fire, and {@code BigDecimal}
+ * gets that right. Only that case — derived money still rounds at {@code DECIMAL128} and needs tolerance.
  */
 @Service
 public class VerdictEngine {
@@ -52,7 +46,7 @@ public class VerdictEngine {
 		BigDecimal distance = null;
 		Verdict.Toward toward = Verdict.Toward.NOT_EVALUATED;
 
-		if (profitPercent != null) {
+		if (Objects.nonNull(profitPercent)) {
 			if (profitPercent.compareTo(sellPercent) >= 0
 					&& clearsFloor(profitAbsolute, thresholds.minAbsGain())) {
 				action = Action.SELL;
@@ -60,10 +54,9 @@ public class VerdictEngine {
 				toward = Verdict.Toward.PAST_SELL_LEVEL;
 			}
 			else if (profitPercent.compareTo(sellPercent) >= 0) {
-				// Past the sell line, blocked only by the floor. Falling through to the branch
-				// below computed sellPercent - profitPercent, which is negative once the line is
-				// crossed and rendered as "-1.0% gain from a SELL". No percentage distance applies:
-				// what holds this back is the money, not the move.
+				// Past the sell line, blocked only by the floor. Falling through to the branch below
+				// computed sellPercent - profitPercent, which is negative once the line is crossed and
+				// rendered as "-1.0% gain from a SELL". What holds this back is the money, not the move.
 				action = Action.HOLD;
 				distance = null;
 				toward = Verdict.Toward.BELOW_MIN_GAIN;

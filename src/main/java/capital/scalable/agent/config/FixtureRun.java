@@ -1,5 +1,7 @@
 package capital.scalable.agent.config;
 
+import org.springframework.util.StringUtils;
+
 /**
  * The one definition of "this run reads fixtures".
  *
@@ -14,6 +16,6 @@ public final class FixtureRun {
 
 	/** True when the broker is reading recorded envelopes rather than talking to Scalable. */
 	public static boolean isFixtureRun(String fixtures) {
-		return fixtures != null && !fixtures.isBlank();
+		return StringUtils.hasText(fixtures);
 	}
 }

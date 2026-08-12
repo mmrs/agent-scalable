@@ -2,6 +2,7 @@ package capital.scalable.agent.engine.model;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Objects;
 
 /**
  * One position, as the engine sees it.
@@ -17,14 +18,9 @@ import java.math.RoundingMode;
  * @param price current quote, or null when the broker did not supply one
  * @param averageCost blended cost basis, or null when it cannot be determined
  * @param currency the currency of every monetary figure here
- * @param previousClose yesterday's close, or null when none was supplied — which on this account is
- *     the usual case. Of 818 recorded snapshots, 28 carry a value for any holding at all, and every
- *     one of those falls on 30 or 31 July 2026 (548 rows out of 20,427). Stated as what was
- *     recorded rather than as what the broker does: those snapshots are the agent's own normalised
- *     form, whose field is always present and usually null, so they cannot say whether the broker
- *     stopped sending it or started sending it empty. The port carries it either way, so a brief
- *     can show the day's move if it returns; until then the row reads as a dash, which is what the
- *     previous system has been printing too.
+ * @param previousClose yesterday's close, or null — the usual case on this account, where only 28
+ *     of 818 recorded snapshots carry one at all. Carried anyway so a brief can show the day's move
+ *     if it returns; until then the row reads as a dash.
  */
 public record Holding(
 		String isin,
@@ -77,18 +73,15 @@ public record Holding(
 	/**
 	 * Market value of the position, or null when it cannot be determined.
 	 *
-	 * <p>The broker's own figure when it supplied one, and only otherwise the product of quantity
-	 * and price. The two disagree in the last fraction of a cent — 9 × 306.575 is 2,759.175 while
-	 * the broker reports 2,759.18 — and the broker's is the one to publish, for the same reason the
-	 * portfolio total uses its figure rather than a recomputed sum: a number the user can check
-	 * against the Scalable app should match it. Computing it would be defensible and would quietly
-	 * disagree with the source, which is the worse failure of the two.
+	 * <p>The broker's own figure when it supplied one, otherwise quantity × price. The two disagree in
+	 * the last fraction of a cent — 9 × 306.575 is 2,759.175, the broker says 2,759.18 — and the
+	 * broker's is what to publish: a number the user checks against the Scalable app should match it.
 	 *
 	 * <p>Verdicts are unaffected either way — no threshold reads this — which is why it was safe to
 	 * settle by preference rather than by correctness.
 	 */
 	public BigDecimal value() {
-		if (this.reportedValue != null) {
+		if (Objects.nonNull(this.reportedValue)) {
 			return this.reportedValue;
 		}
 		return (this.price == null || this.quantity == null) ? null : this.quantity.multiply(this.price);

@@ -2,29 +2,40 @@ package capital.scalable.agent.mcp;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
 
 import capital.scalable.agent.chat.service.AlertDelivery;
 import capital.scalable.agent.portfolio.PortfolioService;
-import capital.scalable.agent.schedule.service.MonitorCycle;
-import capital.scalable.agent.schedule.service.MonitorSchedule;
+import capital.scalable.agent.schedule.service.MonitorCycleService;
+import capital.scalable.agent.schedule.service.MonitorScheduleService;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 /**
  * Running one monitoring cycle on demand.
  *
  * <p>The schedule runs this by itself; the tool exists so a cycle can be triggered and its result
  * inspected without waiting for the next interval. It runs the same code path, so a manual cycle
- * cannot behave differently from a scheduled one — which is the property that made the previous
- * system's `./sc-agent monitor` trustworthy as a debugging tool.
+ * cannot behave differently from a scheduled one — the property that made `./sc-agent monitor` useful.
  */
+/*
+ * The condition travels with the class, not with a bean method: this tool is built from
+ * MonitorScheduleService, which exists only when the monitor is enabled. Unconditional, it would
+ * fail to resolve that dependency and take the whole context down wherever monitoring is off.
+ */
+@Service
+@ConditionalOnProperty(name = "agent.monitor.enabled", havingValue = "true",
+		matchIfMissing = true)
 @RequiredArgsConstructor
 public class MonitorTools {
 
-	private final MonitorSchedule schedule;
+	private final MonitorScheduleService schedule;
 
 	private final PortfolioService portfolio;
 
@@ -44,7 +55,7 @@ public class MonitorTools {
 	public CycleResult runMonitorCycle(
 			@McpToolParam(description = "Run even outside market hours", required = false)
 			Boolean force) {
-		MonitorCycle.Outcome outcome = this.schedule.runOnce(Boolean.TRUE.equals(force));
+		MonitorCycleService.Outcome outcome = this.schedule.runOnce(Boolean.TRUE.equals(force));
 		return new CycleResult(outcome.ran(), outcome.reason(), outcome.evaluated(),
 				outcome.alerted(), outcome.missed());
 	}
@@ -61,10 +72,9 @@ public class MonitorTools {
 	 * built from invented numbers would prove the formatting and lie about everything else, and
 	 * would be the one message on the phone that cannot be trusted.
 	 *
-	 * <p>It records no alert state, which is what separates it from {@code run_monitor_cycle}. A
-	 * forced cycle delivers every holding that has moved <em>and commits that it has spoken</em>,
-	 * so using one to check formatting spends the real alerts: the next genuine cycle would then
-	 * find nothing new to say.
+	 * <p>It records no alert state, which is what separates it from {@code run_monitor_cycle}. A forced
+	 * cycle delivers every holding that has moved <em>and commits that it has spoken</em>, so using one to
+	 * check formatting spends the real alerts: the next genuine cycle would find nothing new to say.
 	 */
 	@McpTool(name = "send_sample_alert",
 			description = "Sends ONE verdict alert to the configured chat, built from a holding's "
@@ -83,20 +93,20 @@ public class MonitorTools {
 
 		var snapshot = this.portfolio.snapshot();
 		var chosen = snapshot.verdicts().stream()
-				.filter(verdict -> isin == null || isin.isBlank() || isin.equals(verdict.isin()))
-				.filter(verdict -> isin != null && !isin.isBlank() || verdict.actionable())
+				.filter(verdict -> !StringUtils.hasText(isin) || isin.equals(verdict.isin()))
+				.filter(verdict -> StringUtils.hasText(isin) || verdict.actionable())
 				.findFirst()
 				.orElse(null);
-		if (chosen == null) {
+		if (Objects.isNull(chosen)) {
 			return new SampleAlert(null, null, null, null, 0, 0,
-					isin == null || isin.isBlank()
+					!StringUtils.hasText(isin)
 							? "No holding is currently actionable, so there is no real reading to "
 									+ "send. Name an ISIN to use a specific holding."
 							: "No holding with that ISIN is held.");
 		}
 
 		BigDecimal previous = null;
-		if (previousPercent != null && !previousPercent.isBlank()) {
+		if (StringUtils.hasText(previousPercent)) {
 			try {
 				previous = new BigDecimal(previousPercent.strip().replace("%", ""));
 			}

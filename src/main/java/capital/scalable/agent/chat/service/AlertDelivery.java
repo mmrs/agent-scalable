@@ -17,6 +17,8 @@ import capital.scalable.agent.platform.DesktopNotifier;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.model.EarningsHit;
 
+import org.springframework.util.StringUtils;
+
 /**
  * Sends what the cycle decided to say.
  *
@@ -29,7 +31,7 @@ import capital.scalable.agent.schedule.model.EarningsHit;
  * would fail a cycle whose work is done.
  * </ul>
  *
- * <p>That last one is the subtle half. {@code AlertJournal} persists before delivering precisely
+ * <p>That last one is the subtle half. {@code AlertJournalService} persists before delivering precisely
  * so that a send failure loses a message rather than repeating it forever; letting the exception
  * escape would undo that intent by failing the cycle after it had already committed.
  */
@@ -121,11 +123,9 @@ public class AlertDelivery {
 	/**
 	 * The banner on the user's own screen, which carries what Telegram's does not.
 	 *
-	 * <p>A second channel, not a fallback: the previous system delivered to both and the port had
-	 * only Telegram, so a machine with no bot token configured alerted nowhere at all while
-	 * appearing to work. It never throws and its result is not reported — a notification that did
-	 * not appear must not fail a cycle, and on a platform with no notifier it is a no-op rather
-	 * than an error.
+	 * <p>A second channel, not a fallback: the previous system delivered to both and the port had only
+	 * Telegram, so a machine with no bot token alerted nowhere while appearing to work. It never throws
+	 * and its result is not reported — a notification that did not appear must not fail a cycle.
 	 */
 	private void notifyDesktop(LocalAlertText.Banner banner) {
 		try {
@@ -139,11 +139,9 @@ public class AlertDelivery {
 	/**
 	 * Sends an alert as HTML, falling back to plain text if Telegram refuses the markup.
 	 *
-	 * <p>Every alert body is built as HTML — {@code <b>} around the figures that matter — and the
-	 * bare {@code sendMessage} sends under no parse mode at all, so the tags arrived as literal
-	 * text. The fallback is the same trade the chat bridge makes: an unformatted alert is worth
-	 * more than a refused one, and a name carrying an unescaped character must not cost the whole
-	 * message.
+	 * <p>Every alert body is built as HTML — {@code <b>} around the figures that matter — and the bare
+	 * {@code sendMessage} sends under no parse mode, so the tags arrived as literal text. The fallback is
+	 * the chat bridge's trade: an unformatted alert beats one refused over a stray character in a name.
 	 */
 	private void sendAlert(String text) {
 		try {
@@ -164,11 +162,9 @@ public class AlertDelivery {
 	/**
 	 * One alert sent on request, marked as such.
 	 *
-	 * <p>The verdict's own figures are real. The alert <em>history</em> — the reading when this
-	 * holding last spoke, and whether this is a new extreme — does not exist until a cycle has run,
-	 * so a caller wanting to see the full card has to supply it. That makes the card partly
-	 * synthetic, which is exactly why it carries a marker: a message on a phone that cannot be told
-	 * apart from a live alert is worse than no sample at all.
+	 * <p>The verdict's own figures are real; the alert <em>history</em> — the reading when this holding
+	 * last spoke, and whether this is a new extreme — does not exist until a cycle has run, so a caller
+	 * must supply it. Hence the marker: a sample indistinguishable from a live alert is worse than none.
 	 */
 	public Result deliverSample(Verdict verdict, BigDecimal previousPercent,
 			boolean newHigh, boolean newLow) {
@@ -200,7 +196,7 @@ public class AlertDelivery {
 	 * unauthorised chat.
 	 */
 	public Result notifyOperational(String message) {
-		if (message == null || message.isBlank() || this.offline
+		if (!StringUtils.hasText(message) || this.offline
 				|| !this.telegram.isConfigured()
 				|| !this.authorisation.decide(this.chatId).authorised()) {
 			return new Result(0, 0);
@@ -279,10 +275,9 @@ public class AlertDelivery {
 	/**
 	 * A built report, sent as a file.
 	 *
-	 * <p>Not subject to {@code redact}: that flag reduces what a <em>card</em> says because a card
-	 * arrives unbidden on a lock screen. A report is asked for by name, and a redacted one would be
-	 * a report with its subject removed. The caller supplies the path — the archive resolves it, so
-	 * a chat answer names a kind and never a file.
+	 * <p>Not subject to {@code redact}: that flag reduces what a <em>card</em> says because a card arrives
+	 * unbidden on a lock screen, while a report is asked for by name and a redacted one would have its
+	 * subject removed. The caller supplies the path — the archive resolves it, so an answer names a kind.
 	 */
 	public Result deliverReport(Path file, String caption) {
 		if (this.offline || !this.telegram.isConfigured()
@@ -294,9 +289,7 @@ public class AlertDelivery {
 			return new Result(1, 0);
 		}
 		catch (RuntimeException ex) {
-			// Logged, not merely counted. A failed count tells the caller that nothing arrived and
-			// nothing about why, which is the state this very method was debugged from: the file
-			// sent by hand and refused by the agent, with no record of what Telegram said.
+			// Logged, not merely counted: a count says nothing arrived and nothing about why.
 			log.warn("report {} was not delivered: {}", file.getFileName(), ex.getMessage());
 			return new Result(0, 1);
 		}
@@ -367,9 +360,8 @@ public class AlertDelivery {
 			}
 			catch (RuntimeException ex) {
 				// Contained on purpose. The alert state is already committed, so failing the
-				// cycle here would achieve nothing except making the next run look overdue.
-				// Logged because committed-then-unsent is exactly the alert that never returns:
-				// without this line a Telegram outage erases alerts with no trace at all.
+				// cycle here would achieve nothing but make the next run look overdue. Logged
+				// because a Telegram outage would otherwise erase committed alerts with no trace.
 				log.warn("{} alert for {} was not delivered and will not be re-sent",
 						announcement.verdict().action(), announcement.verdict().isin(), ex);
 				failed++;

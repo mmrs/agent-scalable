@@ -10,17 +10,19 @@ import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.SessionModeDetector;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.exception.BackendException;
+import capital.scalable.agent.chat.repository.ChatOffsetDocumentRepository;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
-import capital.scalable.agent.chat.repository.InMemoryChatOffset;
+import capital.scalable.agent.chat.repository.InMemoryChatOffsetRepository;
 import capital.scalable.agent.chat.repository.MongoChatOffsetRepository;
-import capital.scalable.agent.chat.service.AnswerBackend;
-import capital.scalable.agent.chat.service.ChatAudit;
+import capital.scalable.agent.chat.service.AnswerBackendService;
+import capital.scalable.agent.chat.service.ChatAuditService;
 import capital.scalable.agent.chat.service.ChatAuthorisation;
-import capital.scalable.agent.chat.service.ChatPoller;
-import capital.scalable.agent.chat.service.ClaudeBackend;
-import capital.scalable.agent.chat.service.PollerSupervisor;
-import capital.scalable.agent.chat.service.ReplyExpiry;
+import capital.scalable.agent.chat.service.ChatPollerService;
+import capital.scalable.agent.chat.service.ClaudeBackendService;
+import capital.scalable.agent.chat.service.PollerSupervisorService;
+import capital.scalable.agent.chat.service.ReplyExpiryService;
 import capital.scalable.agent.config.ChatProperties;
+import capital.scalable.agent.config.FixtureRun;
 import capital.scalable.agent.usage.UsageRecorder;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -28,16 +30,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.data.mongodb.core.MongoOperations;
+import org.springframework.util.StringUtils;
 
 /**
  * Wires the inbound chat bridge and runs it.
  *
- * <p>Under the previous system this was a separate process with its own pidfile, started and
- * stopped by a subcommand. It is now a thread in the server, which removes the whole class of
- * failure where the monitor is running and the bot silently is not — but introduces one this
- * configuration has to answer for: a thread that dies takes the bridge with it and says nothing.
- * {@link PollerSupervisor} is what answers for it.
+ * <p>A thread in the server, where the previous system ran a separate process with its own pidfile.
+ * That removes the failure where the monitor runs and the bot silently does not, and introduces one
+ * where a dying thread takes the bridge with it — which {@link PollerSupervisorService} answers for.
  *
  * <p>The bridge starts only when it can actually work. An absent token or chat id is not an error
  * — it is the normal state on a machine that is not the one that owns alert delivery, and starting
@@ -48,22 +48,22 @@ import org.springframework.data.mongodb.core.MongoOperations;
 public class ChatConfiguration {
 
 	@Bean
-	ChatOffsetRepository chatOffsetRepository(ObjectProvider<MongoOperations> mongo,
+	ChatOffsetRepository chatOffsetRepository(ObjectProvider<ChatOffsetDocumentRepository> documents,
 			@Value("${agent.broker.fixtures:}") String fixtures) {
-		if (!fixtures.isBlank()) {
+		if (FixtureRun.isFixtureRun(fixtures)) {
 			// A fixture run must leave the real queue position exactly as it found it: writing a
 			// live offset from a test would silently acknowledge questions nobody answered.
-			return new InMemoryChatOffset();
+			return new InMemoryChatOffsetRepository();
 		}
-		MongoOperations operations = mongo.getIfAvailable();
-		return operations == null ? new InMemoryChatOffset()
-				: new MongoChatOffsetRepository(operations);
+		ChatOffsetDocumentRepository stored = documents.getIfAvailable();
+		return stored == null ? new InMemoryChatOffsetRepository()
+				: new MongoChatOffsetRepository(stored);
 	}
 
 	@Bean
-	AnswerBackend answerBackend(ChatProperties properties, UsageRecorder usage) {
+	AnswerBackendService answerBackend(ChatProperties properties, UsageRecorder usage) {
 		if ("claude".equalsIgnoreCase(properties.backend())) {
-			return new ClaudeBackend(properties, Path.of("").toAbsolutePath(), usage);
+			return new ClaudeBackendService(properties, Path.of("").toAbsolutePath(), usage);
 		}
 		// Refuses rather than guesses. A local model without a read-only tool loop would answer
 		// portfolio questions from its own head, which is the one thing rule 3 forbids.
@@ -75,20 +75,20 @@ public class ChatConfiguration {
 	}
 
 	@Bean
-	ChatAudit chatAudit(ChatProperties properties, Clock clock) {
-		return new ChatAudit(Path.of(properties.auditFile()), properties.isAudited(),
+	ChatAuditService chatAudit(ChatProperties properties, Clock clock) {
+		return new ChatAuditService(Path.of(properties.auditFile()), properties.isAudited(),
 				properties.backend(), properties.model(), properties.isRedacted(), clock);
 	}
 
 	@Bean
-	ChatPoller chatPoller(ChatProperties properties, TelegramClient telegram,
-			AnswerBackend backend, ChatOffsetRepository offsets, ChatAudit audit, Clock clock,
+	ChatPollerService chatPoller(ChatProperties properties, TelegramClient telegram,
+			AnswerBackendService backend, ChatOffsetRepository offsets, ChatAuditService audit, Clock clock,
 			ObjectProvider<ScClient> client, ObjectProvider<SessionModeDetector> modes,
 			@Value("${agent.broker.fixtures:}") String fixtures) {
-		return new ChatPoller(properties, telegram, new ChatAuthorisation(properties.id()), backend,
+		return new ChatPollerService(properties, telegram, new ChatAuthorisation(properties.id()), backend,
 				offsets, audit,
-				new ReplyExpiry(telegram, properties.expireRepliesAfter(), clock),
-				() -> detect(client, modes), !fixtures.isBlank(), clock);
+				new ReplyExpiryService(telegram, properties.expireRepliesAfter(), clock),
+				() -> detect(client, modes), FixtureRun.isFixtureRun(fixtures), clock);
 	}
 
 	private static SessionMode detect(ObjectProvider<ScClient> client,
@@ -108,8 +108,8 @@ public class ChatConfiguration {
 	 * an answer in the case where it is not, and a missing bean is not one.
 	 */
 	@Bean
-	PollerSupervisor pollerSupervisor(ChatProperties properties) {
-		return new PollerSupervisor(properties.errorBackoff(),
+	PollerSupervisorService pollerSupervisor(ChatProperties properties) {
+		return new PollerSupervisorService(properties.errorBackoff(),
 				properties.errorBackoff().multipliedBy(60));
 	}
 
@@ -121,11 +121,13 @@ public class ChatConfiguration {
 	 * the monitor also needs. Daemon, so shutdown is not held up by a poll waiting on Telegram.
 	 */
 	@Bean
-	ApplicationRunner chatPollerRunner(ChatPoller poller, PollerSupervisor supervisor,
+	ApplicationRunner chatPollerRunner(ChatPollerService poller, PollerSupervisorService supervisor,
 			ChatProperties properties) {
 		return args -> {
 			if (!poller.isUsable()) {
-				log.info("Chat bridge off — {}.", why(properties));
+				// The reason comes from the poller, which owns the condition. Kept here as a copy,
+				// the two drifted apart the moment either grew a fourth check.
+				log.info("Chat bridge off — {}.", poller.unusableReason());
 				return;
 			}
 			Thread thread = new Thread(() -> loop(poller, supervisor), "chat-poller");
@@ -136,7 +138,7 @@ public class ChatConfiguration {
 		};
 	}
 
-	private static void loop(ChatPoller poller, PollerSupervisor supervisor) {
+	private static void loop(ChatPollerService poller, PollerSupervisorService supervisor) {
 		while (!Thread.currentThread().isInterrupted()) {
 			try {
 				if (!supervisor.runOnce(poller::runCycle)) {
@@ -151,13 +153,4 @@ public class ChatConfiguration {
 		}
 	}
 
-	private static String why(ChatProperties properties) {
-		if (!properties.isEnabled()) {
-			return "agent.chat.enabled is false";
-		}
-		if (properties.token() == null || properties.token().isBlank()) {
-			return "no bot token is configured";
-		}
-		return "no chat id is configured, so it would answer nobody";
-	}
 }

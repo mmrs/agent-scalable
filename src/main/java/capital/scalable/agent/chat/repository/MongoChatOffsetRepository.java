@@ -1,57 +1,39 @@
 package capital.scalable.agent.chat.repository;
 
-import java.time.Instant;
-import java.util.Date;
+import java.util.Objects;
 import java.util.Optional;
 
-import org.bson.Document;
-
-import org.springframework.data.mongodb.core.MongoOperations;
-import org.springframework.data.mongodb.core.query.Criteria;
-import org.springframework.data.mongodb.core.query.Query;
-import org.springframework.data.mongodb.core.query.Update;
+import capital.scalable.agent.chat.entity.ChatOffsetEntity;
 
 /**
  * The Telegram offset, in MongoDB.
  *
- * <p>One document, and no TTL index — the same rule that protects the cycle clock protects this.
- * Expiring it would not reclaim meaningful space and would make the next poll replay the backlog,
- * which is the exact failure the offset exists to prevent.
+ * <p>An adapter: reading and saving are Spring Data's, and the auditing callback stamps
+ * {@code savedAt}. What is written here is only the semantics the framework has no opinion about —
+ * a missing document is a fresh install, an unreadable offset a lost position, and they differ.
  */
 public class MongoChatOffsetRepository implements ChatOffsetRepository {
 
-	static final String COLLECTION = "chat_offset";
+	private final ChatOffsetDocumentRepository documents;
 
-	private static final String DOCUMENT_ID = "telegram";
-
-	private static final String OFFSET = "offset";
-
-	private static final String SAVED_AT = "savedAt";
-
-	private final MongoOperations mongo;
-
-	public MongoChatOffsetRepository(MongoOperations mongo) {
-		this.mongo = mongo;
+	public MongoChatOffsetRepository(ChatOffsetDocumentRepository documents) {
+		this.documents = documents;
 	}
 
 	@Override
 	public Optional<Long> read() {
-		Document stored = this.mongo.findById(DOCUMENT_ID, Document.class, COLLECTION);
-		if (stored == null) {
+		ChatOffsetEntity stored = this.documents.findById(ChatOffsetEntity.TELEGRAM).orElse(null);
+		if (Objects.isNull(stored)) {
 			return Optional.of(0L);   // never stored: a fresh install, not a lost position
 		}
-		Number offset = stored.get(OFFSET, Number.class);
-		if (offset == null || offset.longValue() < 0) {
+		if (stored.offset() == null || stored.offset() < 0) {
 			return Optional.empty();
 		}
-		return Optional.of(offset.longValue());
+		return Optional.of(stored.offset());
 	}
 
 	@Override
 	public void write(long offset) {
-		this.mongo.upsert(
-				Query.query(Criteria.where("_id").is(DOCUMENT_ID)),
-				new Update().set(OFFSET, offset).set(SAVED_AT, Date.from(Instant.now())),
-				COLLECTION);
+		this.documents.save(ChatOffsetEntity.telegram(offset));
 	}
 }

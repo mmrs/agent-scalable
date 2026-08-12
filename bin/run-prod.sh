@@ -83,4 +83,11 @@ for tool in sc claude; do
 		|| echo "bin/run-prod.sh: $tool is not on PATH — see the header for what that breaks." >&2
 done
 
-exec ./mvnw spring-boot:run -Dspring-boot.run.profiles=prod
+# Tests are not skipped here so much as never reached: spring-boot:run binds to the
+# test-compile phase, so it compiles the suite it will not run. maven.test.skip drops
+# that phase, which is worth little on a warm target/ and a minute after a clean.
+#
+# Verifying is a separate command on purpose. `./mvnw test` before deploying is the
+# gate; a launcher that ran the suite would tempt someone to read a slow start as a
+# passing build, and this script is what runs when the account is real.
+exec ./mvnw spring-boot:run -Dmaven.test.skip=true -Dspring-boot.run.profiles=prod

@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
  * next move is therefore always measured from the last thing this name said, not from a fixed
  * starting point, so a steadily climbing instrument reports at intervals instead of once.
  *
- * <p>Silent on first sighting, unlike {@link RealertGate}, which emits. A first price here has
+ * <p>Silent on first sighting, unlike {@link RealertGateService}, which emits. A first price here has
  * crossed nothing: there is no cost basis to be up or down against, so the first observation only
  * establishes where to measure from.
  */

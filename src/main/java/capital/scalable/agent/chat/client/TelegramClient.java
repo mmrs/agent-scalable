@@ -1,10 +1,8 @@
 package capital.scalable.agent.chat.client;
 
-import java.net.URI;
-import java.util.UUID;
-import java.util.Locale;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -14,12 +12,17 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import org.springframework.util.StringUtils;
 
 /**
  * Talks to Telegram: sends a message, and waits for one.
@@ -84,17 +87,15 @@ public class TelegramClient {
 
 	/**
 	 * Only {@code getUpdates} waits out the server-side long poll; everything else is a plain
-	 * request-response and gets the configured reply timeout. One timeout for both was how
-	 * {@code agent.chat.reply-timeout} became a bound key that nothing read — and how a wedged
-	 * send blocked its thread 4.5× longer than the operator configured.
+	 * request-response and gets the configured reply timeout. One timeout for both left
+	 * {@code agent.chat.reply-timeout} bound but unread, and held a wedged send 4.5× longer than set.
 	 */
 	/**
 	 * A document is an upload, not a message, and cannot share the reply timeout.
 	 *
-	 * <p>Ten seconds is right for a few kilobytes of text and wrong for a report: a brief carrying
-	 * an embedded logo per row is several hundred kilobytes and takes about twenty seconds to push,
-	 * so the reply timeout cut every one of them off mid-upload. It surfaced as "could not be
-	 * reached" — indistinguishable from the network being down, which is what it was mistaken for.
+	 * <p>Ten seconds is right for a few kilobytes of text and wrong for a report: a brief with an embedded
+	 * logo per row is several hundred kilobytes and takes twenty seconds to push, so the reply timeout cut
+	 * every one off mid-upload. It surfaced as "could not be reached" and was mistaken for a dead network.
 	 */
 	static final Duration UPLOAD_TIMEOUT = Duration.ofMinutes(3);
 
@@ -215,10 +216,9 @@ public class TelegramClient {
 	/**
 	 * Splits HTML into parts Telegram will each accept on its own.
 	 *
-	 * <p>Unlike {@link #chunk}, never cuts inside a tag or an entity, and closes then reopens any
-	 * span crossing the boundary. Telegram parses each message independently, so half a
-	 * {@code <b>} is not a message with a formatting glitch — it is rejected outright with "can't
-	 * parse entities", and the user simply never receives the second half of the answer.
+	 * <p>Unlike {@link #chunk}, never cuts inside a tag or an entity, and closes then reopens any span
+	 * crossing the boundary. Telegram parses each message independently, so half a {@code <b>} is not a
+	 * formatting glitch — the message is rejected outright and the user never receives the second half.
 	 */
 	static List<String> chunkHtml(String text, int limit) {
 		String remaining = text == null ? "" : text;
@@ -335,7 +335,7 @@ public class TelegramClient {
 		if (result != null && result.isArray()) {
 			for (JsonNode node : result) {
 				JsonNode message = node.get("message");
-				if (message == null) {
+				if (Objects.isNull(message)) {
 					continue;   // edits, joins, reactions — nothing the agent answers
 				}
 				JsonNode chat = message.get("chat");
@@ -399,7 +399,7 @@ public class TelegramClient {
 			String caption) throws IOException {
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		out.write(field(boundary, "chat_id", chatId));
-		if (caption != null && !caption.isBlank()) {
+		if (StringUtils.hasText(caption)) {
 			out.write(field(boundary, "caption", caption));
 			out.write(field(boundary, "parse_mode", "HTML"));
 		}

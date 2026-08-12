@@ -9,7 +9,7 @@ do, and where its output should be treated with caution.
 
 **Only works with Scalable Capital via the official `sc` CLI.** The agent has no
 abstraction layer for other brokers. Adapting it to another platform would require
-reimplementing `ScClient` and `Normaliser` for that broker's
+reimplementing `ScClient` and `NormaliserService` for that broker's
 API shape.
 
 The `sc` CLI is not available on Windows natively. macOS and Linux are the

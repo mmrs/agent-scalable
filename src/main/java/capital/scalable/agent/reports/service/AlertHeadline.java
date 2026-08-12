@@ -10,11 +10,12 @@ import capital.scalable.agent.engine.model.Verdict;
 /**
  * The sentence an alert carries in the local journal.
  *
- * <p>Distinct from what Telegram receives, and deliberately so: a chat message crosses a third
- * party and therefore omits the euro amount and the share count, while this line is written to a
- * file on the user's own disk and is the only place the full reading is preserved. Reproduced from
- * the previous system character for character against frozen baselines, because it is the record a
- * user goes back to weeks later to ask what the agent actually said.
+ * <p>Distinct from what Telegram receives, and deliberately so: a chat message crosses a third party
+ * and omits the euro amount and share count, while this line is written to the user's own disk and is
+ * the only place the full reading is preserved.
+ *
+ * <p>Reproduced from the previous system character for character against frozen baselines, because it
+ * is the record a user goes back to weeks later to ask what the agent actually said.
  */
 public final class AlertHeadline {
 

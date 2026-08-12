@@ -10,11 +10,9 @@ import org.springframework.data.mongodb.core.mapping.Document;
 /**
  * One outbound call, as stored.
  *
- * <p>The indexes are declared here on the entity and <em>applied</em> by an {@code M00N}
- * migration resolving these annotations — the salesforce-mediator convention: the declaration
- * has one home, and the changelog records when it reached the database. The TTL window is not a
- * literal: it is read from {@code agent.usage.retention} through the placeholder, so
- * configuration stays the single source of a threshold.
+ * <p>Indexes are declared here and <em>applied</em> by an {@code M00N} migration resolving these
+ * annotations, so the declaration has one home and the changelog records when it reached the database.
+ * The TTL window reads {@code agent.usage.retention} rather than being a literal.
  *
  * <p>This is the one collection that may expire. Durable state (alert, cycle, extreme) carries
  * no TTL ever — {@code NoTtlOnDurableStateTest} holds that line.

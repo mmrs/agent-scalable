@@ -30,8 +30,21 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class SkillsCanReadWhatTheyAreToldToTest {
 
-	private static final Path DRAFTS =
-			Path.of("openspec", "changes", "migrate-to-spring-boot-mcp-server", "skill-drafts");
+	/**
+	 * The live skills, not the drafts they were staged as.
+	 *
+	 * <p>This read the {@code skill-drafts} directory inside the migration change until that change
+	 * was archived. Following it there would have kept the test green while it guarded a frozen
+	 * document: the drafts became these files at cutover, and it is these the model reads.
+	 */
+	private static final Path SKILLS = Path.of(".claude", "skills");
+
+	/**
+	 * The skills that call the server. The {@code openspec-*} skills alongside them name no tool of
+	 * ours, and their own snake_case vocabulary would read as missing fields to the sweep below.
+	 */
+	private static final List<String> PORTFOLIO_SKILLS =
+			List.of("instruct", "market-report", "portfolio", "portfolio-report", "research");
 
 	private static final Path MCP = Path.of("src/main/java/capital/scalable/agent/mcp");
 
@@ -49,10 +62,8 @@ class SkillsCanReadWhatTheyAreToldToTest {
 		}
 	}
 
-	private static List<Path> drafts() throws IOException {
-		try (Stream<Path> files = Files.walk(DRAFTS)) {
-			return files.filter(p -> p.getFileName().toString().equals("SKILL.md")).sorted().toList();
-		}
+	private static List<Path> skills() {
+		return PORTFOLIO_SKILLS.stream().map(name -> SKILLS.resolve(name).resolve("SKILL.md")).toList();
 	}
 
 	@Test
@@ -61,15 +72,15 @@ class SkillsCanReadWhatTheyAreToldToTest {
 		String declared = allSources(MCP);
 		List<String> missing = new ArrayList<>();
 
-		for (Path draft : drafts()) {
-			Matcher named = Pattern.compile("`([a-z][a-z_]{3,})`").matcher(Files.readString(draft));
+		for (Path skill : skills()) {
+			Matcher named = Pattern.compile("`([a-z][a-z_]{3,})`").matcher(Files.readString(skill));
 			while (named.find()) {
 				String candidate = named.group(1);
 				if (!candidate.contains("_") || NOT_AN_API.contains(candidate)) {
 					continue;   // a single word is prose; only snake_case names a tool or a field
 				}
 				if (!declared.contains("\"" + candidate + "\"") && !declared.contains(candidate)) {
-					missing.add(draft.getParent().getFileName() + ": " + candidate);
+					missing.add(skill.getParent().getFileName() + ": " + candidate);
 				}
 			}
 		}
@@ -100,9 +111,11 @@ class SkillsCanReadWhatTheyAreToldToTest {
 	}
 
 	@Test
-	@DisplayName("the drafts are found at all, so a green run means something")
-	void draftsExist() throws IOException {
-		// The whole file passes vacuously if the directory moves or is retired early.
-		assertThat(drafts()).hasSizeGreaterThanOrEqualTo(5);
+	@DisplayName("the skills are found at all, so a green run means something")
+	void skillsExist() {
+		// The whole file passes vacuously if a skill is renamed or moved. Named individually rather
+		// than counted, so "one was renamed and another added" cannot balance out to five.
+		assertThat(skills()).allSatisfy(skill ->
+				assertThat(skill).as("a skill this test guards has moved").exists());
 	}
 }

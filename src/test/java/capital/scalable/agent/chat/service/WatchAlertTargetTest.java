@@ -2,10 +2,10 @@ package capital.scalable.agent.chat.service;
 
 import java.math.BigDecimal;
 
-import capital.scalable.agent.engine.service.WatchBand;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.engine.service.WatchBand;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

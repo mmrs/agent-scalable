@@ -16,18 +16,20 @@ import capital.scalable.agent.chat.service.AlertDelivery;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.config.VerdictProperties;
-import capital.scalable.agent.engine.service.ExtremeTracker;
-import capital.scalable.agent.engine.service.RealertGate;
-import capital.scalable.agent.engine.service.StatePruner;
+import capital.scalable.agent.engine.service.ExtremeTrackerService;
+import capital.scalable.agent.engine.service.RealertGateService;
+import capital.scalable.agent.engine.service.StatePrunerService;
 import capital.scalable.agent.engine.service.VerdictEngine;
 import capital.scalable.agent.engine.service.WatchBand;
 import capital.scalable.agent.portfolio.PortfolioService;
 import capital.scalable.agent.schedule.model.Announcement;
-import capital.scalable.agent.schedule.repository.AlertJournal;
-import capital.scalable.agent.schedule.repository.InMemoryRepositories;
-import capital.scalable.agent.schedule.service.MarketHours;
-import capital.scalable.agent.schedule.service.MonitorCycle;
-import capital.scalable.agent.schedule.service.MonitorSchedule;
+import capital.scalable.agent.schedule.service.AlertJournalService;
+import capital.scalable.agent.schedule.repository.InMemoryAlertStateRepository;
+import capital.scalable.agent.schedule.repository.InMemoryCycleStateRepository;
+import capital.scalable.agent.schedule.repository.InMemoryExtremeStateRepository;
+import capital.scalable.agent.schedule.service.MarketHoursService;
+import capital.scalable.agent.schedule.service.MonitorCycleService;
+import capital.scalable.agent.schedule.service.MonitorScheduleService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -48,7 +50,7 @@ class ClosedHoursCostNoBrokerReadTest {
 			new VerdictProperties(new BigDecimal("7.0"),
 					new BigDecimal("-10.0"), null, new BigDecimal("0.7"), new BigDecimal("0.5"),
 					new BigDecimal("1.5"), new BigDecimal("3.0")),
-			new AgentProperties.MonitorProperties(Duration.ofMinutes(1), Duration.ofDays(90)),
+			new AgentProperties.MonitorProperties(Duration.ofMinutes(1)),
 			new AgentProperties.MarketHoursProperties("Europe/Berlin", LocalTime.of(7, 30),
 					LocalTime.of(23, 0),
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
@@ -83,16 +85,16 @@ class ClosedHoursCostNoBrokerReadTest {
 		}
 	}
 
-	private static MonitorSchedule scheduleAt(ZonedDateTime now) {
-		MonitorCycle cycle = new MonitorCycle(new MarketHours(PROPERTIES), new VerdictEngine(),
-				new RealertGate(),
+	private static MonitorScheduleService scheduleAt(ZonedDateTime now) {
+		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES), new VerdictEngine(),
+				new RealertGateService(),
 				new WatchBand(),
-				new StatePruner(),
-				new ExtremeTracker(),
-				new AlertJournal(InMemoryRepositories.alertState()),
-				InMemoryRepositories.cycleState(), InMemoryRepositories.extremeState(),
+				new StatePrunerService(),
+				new ExtremeTrackerService(),
+				new AlertJournalService(new InMemoryAlertStateRepository()),
+				new InMemoryCycleStateRepository(), new InMemoryExtremeStateRepository(),
 				PROPERTIES, InstrumentSettings.of());
-		return new MonitorSchedule(cycle, new UntouchablePortfolio(), new UntouchableDelivery(),
+		return new MonitorScheduleService(cycle, new UntouchablePortfolio(), new UntouchableDelivery(),
 				Clock.fixed(now.toInstant(), BERLIN));
 	}
 
@@ -100,7 +102,7 @@ class ClosedHoursCostNoBrokerReadTest {
 	@DisplayName("a Sunday tick reads nothing and says why it skipped")
 	void sundayReadsNothing() {
 		// 2026-08-09 22:44 Berlin — the minute the real alarm fired.
-		MonitorCycle.Outcome outcome = scheduleAt(
+		MonitorCycleService.Outcome outcome = scheduleAt(
 				ZonedDateTime.of(2026, 8, 9, 22, 44, 0, 0, BERLIN)).runOnce(false);
 
 		assertThat(outcome.ran()).isFalse();
@@ -110,7 +112,7 @@ class ClosedHoursCostNoBrokerReadTest {
 	@Test
 	@DisplayName("a weekday tick outside the window reads nothing either")
 	void closedWeekdayReadsNothing() {
-		MonitorCycle.Outcome outcome = scheduleAt(
+		MonitorCycleService.Outcome outcome = scheduleAt(
 				ZonedDateTime.of(2026, 8, 10, 6, 0, 0, 0, BERLIN)).runOnce(false);
 
 		assertThat(outcome.ran()).isFalse();

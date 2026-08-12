@@ -8,10 +8,9 @@ import capital.scalable.agent.broker.exception.BrokerException;
 /**
  * How a broker call is retried, and how a rate limit is treated differently.
  *
- * <p>The distinction is the point. A timeout is worth retrying promptly — the call may simply have
- * been unlucky. A rate limit means the broker has explicitly said "too many", and retrying at the
- * ordinary cadence is not persistence but the same mistake faster. So it waits several times
- * longer, and lengthens with each refusal.
+ * <p>The distinction is the point. A timeout may simply have been unlucky and is worth retrying
+ * promptly; a rate limit is the broker saying "too many", where the ordinary cadence is the same
+ * mistake faster. So it waits several times longer, and lengthens with each refusal.
  *
  * <p>Three things are never retried, because repeating them cannot succeed and might do harm:
  * a refused command, an expired session, and an un-allow-listed installation. Each needs a person,

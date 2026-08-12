@@ -9,8 +9,8 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.service.RealizedLedger;
-import capital.scalable.agent.reports.service.PnlReport;
-import capital.scalable.agent.reports.service.ReportRenderer;
+import capital.scalable.agent.reports.model.PnlReport;
+import capital.scalable.agent.reports.service.ReportRendererService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PnlReportRendererTest extends capital.scalable.agent.BaseIT {
 
 	@Autowired
-	private ReportRenderer renderer;
+	private ReportRendererService renderer;
 
 	private static RealizedLedger.Sale sale(String isin, String name, String day,
 			String proceeds, String cost) {

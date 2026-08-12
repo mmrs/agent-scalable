@@ -7,7 +7,7 @@ src/main/java/capital/scalable/agent/
   broker/     the only code that runs `sc` — allow-listed reads, nothing else
   engine/     pure rule engine: verdicts, re-alert gate, watch bands, FIFO ledger
   chat/       Telegram in both directions, and the text each audience gets
-  mcp/        the thirteen tools and one prompt a host can call
+  mcp/        the eighteen tools and one prompt a host can call
   reports/    the three rendered documents and the archive they live in
   schedule/   the in-process monitor, market hours, coverage, health
   migrations/ Mongock M00N change units applying entity-declared indexes
@@ -28,7 +28,7 @@ their `@Indexed`/`@CompoundIndex` declarations (`usage/entity/UsageEvent` is the
 first), and `repository/` for their persistence — interfaces plus the Mongo and
 in-memory implementations, with the fixture-never-persists gate shared through
 `config/FixtureRun` so the safety rule cannot drift between domains. The root-level
-`migrations` package is the salesforce-mediator strategy exactly: `@EnableMongock`, a
+`migrations` package follows one strategy: `@EnableMongock`, a
 `ConnectionDriver` from `MongockConfig`, an explicit client from `MongoConfig`, and
 `M00N` change units extending `AbstractCreateIndex<T>`, which applies the indexes an
 entity declares. There is no `dto` layer: records serve the purpose, and inventing
@@ -152,14 +152,14 @@ directory named `R&D` is legal on a filesystem and fatal in an unescaped plist.
 ## Data flow
 
 ```
-sc CLI ──▶ ScClient ──▶ Normaliser ──▶ Holding / WatchItem
+sc CLI ──▶ ScClient ──▶ NormaliserService ──▶ Holding / WatchItem
                 (guard)                     │
                                             ▼
                                       VerdictEngine ──▶ Verdict
                                             │
                     ┌───────────────────────┼───────────────────────┐
                     ▼                       ▼                       ▼
-              RealertGate            PortfolioReport            AlertJournal
+              RealertGateService            PortfolioReport            AlertJournalService
                     │                  (rendered)             (state, persisted
                     ▼                                          before delivery)
               AlertDelivery                                          │
@@ -167,7 +167,7 @@ sc CLI ──▶ ScClient ──▶ Normaliser ──▶ Holding / WatchItem
               └── TelegramClient   redacted, crosses a relay    output/alerts/
 ```
 
-The ordering in `MonitorCycle` is not incidental. State is persisted before anything is
+The ordering in `MonitorCycleService` is not incidental. State is persisted before anything is
 sent, and the previous readings are captured **before** the re-alert gate runs — reversing
 either turns a delivery failure into a repeating alert, or loses the figure an alert is
 supposed to compare against.

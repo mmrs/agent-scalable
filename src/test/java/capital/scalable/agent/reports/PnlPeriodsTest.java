@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.service.RealizedLedger;
-import capital.scalable.agent.reports.service.PnlReport;
+import capital.scalable.agent.reports.model.PnlReport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

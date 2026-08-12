@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import capital.scalable.agent.engine.service.ExtremeTracker;
+import capital.scalable.agent.engine.service.ExtremeTrackerService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -48,9 +48,9 @@ class ExtremeParityTest {
 
 		cases.propertyNames().forEach(name -> {
 			JsonNode expected = cases.get(name);
-			ExtremeTracker tracker = new ExtremeTracker();
+			ExtremeTrackerService tracker = new ExtremeTrackerService();
 
-			Map<String, ExtremeTracker.Extreme> known = Map.of();
+			Map<String, ExtremeTrackerService.Extreme> known = Map.of();
 			if (!expected.get("seen").isNull()) {
 				// One prior observation establishes both the high and the low.
 				known = tracker.update(known,
@@ -58,10 +58,10 @@ class ExtremeParityTest {
 						NOW, false).extremes();
 			}
 
-			ExtremeTracker.Outcome outcome = tracker.update(known,
+			ExtremeTrackerService.Outcome outcome = tracker.update(known,
 					Map.of(ISIN, new BigDecimal(expected.get("price").asString())), NOW, false);
-			ExtremeTracker.Flags flags =
-					outcome.flags().getOrDefault(ISIN, new ExtremeTracker.Flags(false, false));
+			ExtremeTrackerService.Flags flags =
+					outcome.flags().getOrDefault(ISIN, new ExtremeTrackerService.Flags(false, false));
 
 			assertThat(flags.newHigh()).as("%s: new high", name)
 					.isEqualTo(expected.get("new_high").asBoolean());

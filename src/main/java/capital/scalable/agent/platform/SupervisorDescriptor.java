@@ -5,15 +5,13 @@ import java.util.List;
 /**
  * Generates the file that keeps the agent running, for any platform.
  *
- * <p>One definition, rendered per platform. The application owns all timing through
- * {@code @Scheduled}; the supervisor is asked only to start the process and restart it if it
- * dies. Nothing here schedules anything, which is what keeps the fifteen lines of platform-
- * specific material declarative rather than a second implementation of the monitor.
+ * <p>One definition, rendered per platform. The application owns all timing through {@code @Scheduled};
+ * the supervisor is asked only to start the process and restart it if it dies. Nothing here schedules
+ * anything, which keeps the platform-specific material declarative rather than a second monitor.
  *
- * <p>The PATH is always absolute and explicit. The Python system learned this the hard way —
- * "an earlier per-platform split meant launchd never saw the real login-shell PATH" — and a
- * supervisor that inherits a login shell's environment works when tested by hand and fails at
- * boot.
+ * <p>The PATH is always absolute and explicit. The Python system learned this the hard way — "an
+ * earlier per-platform split meant launchd never saw the real login-shell PATH" — and a supervisor
+ * that inherits a login shell's environment works when tested by hand and fails at boot.
  */
 public class SupervisorDescriptor {
 
@@ -77,12 +75,9 @@ public class SupervisorDescriptor {
 	/**
 	 * Escapes a value being placed inside XML text.
 	 *
-	 * <p>Needed because these values are filesystem paths the user chose, and {@code &} and
-	 * {@code <} are legal in a directory name — {@code ~/R&D/agent} is ordinary, not exotic. Left
-	 * raw, the file is still written successfully and still contains every key, and only
-	 * {@code launchctl load} rejects it: the supervisor is never installed, the server never
-	 * starts at boot, and the discovery happens on cutover day or at the next reboot. Found by
-	 * asking {@code plutil} rather than by reading the template.
+	 * <p>These are filesystem paths the user chose, and {@code &} and {@code <} are legal in a directory
+	 * name — {@code ~/R&D/agent} is ordinary. Left raw the file still writes and holds every key; only
+	 * {@code launchctl load} rejects it, so the supervisor is never installed and nobody learns until boot.
 	 */
 	private static String xml(String value) {
 		return value.replace("&", "&amp;")
@@ -94,11 +89,9 @@ public class SupervisorDescriptor {
 	/**
 	 * Escapes a value being placed in a systemd unit.
 	 *
-	 * <p>The same defect as {@link #xml} in a different notation: {@code %} introduces a specifier
-	 * there, so a path containing one is silently rewritten into something else rather than
-	 * rejected. Doubling it is the documented escape. Fixed here as well as in the plist because
-	 * leaving a known bug in the renderer nobody is using yet is how it survives to the day
-	 * somebody does.
+	 * <p>The same defect as {@link #xml} in a different notation: {@code %} introduces a specifier there,
+	 * so a path containing one is silently rewritten rather than rejected. Doubling it is the documented
+	 * escape, fixed here too — a known bug in an unused renderer survives to the day somebody uses it.
 	 */
 	private static String unit(String value) {
 		return value.replace("%", "%%");

@@ -20,8 +20,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(properties = {
 		// The URI names one database and the explicit property names another, on purpose:
-		// which one wins is the thing under test.
-		"spring.mongodb.uri=mongodb://localhost:27017/uri_probe_db",
+		// which one wins is the thing under test. Nothing here ever connects — the asserts read
+		// resolved names — but booting the context does try one read, and without the timeout
+		// that read waits the driver's default thirty seconds for a database that is not there.
+		"spring.mongodb.uri=mongodb://localhost:27017/uri_probe_db?serverSelectionTimeoutMS=250",
 		"spring.mongodb.database=explicit_probe_db",
 		"agent.security.token=uri-probe-token-that-is-long-enough",
 		"agent.monitor.enabled=false",

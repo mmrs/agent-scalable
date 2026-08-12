@@ -18,19 +18,17 @@ import java.util.Optional;
 /**
  * Instrument logos, fetched once and kept.
  *
- * <p>Reports embed these, so a fetch happens while a user is waiting. Three limits keep that from
- * becoming a problem, and each has a specific failure in mind:
+ * <p>Reports embed these, so a fetch happens while a user waits. Three limits, each for a specific
+ * failure:
  *
  * <ul>
- * <li><b>A byte ceiling, enforced while reading.</b> Checking a {@code Content-Length} header
- * trusts the server; reading with a cap does not. A CDN that serves a hundred-megabyte file, by
- * accident or otherwise, must not fill the disk.
- * <li><b>A timeout.</b> A report that never renders is worse than one without a logo.
- * <li><b>Cached by ISIN.</b> A brief covering twenty-four holdings should not make twenty-four
- * requests every morning.
+ * <li><b>A byte ceiling enforced while reading</b> — a {@code Content-Length} header trusts the
+ * server; a read cap does not, and a CDN serving a hundred megabytes must not fill the disk.
+ * <li><b>A timeout</b> — a report that never renders is worse than one without a logo.
+ * <li><b>Cached by ISIN</b> — twenty-four holdings should not mean twenty-four requests a morning.
  * </ul>
  *
- * <p>A missing logo is never an error. Every path returns empty and the report renders without it.
+ * <p>A missing logo is never an error: every path returns empty and the report renders without it.
  */
 public class LogoCache {
 

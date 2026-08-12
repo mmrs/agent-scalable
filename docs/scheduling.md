@@ -125,8 +125,26 @@ everything else kept answering.
 - **`get_portfolio_status`** carries `monitoringCurrent` and a sentence saying how
   current the figures are. It is computed from the stored last-cycle timestamp, so it is
   answerable *while* the monitor is down.
-- **`get_background_status`** reports the monitor, the chat poller and market data, each
-  with whether it is configured and why it is in that state, so "off" is never ambiguous.
+- **`get_background_status`** reports the monitor, the earnings digest, report output, the
+  chat poller and market data, each with whether it is configured and why it is in that
+  state, so "off" is never ambiguous.
+- **A deployment announces itself to the chat, on the prod profile only.** One message when
+  the application is ready, covering the same five components the tool reports and reading
+  the same `BackgroundStatusService` — so which components are working is decided in one
+  place and the two cannot disagree about it.
+
+  The *wording* is deliberately different, as the desktop banner's is from Telegram's. The
+  tool is read by a model diagnosing a fault, so it states configuration: `writing to
+  output`, `a key is set`. The notice is read by a person on a phone, so a working component
+  says what they can now do — `ask me for the portfolio, P&L or market brief`. A component
+  that is **not** working keeps the diagnostic instead, because that is the moment the
+  configuration is the answer.
+
+  The header counts what needs attention rather than always claiming health: a notification
+  preview shows the first line and nothing else, so a header that always read "all
+  operational" would be the bug. It carries the session and agent mode like any other pushed
+  message, and that check doubles as the cheapest proof the broker CLI works at all on a
+  machine that has just been redeployed.
 - **The monitor alarms once when it breaks and once when it recovers.** Only a cycle that
   actually ran counts as recovery. A continuing outage stays quiet rather than repeating
   itself every interval.

@@ -18,7 +18,7 @@ snapshot (holdings + watchlist)
 FinanceClient (Finnhub — free tier, token-authenticated)
     │  earnings calendar
     ▼
-EarningsSchedule → EarningsDigest → AlertDelivery → desktop banner / Telegram
+EarningsScheduleService → EarningsDigestService → AlertDelivery → desktop banner / Telegram
 ```
 
 ---

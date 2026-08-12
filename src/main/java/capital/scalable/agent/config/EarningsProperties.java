@@ -28,10 +28,9 @@ public record EarningsProperties(
 		/**
 		 * When the digest fires, in the market's zone.
 		 *
-		 * <p>Three by default and each answers a different question: a morning heads-up, one before
-		 * the US open, one after the US close when results are actually out. The same instrument
-		 * can card twice in a day — pending in the morning, reported at night — and that is the
-		 * point rather than a duplicate.
+		 * <p>Three by default, each answering a different question: a morning heads-up, one before the US
+		 * open, one after the US close when results are actually out. The same instrument can card twice in
+		 * a day — pending in the morning, reported at night — and that is the point, not a duplicate.
 		 */
 		@NotEmpty(message = "agent.earnings.times is required")
 		List<LocalTime> times,

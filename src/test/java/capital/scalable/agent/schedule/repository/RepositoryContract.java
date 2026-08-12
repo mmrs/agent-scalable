@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
-import capital.scalable.agent.engine.service.ExtremeTracker;
+import capital.scalable.agent.engine.service.ExtremeTrackerService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -39,7 +39,7 @@ public abstract class RepositoryContract {
 	void extremesRoundTrip() {
 		ExtremeStateRepository repository = extremeState();
 		Instant when = Instant.parse("2026-08-10T10:00:00Z");
-		repository.save(Map.of("US1", new ExtremeTracker.Extreme(
+		repository.save(Map.of("US1", new ExtremeTrackerService.Extreme(
 				new BigDecimal("150.10"), when, new BigDecimal("98.7"), when)));
 
 		var loaded = repository.load();
@@ -54,7 +54,7 @@ public abstract class RepositoryContract {
 	void extremesSaveReplaces() {
 		ExtremeStateRepository repository = extremeState();
 		Instant when = Instant.parse("2026-08-10T10:00:00Z");
-		var record = new ExtremeTracker.Extreme(
+		var record = new ExtremeTrackerService.Extreme(
 				BigDecimal.ONE, when, BigDecimal.ONE, when);
 		repository.save(Map.of("A", record, "B", record));
 		repository.save(Map.of("A", record));

@@ -188,5 +188,5 @@ Both directions matter. A later refactor that "unified" them would either leak a
 to the relay or hide them from the person the alert is for, and both would pass every
 other test in the suite.
 
-The bot's redaction instruction lives in `ClaudeBackend`, as part of the system prompt
+The bot's redaction instruction lives in `ClaudeBackendService`, as part of the system prompt
 passed to `claude -p`.

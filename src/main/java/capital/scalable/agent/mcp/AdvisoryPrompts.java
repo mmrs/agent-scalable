@@ -12,11 +12,12 @@ import org.springframework.ai.mcp.annotation.McpPrompt;
 /**
  * What the host must do before it can call {@code build_market_report}.
  *
- * <p>D9 splits the market brief: research belongs to the host, rendering to this server. That leaves
- * a gap nothing else fills — the server cannot search the web, and the tool takes indices, stories
- * and earnings as parameters, so a host that has not been told what to gather will supply whatever
- * it happens to remember. Training knowledge dressed as a market brief is worse than no brief: the
- * numbers look current and are not, and nothing downstream can tell the difference.
+ * <p>D9 splits the market brief: research belongs to the host, rendering to this server. That leaves a
+ * gap nothing else fills — the server cannot search the web, and the tool takes indices, stories and
+ * earnings as parameters, so a host that has not been told what to gather supplies what it remembers.
+ *
+ * <p>Training knowledge dressed as a market brief is worse than no brief: the numbers look current and
+ * are not, and nothing downstream can tell the difference.
  *
  * <p>Served as an MCP prompt rather than written into the tool description because the instruction
  * is about work done <em>before</em> the call, and a description is read when deciding whether to

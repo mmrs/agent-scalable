@@ -13,8 +13,7 @@ import org.springframework.validation.annotation.Validated;
  *
  * <p>Same rule as {@code AgentProperties}: no window, timeout or switch is written in code, and a
  * missing one fails the context by name rather than defaulting quietly. The two credentials are the
- * deliberate exception — they carry no default and an absent one means the bridge does not run,
- * which is the safe reading of "unconfigured".
+ * exception — absent means the bridge does not run, which is the safe reading of "unconfigured".
  */
 @Validated
 @ConfigurationProperties(prefix = "agent.chat")
@@ -52,10 +51,9 @@ public record ChatProperties(
 		/**
 		 * Where the full question/answer record is written.
 		 *
-		 * <p>A local file rather than a collection, and that is a privacy decision, not an oversight.
-		 * Every other piece of state moved to the database so a second machine can resume from it;
-		 * this one is the transcript of what was asked about a real brokerage account, and there is
-		 * no portability argument that needs it in the cloud.
+		 * <p>A local file rather than a collection, and a privacy decision rather than an oversight. Every
+		 * other piece of state moved to the database so a second machine can resume from it; this one is the
+		 * transcript of what was asked about a real brokerage account, and no portability argument needs it.
 		 */
 		@NotNull(message = "agent.chat.audit-file is required")
 		String auditFile,
@@ -111,10 +109,9 @@ public record ChatProperties(
 			/**
 			 * Flags appended to {@code claude -p}, in order.
 			 *
-			 * <p>Order matters and is preserved: {@code --allowedTools} is variadic, so it swallows
-			 * every token after it and must stay last. In headless mode a tool that is not listed
-			 * is denied with no prompt, so this list is the difference between the model searching
-			 * the web and answering from memory.
+			 * <p>Order matters and is preserved: {@code --allowedTools} is variadic, so it swallows every
+			 * token after it and must stay last. In headless mode an unlisted tool is denied with no prompt,
+			 * so this list decides whether the model searches the web or answers from memory.
 			 */
 			List<String> extraArgs) {
 

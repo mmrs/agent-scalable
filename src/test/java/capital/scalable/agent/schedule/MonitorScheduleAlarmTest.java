@@ -8,8 +8,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.chat.service.AlertDelivery;
-import capital.scalable.agent.schedule.service.MonitorCycle;
-import capital.scalable.agent.schedule.service.MonitorSchedule;
+import capital.scalable.agent.schedule.service.MonitorCycleService;
+import capital.scalable.agent.schedule.service.MonitorScheduleService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -43,7 +43,7 @@ class MonitorScheduleAlarmTest {
 	}
 
 	/** A schedule whose cycle outcome is dictated by the test. */
-	private static final class ScriptedSchedule extends MonitorSchedule {
+	private static final class ScriptedSchedule extends MonitorScheduleService {
 
 		private final List<Object> script = new ArrayList<>();
 
@@ -59,21 +59,21 @@ class MonitorScheduleAlarmTest {
 		}
 
 		@Override
-		public MonitorCycle.Outcome runOnce(boolean force) {
+		public MonitorCycleService.Outcome runOnce(boolean force) {
 			Object next = this.script.get(this.step++);
 			if (next instanceof RuntimeException failure) {
 				throw failure;
 			}
-			return (MonitorCycle.Outcome) next;
+			return (MonitorCycleService.Outcome) next;
 		}
 	}
 
-	private static MonitorCycle.Outcome ran() {
-		return new MonitorCycle.Outcome(true, "within market hours", 3, 0, 0, 0, 0);
+	private static MonitorCycleService.Outcome ran() {
+		return new MonitorCycleService.Outcome(true, "within market hours", 3, 0, 0, 0, 0);
 	}
 
-	private static MonitorCycle.Outcome skipped() {
-		return new MonitorCycle.Outcome(false, "sat is not a trading day", 0, 0, 0, 0, 0);
+	private static MonitorCycleService.Outcome skipped() {
+		return new MonitorCycleService.Outcome(false, "sat is not a trading day", 0, 0, 0, 0, 0);
 	}
 
 	@Test

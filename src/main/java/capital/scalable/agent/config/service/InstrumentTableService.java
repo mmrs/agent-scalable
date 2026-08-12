@@ -21,6 +21,8 @@ import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.config.entity.InstrumentEntity;
 import capital.scalable.agent.config.repository.InstrumentRepository;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
@@ -38,6 +40,7 @@ import org.springframework.util.StringUtils;
  * database wobbled, and look exactly like alerts working again.
  */
 @Slf4j
+@Service
 public class InstrumentTableService implements InstrumentSettings {
 
 	private final InstrumentRepository instruments;
@@ -60,7 +63,8 @@ public class InstrumentTableService implements InstrumentSettings {
 
 	private volatile Instant refreshedAt = Instant.EPOCH;
 
-	public InstrumentTableService(InstrumentRepository instruments, Clock clock, Duration ttl) {
+	public InstrumentTableService(InstrumentRepository instruments, Clock clock,
+			@Value("${agent.instrument-table.refresh}") Duration ttl) {
 		this.instruments = instruments;
 		this.clock = clock;
 		this.ttl = ttl;

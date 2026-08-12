@@ -9,9 +9,7 @@ import org.springframework.data.mongodb.config.EnableMongoAuditing;
  *
  * <p>Boot enables Mongo auditing for nothing by default — unlike JPA — so without this annotation no
  * {@code AuditingEntityCallback} is registered and the entities' timestamp annotations are inert. They
- * were, briefly: this arrived with an {@code AuditorAware} recording who wrote a row, and removing that
- * (the source of a change travels explicitly, on the change itself) took the enabling annotation with
- * it, turning "the callback never fires on this path" into "there is no callback".
+ * were, briefly: removing an {@code AuditorAware} took the enabling annotation with it.
  *
  * <p>A class holding one annotation and nothing else, deliberately. There is no field for it to fill
  * in and no ThreadLocal behind it; asserted by {@code InstrumentAuditingTest}, because a timestamp that

@@ -7,10 +7,6 @@ import java.util.Map;
 
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
-
-import capital.scalable.agent.engine.model.AlertKey;
-import capital.scalable.agent.engine.model.AlertState;
-
 import org.bson.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -18,7 +14,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.engine.model.AlertKey;
+import capital.scalable.agent.engine.model.AlertState;
+import capital.scalable.agent.schedule.entity.AlertStateEntity;
+import capital.scalable.agent.schedule.entity.ExtremeStateEntity;
+import capital.scalable.agent.schedule.entity.CycleStateEntity;
+
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -49,10 +52,10 @@ class NoTtlOnDurableStateTest {
 
 	/** Collections whose contents are load-bearing forever. */
 	private static final List<String> MUST_NOT_EXPIRE = List.of(
-			MongoAlertStateRepository.COLLECTION,
-			MongoCycleStateRepository.COLLECTION,
+			AlertStateEntity.COLLECTION,
+			CycleStateEntity.COLLECTION,
 			// An expired high would re-fire as a fresh record the day the price next moved.
-			MongoExtremeStateRepository.COLLECTION,
+			ExtremeStateEntity.COLLECTION,
 			"lot_ledger");
 
 	private static MongoClient client;
@@ -93,9 +96,11 @@ class NoTtlOnDurableStateTest {
 	@Test
 	@DisplayName("writing state creates no expiring index on it")
 	void noExpiryIndexIsCreated() {
-		new MongoAlertStateRepository(template)
+		new MongoAlertStateRepository(new MongoRepositoryFactory(template)
+				.getRepository(AlertStateDocumentRepository.class))
 				.save(AlertState.of(Map.of(new AlertKey("ISIN", AlertKey.Kind.SELL), new BigDecimal("12.5"))));
-		new MongoCycleStateRepository(template).recordCompleted(Instant.now());
+		new MongoCycleStateRepository(new MongoRepositoryFactory(template)
+				.getRepository(CycleStateDocumentRepository.class)).recordCompleted(Instant.now());
 
 		for (String collection : MUST_NOT_EXPIRE) {
 			for (Document index : template.getCollection(collection).listIndexes()) {
@@ -111,7 +116,7 @@ class NoTtlOnDurableStateTest {
 	@DisplayName("the guard would actually catch a TTL — it is not vacuously true")
 	void guardDetectsATtl() {
 		// Without this, the test above passes on an empty database and proves nothing.
-		String collection = MongoAlertStateRepository.COLLECTION;
+		String collection = AlertStateEntity.COLLECTION;
 		template.getCollection(collection).insertOne(new Document("_id", "probe"));
 		template.getCollection(collection).createIndex(new Document("createdAt", 1),
 				new com.mongodb.client.model.IndexOptions().expireAfter(60L,

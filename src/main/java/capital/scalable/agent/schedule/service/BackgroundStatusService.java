@@ -1,0 +1,135 @@
+package capital.scalable.agent.schedule.service;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+
+import lombok.RequiredArgsConstructor;
+
+import capital.scalable.agent.chat.client.TelegramClient;
+import capital.scalable.agent.chat.service.ChatBridgeStatus;
+import capital.scalable.agent.chat.service.PollerSupervisorService;
+import capital.scalable.agent.market.client.FinanceClient;
+import capital.scalable.agent.reports.service.ReportArchiveService;
+
+import org.springframework.beans.factory.ObjectProvider;
+
+/**
+ * What each piece of background work is doing, in one place.
+ *
+ * <p>Read by the {@code get_background_status} tool and by the notice sent on deployment. Both
+ * asking the same object is the point: a start-up message claiming a component is fine while the
+ * tool reports it broken would make both untrustworthy, and the two were written a month apart.
+ *
+ * <p>Hand-wired rather than {@code @Service} (convention 7's derived-argument case): the report root
+ * is a value {@link ReportArchiveService} computes, and injecting that service instead would drag its
+ * {@code AgentProperties} into every test of a status string.
+ */
+@RequiredArgsConstructor
+public class BackgroundStatusService {
+
+	/**
+	 * @param configured whether it has what it needs to work at all
+	 * @param detail why it is in this state, so "off" is never ambiguous
+	 */
+	public record Component(String name, boolean enabled, boolean configured, String detail) {
+
+		/** Working: switched on and holding what it needs. */
+		public boolean isOperational() {
+			return this.enabled && this.configured;
+		}
+	}
+
+	private final ObjectProvider<PollerSupervisorService> supervisor;
+
+	private final ObjectProvider<ChatBridgeStatus> chatPoller;
+
+	private final TelegramClient telegram;
+
+	private final FinanceClient finance;
+
+	private final ObjectProvider<EarningsScheduleService> earningsSchedule;
+
+	private final Path reportRoot;
+
+	private final boolean monitorEnabled;
+
+	public List<Component> components() {
+		boolean earningsScheduled = this.earningsSchedule.getIfAvailable() != null;
+		ChatBridgeStatus poller = this.chatPoller.getIfAvailable();
+		// Usability, not bean presence. The supervisor bean exists whether or not the bridge runs —
+		// deliberately, so a caller can be told it is off — which meant asking "is the bean there"
+		// answered yes on a machine with no token, no chat id, and chat switched off entirely.
+		boolean chatRunning = poller != null && poller.isUsable();
+
+		return List.of(
+				new Component("monitor", this.monitorEnabled, true,
+						this.monitorEnabled
+								? "runs on the configured interval during market hours"
+								: "disabled by configuration; nothing else is affected"),
+				new Component("earnings", earningsScheduled, this.finance.isAvailable(),
+						earningsDetail(earningsScheduled)),
+				new Component("reports", true, Files.isWritable(this.reportRoot),
+						reportsDetail()),
+				new Component("chat", chatRunning, this.telegram.isConfigured(),
+						chatDetail(poller, chatRunning)),
+				new Component("market-data", this.finance.isAvailable(), this.finance.isAvailable(),
+						this.finance.isAvailable()
+								// Says what is known and no more. A key that is set may still be
+								// rejected or rate-limited, and nothing here has called anything —
+								// "an API key is configured" invited the reader to hear "working".
+								? "a key is set; whether it is accepted is not known until a request"
+								: "no API key, so earnings and quotes are unavailable"));
+	}
+
+	/**
+	 * Scheduled and keyed are separate failures.
+	 *
+	 * <p>A digest that fires on time against a calendar it cannot read sends "nothing today" every
+	 * day, which is indistinguishable from a quiet week.
+	 */
+	private String earningsDetail(boolean scheduled) {
+		if (!scheduled) {
+			return "disabled by configuration; no digest is sent";
+		}
+		return this.finance.isAvailable()
+				? "digest is scheduled and the calendar is readable"
+				: "scheduled, but with no market-data key the calendar is always empty";
+	}
+
+	/**
+	 * Writability, not existence.
+	 *
+	 * <p>The archive creates its directory on demand, so the failure worth reporting is a root that
+	 * cannot be written — which surfaces as a report that renders and then cannot be found.
+	 */
+	private String reportsDetail() {
+		return Files.isWritable(this.reportRoot)
+				? "writing to " + this.reportRoot
+				: this.reportRoot + " is not writable, so a rendered report has nowhere to land";
+	}
+
+	/**
+	 * Off with a reason, running but unproven, or running with evidence. The middle case matters:
+	 * straight after a deploy no cycle has completed, and calling that healthy is a claim on nothing.
+	 */
+	private String chatDetail(ChatBridgeStatus poller, boolean running) {
+		if (!running) {
+			return poller == null ? "the poller is not wired into this context"
+					: poller.unusableReason();
+		}
+		PollerSupervisorService health = this.supervisor.getIfAvailable();
+		if (Objects.isNull(health)) {
+			return "running";
+		}
+		PollerSupervisorService.Health reading = health.health();
+		if (!reading.isHealthy()) {
+			return "%d consecutive failure(s): %s".formatted(reading.consecutiveFailures(),
+					reading.lastError());
+		}
+		return reading.cycles() == 0
+				? "running; no poll cycle has completed yet"
+				: "healthy after %d cycle(s)".formatted(reading.cycles());
+	}
+}

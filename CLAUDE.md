@@ -49,18 +49,25 @@ server — streamable HTTP, loopback-only, bearer token — with the monitor, th
 digest and the Telegram chat bridge running in-process.
 
 - `src/main/resources/application.yaml` — **the single source of truth for every
-  tunable.** No threshold, cooldown or window is hardcoded in the code. To change
-  behaviour, change this file. A test (`ThresholdsAreNeverHardcodedTest`) enforces
-  that no module reintroduces a literal.
+  global tunable.** No threshold, cooldown or window is hardcoded in the code. To
+  change global behaviour, change this file. A test
+  (`ThresholdsAreNeverHardcodedTest`) enforces that no module reintroduces a literal.
+  Per-instrument settings — mutes, per-name sell/buy lines, market-data symbols —
+  live in the `instruments` MongoDB collection instead, seeded by migration 002 and
+  changed only through the `set_instrument_override` tool.
 - Packages by domain: `broker`, `engine`, `market`, `chat`, `reports`, `schedule`,
-  `mcp`, `store`, `security`, `portfolio`, `platform`, `config`, `usage`.
-- `broker/ScClient` — the only place that shells out to `sc`. Allow-listed read
-  commands only; `trade` and `login` are rejected by `CommandGuard` before a
+  `mcp`, `migrations`, `security`, `portfolio`, `platform`, `config`, `usage`.
+  Domains layer inside as `entity/`, `repository/`, `service/`, `client/`, `model/`,
+  `config/` — the shape `docs/conventions.md` defines and names.
+- `broker/client/ScClient` — the only place that shells out to `sc`. Allow-listed
+  read commands only; `trade` and `login` are rejected by `CommandGuard` before a
   subprocess exists.
 - `engine/VerdictEngine` — pure, deterministic rule engine. Same inputs, same verdicts.
 - `engine/RealizedLedger` — FIFO ledger over the full trade history, pairing each sale
   against the oldest still-open buys, so realized P/L names the purchase it refers to.
-- `store/` — MongoDB when configured, in-memory otherwise; fixture runs never persist.
+- `<domain>/repository/` — Spring Data document repositories over `snake_case`
+  collections, with in-memory fallbacks so the agent runs without a database;
+  fixture runs never persist.
 
 ## Working here
 

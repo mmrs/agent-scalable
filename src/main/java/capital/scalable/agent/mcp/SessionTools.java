@@ -11,6 +11,8 @@ import capital.scalable.agent.broker.service.SessionTerminator;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 
+import org.springframework.stereotype.Service;
+
 /**
  * Reading the session, and the one write that only ever reduces access.
  *
@@ -18,14 +20,16 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
  * here at all. Logging out removes it, so it is permitted — but only when the user has actually
  * asked, never as cleanup, never on error, never on shutdown.
  *
- * <p>Exposing logout as a tool is a real change from the previous system, where it was a command
- * the user typed. A model can now reach it, so the confirmation parameter is not decoration: it is
- * the difference between "the user asked me to log out" and "this seemed tidy". The description
- * tells a caller it must come from the user, and {@code SessionToolsTest} pins that an unconfirmed
- * call does nothing.
+ * <p>Exposing logout as a tool is a real change from the previous system, where it was a command the
+ * user typed. A model can now reach it, so the confirmation parameter is not decoration: it is the
+ * difference between "the user asked me to log out" and "this seemed tidy".
+ *
+ * <p>The description tells a caller it must come from the user, and {@code SessionToolsTest} pins that
+ * an unconfirmed call does nothing.
  */
 @Slf4j
 @RequiredArgsConstructor
+@Service
 public class SessionTools {
 
 	private final ScClient client;

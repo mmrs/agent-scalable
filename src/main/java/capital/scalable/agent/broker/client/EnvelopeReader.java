@@ -2,6 +2,7 @@ package capital.scalable.agent.broker.client;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -11,10 +12,9 @@ import capital.scalable.agent.broker.exception.BrokerException;
 /**
  * Turns one {@code sc} response into data or into the right failure.
  *
- * <p>The envelope decides success, never the exit code. That is not caution: {@code sc whoami} was
- * observed returning <em>exit 0</em> while reporting {@code "Token refresh requires a new login"}.
- * Trusting the exit status would have read an authentication failure as a successful call and
- * carried on with no data.
+ * <p>The envelope decides success, never the exit code. {@code sc whoami} was observed returning
+ * <em>exit 0</em> while reporting {@code "Token refresh requires a new login"} — trusting the exit
+ * status would read an authentication failure as a successful call and carry on with no data.
  *
  * <p>Classification is by error code first and message text only as a fallback, because codes are
  * stable and prose is not — but the prose fallback exists because the observed failure above
@@ -87,7 +87,7 @@ public class EnvelopeReader {
 	}
 
 	private static String text(JsonNode node, String field) {
-		if (node == null) {
+		if (Objects.isNull(node)) {
 			return "";
 		}
 		JsonNode value = node.get(field);

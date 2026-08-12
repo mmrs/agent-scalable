@@ -6,13 +6,14 @@ import java.util.Locale;
 
 import capital.scalable.agent.engine.service.WatchBand;
 
+import org.springframework.util.StringUtils;
+
 /**
  * The journal line for a watchlist name, which has no cost basis and so can only report movement.
  *
  * <p>Reproduced from {@code signals._watch_headline} against a frozen baseline. It had been written
- * freehand — same facts, different sentence — which meant the two systems wrote different journals
- * for the same event during the parallel run, and the difference would have read as a change in
- * what the agent noticed rather than as a difference in wording.
+ * freehand — same facts, different sentence — so the two systems wrote different journals for the same
+ * event, and the difference would read as a change in what the agent noticed rather than in wording.
  *
  * <p>The closing clause is the part worth keeping verbatim: saying "not held, so there is no
  * position and no P&amp;L" out loud is what stops a watchlist line being read as a holding.
@@ -28,7 +29,7 @@ public final class WatchHeadline {
 	 *     cosmetic slip
 	 */
 	public static String of(WatchBand.Move move, String fallbackCurrency) {
-		String code = (move.currency() == null || move.currency().isBlank())
+		String code = !StringUtils.hasText(move.currency())
 				? fallbackCurrency : move.currency();
 		String direction = move.movePercent().signum() >= 0 ? "up" : "down";
 		return code + " " + money(move.price()) + " — " + direction + " "

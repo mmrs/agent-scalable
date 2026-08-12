@@ -9,9 +9,10 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.MonitorFixturesIT;
+
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,18 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * names printed, so an incomplete surface is a list to work through rather than a number to argue
  * about — and so "we forgot the earnings check" cannot be discovered after cutover.
  */
-@SpringBootTest(
-		classes = capital.scalable.agent.AgentServerApplication.class,
-		webEnvironment = SpringBootTest.WebEnvironment.MOCK,
-		properties = {
-				"agent.security.token=test-token-that-is-long-enough-32ch",
-				"agent.broker.fixtures=tests/fixtures",
-				"agent.monitor.enabled=true",
-				"spring.autoconfigure.exclude="
-						+ "org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration,"
-						+ "org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration",
-		})
-class FeatureSurfaceTest {
+class FeatureSurfaceTest extends MonitorFixturesIT {
 
 	/**
 	 * Every capability the terminal interface offers, mapped to the tool that must provide it.

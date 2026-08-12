@@ -16,7 +16,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Mongock's connection, the salesforce-mediator convention: the runner comes from
+ * Mongock's connection: the runner comes from
  * {@code @EnableMongock} on the application class and the {@code mongock.*} properties; this
  * supplies only the driver, with the same majority concerns as {@link MongoConfig}.
  *

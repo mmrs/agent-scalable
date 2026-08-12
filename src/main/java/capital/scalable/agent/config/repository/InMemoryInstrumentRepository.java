@@ -13,11 +13,11 @@ import capital.scalable.agent.config.entity.InstrumentEntity;
 /**
  * The instrument table in memory, for a run with no database.
  *
- * <p>Held to the same contract as the stored one, including the parts easy to lose there: the insert
- * that refuses to overwrite and the version check that reports a concurrent edit. Applying changes,
- * capping the history and stamping who touched a row all live on {@link InstrumentEntity}, so the two
- * cannot drift on semantics — only on where the bytes go. The timestamps are set by hand here because
- * there is no auditing callback in memory.
+ * <p>Held to the same contract as the stored one, including the parts easy to lose: the insert that
+ * refuses to overwrite and the version check that reports a concurrent edit. Applying changes, capping
+ * history and stamping who touched a row live on {@link InstrumentEntity}, so the two cannot drift.
+ *
+ * <p>The timestamps are set by hand here, since there is no auditing callback in memory.
  */
 public class InMemoryInstrumentRepository implements InstrumentRepository {
 

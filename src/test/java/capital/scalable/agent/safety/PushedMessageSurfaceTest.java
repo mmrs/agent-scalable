@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.AlertDelivery;
 import capital.scalable.agent.chat.service.AlertText;
+import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.chat.service.ChatAuthorisation;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
@@ -21,6 +22,8 @@ import capital.scalable.agent.engine.service.WatchBand;
 import capital.scalable.agent.platform.DesktopNotifier;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.schedule.model.Announcement;
+import capital.scalable.agent.schedule.service.BackgroundStatusService;
+import capital.scalable.agent.schedule.service.StartupNoticeService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -79,7 +82,16 @@ class PushedMessageSurfaceTest {
 					delivery -> delivery.deliverMoves(List.of(move())),
 
 					"operational notice — the agent reporting on itself",
-					delivery -> delivery.notifyOperational("monitoring resumed after a gap")));
+					delivery -> delivery.notifyOperational("monitoring resumed after a gap"),
+
+					// Same channel as the notice above, listed separately because it is a different
+					// message with a different trigger: this one fires on deployment, which is the
+					// one moment nobody is watching the chat for an alert.
+					"deployment notice — what came up, and what did not",
+					delivery -> delivery.notifyOperational(StartupNoticeService.compose(
+							List.of(new BackgroundStatusService.Component(
+									"monitor", true, true, "runs on the configured interval")),
+							SessionMode.UNKNOWN))));
 
 	/**
 	 * Pushed messages the previous system sends and this one does not yet.

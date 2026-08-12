@@ -3,6 +3,8 @@ package capital.scalable.agent.mcp;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.schedule.service.BackgroundStatusService.Component;
+
 import org.springframework.beans.factory.annotation.Autowired;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,8 +21,8 @@ class BotToolsTest extends capital.scalable.agent.BaseIT {
 	@Test
 	@DisplayName("every background component is reported")
 	void reportsEveryComponent() {
-		assertThat(this.tools.getBackgroundStatus()).extracting(BotTools.Component::name)
-				.containsExactlyInAnyOrder("monitor", "chat", "market-data");
+		assertThat(this.tools.getBackgroundStatus()).extracting(Component::name)
+				.containsExactlyInAnyOrder("monitor", "earnings", "reports", "chat", "market-data");
 	}
 
 	@Test

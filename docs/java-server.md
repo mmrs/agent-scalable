@@ -38,7 +38,7 @@ Deleting that import was the cutover flip, and the generator, the TOML and the t
 that policed the chain retired with the Python system.
 
 ```
-application.yaml   the agent section: 25 bound keys
+application.yaml   the agent section: 24 bound keys
                    + every secret declared as ${VARIABLE}, no values
 M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
                    and changed after that only through set_instrument_override
@@ -93,11 +93,11 @@ never sees them, and a build-failing test keeps credential shapes out of every t
 
 ## What it exposes
 
-Seventeen MCP tools and one prompt. Ten of the tools carry over a terminal subcommand, and
+Eighteen MCP tools and one prompt. Ten of the tools carry over a terminal subcommand, and
 `FeatureSurfaceTest` maps those against the CLI and fails naming anything claimed but missing;
-the other seven — `get_thresholds`, `get_session_status`, `get_background_status`,
-`send_earnings_digest`, `send_sample_alert`, `send_report` and `set_instrument_override` —
-answer questions the CLI never had a command for. `set_instrument_override` is the only one
+the other eight — `get_thresholds`, `get_session_status`, `get_background_status`,
+`get_usage_total`, `send_earnings_digest`, `send_sample_alert`, `send_report` and
+`set_instrument_override` — answer questions the CLI never had a command for. `set_instrument_override` is the only one
 that writes anything: a mute, a per-name threshold or a corrected market-data symbol, all
 per-instrument, with no path from it to a safety setting.
 
@@ -107,13 +107,14 @@ per-instrument, with no path from it to a safety setting.
   than by path, so a chat answer cannot name an arbitrary file to upload
 - `run_monitor_cycle`, `send_sample_alert`, `get_background_status`
 - `get_session_status`, `end_broker_session`
-- `get_thresholds`, `get_usage_today`, `get_earnings_calendar`, `send_earnings_digest`
+- `get_thresholds`, `get_usage_today`, `get_usage_total`, `get_earnings_calendar`,
+  `send_earnings_digest`
 
 **The chat bridge is built and runs in this server.** It answers by running `claude -p` inside
 the repository, so `CLAUDE.md`, the skills and the hook apply to a chat answer exactly as they do
 to an interactive one — deliberately borrowed rather than reimplemented, since re-creating that
 perimeter in Java is the kind of work whose subtle failure is the thing this project exists to
-prevent. `ChatPoller` handles the transport; its formatter is held to the retired one character
+prevent. `ChatPollerService` handles the transport; its formatter is held to the retired one character
 for character by 151 frozen cases.
 
 ---
@@ -143,7 +144,7 @@ knowledge, names the two things it must *not* research (`get_portfolio_status` a
 figure. A brief built from memory is indistinguishable from a correct one, which is the one failure
 nothing downstream can catch.
 
-**Persist before delivering.** `AlertJournal` records the new alert state *before* anything is
+**Persist before delivering.** `AlertJournalService` records the new alert state *before* anything is
 sent. A save failure means nothing is sent, so the next run sends once rather than twice; the
 reverse ordering turns one failed write into the same alerts every cycle until the store recovers.
 

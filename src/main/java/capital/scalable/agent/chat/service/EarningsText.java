@@ -5,16 +5,18 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 import capital.scalable.agent.schedule.model.EarningsHit;
+
+import org.springframework.util.StringUtils;
 
 /**
  * The earnings card as it appears on a phone.
  *
- * <p>Ported from the retired system's {@code _telegram_earnings_text} rather than rewritten, and
- * held to it by frozen cases: this is a message the user has received several times a day for
- * months, and a port that merely conveys the same facts in a different shape is a change they did
- * not ask for.
+ * <p>Ported from the retired system's {@code _telegram_earnings_text} rather than rewritten, and held
+ * to it by frozen cases: this is a message the user has received several times a day for months, and
+ * a port conveying the same facts in a different shape is a change they did not ask for.
  *
  * <p>The privacy boundary is satisfied by construction rather than by redaction. An earnings hit
  * only ever carries prices and percentages — there is no share count or position value on it to
@@ -36,7 +38,7 @@ public final class EarningsText {
 		if (who.isEmpty()) {
 			who = hit.ticker() == null ? "a holding" : hit.ticker();
 		}
-		String tickerPart = hit.ticker() == null || hit.ticker().isBlank() ? ""
+		String tickerPart = !StringUtils.hasText(hit.ticker()) ? ""
 				: " <code>$" + escape(hit.ticker()) + "</code>";
 
 		String status = hit.reported() ? "✅" : "⏳";
@@ -49,27 +51,26 @@ public final class EarningsText {
 		lines.add(status + " " + verb + " " + escape(when) + ". " + move + ".");
 
 		if (hit.price() != null && hit.previousPrice() != null) {
-			String currency = (hit.currency() == null || hit.currency().isBlank()) ? ""
+			String currency = !StringUtils.hasText(hit.currency()) ? ""
 					: escape(hit.currency()) + " ";
 			lines.add(currency + "<b>" + money(hit.price()) + "</b> now, " + currency
 					+ "<b>" + money(hit.previousPrice()) + "</b> ("
 					+ (-hit.priceLookbackDays()) + " day(s) ago)");
 		}
-		if (hit.epsEstimate() != null) {
+		if (Objects.nonNull(hit.epsEstimate())) {
 			String eps = "EPS estimate <b>" + signedTwo(hit.epsEstimate()) + "</b>";
 			if (hit.reported() && hit.epsActual() != null) {
 				eps += ", actual <b>" + signedTwo(hit.epsActual()) + "</b>";
 			}
 			lines.add(eps);
 		}
-		if (hit.portfolioPnlPercent() != null) {
+		if (Objects.nonNull(hit.portfolioPnlPercent())) {
 			lines.add("Portfolio <b>" + signed(hit.portfolioPnlPercent()) + "%</b>");
 		}
 
-		// First line, immediately after the calendar mark, for the same reason the test marker sits
-		// there: a notification preview truncates, and "you own this one" is the part that decides
-		// whether the card is worth opening. `held` rather than a non-null portfolio percentage —
-		// a holding the broker prices but has no cost basis for still carries a null percentage.
+		// First line, immediately after the calendar mark, for the same reason the test marker sits there: a
+		// notification preview truncates, and "you own this one" decides whether the card is worth opening.
+		// `held` rather than a non-null percentage — a priced holding with no cost basis has a null one.
 		String heldPart = hit.held() ? " ❗<b>HOLDING</b>" : "";
 
 		return "📅" + heldPart + " <b>" + escape(who) + "</b>" + tickerPart + "\n"
@@ -91,10 +92,9 @@ public final class EarningsText {
 	/**
 	 * Half-up, matching {@link AlertText}.
 	 *
-	 * <p>An exact tie — 2.55 to one place — reads as 2.6 here and read as 2.5 in the renderer this
-	 * came from, because Python rounded a double that was fractionally under the tie rather than
-	 * the tie itself. Reproducing that would mean reproducing an artefact of binary floating point,
-	 * which is the same reason {@code _EPSILON} was not ported.
+	 * <p>An exact tie — 2.55 to one place — reads as 2.6 here and read as 2.5 in the renderer this came
+	 * from, because Python rounded a double fractionally under the tie rather than the tie itself.
+	 * Reproducing that means reproducing an artefact of binary floating point, as would {@code _EPSILON}.
 	 */
 	private static String signed(BigDecimal value) {
 		return String.format(Locale.US, "%+.1f", value.setScale(1, RoundingMode.HALF_UP));

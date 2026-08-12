@@ -81,7 +81,7 @@ server/                       ← the application
     mcp/                      ← the tools a host can call
     reports/                  ← the three rendered documents
     schedule/                 ← the in-process monitor
-    migrations/               ← Mongock change units (salesforce-mediator style)
+    migrations/               ← Mongock change units
   src/main/resources/
     application.yaml          ← every tunable and every declared secret variable
     application-{dev,prod}.yaml

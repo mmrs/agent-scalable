@@ -8,17 +8,8 @@ import java.util.List;
 import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.broker.client.RetryPolicy;
 import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.service.CachedSessionMode;
-import capital.scalable.agent.broker.service.Normaliser;
+import capital.scalable.agent.broker.service.CachedSessionModeService;
 import capital.scalable.agent.broker.service.SessionModeDetector;
-import capital.scalable.agent.broker.service.SessionTerminator;
-import capital.scalable.agent.config.AgentProperties;
-import capital.scalable.agent.config.InstrumentSettings;
-import capital.scalable.agent.engine.service.VerdictEngine;
-import capital.scalable.agent.mcp.PortfolioTools;
-import capital.scalable.agent.mcp.SessionTools;
-import capital.scalable.agent.portfolio.PortfolioService;
-import capital.scalable.agent.schedule.service.MonitoringCoverage;
 import capital.scalable.agent.usage.UsageRecorder;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -54,11 +45,6 @@ public class PortfolioConfiguration {
 		return new CommandGuard(DENIED, ALLOWED);
 	}
 
-	@Bean
-	Normaliser normaliser() {
-		return new Normaliser();
-	}
-
 	/**
 	 * Cached: a snapshot already costs one broker call for the holdings, and re-detecting the
 	 * mode every time would double that against a rate-limited API.
@@ -67,7 +53,7 @@ public class PortfolioConfiguration {
 	SessionModeDetector sessionModeDetector(
 			@Value("${agent.broker.session-mode-ttl:5m}") Duration ttl,
 			Clock clock) {
-		return new CachedSessionMode(new SessionModeDetector(), ttl, clock);
+		return new CachedSessionModeService(new SessionModeDetector(), ttl, clock);
 	}
 
 	/**
@@ -90,32 +76,5 @@ public class PortfolioConfiguration {
 		return client;
 	}
 
-	@Bean
-	PortfolioService portfolioService(ScClient client, Normaliser normaliser, VerdictEngine engine,
-			SessionModeDetector modes, AgentProperties properties, InstrumentSettings instruments,
-			@Value("${agent.currency:EUR}") String currency) {
-		return new PortfolioService(client, normaliser, engine, modes, properties, instruments,
-				currency);
-	}
-
-	@Bean
-	PortfolioTools portfolioTools(PortfolioService portfolio,
-			MonitoringCoverage coverage,
-			Clock clock, InstrumentSettings instruments) {
-		return new PortfolioTools(portfolio, coverage, clock, instruments);
-	}
-
-	@Bean
-	SessionTerminator sessionTerminator(@Value("${agent.broker.executable:sc}") String executable,
-			@Value("${agent.broker.timeout:30s}") Duration timeout,
-			UsageRecorder usage) {
-		return new SessionTerminator(executable, timeout, usage);
-	}
-
-	@Bean
-	SessionTools sessionTools(ScClient client, SessionModeDetector modes,
-			SessionTerminator terminator) {
-		return new SessionTools(client, modes, terminator);
-	}
 
 }

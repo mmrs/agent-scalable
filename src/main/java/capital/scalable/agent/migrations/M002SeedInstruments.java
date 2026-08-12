@@ -18,8 +18,7 @@ import capital.scalable.agent.config.repository.MongoInstrumentRepository;
  *
  * <p>The rows are here rather than in a resource file, because a migration's data is frozen: this runs
  * once and is recorded in the changelog, so a file that looked editable would invite a change that
- * silently never applied. Correcting a symbol after this has run is a new {@code M00N}, or one call to
- * {@code set_instrument_override}.
+ * silently never applied. A correction after this has run is a new {@code M00N}, or an override call.
  *
  * <p>Insert, never upsert, so a row already changed from chat wins over the shipped one — the table
  * below is the older answer. That also makes it safe to re-run, which matters because

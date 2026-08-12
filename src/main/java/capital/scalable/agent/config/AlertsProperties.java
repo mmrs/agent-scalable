@@ -9,11 +9,9 @@ import org.springframework.validation.annotation.Validated;
 /**
  * Which rule-driven alert kinds reach which channel.
  *
- * <p>The retired system's per-channel {@code kinds} lists, restored: a kind reaches a channel
- * only if named for it, so the two channels can differ — BUY-only banners on the desktop while
- * the phone receives everything, or the reverse. An empty list is a deliberately silent channel,
- * which is why both lists are required rather than defaulted: a channel that fell quiet by
- * omission would be indistinguishable from one that was configured to be.
+ * <p>The retired system's per-channel {@code kinds} lists, restored: a kind reaches a channel only if
+ * named for it, so BUY-only banners can go to the desktop while the phone receives everything. Both
+ * lists are required rather than defaulted — a channel silent by omission must not look configured.
  */
 @Validated
 @ConfigurationProperties(prefix = "agent.alerts")

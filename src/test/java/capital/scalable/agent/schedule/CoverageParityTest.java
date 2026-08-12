@@ -20,7 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.VerdictProperties;
-import capital.scalable.agent.schedule.service.MarketHours;
+import capital.scalable.agent.schedule.service.MarketHoursService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -48,13 +48,13 @@ class CoverageParityTest {
 		return LocalDateTime.parse(when).atZone(BERLIN).toInstant();
 	}
 
-	private static MarketHours marketHoursWith(Duration interval) {
-		return new MarketHours(new AgentProperties(
+	private static MarketHoursService marketHoursWith(Duration interval) {
+		return new MarketHoursService(new AgentProperties(
 				new VerdictProperties(
 						new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 						new BigDecimal("0.7"), new BigDecimal("0.5"),
 						new BigDecimal("1.5"), new BigDecimal("3.0")),
-				new AgentProperties.MonitorProperties(interval, Duration.ofDays(90)),
+				new AgentProperties.MonitorProperties(interval),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
 						LocalTime.of(7, 30), LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
@@ -72,7 +72,7 @@ class CoverageParityTest {
 				.isRegularFile();
 
 		JsonNode baseline = new ObjectMapper().readTree(Files.readString(BASELINE));
-		MarketHours hours = marketHoursWith(
+		MarketHoursService hours = marketHoursWith(
 				Duration.ofMinutes(baseline.get("interval_minutes").asLong()));
 
 		JsonNode cases = baseline.get("cases");

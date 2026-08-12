@@ -10,11 +10,11 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver;
 
 /**
- * Base for index migrations, the salesforce-mediator template exactly: the indexes are declared
- * on the entity ({@code @Indexed}, {@code @CompoundIndex}), and a migration <em>applies</em>
- * them by resolving those annotations — so the declaration has one home and the changelog
- * records when it reached the database. A concrete {@code M00N} migration names only its
- * entity class.
+ * Base for index migrations: the indexes are declared on the entity ({@code @Indexed},
+ * {@code @CompoundIndex}) and a migration <em>applies</em> them by resolving those annotations, so the
+ * declaration has one home and the changelog records when it reached the database.
+ *
+ * <p>A concrete {@code M00N} migration names only its entity class.
  */
 @Slf4j
 @RequiredArgsConstructor

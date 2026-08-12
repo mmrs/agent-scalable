@@ -1,6 +1,5 @@
 package capital.scalable.agent.mcp;
 
-import java.util.Locale;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -12,11 +11,13 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.service.Normaliser;
-import capital.scalable.agent.broker.service.TradeNormaliser;
+import capital.scalable.agent.broker.service.NormaliserService;
+import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.service.AlertDelivery;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.Verdict;
@@ -25,14 +26,16 @@ import capital.scalable.agent.engine.service.RealizedLedger;
 import capital.scalable.agent.market.client.LogoCache;
 import capital.scalable.agent.portfolio.PortfolioService;
 import capital.scalable.agent.reports.model.ReportFindings;
-import capital.scalable.agent.reports.service.MarketReport;
-import capital.scalable.agent.reports.service.PnlReport;
-import capital.scalable.agent.reports.service.PortfolioReport;
-import capital.scalable.agent.reports.service.ReportArchive;
-import capital.scalable.agent.reports.service.ReportRenderer;
+import capital.scalable.agent.reports.model.MarketReport;
+import capital.scalable.agent.reports.model.PnlReport;
+import capital.scalable.agent.reports.model.PortfolioReport;
+import capital.scalable.agent.reports.service.ReportArchiveService;
+import capital.scalable.agent.reports.service.ReportRendererService;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 /**
  * Building and finding reports.
@@ -45,15 +48,15 @@ public class ReportTools {
 
 	private final PortfolioService portfolio;
 
-	private final ReportRenderer renderer;
+	private final ReportRendererService renderer;
 
-	private final ReportArchive archive;
+	private final ReportArchiveService archive;
 
 	private final Clock clock;
 
 	private final ScClient client;
 
-	private final TradeNormaliser trades;
+	private final TradeNormaliserService trades;
 
 	private final RealizedLedger ledger;
 
@@ -62,8 +65,8 @@ public class ReportTools {
 	/** Null when no chat channel is configured — the reports still build, they just cannot be sent. */
 	private final AlertDelivery delivery;
 
-	public ReportTools(PortfolioService portfolio, ReportRenderer renderer, ReportArchive archive,
-			Clock clock, ScClient client, TradeNormaliser trades, RealizedLedger ledger) {
+	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
+			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedger ledger) {
 		this(portfolio, renderer, archive, clock, client, trades, ledger, null);
 	}
 
@@ -72,14 +75,14 @@ public class ReportTools {
 	 *     which is also what a fixture run gets, since fetching a logo is a network call and
 	 *     offline means none happen
 	 */
-	public ReportTools(PortfolioService portfolio, ReportRenderer renderer, ReportArchive archive,
-			Clock clock, ScClient client, TradeNormaliser trades, RealizedLedger ledger,
+	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
+			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedger ledger,
 			LogoCache logos) {
 		this(portfolio, renderer, archive, clock, client, trades, ledger, logos, null);
 	}
 
-	public ReportTools(PortfolioService portfolio, ReportRenderer renderer, ReportArchive archive,
-			Clock clock, ScClient client, TradeNormaliser trades, RealizedLedger ledger,
+	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
+			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedger ledger,
 			LogoCache logos,
 			AlertDelivery delivery) {
 		this.portfolio = portfolio;
@@ -108,21 +111,21 @@ public class ReportTools {
 			@McpToolParam(description = "ISO date such as 2026-08-10. Omitted sends the newest "
 					+ "report of that kind.", required = false) String date) {
 
-		ReportArchive.Kind chosen;
+		ReportArchiveService.Kind chosen;
 		try {
-			chosen = ReportArchive.Kind.valueOf(
+			chosen = ReportArchiveService.Kind.valueOf(
 					(kind == null ? "" : kind.strip()).toUpperCase(Locale.ROOT));
 		}
 		catch (IllegalArgumentException ex) {
 			return new SentReport(kind, null, 0, 0,
 					"No such report kind. Use portfolio, pnl or market.");
 		}
-		if (this.delivery == null) {
+		if (Objects.isNull(this.delivery)) {
 			return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
 					"No delivery channel is configured.");
 		}
 
-		List<ReportArchive.Stored> stored = this.archive.list(chosen);
+		List<ReportArchiveService.Stored> stored = this.archive.list(chosen);
 		if (stored.isEmpty()) {
 			return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
 					"No " + chosen.name().toLowerCase(Locale.ROOT)
@@ -131,8 +134,8 @@ public class ReportTools {
 
 		// A named date is matched against the archive's own filename for that day, so the date the
 		// user means and the file that is sent cannot drift apart.
-		ReportArchive.Stored pick = stored.get(0);
-		if (date != null && !date.isBlank()) {
+		ReportArchiveService.Stored pick = stored.get(0);
+		if (StringUtils.hasText(date)) {
 			String wanted;
 			try {
 				wanted = this.archive.filenameFor(chosen, LocalDate.parse(date.strip()));
@@ -142,7 +145,7 @@ public class ReportTools {
 						"Not a date: " + date + ". Use 2026-08-10.");
 			}
 			pick = stored.stream().filter(s -> s.name().equals(wanted)).findFirst().orElse(null);
-			if (pick == null) {
+			if (Objects.isNull(pick)) {
 				return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
 						"No " + chosen.name().toLowerCase(Locale.ROOT)
 								+ " report for " + date.strip() + ".");
@@ -181,7 +184,7 @@ public class ReportTools {
 	/** One quote, reduced to the close it implies. Null on any failure — a blank cell, not a stop. */
 	private BigDecimal quoteClose(String isin, BigDecimal price) {
 		try {
-			return new Normaliser().previousCloseFromQuote(
+			return new NormaliserService().previousCloseFromQuote(
 					this.client.run("broker quote", Map.of("isin", isin)), price);
 		}
 		catch (RuntimeException ex) {
@@ -192,10 +195,9 @@ public class ReportTools {
 	/**
 	 * Watchlist items with a previous close attached, one quote call at a time.
 	 *
-	 * <p>Only reachable behind {@code agent.reports.watchlist-day-change}, because this is the
-	 * expensive path: the watchlist response carries no close, so the figure costs a call per
-	 * name. A name whose quote fails or says nothing is returned unchanged rather than dropped —
-	 * a missing day change is a blank cell, and losing the row would lose the price with it.
+	 * <p>Only reachable behind {@code agent.reports.watchlist-day-change}, because this is the expensive
+	 * path: the watchlist response carries no close, so the figure costs a call per name. A name whose
+	 * quote fails is returned unchanged — a missing day change is a blank cell; dropping loses the price.
 	 */
 	private List<WatchItem> withDayChange(
 			List<WatchItem> watchlist) {
@@ -255,13 +257,12 @@ public class ReportTools {
 		PnlReport pnl = PnlReport.from(today, LocalTime.now(this.clock),
 				snapshot.sessionMode(), snapshot.agentMode(), report, spent);
 
-		String path = this.archive.write(ReportArchive.Kind.PNL, today, this.renderer.render(pnl))
+		String path = this.archive.write(ReportArchiveService.Kind.PNL, today, this.renderer.render(pnl))
 				.toString();
 
-		// Scaled here, not just in the template. The total is a sum of gains whose cost per share
-		// came from a DECIMAL128 division, so it carries thirty-odd decimals — the rendered report
-		// rounds them away and this return value did not, leaving the chat backend to quote a
-		// figure in fractions of a cent.
+		// Scaled here, not just in the template. The total is a sum of gains whose cost per share came from
+		// a DECIMAL128 division, so it carries thirty-odd decimals — the rendered report rounds them away
+		// and this return value did not, leaving the chat backend quoting fractions of a cent.
 		return new BuiltPnl(path, report.sales().size(), report.unmatched().size(),
 				report.total().setScale(2, RoundingMode.HALF_UP).toPlainString(),
 				report.currency());
@@ -296,7 +297,7 @@ public class ReportTools {
 		MarketReport report = new MarketReport(today, LocalTime.now(this.clock), asOfNote,
 				indices, megaCaps, movingMarkets, watchlistNews, sentiment, upcomingEarnings);
 
-		String path = this.archive.write(ReportArchive.Kind.MARKET, today,
+		String path = this.archive.write(ReportArchiveService.Kind.MARKET, today,
 				this.renderer.render(report)).toString();
 
 		return new BuiltMarket(path, sectionCount(report));
@@ -316,11 +317,11 @@ public class ReportTools {
 	/**
 	 * One instrument's research, as a caller supplies it.
 	 *
-	 * <p>{@code news} and {@code nextEarnings} are both optional and marked so. The schema
-	 * generated from a record makes every component required by default, and the validator counts
-	 * an explicit null as absent — so a holding with news but no <em>confirmed</em> earnings date
-	 * could not be submitted at all, and the whole brief failed validation. The instruction
-	 * everywhere else is never to guess a date; the schema made guessing the only way through.
+	 * <p>{@code news} and {@code nextEarnings} are both optional and marked so. The schema generated from
+	 * a record makes every component required, and the validator counts an explicit null as absent — so a
+	 * holding with news but no <em>confirmed</em> earnings date failed the whole brief's validation.
+	 *
+	 * <p>The instruction everywhere else is never to guess a date; the schema made guessing the only way.
 	 */
 	public record Research(
 			@McpToolParam(description = "ISIN of the holding this research is about", required = true)
@@ -351,10 +352,9 @@ public class ReportTools {
 		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
 		ReportFindings findings = toFindings(research, this.archive.maxNewsPerInstrument());
 		LocalDate today = LocalDate.now(this.clock);
-		// Holdings are enriched as well as watched names, and for the same reason: neither broker
-		// response carries a previous close, so without this the brief's headline day change reads
-		// "—" however many rows are priced. Enriched here rather than in PortfolioService because
-		// the monitor takes a snapshot every minute and must not pay for it.
+		// Holdings are enriched as well as watched names, and for the same reason: neither broker response
+		// carries a previous close, so without this the brief's headline day change reads "—" however many
+		// rows are priced. Enriched here, not in PortfolioService, which snapshots every minute.
 		if (this.archive.watchlistDayChange()) {
 			// Counted, not estimated, and added to the snapshot's own tally. The dateline states
 			// this number so a reader can judge what the brief cost; enriching afterwards without
@@ -380,7 +380,7 @@ public class ReportTools {
 				snapshot.dayChangeAbsolute(), snapshot.dayChangePercent(), watchlist);
 
 		String path = this.archive
-				.write(ReportArchive.Kind.PORTFOLIO, today,
+				.write(ReportArchiveService.Kind.PORTFOLIO, today,
 						this.renderer.render(report, logosFor(snapshot.verdicts(), watchlist),
 								this.archive.watchlistDayChange()))
 				.toString();
@@ -394,7 +394,7 @@ public class ReportTools {
 	@McpTool(name = "list_reports",
 			description = "Every report written so far, newest first, by type.")
 	public List<StoredReport> listReports() {
-		return Arrays.stream(ReportArchive.Kind.values())
+		return Arrays.stream(ReportArchiveService.Kind.values())
 				.flatMap(kind -> this.archive.list(kind).stream()
 						.map(stored -> new StoredReport(kind.name().toLowerCase(Locale.ROOT),
 								stored.name(), stored.path().toString(),
@@ -409,7 +409,7 @@ public class ReportTools {
 	 *     number in configuration and the number in the brief were unrelated.
 	 */
 	private static ReportFindings toFindings(List<Research> research, int maxNews) {
-		if (research == null || research.isEmpty()) {
+		if (CollectionUtils.isEmpty(research)) {
 			return ReportFindings.none();
 		}
 		Map<String, ReportFindings.InstrumentFindings> byIsin = new LinkedHashMap<>();
@@ -431,7 +431,7 @@ public class ReportTools {
 
 	/** An unparseable date is absent, never guessed into something plausible. */
 	private static LocalDate parseDate(String value) {
-		if (value == null || value.isBlank()) {
+		if (!StringUtils.hasText(value)) {
 			return null;
 		}
 		try {

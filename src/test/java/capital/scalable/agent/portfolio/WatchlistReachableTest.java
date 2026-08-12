@@ -3,11 +3,11 @@ package capital.scalable.agent.portfolio;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.schedule.service.MonitorCycle;
-import capital.scalable.agent.schedule.service.MonitorSchedule;
+import capital.scalable.agent.MonitorFixturesIT;
+import capital.scalable.agent.schedule.service.MonitorCycleService;
+import capital.scalable.agent.schedule.service.MonitorScheduleService;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -18,24 +18,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>{@code FeatureSurfaceTest} could not catch this, because it enumerates tools and this is a
  * behaviour inside one. These tests exist because that blind spot is real.
  */
-@SpringBootTest(
-		classes = capital.scalable.agent.AgentServerApplication.class,
-		webEnvironment = SpringBootTest.WebEnvironment.MOCK,
-		properties = {
-				"agent.security.token=test-token-that-is-long-enough-32ch",
-				"agent.broker.fixtures=tests/fixtures",
-				"agent.monitor.enabled=true",
-				"spring.autoconfigure.exclude="
-						+ "org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration,"
-						+ "org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration",
-		})
-class WatchlistReachableTest {
+class WatchlistReachableTest extends MonitorFixturesIT {
 
 	@Autowired
 	private PortfolioService portfolio;
 
 	@Autowired
-	private MonitorSchedule schedule;
+	private MonitorScheduleService schedule;
 
 	@Test
 	@DisplayName("the snapshot reads the watchlist, not only the holdings")
@@ -57,7 +46,7 @@ class WatchlistReachableTest {
 	void cycleSeedsWatchlist() {
 		// Silent on the first sighting, exactly like a held position: a first price has crossed
 		// nothing.
-		MonitorCycle.Outcome first = this.schedule.runOnce(true);
+		MonitorCycleService.Outcome first = this.schedule.runOnce(true);
 
 		assertThat(first.ran()).isTrue();
 		assertThat(first.watchMoves()).isZero();
@@ -77,7 +66,7 @@ class WatchlistReachableTest {
 	void watchMovesAreCountedSeparately() {
 		// A watchlist name has no cost basis, so folding it into the alert count would conflate
 		// "this moved" with "this crossed your sell line".
-		MonitorCycle.Outcome outcome = this.schedule.runOnce(true);
+		MonitorCycleService.Outcome outcome = this.schedule.runOnce(true);
 
 		assertThat(outcome.watchMoves()).isNotNegative();
 		assertThat(outcome.evaluated()).isPositive();

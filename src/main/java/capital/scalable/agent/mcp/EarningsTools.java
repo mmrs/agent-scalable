@@ -14,27 +14,27 @@ import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.market.exception.MarketDataException;
 import capital.scalable.agent.portfolio.PortfolioService;
-import capital.scalable.agent.schedule.service.EarningsDigest;
+import capital.scalable.agent.schedule.service.EarningsDigestService;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.util.StringUtils;
+
+import org.springframework.stereotype.Service;
 
 /**
  * Which of the instruments you follow report earnings on a given day.
  *
  * <p>Holdings and, when {@code agent.earnings.watchlist} is on, watched names — the same set the
- * scheduled digest covers. It was holdings only, to bound the market-data calls against a
- * watchlist that can grow without limit; the cost of that bound was a calendar that answered
- * "who reports today" with half the list silently missing, while the digest answered the same
- * question with all of it. The rate limit is real but is handled where it belongs, by
- * {@code agent.market.min-request-interval}, not by leaving names out of an answer.
+ * scheduled digest covers. Holdings-only bounded the market-data calls at the cost of a calendar
+ * missing half the list; the rate limit belongs to {@code agent.market.min-request-interval} instead.
  *
  * <p>Two distinctions the previous system was careful about and this keeps. A calendar date says a
- * report is <em>scheduled</em>; only an actual EPS figure says it happened. And the horizon —
- * today or tomorrow — is stated, so an early-warning entry never reads as something that has
- * already occurred.
+ * report is <em>scheduled</em>; only an actual EPS figure says it happened. And the horizon — today
+ * or tomorrow — is stated, so an early-warning entry never reads as something that already occurred.
  */
 @RequiredArgsConstructor
+@Service
 public class EarningsTools {
 
 	private final PortfolioService portfolio;
@@ -45,7 +45,7 @@ public class EarningsTools {
 
 	private final InstrumentSettings instruments;
 
-	private final EarningsDigest digest;
+	private final EarningsDigestService digest;
 
 	private final AlertDelivery delivery;
 
@@ -88,10 +88,9 @@ public class EarningsTools {
 				? List.of(today, today.plusDays(1))
 				: List.of(today);
 
-		// Holdings and, when configured, watchlist names — the same set the scheduled digest
-		// covers. They answer the same question and disagreeing is the failure: this tool reported
-		// only GoPro for a day on which a watchlist name was also reporting, and nothing in the
-		// answer said a whole half of the list had not been looked at.
+		// Holdings and, when configured, watchlist names — the same set the scheduled digest covers. They
+		// answer the same question and disagreeing is the failure: this reported only GoPro on a day a
+		// watchlist name was also reporting, with nothing saying half the list had not been looked at.
 		var snapshot = this.portfolio.snapshot();
 		List<Named> candidates = new ArrayList<>();
 		for (var verdict : snapshot.verdicts()) {
@@ -108,7 +107,7 @@ public class EarningsTools {
 			// The configured symbol wins over the broker ticker, which is absent for most
 			// holdings — without this the calendar would silently return nothing at all.
 			String symbol = this.instruments.forIsin(verdict.isin()).symbolOr(verdict.ticker());
-			if (symbol == null || symbol.isBlank()) {
+			if (!StringUtils.hasText(symbol)) {
 				continue;   // no symbol to look up; skipped rather than guessed from the name
 			}
 			for (LocalDate day : days) {
@@ -136,9 +135,8 @@ public class EarningsTools {
 	 * The manual counterpart to the schedule, as {@code run_monitor_cycle} is to the monitor.
 	 *
 	 * <p>Unlike {@code get_earnings_calendar} above, this <b>sends</b>: a card per reporter to the
-	 * configured chat and the desktop. It exists because the schedule can only ever answer for the
-	 * horizon the clock is currently in, and "what reports tomorrow?" is a question worth asking
-	 * before 23:45.
+	 * configured chat and the desktop. It exists because the schedule can only answer for the horizon the
+	 * clock is currently in, and "what reports tomorrow?" is worth asking before 23:45.
 	 */
 	@McpTool(name = "send_earnings_digest",
 			description = "Pushes the earnings digest to the configured chat now, for today or "
@@ -153,7 +151,7 @@ public class EarningsTools {
 		String when = "tomorrow".equalsIgnoreCase(horizon == null ? "" : horizon.strip())
 				? "tomorrow" : "today";
 
-		EarningsDigest.Pass pass = this.digest.runOn(LocalDate.now(this.clock), when);
+		EarningsDigestService.Pass pass = this.digest.runOn(LocalDate.now(this.clock), when);
 		// An empty pass still sends, matching the schedule: asking for the digest and getting no
 		// message back is the same ambiguity as a silent slot.
 		AlertDelivery.Result result = pass.hits().isEmpty()

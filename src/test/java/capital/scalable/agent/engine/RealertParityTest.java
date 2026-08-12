@@ -17,7 +17,7 @@ import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
 import capital.scalable.agent.engine.model.Verdict;
-import capital.scalable.agent.engine.service.RealertGate;
+import capital.scalable.agent.engine.service.RealertGateService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -72,8 +72,8 @@ class RealertParityTest {
 
 			AlertState state = AlertState.of(Map.of(
 					AlertKey.of(verdict), new BigDecimal(expected.get("previous").asString())));
-			RealertGate.Outcome outcome =
-					new RealertGate().apply(List.of(verdict), state, THRESHOLDS, false);
+			RealertGateService.Outcome outcome =
+					new RealertGateService().apply(List.of(verdict), state, THRESHOLDS, false);
 
 			assertThat(!outcome.emitted().isEmpty())
 					.as("%s: %s -> %s", name, expected.get("previous").asString(),

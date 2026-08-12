@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.reports.model.ReportFindings;
-import capital.scalable.agent.reports.service.PortfolioReport;
+import capital.scalable.agent.reports.model.PortfolioReport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

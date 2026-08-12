@@ -7,27 +7,26 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 /**
  * Raises a desktop notification, where the platform has one.
  *
- * <p>Behind the same seam as the supervisor descriptor rather than as an inline OS check, so the
- * application has exactly one place that knows what it is running on.
+ * <p>Two properties matter more than the banner. A platform without a notifier is a no-op, not a
+ * failure — an agent that cannot pop a banner must still monitor. And the message goes as an argument
+ * vector, never a shell string: a quotation mark in a broker-supplied name would become a command.
  *
- * <p>Two properties matter more than the notification itself. A platform without a notifier is a
- * no-op, not a failure — an agent that cannot pop a banner must still monitor. And the message is
- * passed as an argument vector, never interpolated into a shell command: an instrument name is
- * broker-supplied text, and building a shell string from it would make a quotation mark in a
- * company name into a command.
- *
- * <p>On macOS {@code terminal-notifier} is preferred over {@code osascript} when it is installed,
- * which is what the retired system did and what the port dropped. The difference is visible: an
- * {@code osascript} banner is attributed to Script Editor, so it carries that icon and a click
- * opens Script Editor. {@code -sender} fixes the attribution and {@code -group} keys the banner per
- * instrument, so a re-alert on the same holding updates its banner in place instead of stacking a
- * second one.
+ * <p>{@code terminal-notifier} is preferred on macOS where installed: {@code osascript} banners are
+ * attributed to Script Editor, and {@code -group} lets a re-alert replace its predecessor rather than
+ * stack.
  */
+@Service
 public class DesktopNotifier {
 
 	/** Where a supervised service must look, since it inherits no login shell's PATH. */
@@ -55,8 +54,13 @@ public class DesktopNotifier {
 	 *     The Telegram channel is silenced in tests by a blank token; this channel had no
 	 *     equivalent, so the suite popped a real banner on the developer's own screen every run.
 	 */
-	public DesktopNotifier(Platform platform, Duration timeout, boolean enabled,
-			boolean preferTerminalNotifier, String sender, String sound) {
+	@Autowired
+	public DesktopNotifier(Platform platform,
+			@Value("${agent.notifications.timeout}") Duration timeout,
+			@Value("${agent.notifications.enabled}") boolean enabled,
+			@Value("${agent.notifications.prefer-terminal-notifier}") boolean preferTerminalNotifier,
+			@Value("${agent.notifications.sender}") String sender,
+			@Value("${agent.notifications.sound}") String sound) {
 		this.platform = platform;
 		this.timeout = timeout;
 		this.enabled = enabled;
@@ -116,7 +120,7 @@ public class DesktopNotifier {
 
 	private List<String> macOsArgv(String title, String body, String group) {
 		String notifier = this.preferTerminalNotifier ? terminalNotifier() : null;
-		if (notifier == null) {
+		if (Objects.isNull(notifier)) {
 			// Fallback: attributed to Script Editor and not clickable, but it is always present.
 			String script = "display notification %s with title %s"
 					.formatted(quoteForAppleScript(body), quoteForAppleScript(title));
@@ -143,11 +147,11 @@ public class DesktopNotifier {
 	private static String terminalNotifier() {
 		List<String> directories = new ArrayList<>(LOOKUP);
 		String path = System.getenv("PATH");
-		if (path != null) {
+		if (Objects.nonNull(path)) {
 			directories.addAll(List.of(path.split(File.pathSeparator)));
 		}
 		for (String directory : directories) {
-			if (directory == null || directory.isBlank()) {
+			if (!StringUtils.hasText(directory)) {
 				continue;
 			}
 			Path candidate = Path.of(directory, "terminal-notifier");

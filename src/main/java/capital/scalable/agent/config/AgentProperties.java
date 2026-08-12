@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.LocalTime;
 import java.util.List;
 
+import org.springframework.util.StringUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -17,8 +18,7 @@ import org.springframework.validation.annotation.Validated;
  *
  * <p>The rule this type exists to keep: no threshold, window or cooldown is defined in code.
  * Validation is what enforces it — a missing value fails the context at startup and names the
- * property, which is stricter than Spring's relaxed binding would be on its own and matches the
- * behaviour of the Python loader it replaces.
+ * property, which is stricter than Spring's relaxed binding would be on its own.
  *
  * <p>The complementary half of the rule — that no literal creeps back into a service — is an
  * architecture test, since no amount of validation here can catch a number written inline
@@ -46,19 +46,11 @@ public record AgentProperties(
 		@Valid @NotNull(message = "agent.usage is required")
 		UsageProperties usage) {
 
-	/** How often the monitor runs, and how long its output is kept. */
+	/** How often the monitor runs. */
 	public record MonitorProperties(
 
 			@NotNull(message = "agent.monitor.interval is required")
-			Duration interval,
-
-			/**
-			 * Retention for stored snapshots. This server keeps no snapshot store, so nothing
-			 * expires by it yet; it stays bound because the Python side prunes by it and the two
-			 * configurations are compared key for key until cutover.
-			 */
-			@NotNull(message = "agent.monitor.snapshot-retention is required")
-			Duration snapshotRetention) {
+			Duration interval) {
 	}
 
 	/**
@@ -122,7 +114,7 @@ public record AgentProperties(
 
 		/** The broker ticker unless an override says otherwise. */
 		public String symbolOr(String brokerTicker) {
-			return (this.financeSymbol == null || this.financeSymbol.isBlank())
+			return !StringUtils.hasText(this.financeSymbol)
 					? brokerTicker : this.financeSymbol;
 		}
 
@@ -142,10 +134,9 @@ public record AgentProperties(
 	/**
 	 * Where reports are written, and under what name.
 	 *
-	 * <p>The filename patterns are {@code DateTimeFormatter} patterns generated from the
-	 * strftime forms in {@code agent.toml}. Literal text in them is quoted, since an unquoted
-	 * letter is a field: {@code Portfolio Brief.html} would otherwise be parsed as pattern
-	 * characters.
+	 * <p>The filename patterns are {@code DateTimeFormatter} patterns generated from the strftime forms
+	 * in {@code agent.toml}. Literal text in them is quoted, since an unquoted letter is a field:
+	 * {@code Portfolio Brief.html} would otherwise be parsed as pattern characters.
 	 */
 	public record ReportProperties(
 
@@ -174,11 +165,12 @@ public record AgentProperties(
 			/**
 			 * Whether the brief's watchlist table carries a day-change column.
 			 *
-			 * <p>Off by default because it is not free. The broker's watchlist response has no
-			 * previous close in it, so the figure exists only after one quote call per watched
-			 * name — around twenty seconds and sixty-odd extra account reads on a list this size.
-			 * Off, the column is not rendered at all rather than rendered empty: a column of
-			 * dashes reads as a broken report, not as a figure the broker does not supply.
+			 * <p>Off by default because it is not free. The broker's watchlist response has no previous
+			 * close, so the figure costs one quote call per watched name — about twenty seconds and
+			 * sixty-odd extra account reads on a list this size.
+			 *
+			 * <p>Off, the column is not rendered at all rather than rendered empty: a column of dashes
+			 * reads as a broken report, not as a figure the broker does not supply.
 			 *
 			 * <p>The market-data provider could answer more cheaply and is deliberately not used
 			 * here: it maps the European names to US depositary receipts, so it would return a
@@ -186,8 +178,7 @@ public record AgentProperties(
 			 */
 			// No convenience constructor beside this one. A second constructor on a record bound by
 			// @ConfigurationProperties leaves Spring with two candidates, it binds neither, and the
-			// failure surfaces as "agent.reports is required" — the whole block missing rather than
-			// the one field that was added.
+			// failure surfaces as "agent.reports is required" — the whole block, not the added field.
 			@NotNull(message = "agent.reports.watchlist-day-change is required")
 			Boolean watchlistDayChange) {
 	}

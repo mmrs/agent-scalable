@@ -7,10 +7,10 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.config.ChatProperties;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -27,8 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code mcp__scalable} would restore the hole while every listed name still looked correct, which
  * is exactly the change that would pass an eye test.
  */
-@SpringBootTest
-class ChatCannotEndTheSessionTest {
+class ChatCannotEndTheSessionTest extends BaseIT {
 
 	@Autowired
 	private ChatProperties chat;

@@ -122,6 +122,45 @@ class UsageRecorderTest {
 	}
 
 	@Test
+	@DisplayName("without a durable log the all-time tally is this process's own, and says so by its span")
+	void inMemoryTotalsSpanWhatWasRecorded() {
+		UsageRecorder recorder = UsageRecorder.inMemory(FIXED);
+		recorder.record(UsageRecorder.Kind.CLI, "broker holdings", "status");
+		recorder.record(UsageRecorder.Kind.HTTP, "telegram", "monitor");
+		recorder.record(UsageRecorder.Kind.API, "m", "chat",
+				Map.of(UsageRecorder.TOKENS_IN, 30, UsageRecorder.COST_USD, 0.5));
+
+		UsageRecorder.Totals totals = recorder.totals();
+
+		assertThat(totals.cliCalls()).isEqualTo(1);
+		assertThat(totals.httpCalls()).isEqualTo(1);
+		assertThat(totals.total()).isEqualTo(3);
+		assertThat(totals.spend().tokensIn()).isEqualTo(30);
+		assertThat(totals.spend().costUsd()).isEqualTo(0.5, org.assertj.core.data.Offset.offset(1e-9));
+		assertThat(totals.firstDay()).isEqualTo(TODAY);
+		assertThat(totals.lastDay()).isEqualTo(TODAY);
+	}
+
+	@Test
+	@DisplayName("a durable all-time tally wins over the in-memory one")
+	void durableTotalsWin() {
+		UsageRecorder recorder = UsageRecorder.inMemory(FIXED);
+		recorder.record(UsageRecorder.Kind.CLI, "whoami", "status");
+		recorder.readTotalsFrom(() -> new UsageRecorder.Totals(LocalDate.of(2026, 5, 1), TODAY,
+				900, 10, 40, new UsageRecorder.Spend(1, 2, 3, 4, 5d)));
+
+		assertThat(recorder.totals().cliCalls()).isEqualTo(900);
+		assertThat(recorder.totals().firstDay()).isEqualTo(LocalDate.of(2026, 5, 1));
+	}
+
+	@Test
+	@DisplayName("nothing recorded at all reports no span")
+	void emptyTotalsHaveNoSpan() {
+		assertThat(UsageRecorder.inMemory(FIXED).totals().isEmpty()).isTrue();
+		assertThat(UsageRecorder.inMemory(FIXED).totals().firstDay()).isNull();
+	}
+
+	@Test
 	@DisplayName("figures travel on the event, so a sink can persist them")
 	void eventsCarryFigures() {
 		List<UsageRecorder.Event> written = new ArrayList<>();

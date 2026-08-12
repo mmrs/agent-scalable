@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -20,11 +19,13 @@ import capital.scalable.agent.broker.exception.BrokerException;
 /**
  * The only place this application runs {@code sc}.
  *
- * <p>Two properties hold regardless of the caller. It cannot trade: every command is checked
- * against {@link CommandGuard} before a process exists, and the API takes a command name plus
- * typed flags, so there is no positional slot a subcommand could arrive through. And it can run
- * with no broker at all: given a fixture directory it reads recorded envelopes instead, which is
- * what lets the engine and safety suites pass on a machine that has never seen {@code sc}.
+ * <p>It cannot trade: every command is checked against {@link CommandGuard} before a process
+ * exists, and the API takes a command name plus typed flags, so there is no positional slot a
+ * subcommand could arrive through.
+ *
+ * <p>It also runs with no broker at all — given a fixture directory it reads recorded envelopes
+ * instead, which is what lets the engine and safety suites pass on a machine that has never seen
+ * {@code sc}.
  *
  * <p>Failure is decided by the envelope, never the exit code — see {@link EnvelopeReader}.
  */
@@ -75,10 +76,9 @@ public class ScClient {
 	/**
 	 * How many reads this client has issued.
 	 *
-	 * <p>Counted here because this is the only place a broker command can be issued from, so a
-	 * new caller cannot forget to report itself — the same reason the usage tally lives at this
-	 * chokepoint. A brief states the number it took to build, and a number assembled by the
-	 * caller counting its own calls would drift the moment one moved.
+	 * <p>Counted here because this is the only place a broker command can be issued from, so a new
+	 * caller cannot forget to report itself. A brief states the number of calls it took to build, and a
+	 * tally each caller kept for itself would drift the moment one moved.
 	 */
 	private final AtomicLong invocations =
 			new AtomicLong();
@@ -108,10 +108,9 @@ public class ScClient {
 	}
 
 	private JsonNode execute(ScCommandLine line) {
-		// Output goes to files, not pipes, for the same reason ClaudeBackend's does: reading the
-		// pipe first and timing out afterwards gives a timeout that can never fire — a wedged `sc`
-		// holds stdout open and the read blocks forever. Files also drain stderr, so an `sc` that
-		// fills the 64KB pipe buffer cannot deadlock against a reader that never comes.
+		// Output goes to files, not pipes, as ClaudeBackendService's does: reading the pipe first and timing
+		// out afterwards gives a timeout that can never fire, since a wedged `sc` holds stdout open. Files
+		// also drain stderr, so an `sc` filling the 64KB buffer cannot deadlock against a missing reader.
 		Path out;
 		Path err;
 		try {

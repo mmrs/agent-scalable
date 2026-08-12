@@ -7,7 +7,7 @@ records what they consumed.
 | Kind | What it is | Where it's counted |
 |---|---|---|
 | `CLI` | a `sc` broker read | `ScClient.run` — the one place that shells out to `sc` |
-| `API` | a model answer; carries token counts and cost | `ClaudeBackend.answer` |
+| `API` | a model answer; carries token counts and cost | `ClaudeBackendService.answer` |
 | `HTTP` | an outbound HTTP request | `TelegramClient`, `FinanceClient`, `LogoCache` |
 
 Counting happens at the chokepoint, not at the call site: a new caller cannot
@@ -61,6 +61,23 @@ The figures are summed on read rather than kept as a running total. The events
 are already there, and a counter would answer only the question it was
 incremented for — this way the same log can be re-sliced by feature, by model or
 by hour afterwards.
+
+`get_usage_total` is the same rollup over every day held, and reports the span it
+covers rather than claiming to be a lifetime figure:
+
+```json
+{
+  "firstDay": "2026-05-12", "lastDay": "2026-08-09",
+  "brokerCalls": 3800, "modelCalls": 590, "httpCalls": 1350, "total": 5740,
+  "tokensIn": 864000, "tokensOut": 228600,
+  "cacheReadTokens": 108000, "cacheWriteTokens": 27000,
+  "costUsd": 1.125
+}
+```
+
+`firstDay` is the oldest day *kept*, not the day the agent was installed — see the
+retention window below. An empty `firstDay` beside a zero total means nothing has
+been recorded at all, which is a different answer from a quiet day.
 
 ---
 

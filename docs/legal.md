@@ -69,5 +69,7 @@ The only external communication is:
 
 ## License
 
-This software is released under the [MIT License](../LICENSE). You are free to use,
-copy, modify, distribute, and sublicense it, subject to the terms of that license.
+This software is released under a [Personal Use License](../LICENSE). You may use,
+view, and modify it for personal, non-commercial purposes only. Redistribution in
+any form and any commercial use are prohibited without the copyright holder's
+prior written permission.

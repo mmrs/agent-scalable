@@ -2,20 +2,15 @@ package capital.scalable.agent.config.repository;
 
 import java.util.List;
 
-import capital.scalable.agent.config.entity.InstrumentEntity;
-
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.MongoBackedIT;
+import capital.scalable.agent.config.entity.InstrumentEntity;
+
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * {@code createdAt} and {@code updatedAt} are actually filled in.
@@ -29,28 +24,11 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * {@code new MongoRepositoryFactory(template)}, which registers no entity callbacks, so it cannot see
  * this either way — the thing under test here is the wiring, not the repository.
  */
-@SpringBootTest(properties = { "agent.monitor.enabled=false", "agent.broker.fixtures=" })
 @DisplayName("instrument timestamps")
-class InstrumentAuditingTest {
-
-	@DynamicPropertySource
-	static void mongo(DynamicPropertyRegistry registry) {
-		registry.add("spring.mongodb.uri",
-				() -> capital.scalable.agent.BaseIT.mongoConnectionString() + "/agent_auditing_test");
-		registry.add("spring.mongodb.database", () -> "agent_auditing_test");
-	}
+class InstrumentAuditingTest extends MongoBackedIT {
 
 	@Autowired
 	private InstrumentDocumentRepository documents;
-
-	@Autowired
-	private MongoTemplate mongo;
-
-	@BeforeEach
-	void requireDatabase() {
-		assumeTrue(capital.scalable.agent.BaseIT.mongoAvailable(), "no Docker — skipping");
-		this.documents.deleteAll();
-	}
 
 	@Test
 	@DisplayName("an inserted row gets a created and an updated stamp")

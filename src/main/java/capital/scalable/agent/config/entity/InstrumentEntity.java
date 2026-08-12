@@ -18,12 +18,10 @@ import org.springframework.util.StringUtils;
  * One instrument, as the agent knows it: what to call it, what symbol its earnings are under, and how
  * it is judged.
  *
- * <p>This collection is the whole table, not a set of deltas over a tracked file. It is seeded from
- * {@code M002SeedInstruments} and changed from chat after that, so a mute is one write rather than a
- * file edit inside the packaged jar followed by a restart on each machine separately.
+ * <p>The whole table, not deltas over a tracked file: seeded by {@code M002SeedInstruments} and changed
+ * from chat, so a mute is one write rather than a file edit inside the jar plus a restart per machine.
  *
- * <p>No TTL, ever. An expiring row would un-mute a name the user silenced, and an alert for something
- * they silenced reads as the mute never having worked.
+ * <p>No TTL, ever. An expiring row would un-mute a name the user silenced.
  *
  * @param createdReason the sentence that first asked for this, kept outside {@code history} because
  *     that list is capped and drops its oldest entry first
@@ -79,10 +77,9 @@ public record InstrumentEntity(
 	/**
 	 * The fields a change may name.
 	 *
-	 * <p>An enum rather than a string allow-list beside a switch, which is what this was: two lists
-	 * kept in step by hand, so a fifth field added to one and forgotten in the other would fall
-	 * through and write something else while reporting success. {@link #with} switches over these
-	 * exhaustively, so a new constant is a compile error until it is handled.
+	 * <p>An enum rather than a string allow-list beside a switch — two lists kept in step by hand, where
+	 * a fifth field added to one and forgotten in the other fell through and wrote something else while
+	 * reporting success. {@link #with} switches exhaustively, so a new constant is a compile error.
 	 */
 	public enum Field {
 

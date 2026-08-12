@@ -6,8 +6,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.reports.service.MarketReport;
-import capital.scalable.agent.reports.service.ReportRenderer;
+import capital.scalable.agent.reports.model.MarketReport;
+import capital.scalable.agent.reports.service.ReportRendererService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MarketReportRendererTest extends capital.scalable.agent.BaseIT {
 
 	@Autowired
-	private ReportRenderer renderer;
+	private ReportRendererService renderer;
 
 	private static MarketReport empty() {
 		return new MarketReport(LocalDate.of(2026, 8, 9), null, null, null, null, null, null, null);

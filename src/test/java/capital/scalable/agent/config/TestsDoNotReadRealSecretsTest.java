@@ -3,7 +3,7 @@ package capital.scalable.agent.config;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.chat.service.PollerSupervisor;
+import capital.scalable.agent.chat.service.PollerSupervisorService;
 
 import org.springframework.beans.factory.annotation.Value;
 
@@ -34,7 +34,7 @@ class TestsDoNotReadRealSecretsTest extends capital.scalable.agent.BaseIT {
 	private String mongoUri;
 
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
-	private PollerSupervisor supervisor;
+	private PollerSupervisorService supervisor;
 
 	@Test
 	@DisplayName("no real bot token is in scope, so no test run can poll the live bot")

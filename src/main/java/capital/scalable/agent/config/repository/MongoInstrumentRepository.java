@@ -16,9 +16,8 @@ import org.springframework.dao.OptimisticLockingFailureException;
  * only what it has no opinion about.
  *
  * <p>Two properties this shape buys, and the reason it saves an entity rather than composing an update
- * document — an update skips both. Saving a versioned entity fails when the row moved underneath the
- * read below, so a lost update becomes a reported one; and the auditing callback fills the timestamps,
- * so the entity's annotations are not decoration.
+ * document — an update skips both. A versioned save fails when the row moved underneath the read below,
+ * so a lost update becomes a reported one; and the auditing callback fills the timestamps.
  */
 public class MongoInstrumentRepository implements InstrumentRepository {
 

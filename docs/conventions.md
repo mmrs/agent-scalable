@@ -43,7 +43,27 @@ interface no hand-written fake can implement.
 
 Prefer **saving an entity** over composing an `Update`. An update document skips both the
 `@Version` check and the auditing callback, so an entity carrying those annotations would have
-them as decoration.
+them as decoration. The exception is a write whose correctness *is* server-side atomicity — a
+`$inc` that two overlapping writers must not lose — which is expressed as an annotated
+`@Update` method on the repository interface, never as a read-modify-write.
+
+**A store refactor must not change what is on disk.** Whatever the code becomes, a document
+written by the previous implementation has to read back unchanged, and the test that proves it
+inserts one exactly as the old code wrote it — same field types, no `_class` hint — and asserts
+the round trip. Where a field's *type* is the guarantee — `Decimal128` so a wrong-typed value
+fails the load, a `String` so a price never round-trips through a double — the entity carries
+the wire type and the adapter owns the translation to the domain's type. The entity is the
+format; the adapter is the meaning.
+
+**"This run reads fixtures" has one definition**: `FixtureRun.isFixtureRun`. Every domain gates
+persistence on that same predicate — never a hand-rolled `isBlank` — because a fixture run that
+persists is a safety failure, and a rule enforced in several places at once must not be able to
+drift between them.
+
+**Collections are named `snake_case`**: `alert_state`, `cycle_state`, `usage_events`. One word
+needs no underscore (`instruments`). The name lives on the entity's `@Document` annotation —
+in a `COLLECTION` constant when a test needs to reference it — and nowhere else. Mongock's own
+`mongockChangeLog`/`mongockLock` are the library's names, not ours to restyle.
 
 ## 3. Timestamps are annotations, not machinery
 
@@ -105,21 +125,72 @@ Write Javadoc only where the code cannot say it itself:
 - a rejected alternative that would look correct to the next reader,
 - a safety rule, or a consequence that is expensive to rediscover.
 
-Then keep it to a line or two. Do **not** write doc that restates a method name, narrates how a
-bug was found, or explains at paragraph length what one `if` does. A comment earns its place by
-saying something the reader could not have worked out.
+**Three lines is the cap on a paragraph**, not on a comment. A class with two distinct reasons to
+explain gets two paragraphs of three lines, not one of six — and not one reason deleted to fit. The
+reason a comment exists is worth keeping; the retelling around it is not. Keep the bug that prompted
+it, in the clause naming the consequence, and drop the account of how it was found:
 
-## 7. Configuration is the source of every tunable
+```java
+// no — the story
+// Logged, not merely counted. A failed count tells the caller that nothing arrived and
+// nothing about why, which is the state this very method was debugged from: the file sent
+// by hand and refused by the agent, with no record of what Telegram said.
+
+// yes — the consequence
+// Logged, not merely counted: a count says nothing arrived and nothing about why.
+```
+
+Do **not** write doc that restates a method name or explains at paragraph length what one `if`
+does. A comment earns its place by saying something the reader could not have worked out, and it
+keeps that place by being short enough to read.
+
+## 7. Beans declare themselves; `@Bean` is for what cannot
+
+A class the project owns is annotated where it lives — `@Service` on the service, and
+`@Profile`/`@ConditionalOnProperty` on the same class when it is conditional. Do not add a
+`@Bean` method that does nothing but call a constructor: that spreads one class's wiring across
+two files, and the configuration grows without saying anything. `@Value` on a constructor
+parameter works in a scanned class, so needing configuration is **not** a reason to hand-wire.
+
+Write a `@Bean` method when the container cannot express the decision:
+
+- **the type is not ours** — `Clock`, `ConnectionDriver`, `SecurityFilterChain`,
+  `ApplicationRunner`;
+- **which implementation is a runtime choice** — the repositories that return a Mongo-backed
+  store or an in-memory one depending on `agent.broker.fixtures`, and `answerBackend`, which
+  returns a backend or a lambda that explains why there is none;
+- **the object needs assembling after construction** — a collaborator set by a method call, as
+  `FinanceClient` gets its usage recorder;
+- **a constructor argument is computed from another bean** — a derived value rather than the bean
+  itself, as `BackgroundStatusService` takes the report root that `ReportArchiveService` resolves.
+  Injecting the service instead would drag its properties into every test.
+
+When a class stays hand-wired, say why on the class. `BackgroundStatusService` carries that note;
+`StartupNoticeService` next to it is a plain `@Service` with `@Profile("prod")` and an
+`@EventListener`, which is what the default looks like.
+
+One trap the annotated form removes: a listener bean and the service it calls both need the same
+`@Profile`, and gating only the service makes every other profile fail to start on an unresolvable
+dependency. One annotated class with one `@EventListener` method cannot be half-gated.
+
+## 8. Configuration is the source of every tunable
 
 No threshold, window or cooldown is a literal in code — `agent.*` in `application.yaml`, bound
 through `AgentProperties`, enforced by `ThresholdsAreNeverHardcodedTest`. A `@Value` with no
 default is preferred over one with a default, so a missing key fails at startup and names itself.
 
-## 8. Tests
+## 9. Tests
 
 Hand-written fakes over mocking frameworks — the suite has no Mockito usage and should not gain
 any. A fake that can be made to fail on demand (`FailableStore`) is how the failure paths get
-covered.
+covered. Where a test needs only an object's *presence* — a wiring decision, never a call — a
+JDK `Proxy` answering null is the whole double.
+
+Repository tests against a real database go through `MongoTestSupport`: one handle owning the
+connect/drop/close lifecycle, repositories built from the real Spring Data factory because what
+is under test includes what the framework does with the entity's annotations. That factory
+registers no auditing callbacks — a timestamp assertion belongs in a context test (§3), not
+here.
 
 Every guard test proves it can fail. A scan asserts it found something, a regex asserts it
 matches a real example, and a rule that permits an empty result says so explicitly. A check that
@@ -132,7 +203,7 @@ The suite runs with no broker and no database:
 ```
 
 On Windows, twelve tests fail for environmental reasons and always have:
-`ScClientLivePathTest` and `ClaudeBackendTest` need POSIX file permissions and `/bin/sh`,
+`ScClientLivePathTest` and `ClaudeBackendServiceTest` need POSIX file permissions and `/bin/sh`,
 `SessionTerminatorProcessTest` needs `/bin/echo`, and `ReportArchiveFixtureRootTest` asserts
 POSIX absolute-path semantics. They are not regressions.
 

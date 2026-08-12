@@ -21,14 +21,13 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.mongodb.config.AbstractMongoClientConfiguration;
 
 /**
- * The MongoDB client, configured explicitly — the salesforce-mediator convention: majority
+ * The MongoDB client, configured explicitly rather than left to driver defaults: majority
  * write concern with journalling and a bounded timeout, majority reads from the primary, and
  * the standard UUID representation, rather than whatever the driver defaults to.
  *
- * <p>One deviation from that template, and it is this project's own rule: the whole
- * configuration backs off when no URI is set, because running with no database is a legitimate
- * mode here — state falls back to memory and says so — where salesforce-mediator simply
- * requires its database.
+ * <p>One rule of this project's own: the whole configuration backs off when no URI is set,
+ * because running with no database is a legitimate mode here — state falls back to memory and
+ * says so, rather than the database being required outright.
  */
 @Configuration
 @ConditionalOnExpression("!'${spring.mongodb.uri:}'.isEmpty()")

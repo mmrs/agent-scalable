@@ -1,0 +1,144 @@
+package capital.scalable.agent.schedule.service;
+
+import java.time.Clock;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.Objects;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.config.EarningsProperties;
+
+import org.springframework.scheduling.annotation.Scheduled;
+
+/**
+ * Pushes the earnings digest to Telegram at the configured times, as the retired system did.
+ *
+ * <p>The replacement had only {@code get_earnings_calendar}, which answers when asked. A digest you
+ * have to ask for is one you ask for after you already knew, so this restores the push.
+ *
+ * <p>Times are a list, which no {@code @Scheduled} expression can express, so this ticks every minute
+ * and fires on the minute that matches — or late, when the shared scheduler thread was busy past a
+ * slot. The tick is nearly free, and the slots stay readable as clock times rather than cron strings.
+ */
+@Slf4j
+@RequiredArgsConstructor
+public class EarningsScheduleService {
+
+	private final EarningsDigestService digest;
+
+	private final AlertDelivery delivery;
+
+	private final EarningsProperties properties;
+
+	private final Clock clock;
+
+	private final ZoneId zone;
+
+	/**
+	 * The slot last fired, so a minute cannot fire twice.
+	 *
+	 * <p>Deliberately in memory only. Each pass re-fires on whatever is true right now — that is how the
+	 * same company cards as pending in the morning and reported at night — so the only thing worth
+	 * suppressing is a second tick inside the same minute, which a restart cannot meaningfully outlive.
+	 */
+	private ZonedDateTime lastFired;
+
+	/**
+	 * The previous tick, so a slot the scheduler slept through still fires.
+	 *
+	 * <p>The monitor shares this scheduler thread and a cycle can overrun a minute, so matching only
+	 * the exact slot minute meant a tick at :16 found 15:15 unmatched and the digest never went out.
+	 * The slot was missed by the thread, not by the clock.
+	 *
+	 * <p>Null on the first tick, which also stops slots from before the process existed being
+	 * replayed on boot.
+	 */
+	private ZonedDateTime lastTick;
+
+	@Scheduled(fixedRateString = "${agent.earnings.tick}")
+	public void tick() {
+		try {
+			runIfDue(ZonedDateTime.now(this.clock).withZoneSameInstant(this.zone));
+		}
+		catch (RuntimeException ex) {
+			// A throwing scheduled task is never rescheduled, which would end the digest with no
+			// signal beyond an absence of cards.
+			log.error("Earnings digest failed", ex);
+		}
+	}
+
+	/**
+	 * Runs the digest when {@code now} lands on — or has moved past — a configured slot, and
+	 * reports whether it did.
+	 *
+	 * <p>The minute is matched rather than the instant, because the tick cannot be relied on to land on
+	 * the second. A slot that fell between the previous tick and this one fires late rather than never: a
+	 * busy scheduler thread must cost minutes, not the day's digest.
+	 *
+	 * <p>When several slots fell in that gap, only the newest fires — the digest reports what is true now,
+	 * and two back-to-back passes would say the same thing twice.
+	 *
+	 * <p>Catch-up is bounded to the current day: slots are derived from {@code now}'s date, so a stall
+	 * that crosses midnight (or ends on an excluded day) loses the previous day's slot. Accepted — with
+	 * the shipped 22:45 slot that takes a 75-minute stall, and a late digest would misreport the day.
+	 */
+	synchronized boolean runIfDue(ZonedDateTime now) {
+		ZonedDateTime previous = this.lastTick;
+		this.lastTick = now;
+
+		if (!this.properties.isEnabled()) {
+			return false;
+		}
+		if (!this.properties.days().contains(now.getDayOfWeek())) {
+			// Companies report on trading days, so a slot landing on a weekend never fires at all
+			// rather than firing and finding nothing.
+			return false;
+		}
+		LocalTime minute = now.toLocalTime().withSecond(0).withNano(0);
+
+		ZonedDateTime due = null;
+		for (LocalTime time : this.properties.times()) {
+			ZonedDateTime slot = now.with(time).withSecond(0).withNano(0);
+			if (slot.isAfter(now)) {
+				continue;
+			}
+			// On the first tick only the current minute counts — a slot from before the process
+			// existed is not a miss, it is history.
+			boolean reachable = previous == null
+					? time.withSecond(0).withNano(0).equals(minute)
+					: slot.isAfter(previous);
+			if (reachable && (due == null || slot.isAfter(due))) {
+				due = slot;
+			}
+		}
+		if (Objects.isNull(due)) {
+			return false;
+		}
+		if (this.lastFired != null && this.lastFired.isEqual(due)) {
+			return false;
+		}
+		this.lastFired = due;
+		if (!due.toLocalTime().equals(minute)) {
+			log.warn("Earnings digest slot {} fired late, at {} — the scheduler thread was busy "
+					+ "past the slot minute.", due.toLocalTime(), now.toLocalTime());
+		}
+
+		EarningsDigestService.Pass pass = this.digest.run(now.toLocalDate(), now.toLocalTime());
+		if (pass.hits().isEmpty()) {
+			AlertDelivery.Result none = this.delivery.deliverNoEarnings(pass.horizon(),
+					pass.candidates());
+			log.info("Earnings digest: nothing reporting {} · {} candidate(s) checked · {} · "
+					+ "{} sent, {} failed", pass.horizon(), pass.candidates(), pass.reason(),
+					none.sent(), none.failed());
+			return true;
+		}
+		AlertDelivery.Result result = this.delivery.deliverEarnings(pass.hits());
+		log.info("Earnings digest: {} reporting {} · {} sent, {} failed", pass.hits().size(),
+				pass.horizon(), result.sent(), result.failed());
+		return true;
+	}
+}

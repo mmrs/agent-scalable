@@ -4,9 +4,8 @@ package capital.scalable.agent.broker.exception;
  * A broker call that failed, in a form a caller can act on.
  *
  * <p>The subtypes are mutually distinguishable because the right response differs entirely: an
- * expired session needs the user, a rate limit needs patience, and an un-allow-listed installation
- * needs an email to the broker. Collapsing them into one error would leave the agent telling the
- * user to do the wrong thing.
+ * expired session needs the user, a rate limit needs patience, an un-allow-listed installation needs
+ * an email to the broker. Collapsed into one error, the agent would tell the user the wrong thing.
  */
 public class BrokerException extends RuntimeException {
 

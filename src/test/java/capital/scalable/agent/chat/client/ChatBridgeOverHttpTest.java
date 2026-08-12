@@ -25,14 +25,16 @@ import tools.jackson.databind.ObjectMapper;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
-import capital.scalable.agent.chat.repository.InMemoryChatOffset;
-import capital.scalable.agent.chat.service.AnswerBackend;
-import capital.scalable.agent.chat.service.ChatAudit;
+import capital.scalable.agent.chat.repository.InMemoryChatOffsetRepository;
+import capital.scalable.agent.chat.service.AnswerBackendService;
+import capital.scalable.agent.chat.service.ChatAuditService;
 import capital.scalable.agent.chat.service.ChatAuthorisation;
-import capital.scalable.agent.chat.service.ChatPoller;
-import capital.scalable.agent.chat.service.ReplyExpiry;
+import capital.scalable.agent.chat.service.ChatPollerService;
+import capital.scalable.agent.chat.service.ReplyExpiryService;
 import capital.scalable.agent.config.ChatProperties;
-import capital.scalable.agent.schedule.repository.InMemoryRepositories;
+import capital.scalable.agent.schedule.repository.InMemoryAlertStateRepository;
+import capital.scalable.agent.schedule.repository.InMemoryCycleStateRepository;
+import capital.scalable.agent.schedule.repository.InMemoryExtremeStateRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -119,13 +121,13 @@ class ChatBridgeOverHttpTest {
 				new ChatProperties.ClaudeProperties("claude", List.of()));
 	}
 
-	private ChatPoller pollerWith(AnswerBackend backend, ChatOffsetRepository offsets) {
+	private ChatPollerService pollerWith(AnswerBackendService backend, ChatOffsetRepository offsets) {
 		TelegramClient telegram = client();
 		ChatProperties properties = properties();
-		return new ChatPoller(properties, telegram, new ChatAuthorisation(CHAT), backend, offsets,
-				new ChatAudit(Path.of("target/unused-audit.jsonl"), false, "claude", "m", true,
+		return new ChatPollerService(properties, telegram, new ChatAuthorisation(CHAT), backend, offsets,
+				new ChatAuditService(Path.of("target/unused-audit.jsonl"), false, "claude", "m", true,
 						CLOCK),
-				new ReplyExpiry(telegram, Duration.ZERO, CLOCK),
+				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK);
 	}
 
@@ -146,10 +148,10 @@ class ChatBridgeOverHttpTest {
 	@DisplayName("a question makes the round trip and the answer comes back over the wire")
 	void answersOverHttp() {
 		queueUpdate(500, CHAT, "how am I doing?");
-		ChatOffsetRepository offsets = new InMemoryChatOffset();
+		ChatOffsetRepository offsets = new InMemoryChatOffsetRepository();
 
-		pollerWith(question -> new AnswerBackend.Answer("**All quiet.**",
-				AnswerBackend.Usage.NONE), offsets).runCycle();
+		pollerWith(question -> new AnswerBackendService.Answer("**All quiet.**",
+				AnswerBackendService.Usage.NONE), offsets).runCycle();
 
 		assertThat(of("getUpdates")).hasSize(1);
 		assertThat(of("getUpdates").get(0).body().get("allowed_updates").get(0).asString())
@@ -173,9 +175,9 @@ class ChatBridgeOverHttpTest {
 	@DisplayName("the offset actually sent is the stored one, so nothing is answered twice")
 	void offsetIsSentOnTheNextPoll() {
 		queueUpdate(500, CHAT, "first");
-		ChatOffsetRepository offsets = new InMemoryChatOffset();
-		ChatPoller poller = pollerWith(
-				question -> new AnswerBackend.Answer("ok", AnswerBackend.Usage.NONE), offsets);
+		ChatOffsetRepository offsets = new InMemoryChatOffsetRepository();
+		ChatPollerService poller = pollerWith(
+				question -> new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE), offsets);
 
 		poller.runCycle();
 		this.updateResponses.clear();
@@ -195,7 +197,7 @@ class ChatBridgeOverHttpTest {
 
 		pollerWith(question -> {
 			throw new AssertionError("the model must not be asked");
-		}, new InMemoryChatOffset()).runCycle();
+		}, new InMemoryChatOffsetRepository()).runCycle();
 
 		assertThat(of("sendMessage")).as("nothing may go out for an unauthorised chat").isEmpty();
 	}
@@ -223,8 +225,8 @@ class ChatBridgeOverHttpTest {
 		this.sendResponse = """
 				{"ok":false,"error_code":400,"description":"Bad Request: can't parse entities"}""";
 
-		pollerWith(question -> new AnswerBackend.Answer("**All quiet.**",
-				AnswerBackend.Usage.NONE), new InMemoryChatOffset()).runCycle();
+		pollerWith(question -> new AnswerBackendService.Answer("**All quiet.**",
+				AnswerBackendService.Usage.NONE), new InMemoryChatOffsetRepository()).runCycle();
 
 		List<Received> sends = of("sendMessage");
 		assertThat(sends).as("the HTML attempt and the plain-text retry").hasSize(2);
@@ -243,8 +245,8 @@ class ChatBridgeOverHttpTest {
 		String longAnswer = ("A line about a holding that is long enough to matter.\n")
 				.repeat(200);
 
-		pollerWith(question -> new AnswerBackend.Answer(longAnswer, AnswerBackend.Usage.NONE),
-				new InMemoryChatOffset()).runCycle();
+		pollerWith(question -> new AnswerBackendService.Answer(longAnswer, AnswerBackendService.Usage.NONE),
+				new InMemoryChatOffsetRepository()).runCycle();
 
 		List<Received> sends = of("sendMessage");
 		assertThat(sends).hasSizeGreaterThan(1);
@@ -276,11 +278,11 @@ class ChatBridgeOverHttpTest {
 		// would report success by never having anything due — which is the test passing for the
 		// wrong reason rather than the code being wrong.
 		MovableClock clock = new MovableClock(CLOCK.instant());
-		ReplyExpiry expiry = new ReplyExpiry(telegram, Duration.ofHours(2), clock);
-		ChatPoller poller = new ChatPoller(properties(), telegram, new ChatAuthorisation(CHAT),
-				question -> new AnswerBackend.Answer("ok", AnswerBackend.Usage.NONE),
-				new InMemoryChatOffset(),
-				new ChatAudit(Path.of("target/unused-audit.jsonl"), false, "claude", "m", true,
+		ReplyExpiryService expiry = new ReplyExpiryService(telegram, Duration.ofHours(2), clock);
+		ChatPollerService poller = new ChatPollerService(properties(), telegram, new ChatAuthorisation(CHAT),
+				question -> new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE),
+				new InMemoryChatOffsetRepository(),
+				new ChatAuditService(Path.of("target/unused-audit.jsonl"), false, "claude", "m", true,
 						clock),
 				expiry, () -> SessionMode.READ_ONLY, false, clock);
 

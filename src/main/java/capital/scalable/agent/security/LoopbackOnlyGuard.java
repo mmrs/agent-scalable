@@ -5,16 +5,14 @@ import java.net.UnknownHostException;
 
 import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;
 import org.springframework.context.ApplicationListener;
-import org.springframework.core.env.Environment;
+import org.springframework.util.StringUtils;
 
 /**
  * Refuses to start unless the server is bound to a loopback address.
  *
- * <p>Binding is configured in {@code application.yaml}, but configuration alone is not a
- * guarantee: a property override on the command line or in the environment would silently
- * expose a server that answers questions about someone's brokerage account. The check
- * therefore lives in code, runs before the web server is created, and names the address it
- * rejected.
+ * <p>Configuration alone is no guarantee: a command-line or environment override would silently
+ * expose a server that answers questions about someone's brokerage account. So the check lives in
+ * code, runs before the web server exists, and names the address it rejected.
  *
  * <p>An absent address is also refused. Spring's default is to bind every interface, so
  * "unset" is the most dangerous value there is.
@@ -29,7 +27,7 @@ public class LoopbackOnlyGuard implements ApplicationListener<ApplicationEnviron
 	}
 
 	static void verify(String configured) {
-		if (configured == null || configured.isBlank()) {
+		if (!StringUtils.hasText(configured)) {
 			throw new NonLoopbackBindingException(
 					"server.address is not set. Spring binds every interface by default, so this "
 							+ "must name a loopback address explicitly.");

@@ -4,14 +4,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Builds the argument vector for one {@code sc} invocation.
  *
- * <p>Assembled from a checked command name plus named flags, never from a formatted string. There
- * is no positional slot, so a value such as an instrument identifier cannot carry a subcommand
- * into the invocation however it is spelled — the shape of the API is what makes that impossible,
- * not a sanitising pass over the value.
+ * <p>Assembled from a checked command name plus named flags, never from a formatted string. There is
+ * no positional slot, so a value such as an instrument identifier cannot carry a subcommand into the
+ * invocation however it is spelled — the shape of the API is what makes that impossible.
  *
  * <p>No shell is involved either: the vector is handed to the process directly, so quoting,
  * globbing and {@code &&} have no meaning in a value.
@@ -31,7 +31,7 @@ public final class ScCommandLine {
 
 	/** A null value drops the flag; a boolean true adds it bare, false omits it. */
 	public ScCommandLine flag(String name, Object value) {
-		if (value != null) {
+		if (Objects.nonNull(value)) {
 			this.flags.put(name, value);
 		}
 		return this;

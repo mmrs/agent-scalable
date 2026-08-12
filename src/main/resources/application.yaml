@@ -35,7 +35,7 @@ spring:
         type: SYNC
         protocol: STREAMABLE
 
-# The salesforce-mediator migration strategy: @EnableMongock runs M00N change units
+# The migration strategy: @EnableMongock runs M00N change units
 # from this package at startup, once each, recorded in mongockChangeLog and guarded
 # by mongockLock. Indexes are declared on the entities; migrations apply them.
 # Disabled wherever there is no database to migrate — the test profile does exactly
@@ -182,7 +182,7 @@ agent:
 
   # What turns a holding into a SELL or a BUY, and what makes it speak again.
   verdict:
-    sell-profit-pct: 7.0
+    sell-profit-pct: 5.0
     buy-dip-pct: -10.0
     min-abs-gain: 50.0
     # Re-alert gate (pure movement, no clock): after a holding alerts at reading V it
@@ -190,9 +190,9 @@ agent:
     # threshold per direction. "up" = the P&L reading rose (a SELL gaining more, a BUY
     # recovering out of its dip); "down" = it fell (a SELL slipping back, a BUY dipping
     # deeper). Set the two directions differently to, say, chase gains but ignore small
-    # pullbacks. Per-instrument overrides go in [[instrument]] as `verdict.<key> = …`.
-    sell-realert-up-pct: 0.7
-    sell-realert-down-pct: 0.5
+    # pullbacks. Global only — the re-alert gates have no per-instrument form.
+    sell-realert-up-pct: 1.0
+    sell-realert-down-pct: 0.8
     buy-realert-up-pct: 1.5
     buy-realert-down-pct: 3.0
 
@@ -211,8 +211,6 @@ agent:
     # before it speaks is [verdict] for holdings and [monitor.watch] for watchlist
     # names. This setting is only how OFTEN the agent looks.
     interval: "1m"
-    # sets the cron interval to match.
-    snapshot-retention: "90d"
 
   # The inbound Telegram bridge: ask a question from a phone, get an answer.
   # The token and the chat id are credentials and live in secret/<profile>.yaml —
@@ -295,6 +293,7 @@ agent:
         - "mcp__scalable__get_session_status"
         - "mcp__scalable__get_background_status"
         - "mcp__scalable__get_usage_today"
+        - "mcp__scalable__get_usage_total"
         - "mcp__scalable__list_reports"
         - "mcp__scalable__send_report"
         - "mcp__scalable__build_portfolio_report"
@@ -318,12 +317,13 @@ agent:
   watch:
     enabled: true
     # Both gate the change from the ANCHOR to the current price, in percent.
-    # After a name alerts at €100, up_pct = 5 speaks again at €105, down_pct = 5
-    # at €95 — measured from €100 either way, since that's where the anchor now
-    # sits. Set the two differently to chase rallies while ignoring small
-    # pullbacks, or the reverse.
-    # Per-name overrides go in [[instrument]] as `watch.up_pct = …`; overriding one
-    # direction leaves the other at the global value below.
+    # After a name alerts at €100, up-percent = 5 speaks again at €105 and
+    # down-percent = 5 at €95 — measured from €100 either way, since that is where
+    # the anchor now sits. Set them differently to chase rallies while ignoring
+    # small pullbacks, or the reverse.
+    # Global only: there is no per-instrument watch band. set_instrument_override
+    # writes muted, sellProfitPct, buyDipPct and financeSymbol and nothing else, so
+    # narrowing one name means the global value or a mute.
     up-percent: 5.0
     down-percent: 3.0
 

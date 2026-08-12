@@ -1,16 +1,40 @@
-MIT License
+Personal Use License
 
-Copyright (c) 2026 Moshiur
+Copyright (c) 2026 Moshiur. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Permission is hereby granted to any person obtaining a copy of this software
+and associated documentation files (the "Software") to use, view, and modify
+the Software for personal, non-commercial purposes only, subject to the
+following conditions:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Personal use only. The Software may be used solely for private, personal,
+   and non-commercial purposes. Any commercial use is prohibited, including
+   but not limited to: selling the Software or access to it, using it to
+   provide paid services, incorporating it into a commercial product or
+   service, or using it within a business or other for-profit context.
+
+2. No redistribution. The Software, in whole or in part, in original or
+   modified form, may not be redistributed, published, sublicensed, sold,
+   rented, leased, or otherwise made available to any third party, in source
+   or binary form, by any means.
+
+3. Modifications. You may modify the Software for your own personal use, but
+   modified versions remain subject to this license and may not be
+   redistributed.
+
+4. Retention of notice. This copyright notice and license must be retained in
+   all copies of the Software that you make for personal use.
+
+5. No trademark or endorsement rights. This license grants no rights to use
+   the name of the copyright holder for any purpose.
+
+6. Termination. Any breach of these conditions automatically terminates the
+   rights granted under this license. Upon termination, you must destroy all
+   copies of the Software in your possession.
+
+7. Reservation of rights. All rights not expressly granted herein are
+   reserved by the copyright holder. Uses beyond the scope of this license
+   require the prior written permission of the copyright holder.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -19,3 +43,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+THE SOFTWARE MONITORS A BROKERAGE ACCOUNT AND SURFACES MECHANICAL THRESHOLD
+SIGNALS. IT DOES NOT CONSTITUTE INVESTMENT, FINANCIAL, LEGAL, OR TAX ADVICE,
+AND THE COPYRIGHT HOLDER ACCEPTS NO RESPONSIBILITY FOR ANY FINANCIAL DECISIONS
+OR OUTCOMES ARISING FROM ITS USE.

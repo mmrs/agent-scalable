@@ -19,7 +19,7 @@ import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
-import capital.scalable.agent.engine.service.StatePruner;
+import capital.scalable.agent.engine.service.StatePrunerService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -75,7 +75,7 @@ class PruneParityTest {
 			expected.get("before").forEach(key -> readings.put(parse(key.asString()), BigDecimal.ONE));
 			AlertState state = AlertState.of(readings);
 
-			StatePruner.Result result = new StatePruner().prune(state,
+			StatePrunerService.Result result = new StatePrunerService().prune(state,
 					mapNode(expected.get("holdings"), PruneParityTest::holding),
 					mapNode(expected.get("watchlist"), PruneParityTest::watchItem));
 

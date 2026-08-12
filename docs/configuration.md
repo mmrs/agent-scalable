@@ -7,11 +7,13 @@ credential?*
 
 ```
 src/main/resources/application.yaml        every tunable; secrets as ${VARIABLE}
-src/main/resources/instruments.yaml        the instrument lookup table — imported by application.yaml
 src/main/resources/application-dev.yaml    profile override: local database
 src/main/resources/application-prod.yaml   profile override: import the secrets
-secret/dev.yaml, secret/prod.yaml                 the variable values — git-ignored
+secret/dev.yaml, secret/prod.yaml          the variable values — git-ignored
 ```
+
+The instrument table is not a file: it lives in the `instruments` MongoDB collection,
+seeded by migration 002 and changed through the `set_instrument_override` tool.
 
 `application.yaml` declares **everything the application reads**, including each secret
 as a bare `${VARIABLE}` with no value. The profile files gate: dev points at a local
@@ -111,7 +113,6 @@ reading rose; "down" means it fell.
 ```yaml
 monitor:
   interval: "1m"
-  snapshot-retention: "90d"
 ```
 
 One-minute polling is deliberate, not a leftover test setting. Cadence decides what the
@@ -168,8 +169,8 @@ usage:
 ```
 
 Declared on the `UsageEvent` entity (`@Indexed`, window through the `${agent.usage.retention}`
-placeholder — no literal in code) and applied by migration `M001` — the salesforce-mediator
-strategy: `@EnableMongock` runs `M00N` change units once each, recorded in `mongockChangeLog`.
+placeholder — no literal in code) and applied by migration `M001`: `@EnableMongock` runs
+`M00N` change units once each, recorded in `mongockChangeLog`.
 Usage events are the only collection that grows without bound, so this window is what decides
 how large the database gets. Editing it after first deployment requires a new `M00N` migration,
 because a live index cannot be re-created with different options.
@@ -280,31 +281,30 @@ image.
 
 ## Per-holding overrides
 
-The `agent.instruments` list lives in `src/main/resources/instruments.yaml` — its own
-file only because 78 entries would bury the tunables, imported by `application.yaml`
-into the same binding.
+Per-instrument settings live in the `instruments` MongoDB collection, not in a file.
+The 78-row shipped table is seeded once by migration 002; after that the one write path
+is the `set_instrument_override` tool — a mute, a per-name sell or buy line, or a
+corrected market-data symbol, stored with the sentence that asked for it:
 
-```yaml
-instruments:
-  - isin: "US0378331005"
-    name: "Apple"
-    finance-symbol: "AAPL"
-    note: "long-term hold — higher bar to sell"
-    verdict-sell-profit-pct: 25.0
-    muted: true
+```
+set_instrument_override(isin="US0378331005", sellProfitPct=25,
+    reason="only tell me to sell Apple above 25%")
 ```
 
-`finance-symbol` is what earnings and quote lookups use — held instruments carry no
+`financeSymbol` is what earnings and quote lookups use — held instruments carry no
 ticker from the broker, so without it there are no earnings at all while everything
 appears to work.
 
-`muted: true` silences an instrument entirely, held or watched. It still receives a
+`muted` silences an instrument entirely, held or watched. It still receives a
 verdict and still appears in reports; the verdict is simply never delivered, and the
 status marks it `muted` so suppression stays distinguishable from calm.
 
+The table refresh interval is `agent.instrument-table.refresh` — the ceiling on how
+stale a change made from another machine can be.
+
 **Two things have no per-instrument key**, and saying so beats writing one that binds to
-nothing: watch bands, and re-alert gates. Only `verdict-sell-profit-pct` and
-`verdict-buy-dip-pct` exist per instrument.
+nothing: watch bands, and re-alert gates. Only the sell and buy lines exist per
+instrument.
 
 ---
 

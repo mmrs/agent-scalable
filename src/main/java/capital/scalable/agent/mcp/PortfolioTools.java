@@ -10,10 +10,13 @@ import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.portfolio.PortfolioService;
-import capital.scalable.agent.schedule.service.MonitoringCoverage;
+import capital.scalable.agent.schedule.service.MonitoringCoverageService;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.util.StringUtils;
+
+import org.springframework.stereotype.Service;
 
 /**
  * The portfolio, as data.
@@ -26,11 +29,12 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
  * {@code SafetyPerimeterTest} enumerates this surface and fails if one ever appears.
  */
 @RequiredArgsConstructor
+@Service
 public class PortfolioTools {
 
 	private final PortfolioService portfolio;
 
-	private final MonitoringCoverage coverage;
+	private final MonitoringCoverageService coverage;
 
 	private final Clock clock;
 
@@ -39,17 +43,13 @@ public class PortfolioTools {
 	/**
 	 * The symbol to look this instrument up under, which is not always the broker's ticker.
 	 *
-	 * <p>The broker returns no ticker for most of this account — 7 of 8 held rows and every watched
-	 * name in the fixtures — while the configuration carries a symbol for 78 instruments precisely
-	 * so earnings and quotes can be fetched. Without this, a caller told to "use the ticker" falls
-	 * back to searching on a company name, which is a far worse key: "Palantir Technologies"
-	 * instead of PLTR. The skills already assumed the symbol reached them "via the config's
-	 * instrument table"; it did not.
+	 * <p>The broker returns no ticker for most of this account — 7 of 8 held rows — so without this a
+	 * caller falls back to searching a company name: "Palantir Technologies" instead of PLTR. The
+	 * skills already assumed the symbol reached them; it did not.
 	 *
-	 * <p>Reported beside {@code ticker} rather than replacing it. They are different facts — one is
-	 * what the broker calls the instrument, the other is what a data provider does — and
-	 * overwriting the first would also change the alert text, which is frozen against the previous
-	 * system character for character.
+	 * <p>Beside {@code ticker}, not replacing it: one is what the broker calls the instrument, the
+	 * other what a data provider does, and overwriting the first would change the alert text, which is
+	 * frozen character for character.
 	 */
 	private HoldingVerdict describe(Verdict verdict) {
 		return HoldingVerdict.of(verdict, researchSymbol(verdict.isin(), verdict.ticker()));
@@ -57,7 +57,7 @@ public class PortfolioTools {
 
 	private String researchSymbol(String isin, String brokerTicker) {
 		String symbol = this.instruments.forIsin(isin).symbolOr(brokerTicker);
-		return (symbol == null || symbol.isBlank()) ? null : symbol;
+		return !StringUtils.hasText(symbol) ? null : symbol;
 	}
 
 	/**
@@ -146,7 +146,7 @@ public class PortfolioTools {
 					+ "any position that could not be evaluated.")
 	public PortfolioStatus getPortfolioStatus() {
 		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
-		MonitoringCoverage.Coverage cover = this.coverage.at(this.clock.instant());
+		MonitoringCoverageService.Coverage cover = this.coverage.at(this.clock.instant());
 		return new PortfolioStatus(
 				snapshot.sessionMode().label(),
 				snapshot.agentMode(),

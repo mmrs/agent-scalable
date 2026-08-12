@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.schedule.service.MonitorSchedule;
+import capital.scalable.agent.schedule.service.MonitorScheduleService;
 
 import org.springframework.boot.task.ThreadPoolTaskSchedulerBuilder;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -130,7 +130,7 @@ class NoOverlapTest {
 		// a test that passes whether or not the lock exists — which is what the first attempt at
 		// this was.
 		assertThat(Modifier.isSynchronized(
-				MonitorSchedule.class.getMethod("runOnce", boolean.class).getModifiers()))
+				MonitorScheduleService.class.getMethod("runOnce", boolean.class).getModifiers()))
 				.as("runOnce is reachable from the MCP tool as well as the scheduler")
 				.isTrue();
 	}
@@ -139,8 +139,8 @@ class NoOverlapTest {
 	@DisplayName("the scheduled entry point goes through the same lock")
 	void theScheduledPathSharesTheLock() throws Exception {
 		// Otherwise the two callers would serialise against different monitors and overlap anyway.
-		Method scheduled = MonitorSchedule.class.getMethod("runScheduledCycle");
-		Method manual = MonitorSchedule.class.getMethod("runOnce", boolean.class);
+		Method scheduled = MonitorScheduleService.class.getMethod("runScheduledCycle");
+		Method manual = MonitorScheduleService.class.getMethod("runOnce", boolean.class);
 
 		assertThat(scheduled.getDeclaringClass()).isEqualTo(manual.getDeclaringClass());
 		assertThat(Modifier.isStatic(manual.getModifiers()))

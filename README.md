@@ -11,17 +11,28 @@ It never places or cancels an order. It never logs in on your behalf. It monitor
 
 ```bash
 git clone https://github.com/mmrs/agent-scalable.git
-cd agent-scalable && chmod +x sc-agent
+cd agent-scalable && ./mvnw package
 
 # No broker needed — try it against fixture data first:
-./sc-agent --offline status
+java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
+  --agent.broker.fixtures=tests/fixtures \
+  --agent.monitor.enabled=false
 
 # Against your real account (after sc login --local-read-only):
-./sc-agent status
+./mvnw spring-boot:run
 ```
 
-No pip install, no virtual environment. Python 3.10+ and the
-[`sc` CLI](https://github.com/ScalableCapital/scalable-cli) are the only hard requirements.
+The agent is a Spring Boot MCP server — you talk to it through its tools, from Claude
+or over Telegram, not through a command line. Java 25 and the
+[`sc` CLI](https://github.com/ScalableCapital/scalable-cli) are the only hard requirements;
+MongoDB is optional (state is kept in memory without it). See
+[Getting started](docs/getting-started.md).
+
+## What it looks like
+
+Alerts on the phone, watch and desktop, the two-way Telegram chat, the earnings
+digest and the rendered reports — all shown in [`demo/`](demo/README.md), built
+entirely from fixture data.
 
 ## Documentation
 
@@ -31,4 +42,4 @@ Full documentation in [`docs/`](docs/index.md).
 
 Not affiliated with or endorsed by Scalable Capital GmbH.
 These are mechanical threshold verdicts, not investment advice. See [Legal & Disclaimer](docs/legal.md).
-Licensed under the [MIT License](LICENSE).
+Licensed under a [Personal Use License](LICENSE) — personal, non-commercial use only; no redistribution.

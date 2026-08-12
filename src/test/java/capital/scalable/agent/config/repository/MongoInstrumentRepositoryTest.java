@@ -3,19 +3,14 @@ package capital.scalable.agent.config.repository;
 import java.time.Instant;
 import java.util.List;
 
-import com.mongodb.client.MongoClient;
-import com.mongodb.client.MongoClients;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.BaseIT;
+import capital.scalable.agent.MongoTestSupport;
 import capital.scalable.agent.config.entity.InstrumentEntity;
-
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,35 +32,29 @@ class MongoInstrumentRepositoryTest {
 
 	private static final String DATABASE = "agent_instrument_table_test";
 
-	private static MongoClient client;
-
-	private static MongoTemplate template;
+	private static MongoTestSupport.Handle mongo;
 
 	private static MongoInstrumentRepository instruments;
 
 	@BeforeAll
 	static void connect() {
-		if (!BaseIT.mongoAvailable()) {
-			return;
+		mongo = MongoTestSupport.connectTo(DATABASE);
+		if (mongo != null) {
+			instruments = new MongoInstrumentRepository(mongo.repository(InstrumentDocumentRepository.class));
 		}
-		client = MongoClients.create(BaseIT.mongoConnectionString());
-		template = new MongoTemplate(client, DATABASE);
-		instruments = new MongoInstrumentRepository(
-				new MongoRepositoryFactory(template).getRepository(InstrumentDocumentRepository.class));
 	}
 
 	@AfterAll
 	static void cleanUp() {
-		if (client != null) {
-			client.getDatabase(DATABASE).drop();
-			client.close();
+		if (mongo != null) {
+			mongo.close();
 		}
 	}
 
 	@BeforeEach
 	void requireDatabase() {
-		assumeTrue(BaseIT.mongoAvailable(), "no Docker — skipping");
-		template.getDb().drop();
+		assumeTrue(mongo != null, "no Docker — skipping");
+		mongo.dropDatabase();
 	}
 
 	private static InstrumentEntity.Change change(String field, String to) {

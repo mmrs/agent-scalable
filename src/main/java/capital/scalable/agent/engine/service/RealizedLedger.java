@@ -9,6 +9,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import capital.scalable.agent.engine.model.Decimals;
 import capital.scalable.agent.engine.model.Trade;
@@ -18,11 +19,12 @@ import org.springframework.stereotype.Service;
 /**
  * Realized profit and loss, FIFO.
  *
- * <p>Each sale is matched against the oldest still-open buys for that instrument — the method
- * Scalable and German tax use — so a realized figure always names the purchase it refers to.
- * Fees are inside the amounts on both sides, making this the money actually made rather than a
- * gross price difference. Current holdings are irrelevant here: this answers "did the things I
- * sold make money", not "am I up on paper".
+ * <p>Each sale is matched against the oldest still-open buys for that instrument — the method Scalable
+ * and German tax use — so a realized figure always names the purchase it refers to. Fees are inside the
+ * amounts on both sides, making this money actually made rather than a gross price difference.
+ *
+ * <p>Current holdings are irrelevant here: this answers "did the things I sold make money", not "am I
+ * up on paper".
  *
  * <p>A sale with no matching buy (transferred in, or older than the broker's history reaches) has
  * no cost basis. It is reported as unmatched and never guessed at — inventing a basis would
@@ -89,7 +91,7 @@ public class RealizedLedger {
 
 		for (Trade trade : trades) {
 			BigDecimal pricePerShare = trade.pricePerShare();
-			if (pricePerShare == null) {
+			if (Objects.isNull(pricePerShare)) {
 				continue;
 			}
 			if (trade.kind() == Trade.Kind.BUY) {
@@ -118,11 +120,9 @@ public class RealizedLedger {
 			matched = matched.add(take);
 			oldest.remaining = oldest.remaining.subtract(take);
 			remaining = remaining.subtract(take);
-			// Exhausted means zero, not negative. Testing for negative left a spent lot at the
-			// head of the queue, after which every further pass took zero shares from it and
-			// changed nothing — an infinite loop, reached by any sale that spans two lots. It is
-			// not a wrong number but a hang, and the caller is an MCP tool, so the symptom is a
-			// request for realized P/L that never returns.
+			// Exhausted means zero, not negative. Testing for negative left a spent lot at the head of
+			// the queue, after which every pass took zero shares and changed nothing — an infinite loop
+			// reached by any sale spanning two lots. The caller is an MCP tool, so it simply never returns.
 			if (oldest.remaining.compareTo(BigDecimal.ZERO) <= 0) {
 				queue.removeFirst();
 			}

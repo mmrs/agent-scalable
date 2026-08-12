@@ -19,6 +19,8 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.util.StringUtils;
 
+import org.springframework.stereotype.Service;
+
 /**
  * Changing what the agent knows about one instrument: its mute, its thresholds, its market-data
  * symbol.
@@ -27,12 +29,12 @@ import org.springframework.util.StringUtils;
  * inside the packaged jar and restarting, on each machine separately, and {@code /instruct} could not
  * do it from chat at all because the headless {@code claude} the bot runs has no write tool.
  *
- * <p>Rule 4 is upheld structurally rather than by a check. Four field names are writable and they are
- * all per-instrument; there is no path from here to {@code agent.security.*}, {@code agent.broker.*},
- * the command guard's lists, or the global {@code agent.verdict} thresholds. A sentence in chat can
- * silence one holding, and cannot widen what the agent is permitted to do.
+ * <p>Rule 4 is upheld structurally rather than by a check. Four field names are writable and all are
+ * per-instrument; there is no path from here to {@code agent.security.*}, {@code agent.broker.*}, the
+ * command guard's lists, or the global thresholds. A sentence in chat can silence one holding only.
  */
 @RequiredArgsConstructor
+@Service
 public class InstrumentTools {
 
 	private final InstrumentRepository instruments;

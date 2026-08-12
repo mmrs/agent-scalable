@@ -13,7 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBand;
-import capital.scalable.agent.reports.service.AlertArchive;
+import capital.scalable.agent.reports.service.AlertArchiveService;
 import capital.scalable.agent.schedule.model.Announcement;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,7 +46,7 @@ class JournalWritesOneSectionPerCycleTest {
 	void oneCycleOneSection(@TempDir Path root) throws Exception {
 		LocalDateTime when = LocalDateTime.parse("2026-08-10T09:57:00");
 
-		new AlertArchive(root).append(when, List.of(Announcement.of(verdict())),
+		new AlertArchiveService(root).append(when, List.of(Announcement.of(verdict())),
 				List.of(move()), "EUR", "READ-ONLY", null);
 
 		String text = Files.readString(root.resolve("alerts").resolve("2026-08-10.md"));
@@ -64,7 +64,7 @@ class JournalWritesOneSectionPerCycleTest {
 		// archive and was unreachable from the only thing that calls it.
 		LocalDateTime when = LocalDateTime.parse("2026-08-10T09:57:00");
 
-		new AlertArchive(root).append(when, List.of(Announcement.of(verdict())), List.of(),
+		new AlertArchiveService(root).append(when, List.of(Announcement.of(verdict())), List.of(),
 				"EUR", "READ-ONLY", "2607 cycle(s) were missed during market hours before this one.");
 
 		String text = Files.readString(root.resolve("alerts").resolve("2026-08-10.md"));

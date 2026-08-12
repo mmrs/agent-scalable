@@ -7,21 +7,21 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.usage.UsageRecorder;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
 /**
  * Ends a broker session. The only thing in this application that can.
  *
- * <p>Kept out of {@link ScClient} on purpose. That client denies {@code logout} like every other
- * supervised command, and it must keep denying it — so the single legitimate path lives here
- * instead, in a class nothing else calls. The narrowness is the safeguard: there is no way for a
- * scheduled cycle, an error handler or a shutdown hook to reach a logout, because none of them
- * holds a reference to this.
+ * <p>Kept out of {@link ScClient} on purpose: that client denies {@code logout} like every other
+ * supervised command and must keep denying it. The narrowness is the safeguard — no scheduled cycle,
+ * error handler or shutdown hook can reach a logout, because none of them holds a reference to this.
  *
  * <p>Mirrors the Python system's separation, where {@code session.py} is imported by the logout
  * subcommand and nothing else.
@@ -31,7 +31,7 @@ import capital.scalable.agent.usage.UsageRecorder;
  * trace at all — so "how did my session end?" was unanswerable even with the whole log in hand.
  */
 @Slf4j
-@RequiredArgsConstructor
+@Service
 public class SessionTerminator {
 
 	private final String executable;
@@ -39,6 +39,15 @@ public class SessionTerminator {
 	private final Duration timeout;
 
 	private final UsageRecorder usage;
+
+	// Written out rather than generated: Lombok cannot put @Value on a parameter it creates, and
+	// these two come from configuration.
+	public SessionTerminator(@Value("${agent.broker.executable:sc}") String executable,
+			@Value("${agent.broker.timeout:30s}") Duration timeout, UsageRecorder usage) {
+		this.executable = executable;
+		this.timeout = timeout;
+		this.usage = usage;
+	}
 
 	/**
 	 * What the CLI reported, and whether it succeeded.
@@ -83,10 +92,9 @@ public class SessionTerminator {
 				process.destroyForcibly();
 				throw new BrokerException("`sc logout` timed out");
 			}
-			// The exit code is carried, not discarded. Reporting a session as ended after a failed
-			// logout leaves the user believing it is closed while it is open, which is the
-			// opposite of what the command is for. The Python original checks this; the port did
-			// not, and claimed success unconditionally.
+			// The exit code is carried, not discarded. Reporting a session as ended after a
+			// failed logout leaves the user believing it is closed while it is open — the
+			// opposite of what the command is for. The port claimed success unconditionally.
 			return new Outcome(output.strip(), process.exitValue());
 		}
 		catch (IOException ex) {

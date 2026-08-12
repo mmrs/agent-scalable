@@ -24,14 +24,14 @@ class ReportArchiveFixtureRootTest {
 	@Test
 	@DisplayName("a live run uses the configured directory unchanged")
 	void liveRunIsUnchanged() {
-		assertThat(ReportArchive.rootFor("output", false)).isEqualTo(Path.of("output"));
-		assertThat(ReportArchive.rootFor("output/alerts", false)).isEqualTo(Path.of("output/alerts"));
+		assertThat(ReportArchiveService.rootFor("output", false)).isEqualTo(Path.of("output"));
+		assertThat(ReportArchiveService.rootFor("output/alerts", false)).isEqualTo(Path.of("output/alerts"));
 	}
 
 	@Test
 	@DisplayName("a fixture run redirects the top segment")
 	void fixtureRunRedirectsTheRoot() {
-		assertThat(ReportArchive.rootFor("output", true)).isEqualTo(Path.of("output.offline"));
+		assertThat(ReportArchiveService.rootFor("output", true)).isEqualTo(Path.of("output.offline"));
 	}
 
 	@Test
@@ -41,7 +41,7 @@ class ReportArchiveFixtureRootTest {
 		// correct for the Python agent, which configures both `output` and `output/alerts` —
 		// turned "/tmp/run/output" into the relative "tmp.offline/run/output", so a deployment
 		// with an absolute report directory wrote under the working directory instead.
-		assertThat(ReportArchive.rootFor("/tmp/run/output", true))
+		assertThat(ReportArchiveService.rootFor("/tmp/run/output", true))
 				.isEqualTo(Path.of("/tmp/run/output.offline"))
 				.isAbsolute();
 	}
@@ -49,7 +49,7 @@ class ReportArchiveFixtureRootTest {
 	@Test
 	@DisplayName("a relative path stays relative")
 	void relativePathsStayRelative() {
-		assertThat(ReportArchive.rootFor("output", true)).isRelative();
+		assertThat(ReportArchiveService.rootFor("output", true)).isRelative();
 	}
 
 	@Test
@@ -57,7 +57,7 @@ class ReportArchiveFixtureRootTest {
 	void fixturePathsEscapeTheLiveTree() {
 		Path live = Path.of("output");
 		for (String configured : new String[] { "output", "/tmp/run/output", "reports/daily" }) {
-			Path offline = ReportArchive.rootFor(configured, true);
+			Path offline = ReportArchiveService.rootFor(configured, true);
 			assertThat(offline.startsWith(live))
 					.as("%s resolves inside the live tree when offline: %s", configured, offline)
 					.isFalse();

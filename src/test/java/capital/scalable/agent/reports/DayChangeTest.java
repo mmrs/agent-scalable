@@ -11,11 +11,11 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.broker.service.Normaliser;
+import capital.scalable.agent.broker.service.NormaliserService;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.portfolio.PortfolioService;
 import capital.scalable.agent.reports.model.ReportFindings;
-import capital.scalable.agent.reports.service.PortfolioReport;
+import capital.scalable.agent.reports.model.PortfolioReport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -142,7 +142,7 @@ class DayChangeTest {
 					{"items":[{"isin":"US1","name":"Alpha","quantity":10,
 					  "quote_mid_price":110,"fifo_price":50,"previousClose":100}]}""";
 
-			Holding holding = new Normaliser()
+			Holding holding = new NormaliserService()
 					.normaliseHoldings(MAPPER.readTree(body), "EUR").holdings().get(0);
 
 			assertThat(holding.previousClose()).isEqualByComparingTo("100");
@@ -158,7 +158,7 @@ class DayChangeTest {
 					{"items":[{"isin":"US1","name":"Alpha","quantity":10,
 					  "quote_mid_price":110,"fifo_price":50,"dayChangePercent":10}]}""";
 
-			Holding holding = new Normaliser()
+			Holding holding = new NormaliserService()
 					.normaliseHoldings(MAPPER.readTree(body), "EUR").holdings().get(0);
 
 			assertThat(holding.previousClose()).isEqualByComparingTo("100");
@@ -171,7 +171,7 @@ class DayChangeTest {
 					{"items":[{"isin":"US1","name":"Alpha","quantity":10,
 					  "quote_mid_price":110,"fifo_price":50}]}""";
 
-			assertThat(new Normaliser().normaliseHoldings(MAPPER.readTree(body), "EUR")
+			assertThat(new NormaliserService().normaliseHoldings(MAPPER.readTree(body), "EUR")
 					.holdings().get(0).previousClose()).isNull();
 		}
 
@@ -184,7 +184,7 @@ class DayChangeTest {
 					{"items":[{"isin":"US1","name":"Alpha","quantity":10,
 					  "quote_mid_price":110,"fifo_price":50,"dayChangePercent":-100}]}""";
 
-			assertThat(new Normaliser().normaliseHoldings(MAPPER.readTree(body), "EUR")
+			assertThat(new NormaliserService().normaliseHoldings(MAPPER.readTree(body), "EUR")
 					.holdings().get(0).previousClose()).isNull();
 		}
 	}
@@ -199,7 +199,7 @@ class DayChangeTest {
 				{"items":[{"isin":"US1","name":"Alphabet","quantity":9,
 				  "quote_mid_price":306.575,"fifo_price":250,"valuation":2759.18}]}""";
 
-		Holding holding = new Normaliser()
+		Holding holding = new NormaliserService()
 				.normaliseHoldings(MAPPER.readTree(body), "EUR").holdings().get(0);
 
 		assertThat(holding.value()).isEqualByComparingTo("2759.18");
@@ -213,7 +213,7 @@ class DayChangeTest {
 				{"items":[{"isin":"US1","name":"Alphabet","quantity":9,
 				  "quote_mid_price":100,"fifo_price":50}]}""";
 
-		assertThat(new Normaliser().normaliseHoldings(MAPPER.readTree(body), "EUR")
+		assertThat(new NormaliserService().normaliseHoldings(MAPPER.readTree(body), "EUR")
 				.holdings().get(0).value()).isEqualByComparingTo("900");
 	}
 

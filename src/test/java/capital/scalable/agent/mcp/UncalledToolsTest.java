@@ -5,12 +5,10 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+
+import capital.scalable.agent.MonitorFixturesIT;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -27,28 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * makes "it refuses" the only behaviour worth pinning — a tool that fails obscurely instead of
  * saying why is a tool a host will retry.
  */
-@SpringBootTest(
-		classes = capital.scalable.agent.AgentServerApplication.class,
-		webEnvironment = SpringBootTest.WebEnvironment.MOCK,
-		properties = {
-				"agent.security.token=test-token-that-is-long-enough-32ch",
-				"agent.broker.fixtures=tests/fixtures",
-				// Enabled on purpose: `MonitorTools` is conditional on it, so the tool cannot be
-				// reached with monitoring off. Fixtures make the scheduled cycle harmless.
-				"agent.monitor.enabled=true",
-				"spring.autoconfigure.exclude="
-						+ "org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration,"
-						+ "org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration",
-		})
-class UncalledToolsTest {
-
-	@TempDir
-	static Path output;
-
-	@DynamicPropertySource
-	static void reportDirectory(DynamicPropertyRegistry registry) {
-		registry.add("agent.reports.output-dir", () -> output.toString());
-	}
+class UncalledToolsTest extends MonitorFixturesIT {
 
 	@Autowired
 	private MonitorTools monitor;

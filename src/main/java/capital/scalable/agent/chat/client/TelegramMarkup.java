@@ -8,23 +8,18 @@ import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.springframework.util.StringUtils;
+
 /**
  * Turns a model's Markdown into a Telegram message that reads well on a phone.
  *
- * <p>Telegram renders a small HTML subset — {@code b}, {@code i}, {@code u}, {@code s},
- * {@code code}, {@code pre}, {@code a} — and the model writes CommonMark. {@link #toHtml} converts
- * the constructs it actually emits and escapes everything else. Nothing is passed through
- * untouched, so a stray {@code <} can neither become markup nor make Telegram reject the whole
- * message; {@link #toPlainText} is the fallback when it rejects it anyway.
+ * <p>Telegram renders a small HTML subset and the model writes CommonMark. {@link #toHtml} converts
+ * what it emits and escapes the rest — nothing passes through untouched, so a stray {@code <} can
+ * neither become markup nor have the message rejected; {@link #toPlainText} is the fallback if it is.
  *
- * <p>Ported character-for-character from the previous system's formatter, and held there by a
- * parity test over a frozen corpus rather than by inspection — the two must agree on every case,
- * including the ones that look like they could not possibly differ.
- *
- * <p>The patterns carry {@code UNIX_LINES} and {@code UNICODE_CHARACTER_CLASS} deliberately: Java
- * treats more characters as line terminators than Python does, and fewer as word characters, so
- * the defaults would diverge on exactly the inputs a portfolio answer contains — accented names and
- * emoji-led lines.
+ * <p>{@code UNIX_LINES} and {@code UNICODE_CHARACTER_CLASS} are deliberate: Java counts more
+ * characters as line terminators than Python and fewer as word characters, so the defaults diverge on
+ * exactly what a portfolio answer contains — accented names and emoji-led lines.
  */
 public final class TelegramMarkup {
 
@@ -102,7 +97,7 @@ public final class TelegramMarkup {
 
 	/** Drop a mode badge the model put at the top of its own answer. */
 	public static String stripModeLine(String text) {
-		if (text == null || text.isEmpty()) {
+		if (!StringUtils.hasLength(text)) {
 			return text;
 		}
 		String current = text;
@@ -116,7 +111,7 @@ public final class TelegramMarkup {
 
 	/** Translate the model's Markdown into the HTML subset Telegram renders. */
 	public static String toHtml(String text) {
-		if (text == null || text.isEmpty()) {
+		if (!StringUtils.hasLength(text)) {
 			return text;
 		}
 		List<String> slots = new ArrayList<>();
@@ -132,9 +127,8 @@ public final class TelegramMarkup {
 				match -> "<b>" + replace(MD_BOLD, match.group(1), bold -> bold.group(2)) + "</b>");
 		result = replace(MD_HEADING, result, match -> "");   // a heading marker with no text
 		// The URL lands inside an attribute, so it needs the quote escaping the body text does
-		// not: a `"` in a query string would otherwise close href early and make Telegram reject
-		// the whole message. Only quotes — &, < and > were escaped above, and escaping again
-		// would double-encode them.
+		// not: a `"` in a query string would close href early and make Telegram reject the whole
+		// message. Only quotes — &, < and > were escaped above, and escaping again double-encodes.
 		result = replace(MD_LINK, result, match ->
 				"<a href=\"" + match.group(2).replace("\"", "&quot;") + "\">"
 						+ match.group(1) + "</a>");
@@ -150,7 +144,7 @@ public final class TelegramMarkup {
 
 	/** Flatten Markdown into clean plain text — the fallback when HTML is refused. */
 	public static String toPlainText(String text) {
-		if (text == null || text.isEmpty()) {
+		if (!StringUtils.hasLength(text)) {
 			return text;
 		}
 		String result = replace(MD_FENCE, text, match -> match.group(1));
@@ -172,7 +166,7 @@ public final class TelegramMarkup {
 	 * rather than what the model wrote.
 	 */
 	public static String htmlToPlain(String text) {
-		if (text == null || text.isEmpty()) {
+		if (!StringUtils.hasLength(text)) {
 			return text;
 		}
 		String result = replace(ANCHOR, text,

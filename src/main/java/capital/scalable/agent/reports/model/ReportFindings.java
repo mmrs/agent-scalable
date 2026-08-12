@@ -7,10 +7,9 @@ import java.util.Map;
 /**
  * What a caller contributes to a report: research the server cannot do for itself.
  *
- * <p>The split is deliberate (design D9). Figures come from the engine and are never supplied
- * here; news and earnings dates come from a host with web access and are never invented here.
- * Neither side can fill in the other's half, which is what stops a report mixing computed
- * numbers with recalled ones.
+ * <p>The split is deliberate (design D9). Figures come from the engine and are never supplied here;
+ * news and earnings dates come from a host with web access and are never invented here. Neither side
+ * can fill in the other's half, which is what stops a report mixing computed numbers with recalled.
  *
  * @param byIsin research keyed by instrument; an instrument absent from the map simply renders
  *     without a research section

@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import capital.scalable.agent.usage.UsageRecorder;
 
 import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.stereotype.Service;
 
 /**
  * How much the agent has been doing.
@@ -14,6 +15,7 @@ import org.springframework.ai.mcp.annotation.McpTool;
  * inferred. Reports only what was actually recorded — a day with no calls reports zero rather than
  * being omitted, so an absent tally is distinguishable from a quiet one.
  */
+@Service
 public class UsageTools {
 
 	private final UsageRecorder recorder;
@@ -33,6 +35,31 @@ public class UsageTools {
 	public record UsageToday(String day, long brokerCalls, long modelCalls, long httpCalls,
 			long total, long tokensIn, long tokensOut, long cacheReadTokens, long cacheWriteTokens,
 			double costUsd) {
+	}
+
+	/**
+	 * @param firstDay the oldest day still recorded, which is not the day the agent was first run:
+	 *     the usage journal expires on the retention window, so this is the start of what is
+	 *     <em>kept</em>. Null with a zero total means nothing is recorded at all.
+	 */
+	public record UsageAllTime(String firstDay, String lastDay, long brokerCalls, long modelCalls,
+			long httpCalls, long total, long tokensIn, long tokensOut, long cacheReadTokens,
+			long cacheWriteTokens, double costUsd) {
+	}
+
+	@McpTool(name = "get_usage_total",
+			description = "Outbound calls and model spend summed over every day still recorded, with "
+					+ "the first and last day it covers. Bounded by the usage journal's retention "
+					+ "window, so it is the total since firstDay rather than since installation.")
+	public UsageAllTime getUsageTotal() {
+		UsageRecorder.Totals totals = this.recorder.totals();
+		UsageRecorder.Spend spend = totals.spend();
+		return new UsageAllTime(
+				totals.firstDay() == null ? "" : totals.firstDay().toString(),
+				totals.lastDay() == null ? "" : totals.lastDay().toString(),
+				totals.cliCalls(), totals.apiCalls(), totals.httpCalls(), totals.total(),
+				spend.tokensIn(), spend.tokensOut(), spend.cacheReadTokens(),
+				spend.cacheWriteTokens(), spend.costUsd());
 	}
 
 	@McpTool(name = "get_usage_today",

@@ -8,10 +8,9 @@ import java.util.stream.Collectors;
 /**
  * Decides whether a broker command may run, before any process exists.
  *
- * <p>Two lists, and the deny list wins. That asymmetry is the point: adding a write command to the
- * allow list by accident must not be enough to enable it. A denied entry covers every command that
- * extends it word by word, so {@code broker trade} bars {@code broker trade buy} — and any variant
- * nobody thought to enumerate — while never colliding with {@code broker tradelog}.
+ * <p>Two lists, and the deny list wins: adding a write command to the allow list by accident must
+ * not be enough to enable it. A denied entry covers every command extending it word by word, so
+ * {@code broker trade} bars {@code broker trade buy} without colliding with {@code broker tradelog}.
  *
  * <p>Commands are matched, never assembled. The caller names a command and supplies typed flags —
  * there is no positional slot an instrument identifier could arrive in carrying a subcommand.
@@ -61,10 +60,9 @@ public class CommandGuard {
 		String normalised = command == null ? "" : command.strip();
 		String head = normalised.isEmpty() ? "" : normalised.split("\\s+")[0];
 
-		// Denial first, and independently — an allow-list entry must never override it. Matched
-		// by word prefix, not exact string: `broker trade` must bar `broker trade limit` even if
-		// that exact variant was never enumerated, or the deny list only wins against spellings
-		// someone thought of.
+		// Denial first, and independently — an allow-list entry must never override it. Matched by word
+		// prefix, not exact string: `broker trade` must bar `broker trade limit` even though that variant
+		// was never enumerated.
 		if (this.denied.stream().anyMatch(entry -> covers(entry, normalised))) {
 			if (SUPERVISED.contains(head)) {
 				throw new SupervisedCommandException("`sc " + normalised + "` is yours to run, "

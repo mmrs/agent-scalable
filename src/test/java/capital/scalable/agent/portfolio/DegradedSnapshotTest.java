@@ -17,7 +17,7 @@ import org.junit.jupiter.api.io.TempDir;
 import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.exception.BrokerException;
-import capital.scalable.agent.broker.service.Normaliser;
+import capital.scalable.agent.broker.service.NormaliserService;
 import capital.scalable.agent.broker.service.SessionModeDetector;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
@@ -67,8 +67,7 @@ class DegradedSnapshotTest {
 						new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 						new BigDecimal("0.7"), new BigDecimal("0.5"),
 						new BigDecimal("1.5"), new BigDecimal("3.0")),
-				new AgentProperties.MonitorProperties(Duration.ofMinutes(1),
-						Duration.ofDays(90)),
+				new AgentProperties.MonitorProperties(Duration.ofMinutes(1)),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
 						LocalTime.of(7, 30), LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY,
@@ -78,7 +77,7 @@ class DegradedSnapshotTest {
 						new BigDecimal("3")),
 				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, false),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
-		return new PortfolioService(client, new Normaliser(), new VerdictEngine(),
+		return new PortfolioService(client, new NormaliserService(), new VerdictEngine(),
 				new SessionModeDetector(), properties,
 				InstrumentSettings.of(), "EUR");
 	}

@@ -4,8 +4,6 @@ import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 /**
  * The base every test that needs a Spring context extends.
@@ -48,7 +46,20 @@ import org.springframework.test.context.DynamicPropertySource;
 				// needs persistence should say so and get its own context.
 				"spring.autoconfigure.exclude="
 						+ "org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration,"
-						+ "org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration",
+						+ "org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration,"
+						// Without this third entry the registrar still defines every repository
+						// interface eagerly, and with no template behind them the context dies
+						// on the first one instead of falling back to memory.
+						+ "org.springframework.boot.data.mongodb.autoconfigure"
+						+ ".DataMongoRepositoriesAutoConfiguration",
+
+				// The exclusion alone is not enough: MongoConfig is this project's own
+				// configuration, keyed on the URI being non-empty, so the profile's localhost URI
+				// still built a real client in every context — and each write then waited out the
+				// full selection timeout against a database that was never there. Blank means what
+				// the exclusion always claimed: no database, in-memory fallbacks, which is also
+				// the one mode a fixture run should be in — fixture runs never persist.
+				"spring.mongodb.uri=",
 		})
 public abstract class BaseIT {
 
@@ -73,52 +84,46 @@ public abstract class BaseIT {
 	 * missing service teaches people to ignore red builds. What is gone is the silent hang —
 	 * {@link #mongoAvailable()} answers in seconds.
 	 */
-	private static final MongoDBContainer MONGO = startMongo();
+	private static MongoDBContainer mongo;
 
-	private static MongoDBContainer startMongo() {
+	private static boolean started;
+
+	/**
+	 * Started on first request rather than at class load. Contexts in this family run with no
+	 * database at all — the blank URI above — so eager startup would pay for Docker on every run
+	 * of the suite whether or not a database-backed test is in it. Only {@code MongoBackedIT}'s
+	 * probe and property suppliers ever ask.
+	 */
+	private static synchronized MongoDBContainer startMongo() {
+		if (started) {
+			return mongo;
+		}
+		started = true;
 		try {
 			// Pinned. A suite whose database version can change underneath it starts failing on a
 			// day nothing in this repository changed.
 			MongoDBContainer container =
 					new MongoDBContainer(DockerImageName.parse("mongo:7.0.28"));
 			container.start();
-			return container;
+			mongo = container;
 		}
 		catch (RuntimeException | LinkageError ex) {
 			// Said out loud, not swallowed. A silent fallback here is indistinguishable from
 			// having no Docker at all, and the difference matters: one is a machine without the
 			// tool, the other is a misconfigured daemon that a line of output would identify.
 			System.err.println("[BaseIT] no test database: " + ex);
-			return null;
 		}
+		return mongo;
 	}
 
 	/** False when Docker is not available; the database-backed tests skip rather than hang. */
 	public static boolean mongoAvailable() {
-		return MONGO != null && MONGO.isRunning();
+		MongoDBContainer container = startMongo();
+		return container != null && container.isRunning();
 	}
 
 	/** The container's own address — no test names a host or a port. */
 	public static String mongoConnectionString() {
-		return mongoAvailable() ? MONGO.getConnectionString() : "mongodb://127.0.0.1:27017";
-	}
-
-	/**
-	 * Point every context at the container, and never let one wait on a database that is not there.
-	 *
-	 * <p>The exclusion above keeps most contexts away from the database entirely, but not all of
-	 * them: something in the application opens a client and writes regardless, and the profile's
-	 * URI sent it to {@code localhost:27017}. When nothing answered there the driver did not fail —
-	 * its default is to keep selecting a server for thirty seconds and then try again — so a suite
-	 * missing a database hung instead of reporting anything, for as long as anyone let it.
-	 *
-	 * <p>Hence both halves: the address of a database that exists, and a selection timeout short
-	 * enough that being wrong about that is a failure rather than a wait.
-	 */
-	@DynamicPropertySource
-	static void mongoProperties(DynamicPropertyRegistry registry) {
-		registry.add("MONGO_URI", () -> mongoConnectionString() + "/?serverSelectionTimeoutMS=3000");
-		registry.add("spring.mongodb.uri",
-				() -> mongoConnectionString() + "/?serverSelectionTimeoutMS=3000");
+		return mongoAvailable() ? startMongo().getConnectionString() : "mongodb://127.0.0.1:27017";
 	}
 }

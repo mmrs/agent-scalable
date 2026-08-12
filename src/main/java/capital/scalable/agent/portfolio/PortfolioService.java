@@ -1,19 +1,18 @@
 package capital.scalable.agent.portfolio;
 
-import java.util.Locale;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
-import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.broker.service.Normaliser;
+import capital.scalable.agent.broker.service.NormaliserService;
 import capital.scalable.agent.broker.service.SessionModeDetector;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
@@ -23,6 +22,9 @@ import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.VerdictEngine;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
 /**
  * The portfolio as the agent understands it: positions read from the broker, judged by the engine.
  *
@@ -30,7 +32,7 @@ import capital.scalable.agent.engine.service.VerdictEngine;
  * so a verdict cannot differ depending on who asked. The previous system guaranteed this by
  * everything calling the same script; here it is a single service.
  */
-@RequiredArgsConstructor
+@Service
 public class PortfolioService {
 
 	/** Everything one read produced, including what could not be evaluated. */
@@ -80,11 +82,9 @@ public class PortfolioService {
 		 * The day's move across everything that reported a previous close, or null when nothing
 		 * did.
 		 *
-		 * <p>Null and zero are different answers here and the distinction is the whole point. Zero
-		 * would say the portfolio did not move today; null says the broker did not tell us — which
-		 * is the actual situation on this account, where the field has been absent since 31 July.
-		 * Summing over holdings that lack it and calling the result zero would print a confident
-		 * "€0.00 today" on every brief.
+		 * <p>Null and zero are different answers here and the distinction is the whole point. Zero would say
+		 * the portfolio did not move today; null says the broker did not tell us — the actual situation on
+		 * this account since 31 July. Summing and calling it zero would print a confident "€0.00 today".
 		 */
 		public BigDecimal dayChangeAbsolute() {
 			List<Holding> movers = this.holdings.stream()
@@ -98,7 +98,7 @@ public class PortfolioService {
 		/** Measured against what the position opened at, not what it is worth now. */
 		public BigDecimal dayChangePercent() {
 			BigDecimal absolute = dayChangeAbsolute();
-			if (absolute == null) {
+			if (Objects.isNull(absolute)) {
 				return null;
 			}
 			BigDecimal opening = this.holdings.stream()
@@ -155,7 +155,7 @@ public class PortfolioService {
 
 	private final ScClient client;
 
-	private final Normaliser normaliser;
+	private final NormaliserService normaliser;
 
 	private final VerdictEngine engine;
 
@@ -167,18 +167,30 @@ public class PortfolioService {
 
 	private final String currency;
 
+	// Written out rather than generated: Lombok cannot put @Value on a parameter it creates.
+	public PortfolioService(ScClient client, NormaliserService normaliser, VerdictEngine engine,
+			SessionModeDetector modes, AgentProperties properties, InstrumentSettings instruments,
+			@Value("${agent.currency:EUR}") String currency) {
+		this.client = client;
+		this.normaliser = normaliser;
+		this.engine = engine;
+		this.modes = modes;
+		this.properties = properties;
+		this.instruments = instruments;
+		this.currency = currency;
+	}
+
 	public Snapshot snapshot() {
-		// Counted as a delta rather than assumed. The mode check may be served from cache and the
-		// two optional reads may fail, so the number of calls a snapshot actually costs is a
-		// range, not a constant — and a constant printed on a brief would be wrong exactly when
-		// the reader most wants to know.
+		// Counted as a delta rather than assumed. The mode check may be served from cache and the two
+		// optional reads may fail, so what a snapshot actually costs is a range, not a constant — and a
+		// constant printed on a brief would be wrong exactly when the reader most wants to know.
 		long before = this.client.invocationCount();
 
 		// Mode first: every artifact states it, and an unknown session must be reported as
 		// unknown rather than quietly omitted when the rest of the read succeeds.
 		SessionModeDetector.Status mode = this.modes.detect(this.client);
 
-		Normaliser.Result positions = this.normaliser
+		NormaliserService.Result positions = this.normaliser
 				.normaliseHoldings(this.client.run("broker holdings"), this.currency);
 
 		// Per-instrument overrides are applied here, not ignored: a muted holding still gets a
@@ -195,12 +207,9 @@ public class PortfolioService {
 		// The broker's own totals: its total includes cash, and the previous system reports it
 		// that way. Recomputing from holdings would quietly publish a different number.
 		//
-		// Tolerated, as the reference implementation tolerates them. These two supply a headline
-		// figure and a cash balance; the verdicts do not depend on either. Letting a failure here
-		// propagate meant one flaky endpoint took down the whole snapshot, so a cycle produced no
-		// verdicts at all because a cosmetic number could not be fetched. `decimalAt` already
-		// returns null for a figure the broker omitted — this makes a call that failed reach the
-		// same place, which is what it looks like to the user either way.
+		// Failures tolerated: these two supply a headline figure and a cash balance that no verdict
+		// reads, and letting one propagate meant a flaky endpoint took down the whole snapshot. A
+		// failed call lands where `decimalAt` already puts an omitted figure — null, either way.
 		JsonNode overview = optional("broker overview");
 		JsonNode cashBreakdown = optional("broker cash-breakdown");
 
@@ -244,7 +253,7 @@ public class PortfolioService {
 	private static BigDecimal decimalAt(JsonNode root, String... path) {
 		JsonNode node = root;
 		for (String segment : path) {
-			if (node == null) {
+			if (Objects.isNull(node)) {
 				return null;
 			}
 			node = node.get(segment);
