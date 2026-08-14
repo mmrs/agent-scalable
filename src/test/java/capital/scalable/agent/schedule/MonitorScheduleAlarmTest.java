@@ -1,15 +1,17 @@
 package capital.scalable.agent.schedule;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.schedule.service.MonitorCycleService;
 import capital.scalable.agent.schedule.service.MonitorScheduleService;
+import capital.scalable.agent.schedule.service.RateLimitBreakerService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -27,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MonitorScheduleAlarmTest {
 
 	/** Captures messages instead of sending them; no Telegram client is ever constructed. */
-	private static final class CapturingDelivery extends AlertDelivery {
+	private static final class CapturingDelivery extends AlertDeliveryService {
 
 		private final List<String> messages = new ArrayList<>();
 
@@ -49,8 +51,9 @@ class MonitorScheduleAlarmTest {
 
 		private int step;
 
-		ScriptedSchedule(AlertDelivery delivery) {
-			super(null, null, delivery, Clock.systemUTC());
+		ScriptedSchedule(AlertDeliveryService delivery) {
+			super(null, null, delivery, Clock.systemUTC(),
+					new RateLimitBreakerService(Duration.ZERO, Clock.systemUTC()));
 		}
 
 		ScriptedSchedule then(Object outcomeOrFailure) {

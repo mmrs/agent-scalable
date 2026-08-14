@@ -3,6 +3,8 @@ package capital.scalable.agent.mcp;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
+
 import org.springframework.beans.factory.annotation.Autowired;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -20,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * should fail, and say so. It is that failures are the tool's own, legible and specific, rather than
  * a null pointer or an unhandled exception surfacing as a transport error the host cannot act on.
  */
-class HostileToolArgumentsTest extends capital.scalable.agent.BaseIT {
+class HostileToolArgumentsTest extends BaseIT {
 
 	@Autowired
 	private PortfolioTools portfolio;

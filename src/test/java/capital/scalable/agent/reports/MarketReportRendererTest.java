@@ -6,6 +6,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.reports.model.MarketReport;
 import capital.scalable.agent.reports.service.ReportRendererService;
 
@@ -16,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Nothing in this brief is computed, so what it claims about its own gaps is the whole safeguard.
  */
-class MarketReportRendererTest extends capital.scalable.agent.BaseIT {
+class MarketReportRendererTest extends BaseIT {
 
 	@Autowired
 	private ReportRendererService renderer;

@@ -119,10 +119,9 @@ public class PortfolioTools {
 
 	/**
 	 * @param issues positions the broker could not price, reported rather than silently dropped
-	 * @param watchlist instruments watched but not held. Present because two skills instruct the
-	 *     model to read it from here and research the names in it — without it they research only
-	 *     holdings and silently drop everything the user asked to be told about, which looks
-	 *     exactly like a complete answer.
+	 * @param watchlist instruments watched but not held. Two skills read it from here to research
+	 *     its names — without it they cover only holdings and silently drop everything the user
+	 *     asked to be told about, which looks exactly like a complete answer.
 	 * @param monitoringCurrent whether the monitor has actually been running; a status that omits
 	 *     this reads as reassurance when the monitor has been dead for days
 	 * @param monitoringSummary the same fact in a sentence, so a caller cannot report the verdicts

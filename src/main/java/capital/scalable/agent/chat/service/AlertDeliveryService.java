@@ -12,7 +12,7 @@ import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.client.TelegramMarkup;
 import capital.scalable.agent.config.AlertKind;
 import capital.scalable.agent.engine.model.Verdict;
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.platform.DesktopNotifier;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.model.EarningsHit;
@@ -36,7 +36,7 @@ import org.springframework.util.StringUtils;
  * escape would undo that intent by failing the cycle after it had already committed.
  */
 @Slf4j
-public class AlertDelivery {
+public class AlertDeliveryService {
 
 	/**
 	 * The first line of anything sent on request rather than by a rule.
@@ -74,9 +74,9 @@ public class AlertDelivery {
 
 	private final TelegramClient telegram;
 
-	private final ChatAuthorisation authorisation;
+	private final ChatAuthorisationService authorisation;
 
-	private final AlertText text;
+	private final AlertTextService text;
 
 	private final String chatId;
 
@@ -88,25 +88,24 @@ public class AlertDelivery {
 
 	private final Routing routing;
 
-	public AlertDelivery(TelegramClient telegram, ChatAuthorisation authorisation, AlertText text,
+	public AlertDeliveryService(TelegramClient telegram, ChatAuthorisationService authorisation, AlertTextService text,
 			String chatId, String currency,
 			DesktopNotifier desktop) {
 		this(telegram, authorisation, text, chatId, currency, desktop, false, Routing.all());
 	}
 
-	public AlertDelivery(TelegramClient telegram, ChatAuthorisation authorisation, AlertText text,
+	public AlertDeliveryService(TelegramClient telegram, ChatAuthorisationService authorisation, AlertTextService text,
 			String chatId, String currency,
 			DesktopNotifier desktop, boolean offline) {
 		this(telegram, authorisation, text, chatId, currency, desktop, offline, Routing.all());
 	}
 
 	/**
-	 * @param offline true when the broker is reading fixtures. Remote channels stay hermetic
-	 *     then, as the retired system's dispatch did: a fixture SELL on a real phone is
-	 *     indistinguishable from a live one, and it has happened. Desktop banners still show —
-	 *     they are the developer's own screen, and offline is exactly when they are debugging.
+	 * @param offline true when the broker is reading fixtures. Remote channels stay hermetic then:
+	 *     a fixture SELL on a real phone is indistinguishable from a live one, and it has happened.
+	 *     Desktop banners still show — that is the developer's own screen, mid-debugging.
 	 */
-	public AlertDelivery(TelegramClient telegram, ChatAuthorisation authorisation, AlertText text,
+	public AlertDeliveryService(TelegramClient telegram, ChatAuthorisationService authorisation, AlertTextService text,
 			String chatId, String currency,
 			DesktopNotifier desktop, boolean offline,
 			Routing routing) {
@@ -127,7 +126,7 @@ public class AlertDelivery {
 	 * Telegram, so a machine with no bot token alerted nowhere while appearing to work. It never throws
 	 * and its result is not reported — a notification that did not appear must not fail a cycle.
 	 */
-	private void notifyDesktop(LocalAlertText.Banner banner) {
+	private void notifyDesktop(LocalAlertTextService.Banner banner) {
 		try {
 			this.desktop.notify(banner.title(), banner.body(), banner.group());
 		}
@@ -168,9 +167,9 @@ public class AlertDelivery {
 	 */
 	public Result deliverSample(Verdict verdict, BigDecimal previousPercent,
 			boolean newHigh, boolean newLow) {
-		LocalAlertText.Banner banner = LocalAlertText.forVerdict(verdict, this.currency,
+		LocalAlertTextService.Banner banner = LocalAlertTextService.forVerdict(verdict, this.currency,
 				previousPercent);
-		notifyDesktop(new LocalAlertText.Banner(TEST_MARKER + " · " + banner.title(),
+		notifyDesktop(new LocalAlertTextService.Banner(TEST_MARKER + " · " + banner.title(),
 				banner.body(), banner.group() + ".test"));
 
 		if (this.offline || !this.telegram.isConfigured()
@@ -224,7 +223,7 @@ public class AlertDelivery {
 			return new Result(0, 0);
 		}
 		if (this.routing.desktop().contains(AlertKind.EARNINGS)) {
-			hits.forEach(hit -> notifyDesktop(LocalAlertText.forEarnings(hit)));
+			hits.forEach(hit -> notifyDesktop(LocalAlertTextService.forEarnings(hit)));
 		}
 
 		if (!this.routing.telegram().contains(AlertKind.EARNINGS)
@@ -236,7 +235,7 @@ public class AlertDelivery {
 		int failed = 0;
 		for (EarningsHit hit : hits) {
 			try {
-				sendAlert(EarningsText.forHit(hit));
+				sendAlert(EarningsTextService.forHit(hit));
 				sent++;
 			}
 			catch (RuntimeException ex) {
@@ -264,7 +263,7 @@ public class AlertDelivery {
 			return new Result(0, 0);
 		}
 		try {
-			sendAlert(EarningsText.forNone(horizon, candidates));
+			sendAlert(EarningsTextService.forNone(horizon, candidates));
 			return new Result(1, 0);
 		}
 		catch (RuntimeException ex) {
@@ -296,14 +295,14 @@ public class AlertDelivery {
 	}
 
 	/** Watchlist moves, which carry no position and so are never redacted for amount. */
-	public Result deliverMoves(List<WatchBand.Move> moves) {
+	public Result deliverMoves(List<WatchBandService.Move> moves) {
 		if (moves.isEmpty()) {
 			return new Result(0, 0);
 		}
 		// The desktop banner does not depend on Telegram being configured. Gating it on the chat
 		// destination is how the port ended up with a machine that alerted nowhere.
 		if (this.routing.desktop().contains(AlertKind.WATCH)) {
-			moves.forEach(move -> notifyDesktop(LocalAlertText.forMove(move, this.currency)));
+			moves.forEach(move -> notifyDesktop(LocalAlertTextService.forMove(move, this.currency)));
 		}
 
 		if (!this.routing.telegram().contains(AlertKind.WATCH)
@@ -313,7 +312,7 @@ public class AlertDelivery {
 		}
 		int sent = 0;
 		int failed = 0;
-		for (WatchBand.Move move : moves) {
+		for (WatchBandService.Move move : moves) {
 			try {
 				sendAlert(this.text.forMove(move));
 				sent++;
@@ -335,7 +334,7 @@ public class AlertDelivery {
 		}
 		verdicts.stream()
 				.filter(announcement -> this.routing.desktop().contains(kindOf(announcement)))
-				.forEach(announcement -> notifyDesktop(LocalAlertText.forVerdict(
+				.forEach(announcement -> notifyDesktop(LocalAlertTextService.forVerdict(
 						announcement.verdict(), this.currency, announcement.previousPercent())));
 
 		if (this.offline || !this.telegram.isConfigured()) {

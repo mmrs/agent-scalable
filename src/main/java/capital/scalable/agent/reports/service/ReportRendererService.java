@@ -1,13 +1,13 @@
 package capital.scalable.agent.reports.service;
 
-import capital.scalable.agent.reports.model.MarketReport;
-import capital.scalable.agent.reports.model.PnlReport;
-import capital.scalable.agent.reports.model.PortfolioReport;
-
 import java.util.Map;
 
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
+
+import capital.scalable.agent.reports.model.MarketReport;
+import capital.scalable.agent.reports.model.PnlReport;
+import capital.scalable.agent.reports.model.PortfolioReport;
 
 import org.springframework.stereotype.Service;
 
@@ -38,10 +38,9 @@ public class ReportRendererService {
 	}
 
 	/**
-	 * @param logos ISIN → data URI, already fetched and embedded; the template shows a logo when
-	 *     its ISIN is present and simply omits the img otherwise. A separate variable rather than
-	 *     a report field: the logos are presentation, not findings, and the report record is what
-	 *     tests and tools assert against.
+	 * @param logos ISIN → data URI, already fetched; the template shows a logo when its ISIN is
+	 *     present and omits the img otherwise. A separate variable rather than a report field:
+	 *     logos are presentation, and the report record is what tests and tools assert against.
 	 */
 	public String render(PortfolioReport report, Map<String, String> logos) {
 		return render(report, logos, false);

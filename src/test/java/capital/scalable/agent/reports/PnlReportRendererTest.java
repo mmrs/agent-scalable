@@ -7,6 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.service.RealizedLedger;
 import capital.scalable.agent.reports.model.PnlReport;
@@ -19,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * A realized figure is a tax figure, so what the document omits matters as much as what it shows.
  */
-class PnlReportRendererTest extends capital.scalable.agent.BaseIT {
+class PnlReportRendererTest extends BaseIT {
 
 	@Autowired
 	private ReportRendererService renderer;
@@ -93,6 +94,19 @@ class PnlReportRendererTest extends capital.scalable.agent.BaseIT {
 		assertThat(report.byYear()).extracting(PnlReport.ByYear::year)
 				.containsExactly(2026, 2025);               // most recent first
 		assertThat(report.byYear().get(0).gain()).isEqualByComparingTo("400");
+	}
+
+	@Test
+	@DisplayName("the losses table is collapsed behind a summary that states its size")
+	void collapsesLosses() {
+		// Dozens of rows buried the rest of the report on a phone; collapsed, the summary line
+		// must still say how much it hides.
+		String html = this.renderer.render(report(List.of(
+				sale("A", "Alpha", "2026-03-10", "800", "1000"),
+				sale("B", "Beta", "2026-04-10", "700", "1000")), List.of()));
+
+		assertThat(html).contains("<details");
+		assertThat(html).contains("Losses came from 2 name(s)");
 	}
 
 	@Test

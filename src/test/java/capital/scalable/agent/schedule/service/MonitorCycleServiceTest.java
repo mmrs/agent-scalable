@@ -26,7 +26,7 @@ import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.engine.service.RealertGateService;
 import capital.scalable.agent.engine.service.StatePrunerService;
 import capital.scalable.agent.engine.service.VerdictEngine;
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.service.AlertJournalService;
@@ -54,7 +54,7 @@ class MonitorCycleServiceTest {
 
 	private static final AgentProperties PROPERTIES = new AgentProperties(
 			THRESHOLDS,
-			new AgentProperties.MonitorProperties(Duration.ofMinutes(1)),
+			new AgentProperties.MonitorProperties(Duration.ofMinutes(1), Duration.ofMinutes(15)),
 			new AgentProperties.MarketHoursProperties("Europe/Berlin",
 					LocalTime.of(7, 30), LocalTime.of(23, 0),
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
@@ -97,7 +97,7 @@ class MonitorCycleServiceTest {
 		CycleStateRepository cycles = new InMemoryCycleStateRepository();
 		List<Verdict> delivered = new ArrayList<>();
 		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(properties), new VerdictEngine(),
-				new RealertGateService(), new WatchBand(),
+				new RealertGateService(), new WatchBandService(),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
 				new AlertJournalService(alerts), cycles, extremeState, properties, instruments);
@@ -213,7 +213,7 @@ class MonitorCycleServiceTest {
 		};
 		List<Verdict> delivered = new ArrayList<>();
 		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES), new VerdictEngine(),
-				new RealertGateService(), new WatchBand(),
+				new RealertGateService(), new WatchBandService(),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
 				new AlertJournalService(failing), new InMemoryCycleStateRepository(),
@@ -250,7 +250,7 @@ class MonitorCycleServiceTest {
 		AlertStateRepository alerts = new InMemoryAlertStateRepository();
 		CycleStateRepository cycles = new InMemoryCycleStateRepository();
 		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(properties), new VerdictEngine(),
-				new RealertGateService(), new WatchBand(),
+				new RealertGateService(), new WatchBandService(),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
 				new AlertJournalService(alerts), cycles, new InMemoryExtremeStateRepository(),
@@ -269,7 +269,7 @@ class MonitorCycleServiceTest {
 		// agent.watch.enabled was bound and never read: turning watching off changed nothing and
 		// said nothing, while the Python engine gates the whole watchlist on it.
 		Fixture off = fixtureWithWatching(false);
-		List<WatchBand.Move> moves = new ArrayList<>();
+		List<WatchBandService.Move> moves = new ArrayList<>();
 
 		off.cycle().run(berlin("2026-08-10T10:00:00"), List.of(), List.of(watched("100")),
 				list -> off.delivered().addAll(list.stream().map(Announcement::verdict).toList()), moves::addAll, false);
@@ -284,7 +284,7 @@ class MonitorCycleServiceTest {
 	void watchingOnStillWorks() {
 		// The control: without it, the test above would pass on a cycle that never watches at all.
 		Fixture on = fixtureWithWatching(true);
-		List<WatchBand.Move> moves = new ArrayList<>();
+		List<WatchBandService.Move> moves = new ArrayList<>();
 
 		on.cycle().run(berlin("2026-08-10T10:00:00"), List.of(), List.of(watched("100")),
 				list -> on.delivered().addAll(list.stream().map(Announcement::verdict).toList()), moves::addAll, false);

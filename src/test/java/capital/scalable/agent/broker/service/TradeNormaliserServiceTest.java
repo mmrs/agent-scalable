@@ -33,6 +33,47 @@ class TradeNormaliserServiceTest {
 				+ "\"amount\": 100, \"isin\": \"" + isin + "\"}";
 	}
 
+	/** Two pages, newest first, the way the feed orders them. */
+	private JsonNode twoPages(Map<String, Object> flags, List<Map<String, Object>> requested) {
+		requested.add(flags);
+		if (flags.containsKey("cursor")) {
+			return json("{\"items\": [" + trade("old", "2026-01-02T10:00:00Z", "buy", "US1") + "]}");
+		}
+		return json("{\"items\": [" + trade("new", "2026-06-02T10:00:00Z", "sell", "US1")
+				+ "], \"nextCursor\": \"page-2\"}");
+	}
+
+	@Test
+	@DisplayName("every page of a filtered fetch is still followed to the end")
+	void aFilteredFetchStillPagesToExhaustion() {
+		// The lesson from losing 8 of 700 sales: narrowing the request is safe, stopping early is
+		// not. The broker decides what falls in the window; the cursor decides when it is finished.
+		List<Map<String, Object>> requested = new ArrayList<>();
+
+		List<Trade> trades = this.normaliser.fetchPages(flags -> {
+			flags.put("from_time", "2026-06-01T00:00:00Z");
+			return twoPages(flags, requested);
+		}, false);
+
+		assertThat(requested).hasSize(2);
+		assertThat(trades).hasSize(2);
+		assertThat(requested).allSatisfy(flags ->
+				assertThat(flags).containsEntry("from_time", "2026-06-01T00:00:00Z"));
+	}
+
+	@Test
+	@DisplayName("an unfiltered fetch sends no window at all")
+	void anUnfilteredFetchSendsNoWindow() {
+		// The half that proves the assertion above can fail: a cold cache must ask for everything,
+		// and a stray window here would silently truncate the history the ledger pairs against.
+		List<Map<String, Object>> requested = new ArrayList<>();
+
+		this.normaliser.fetchPages(flags -> twoPages(flags, requested), false);
+
+		assertThat(requested).hasSize(2);
+		assertThat(requested).allSatisfy(flags -> assertThat(flags).doesNotContainKey("from_time"));
+	}
+
 	@Test
 	@DisplayName("same-day trades order by clock time, not by feed order")
 	void sameDayTradesOrderByClock() {
@@ -156,10 +197,16 @@ class TradeNormaliserServiceTest {
 	}
 
 	@Test
-	@DisplayName("pending, cancelled and non-trade rows never reach the ledger")
+	@DisplayName("pending, rejected, cancelled and non-trade rows never reach the ledger")
 	void filtersHold() {
+		// REJECTED appears in the real feed and never in the fixture. It passes because the
+		// status filter is an allow-list — pinned here so it cannot become a deny-list that
+		// admits every spelling nobody thought of.
 		List<Trade> trades = this.normaliser.normalise(json("{\"items\": ["
 				+ "{\"id\": \"p\", \"status\": \"pending\", \"side\": \"buy\", "
+				+ "\"last_event_datetime\": \"2026-03-05T09:00:00Z\", \"quantity\": 1, "
+				+ "\"amount\": 100, \"isin\": \"US1\"},"
+				+ "{\"id\": \"r\", \"status\": \"rejected\", \"side\": \"buy\", "
 				+ "\"last_event_datetime\": \"2026-03-05T09:00:00Z\", \"quantity\": 1, "
 				+ "\"amount\": 100, \"isin\": \"US1\"},"
 				+ "{\"id\": \"c\", \"status\": \"settled\", \"side\": \"buy\", "

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import capital.scalable.agent.chat.client.TelegramClient;
-import capital.scalable.agent.chat.service.ChatBridgeStatus;
+import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.schedule.service.BackgroundStatusService.Component;
@@ -53,8 +53,8 @@ class BackgroundStatusServiceTest {
 		};
 	}
 
-	private static ChatBridgeStatus poller(boolean usable, String reason) {
-		return new ChatBridgeStatus() {
+	private static ChatBridgeStatusService poller(boolean usable, String reason) {
+		return new ChatBridgeStatusService() {
 			@Override
 			public boolean isUsable() {
 				return usable;
@@ -67,7 +67,7 @@ class BackgroundStatusServiceTest {
 		};
 	}
 
-	private static BackgroundStatusService service(Path reports, ChatBridgeStatus chat,
+	private static BackgroundStatusService service(Path reports, ChatBridgeStatusService chat,
 			PollerSupervisorService supervisor, boolean hasKey) {
 		return service(reports, chat, supervisor, hasKey, null);
 	}
@@ -76,7 +76,7 @@ class BackgroundStatusServiceTest {
 	 * @param earnings presence is all that is read — the schedule bean exists or it does not — so a
 	 *     bare instance stands in for "scheduled" without building its five collaborators
 	 */
-	private static BackgroundStatusService service(Path reports, ChatBridgeStatus chat,
+	private static BackgroundStatusService service(Path reports, ChatBridgeStatusService chat,
 			PollerSupervisorService supervisor, boolean hasKey, EarningsScheduleService earnings) {
 		return new BackgroundStatusService(provider(supervisor), provider(chat), telegram(true),
 				new FinanceClient(hasKey ? "key" : "", Duration.ofSeconds(1), Duration.ZERO),

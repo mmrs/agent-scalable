@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.exception.BrokerException;
@@ -36,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  * <p>This is what makes the rules structural rather than textual. In the Python system they lived
  * in {@code CLAUDE.md} and a Bash hook, neither of which a different MCP host would ever read.
  */
-class SafetyPerimeterTest extends capital.scalable.agent.BaseIT {
+class SafetyPerimeterTest extends BaseIT {
 
 	/** Verbs that move money or grant access. Absence of these is rule 1 and rule 2. */
 	private static final List<String> FORBIDDEN_VERBS = List.of(

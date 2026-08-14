@@ -85,7 +85,7 @@ sc login --local-read-only
 
 **Logging out** only ever reduces access, so it stays available: `end_broker_session`.
 It is never called automatically, never as cleanup, and never as a side effect of
-anything else. `SessionTerminator` is the only class that can do it, and nothing else in
+anything else. `SessionTerminatorService` is the only class that can do it, and nothing else in
 the server references it.
 
 **A chat answer cannot reach it.** The headless model's allow-list names the server's

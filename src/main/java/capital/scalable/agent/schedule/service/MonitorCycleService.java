@@ -23,7 +23,7 @@ import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.engine.service.RealertGateService;
 import capital.scalable.agent.engine.service.StatePrunerService;
 import capital.scalable.agent.engine.service.VerdictEngine;
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.service.AlertJournalService;
 import capital.scalable.agent.schedule.repository.CycleStateRepository;
@@ -65,7 +65,7 @@ public class MonitorCycleService {
 
 	private final RealertGateService gate;
 
-	private final WatchBand watchBand;
+	private final WatchBandService watchBand;
 
 	private final StatePrunerService pruner;
 
@@ -82,14 +82,14 @@ public class MonitorCycleService {
 	private final InstrumentSettings instruments;
 
 	/** Null for a muted instrument, or for none at all when watching is off. */
-	private WatchBand.Band bandFor(String isin) {
+	private WatchBandService.Band bandFor(String isin) {
 		if (!Boolean.TRUE.equals(this.properties.watch().enabled())) {
 			// The switch was bound and never read, so turning watching off changed nothing and
 			// said nothing. The Python engine gates the whole watchlist on it.
 			return null;
 		}
 		return this.instruments.forIsin(isin).isMuted() ? null
-				: new WatchBand.Band(this.properties.watch().upPercent(),
+				: new WatchBandService.Band(this.properties.watch().upPercent(),
 						this.properties.watch().downPercent());
 	}
 
@@ -110,13 +110,24 @@ public class MonitorCycleService {
 	}
 
 	/**
+	 * A skip for a reason other than the calendar, counted the same way.
+	 *
+	 * <p>Shares {@link #skipIfClosed}'s missed-cycle arithmetic rather than reporting zero: a
+	 * cool-off happens during market hours, so those are exactly the cycles coverage must count.
+	 */
+	public Outcome skipFor(String reason, Instant now) {
+		return Outcome.skipped(reason,
+				this.marketHours.missedCycles(this.cycles.lastCompleted(), now));
+	}
+
+	/**
 	 * @param holdings positions to judge; already filtered, since an unpriced holding is reported
 	 *     as an issue rather than evaluated
 	 * @param deliver called with what should be announced, after the state is safely stored
 	 * @param force ignore market hours, for an explicit manual run
 	 */
 	public Outcome run(Instant now, List<Holding> holdings, List<WatchItem> watchlist,
-			Consumer<List<Announcement>> deliver, Consumer<List<WatchBand.Move>> deliverMoves,
+			Consumer<List<Announcement>> deliver, Consumer<List<WatchBandService.Move>> deliverMoves,
 			boolean force) {
 		long missed = this.marketHours.missedCycles(this.cycles.lastCompleted(), now);
 
@@ -163,7 +174,7 @@ public class MonitorCycleService {
 
 		// Watchlist names share the same state and the same seed-on-first-run behaviour, so both
 		// are decided before anything is persisted or sent.
-		WatchBand.Outcome moved = this.watchBand.evaluate(watchlist, gated.state(),
+		WatchBandService.Outcome moved = this.watchBand.evaluate(watchlist, gated.state(),
 				isin -> bandFor(isin), null);
 
 		// Pruned after both gates have read the state and before it is written, so a reading is

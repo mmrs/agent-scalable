@@ -6,9 +6,9 @@ import java.util.Locale;
 import java.util.Objects;
 
 import capital.scalable.agent.engine.model.Verdict;
-import capital.scalable.agent.engine.service.WatchBand;
-import capital.scalable.agent.reports.service.AlertHeadline;
-import capital.scalable.agent.reports.service.WatchHeadline;
+import capital.scalable.agent.engine.service.WatchBandService;
+import capital.scalable.agent.reports.service.AlertHeadlineService;
+import capital.scalable.agent.reports.service.WatchHeadlineService;
 import capital.scalable.agent.schedule.model.EarningsHit;
 
 import org.springframework.util.StringUtils;
@@ -16,11 +16,11 @@ import org.springframework.util.StringUtils;
 /**
  * The desktop banner: title and body, with nothing withheld.
  *
- * <p>The counterpart to {@link AlertText}. That one crosses a third party and omits euro amounts and
+ * <p>The counterpart to {@link AlertTextService}. That one crosses a third party and omits euro amounts and
  * share counts; this one is drawn on the user's own screen and carries the full reading, as the local
  * journal does. Collapsing them would leak amounts to Telegram or hide them from the person alerted.
  */
-public final class LocalAlertText {
+public final class LocalAlertTextService {
 
 	/**
 	 * Title and body, in the order a notifier wants them, plus the key the banner is grouped by.
@@ -46,7 +46,7 @@ public final class LocalAlertText {
 		return "sc-agent." + kind + "." + (identity.isEmpty() ? "x" : identity);
 	}
 
-	private LocalAlertText() {
+	private LocalAlertTextService() {
 	}
 
 	public static Banner forVerdict(Verdict verdict, String currency, BigDecimal previousPercent) {
@@ -68,16 +68,16 @@ public final class LocalAlertText {
 		String move = movePhrase(verdict.profitLossPercent(), previousPercent);
 		String lead = noun + " — " + reading + (move.isEmpty() ? "" : "  " + move);
 		return new Banner(emoji + " " + verdict.action().name() + " · " + subject(verdict),
-				(lead + ". " + AlertHeadline.of(verdict, currency)).strip(),
+				(lead + ". " + AlertHeadlineService.of(verdict, currency)).strip(),
 				group(verdict.action().name().toLowerCase(Locale.ROOT), verdict.ticker(),
 						verdict.name()));
 	}
 
-	public static Banner forMove(WatchBand.Move move, String currency) {
+	public static Banner forMove(WatchBandService.Move move, String currency) {
 		String arrow = move.movePercent().signum() >= 0 ? "▲" : "▼";
 		return new Banner("👀 WATCH " + arrow + " " + subject(move),
 				"Watchlist move — " + signedPercent(move.movePercent())
-						+ "% since the last alert. " + WatchHeadline.of(move, currency),
+						+ "% since the last alert. " + WatchHeadlineService.of(move, currency),
 				group("watch", move.ticker(), move.name()));
 	}
 
@@ -128,7 +128,7 @@ public final class LocalAlertText {
 				: verdict.name() + " (" + verdict.ticker() + ")";
 	}
 
-	private static String subject(WatchBand.Move move) {
+	private static String subject(WatchBandService.Move move) {
 		return blank(move.ticker()) ? move.name() : move.name() + " (" + move.ticker() + ")";
 	}
 

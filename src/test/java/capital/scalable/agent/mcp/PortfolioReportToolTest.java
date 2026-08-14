@@ -9,6 +9,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import capital.scalable.agent.BaseIT;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -16,7 +18,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The portfolio brief as the tool actually builds it, not as a hand-made model. */
-class PortfolioReportToolTest extends capital.scalable.agent.BaseIT {
+class PortfolioReportToolTest extends BaseIT {
 
 	@TempDir
 	static Path output;

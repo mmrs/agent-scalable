@@ -35,13 +35,13 @@ import capital.scalable.agent.config.ChatProperties;
  */
 @Slf4j
 @RequiredArgsConstructor
-public class ChatPollerService implements ChatBridgeStatus {
+public class ChatPollerService implements ChatBridgeStatusService {
 
 	private final ChatProperties properties;
 
 	private final TelegramClient telegram;
 
-	private final ChatAuthorisation authorisation;
+	private final ChatAuthorisationService authorisation;
 
 	private final AnswerBackendService backend;
 
@@ -124,7 +124,7 @@ public class ChatPollerService implements ChatBridgeStatus {
 		if (!this.properties.isHeaderShown()) {
 			return body;
 		}
-		return (ChatHeader.render(currentMode(), this.properties.model(), this.fixtures)
+		return (ChatHeaderService.render(currentMode(), this.properties.model(), this.fixtures)
 				+ "\n" + body).strip();
 	}
 
@@ -139,7 +139,7 @@ public class ChatPollerService implements ChatBridgeStatus {
 		String chat = update.chatId() == null ? "" : update.chatId();
 		String text = update.text() == null ? "" : update.text().strip();
 
-		ChatAuthorisation.Decision decision = this.authorisation.decide(chat);
+		ChatAuthorisationService.Decision decision = this.authorisation.decide(chat);
 		if (!decision.authorised()) {
 			// Recorded, not silently dropped: an unauthorised message is the first sign a token
 			// has escaped, and discarding it quietly destroys that evidence.

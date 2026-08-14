@@ -3,6 +3,8 @@ package capital.scalable.agent.mcp;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
+
 import org.springframework.beans.factory.annotation.Autowired;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Guarding the human-readable half and not the machine-readable one is the easy asymmetry. For an
  * MCP server there is no human-readable half: every consumer is a program reading these fields.
  */
-class PortfolioStatusToolTest extends capital.scalable.agent.BaseIT {
+class PortfolioStatusToolTest extends BaseIT {
 
 	@Autowired
 	private PortfolioTools tools;

@@ -3,6 +3,8 @@ package capital.scalable.agent.mcp;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
+
 import org.springframework.beans.factory.annotation.Autowired;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -15,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * parameters — a host that has not been told to search will pass whatever it remembers, and a brief
  * built from training knowledge is indistinguishable from a correct one.
  */
-class AdvisoryPromptsTest extends capital.scalable.agent.BaseIT {
+class AdvisoryPromptsTest extends BaseIT {
 
 	@Autowired
 	private AdvisoryPrompts prompts;

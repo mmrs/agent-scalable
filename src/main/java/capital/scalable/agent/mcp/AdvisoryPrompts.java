@@ -8,6 +8,7 @@ import io.modelcontextprotocol.spec.McpSchema.Role;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
 
 import org.springframework.ai.mcp.annotation.McpPrompt;
+import org.springframework.stereotype.Service;
 
 /**
  * What the host must do before it can call {@code build_market_report}.
@@ -23,6 +24,7 @@ import org.springframework.ai.mcp.annotation.McpPrompt;
  * is about work done <em>before</em> the call, and a description is read when deciding whether to
  * make one.
  */
+@Service
 public class AdvisoryPrompts {
 
 	@McpPrompt(name = "daily_market_brief",

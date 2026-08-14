@@ -3,6 +3,7 @@ package capital.scalable.agent.usage;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.mcp.PortfolioTools;
 import capital.scalable.agent.mcp.UsageTools;
 
@@ -14,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The tally was built, tested and never called — {@code get_usage_today} reported zero whatever
  * the agent did. A counter that always reads zero is worse than none: it looks like an answer.
  */
-class UsageIsRecordedTest extends capital.scalable.agent.BaseIT {
+class UsageIsRecordedTest extends BaseIT {
 
 	@Autowired
 	private PortfolioTools portfolio;

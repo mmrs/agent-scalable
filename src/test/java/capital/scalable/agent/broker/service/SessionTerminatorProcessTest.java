@@ -31,7 +31,7 @@ class SessionTerminatorProcessTest {
 	void reportsTheCliOutput() {
 		// /bin/echo receives "logout" as its argument and prints it back, which is enough to show
 		// the output is captured and returned rather than discarded.
-		SessionTerminator terminator = new SessionTerminator("/bin/echo", Duration.ofSeconds(5), UsageRecorder.inMemory(Clock.systemUTC()));
+		SessionTerminatorService terminator = new SessionTerminatorService("/bin/echo", Duration.ofSeconds(5), UsageRecorder.inMemory(Clock.systemUTC()));
 
 		assertThat(terminator.logout().output()).isEqualTo("logout");
 	}
@@ -40,7 +40,7 @@ class SessionTerminatorProcessTest {
 	@DisplayName("output is stripped, so a trailing newline is not reported as content")
 	void outputIsStripped() {
 		// echo appends a newline; a message rendered straight into a terminal would carry it.
-		assertThat(new SessionTerminator("/bin/echo", Duration.ofSeconds(5), UsageRecorder.inMemory(Clock.systemUTC())).logout().output())
+		assertThat(new SessionTerminatorService("/bin/echo", Duration.ofSeconds(5), UsageRecorder.inMemory(Clock.systemUTC())).logout().output())
 				.doesNotContain("\n");
 	}
 
@@ -49,8 +49,8 @@ class SessionTerminatorProcessTest {
 	void missingBinaryIsExplained() {
 		// The user has to act on this, so it must name what was not found rather than surfacing
 		// an IOException about a path they never typed.
-		SessionTerminator terminator =
-				new SessionTerminator("/nonexistent/sc-binary", Duration.ofSeconds(5), UsageRecorder.inMemory(Clock.systemUTC()));
+		SessionTerminatorService terminator =
+				new SessionTerminatorService("/nonexistent/sc-binary", Duration.ofSeconds(5), UsageRecorder.inMemory(Clock.systemUTC()));
 
 		assertThatThrownBy(terminator::logout)
 				.isInstanceOf(BrokerException.class)
@@ -63,8 +63,8 @@ class SessionTerminatorProcessTest {
 	void nonZeroExitStillReports() {
 		// /usr/bin/false ignores its argument and exits 1 with no output. The method reports what
 		// the CLI said, which is nothing — it must not invent a success message.
-		SessionTerminator.Outcome outcome =
-				new SessionTerminator("/usr/bin/false", Duration.ofSeconds(5), UsageRecorder.inMemory(Clock.systemUTC())).logout();
+		SessionTerminatorService.Outcome outcome =
+				new SessionTerminatorService("/usr/bin/false", Duration.ofSeconds(5), UsageRecorder.inMemory(Clock.systemUTC())).logout();
 
 		// The exit code is what distinguishes a failed logout from a successful silent one, and
 		// discarding it is what let the tool claim a session had ended when it had not.

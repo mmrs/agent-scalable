@@ -12,7 +12,7 @@ import java.util.Locale;
 
 import lombok.extern.slf4j.Slf4j;
 
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.schedule.model.Announcement;
 
 import org.springframework.util.StringUtils;
@@ -55,7 +55,7 @@ public class AlertArchiveService {
 	 * @param sessionMode written once per file, since a day's alerts share it
 	 */
 	public void append(LocalDateTime when, List<Announcement> announcements,
-			List<WatchBand.Move> moves, String currency, String sessionMode, String gapNote) {
+			List<WatchBandService.Move> moves, String currency, String sessionMode, String gapNote) {
 		if (announcements.isEmpty() && moves.isEmpty()) {
 			return;
 		}
@@ -79,15 +79,15 @@ public class AlertArchiveService {
 			for (Announcement announcement : announcements) {
 				text.append("- **").append(announcement.verdict().action()).append("** — ")
 						.append(announcement.verdict().name()).append("  \n  ")
-						.append(AlertHeadline.of(announcement.verdict(), currency))
+						.append(AlertHeadlineService.of(announcement.verdict(), currency))
 						.append('\n');
 			}
 			if (!announcements.isEmpty()) {
 				text.append('\n');
 			}
-			for (WatchBand.Move move : moves) {
+			for (WatchBandService.Move move : moves) {
 				text.append("- **WATCH** — ").append(move.name()).append("  \n  ")
-						.append(WatchHeadline.of(move, currency)).append('\n');
+						.append(WatchHeadlineService.of(move, currency)).append('\n');
 			}
 			if (!moves.isEmpty()) {
 				text.append('\n');

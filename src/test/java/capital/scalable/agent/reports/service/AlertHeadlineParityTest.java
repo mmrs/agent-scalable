@@ -68,6 +68,6 @@ class AlertHeadlineParityTest {
 				num(in, "sell_pct"), num(in, "buy_pct"), null, null, null,
 				Verdict.Toward.PAST_SELL_LEVEL, null);
 
-		assertThat(AlertHeadline.of(verdict, "EUR")).isEqualTo(testCase.expected());
+		assertThat(AlertHeadlineService.of(verdict, "EUR")).isEqualTo(testCase.expected());
 	}
 }

@@ -30,7 +30,7 @@ class EarningsTextParityTest {
 	@Test
 	@DisplayName("pending, move only — the shape most cards take")
 	void pending() {
-		String card = EarningsText.forHit(hit(false, new BigDecimal("1.23"), null, null, null,
+		String card = EarningsTextService.forHit(hit(false, new BigDecimal("1.23"), null, null, null,
 				null, null, null, false));
 
 		assertThat(card).isEqualTo("""
@@ -41,7 +41,7 @@ class EarningsTextParityTest {
 	@Test
 	@DisplayName("reported carries the past tense and the actual figure")
 	void reported() {
-		String card = EarningsText.forHit(hit(true, new BigDecimal("-2.51"), null, null, null,
+		String card = EarningsTextService.forHit(hit(true, new BigDecimal("-2.51"), null, null, null,
 				new BigDecimal("1.4"), new BigDecimal("1.62"), null, true));
 
 		assertThat(card).isEqualTo("""
@@ -55,14 +55,14 @@ class EarningsTextParityTest {
 	void exactTie() {
 		// Python printed -2.5 for this, because the double it formatted was fractionally under
 		// the tie. The divergence is deliberate and is the same call as not porting _EPSILON.
-		assertThat(EarningsText.forHit(hit(true, new BigDecimal("-2.55"), null, null, null, null,
+		assertThat(EarningsTextService.forHit(hit(true, new BigDecimal("-2.55"), null, null, null, null,
 				null, null, true))).contains("<b>-2.6%</b>");
 	}
 
 	@Test
 	@DisplayName("an estimate with no actual is shown alone, even once reported")
 	void estimateWithoutActual() {
-		String card = EarningsText.forHit(hit(true, new BigDecimal("0.4"), null, null, null,
+		String card = EarningsTextService.forHit(hit(true, new BigDecimal("0.4"), null, null, null,
 				new BigDecimal("-0.31"), null, null, true));
 
 		assertThat(card).contains("EPS estimate <b>-0.31</b>").doesNotContain("actual");
@@ -71,7 +71,7 @@ class EarningsTextParityTest {
 	@Test
 	@DisplayName("price line appears only when both prices are known, and carries the currency")
 	void priceLine() {
-		String card = EarningsText.forHit(hit(false, new BigDecimal("1.0"),
+		String card = EarningsTextService.forHit(hit(false, new BigDecimal("1.0"),
 				new BigDecimal("1234.5"), new BigDecimal("1200"), "USD", null, null, null, false));
 
 		assertThat(card).isEqualTo("""
@@ -83,7 +83,7 @@ class EarningsTextParityTest {
 	@Test
 	@DisplayName("one price alone is not enough for the line — a half-known move is not shown")
 	void halfKnownPrice() {
-		String card = EarningsText.forHit(hit(false, new BigDecimal("1.0"),
+		String card = EarningsTextService.forHit(hit(false, new BigDecimal("1.0"),
 				new BigDecimal("1234.5"), null, "USD", null, null, null, false));
 
 		assertThat(card).doesNotContain("now,");
@@ -92,7 +92,7 @@ class EarningsTextParityTest {
 	@Test
 	@DisplayName("an unknown move says so rather than reading as zero")
 	void unknownMove() {
-		String card = EarningsText.forHit(hit(false, null, null, null, null, null, null, null,
+		String card = EarningsTextService.forHit(hit(false, null, null, null, null, null, null, null,
 				true));
 
 		assertThat(card).isEqualTo("""
@@ -103,12 +103,12 @@ class EarningsTextParityTest {
 	@Test
 	@DisplayName("the portfolio line is the last one, and only for a held name")
 	void portfolioLine() {
-		String card = EarningsText.forHit(hit(false, new BigDecimal("1.0"), null, null, null, null,
+		String card = EarningsTextService.forHit(hit(false, new BigDecimal("1.0"), null, null, null, null,
 				null, new BigDecimal("23.45"), true));
 
 		assertThat(card).endsWith("Portfolio <b>+23.5%</b>");
 
-		assertThat(EarningsText.forHit(hit(false, new BigDecimal("1.0"), null, null, null, null,
+		assertThat(EarningsTextService.forHit(hit(false, new BigDecimal("1.0"), null, null, null, null,
 				null, null, false))).doesNotContain("Portfolio");
 	}
 
@@ -118,7 +118,7 @@ class EarningsTextParityTest {
 		EarningsHit tomorrow = new EarningsHit("US0378331005", "Apple Inc", "AAPL", "tomorrow",
 				false, false, new BigDecimal("1.0"), null, null, 1, null, null, null, null, true);
 
-		assertThat(EarningsText.forHit(tomorrow)).contains("⏳ Reports tomorrow.");
+		assertThat(EarningsTextService.forHit(tomorrow)).contains("⏳ Reports tomorrow.");
 	}
 
 	@Test
@@ -127,7 +127,7 @@ class EarningsTextParityTest {
 		EarningsHit estimated = new EarningsHit("US0378331005", "Apple Inc", "AAPL", "today",
 				false, true, new BigDecimal("1.0"), null, null, 1, null, null, null, null, true);
 
-		assertThat(EarningsText.forHit(estimated)).contains("Reports today (estimated date).");
+		assertThat(EarningsTextService.forHit(estimated)).contains("Reports today (estimated date).");
 	}
 
 	@Test
@@ -136,7 +136,7 @@ class EarningsTextParityTest {
 		EarningsHit awkward = new EarningsHit("X", "Marks & Spencer <Group>", "MKS", "today",
 				false, false, new BigDecimal("1.0"), null, null, 1, null, null, null, null, true);
 
-		assertThat(EarningsText.forHit(awkward))
+		assertThat(EarningsTextService.forHit(awkward))
 				.startsWith("📅 ❗<b>HOLDING</b> <b>Marks &amp; Spencer</b>");
 	}
 
@@ -146,7 +146,7 @@ class EarningsTextParityTest {
 		EarningsHit untickered = new EarningsHit("X", "Some Fund Ltd", null, "today", false, false,
 				new BigDecimal("1.0"), null, null, 1, null, null, null, null, true);
 
-		assertThat(EarningsText.forHit(untickered))
+		assertThat(EarningsTextService.forHit(untickered))
 				.startsWith("📅 ❗<b>HOLDING</b> <b>Some Fund</b>\n");
 	}
 
@@ -155,10 +155,10 @@ class EarningsTextParityTest {
 	void holdingMark() {
 		// First line, not merely present: a notification preview truncates, and the mark is there
 		// to be read without opening the card.
-		assertThat(EarningsText.forHit(hit(false, new BigDecimal("1.0"), null, null, null, null,
+		assertThat(EarningsTextService.forHit(hit(false, new BigDecimal("1.0"), null, null, null, null,
 				null, null, true))).startsWith("📅 ❗<b>HOLDING</b> ");
 
-		assertThat(EarningsText.forHit(hit(false, new BigDecimal("1.0"), null, null, null, null,
+		assertThat(EarningsTextService.forHit(hit(false, new BigDecimal("1.0"), null, null, null, null,
 				null, null, false))).startsWith("📅 <b>Apple</b>").doesNotContain("HOLDING");
 	}
 
@@ -167,7 +167,7 @@ class EarningsTextParityTest {
 	void holdingMarkIndependentOfPercentage() {
 		// A held name the broker prices but has no cost basis for carries a null percentage; it is
 		// still held, and the card has to say so.
-		String card = EarningsText.forHit(hit(false, new BigDecimal("1.0"), null, null, null, null,
+		String card = EarningsTextService.forHit(hit(false, new BigDecimal("1.0"), null, null, null, null,
 				null, null, true));
 
 		assertThat(card).contains("HOLDING").doesNotContain("Portfolio");
@@ -176,10 +176,10 @@ class EarningsTextParityTest {
 	@Test
 	@DisplayName("a day with nothing reporting still produces a card, and says what was checked")
 	void noneReporting() {
-		assertThat(EarningsText.forNone("today", 77)).isEqualTo("""
+		assertThat(EarningsTextService.forNone("today", 77)).isEqualTo("""
 				📅 <b>No earnings today</b>
 				77 name(s) checked across your holdings and watchlist.""");
 
-		assertThat(EarningsText.forNone("tomorrow", 0)).contains("No earnings tomorrow");
+		assertThat(EarningsTextService.forNone("tomorrow", 0)).contains("No earnings tomorrow");
 	}
 }

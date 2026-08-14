@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
 
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 
 import org.springframework.util.StringUtils;
 
@@ -18,9 +18,9 @@ import org.springframework.util.StringUtils;
  * <p>The closing clause is the part worth keeping verbatim: saying "not held, so there is no
  * position and no P&amp;L" out loud is what stops a watchlist line being read as a holding.
  */
-public final class WatchHeadline {
+public final class WatchHeadlineService {
 
-	private WatchHeadline() {
+	private WatchHeadlineService() {
 	}
 
 	/**
@@ -28,7 +28,7 @@ public final class WatchHeadline {
 	 *     never a literal, since labelling a dollar price in euros is a wrong number rather than a
 	 *     cosmetic slip
 	 */
-	public static String of(WatchBand.Move move, String fallbackCurrency) {
+	public static String of(WatchBandService.Move move, String fallbackCurrency) {
 		String code = !StringUtils.hasText(move.currency())
 				? fallbackCurrency : move.currency();
 		String direction = move.movePercent().signum() >= 0 ? "up" : "down";

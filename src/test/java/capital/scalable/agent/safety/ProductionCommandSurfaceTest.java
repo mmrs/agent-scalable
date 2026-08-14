@@ -3,6 +3,7 @@ package capital.scalable.agent.safety;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.broker.client.CommandGuard.ForbiddenCommandException;
 import capital.scalable.agent.broker.client.CommandGuard.SupervisedCommandException;
 import capital.scalable.agent.broker.client.CommandGuard;
@@ -22,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  * MCP tool; nothing else catches a widened broker command surface. This class autowires the real
  * bean and asserts against it, so the lists themselves are what a change has to get past.
  */
-class ProductionCommandSurfaceTest extends capital.scalable.agent.BaseIT {
+class ProductionCommandSurfaceTest extends BaseIT {
 
 	@Autowired
 	private CommandGuard guard;

@@ -18,7 +18,7 @@ import java.util.Objects;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.NormaliserService;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
-import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
@@ -63,7 +63,7 @@ public class ReportTools {
 	private final LogoCache logos;
 
 	/** Null when no chat channel is configured — the reports still build, they just cannot be sent. */
-	private final AlertDelivery delivery;
+	private final AlertDeliveryService delivery;
 
 	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
 			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedger ledger) {
@@ -84,7 +84,7 @@ public class ReportTools {
 	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
 			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedger ledger,
 			LogoCache logos,
-			AlertDelivery delivery) {
+			AlertDeliveryService delivery) {
 		this.portfolio = portfolio;
 		this.renderer = renderer;
 		this.archive = archive;
@@ -235,14 +235,22 @@ public class ReportTools {
 		return out;
 	}
 
-	public record BuiltPnl(String path, int sales, int unmatched, String total, String currency) {
+	/**
+	 * @param yearGrossGains this calendar year's winning sales summed alone, before any loss
+	 *     offsets them — the figure a per-sale withholding display corresponds to, which the net
+	 *     total hides and which cannot be recovered from day-level series
+	 * @param yearGrossLosses the losing sales alone, negative
+	 */
+	public record BuiltPnl(String path, int sales, int unmatched, String total,
+			String yearGrossGains, String yearGrossLosses, String currency) {
 	}
 
 	@McpTool(name = "build_pnl_report",
 			description = "Writes the realized profit-and-loss report: every sale matched FIFO "
-					+ "against the oldest open purchases, fees included. Sales with no matching "
-					+ "purchase are reported separately and excluded from the total, never given "
-					+ "an invented cost basis.")
+					+ "against the oldest open purchases. Figures are gross of order fees and of "
+					+ "tax — the broker bills fees as separate cash transactions, not inside trade "
+					+ "amounts. Sales with no matching purchase are reported separately and "
+					+ "excluded from the total, never given an invented cost basis.")
 	public BuiltPnl buildPnlReport() {
 		// Measured across both the snapshot and the history walk. The trade history is paged, so
 		// this report's cost is not a constant — it grows with the account — and the dateline is
@@ -260,11 +268,20 @@ public class ReportTools {
 		String path = this.archive.write(ReportArchiveService.Kind.PNL, today, this.renderer.render(pnl))
 				.toString();
 
+		// The year split the model computes for the page, returned here too so the chat answer and
+		// the rendered report can never disagree about it.
+		BigDecimal gains = pnl.currentYear()
+				.map(PnlReport.ByYear::grossGains).orElse(BigDecimal.ZERO);
+		BigDecimal losses = pnl.currentYear()
+				.map(PnlReport.ByYear::grossLosses).orElse(BigDecimal.ZERO);
+
 		// Scaled here, not just in the template. The total is a sum of gains whose cost per share came from
 		// a DECIMAL128 division, so it carries thirty-odd decimals — the rendered report rounds them away
 		// and this return value did not, leaving the chat backend quoting fractions of a cent.
 		return new BuiltPnl(path, report.sales().size(), report.unmatched().size(),
 				report.total().setScale(2, RoundingMode.HALF_UP).toPlainString(),
+				gains.setScale(2, RoundingMode.HALF_UP).toPlainString(),
+				losses.setScale(2, RoundingMode.HALF_UP).toPlainString(),
 				report.currency());
 	}
 
@@ -403,10 +420,9 @@ public class ReportTools {
 	}
 
 	/**
-	 * @param maxNews the configured ceiling per instrument, applied here rather than asked for.
-	 *     Whoever researched the news is a model following a skill instruction, and an instruction
-	 *     is not a limit — the previous system had this setting with nothing enforcing it, so the
-	 *     number in configuration and the number in the brief were unrelated.
+	 * @param maxNews the configured ceiling per instrument, applied here rather than asked for:
+	 *     the researcher is a model following a skill instruction, and an instruction is not a
+	 *     limit — the previous system's unenforced setting and its briefs were unrelated numbers.
 	 */
 	private static ReportFindings toFindings(List<Research> research, int maxNews) {
 		if (CollectionUtils.isEmpty(research)) {

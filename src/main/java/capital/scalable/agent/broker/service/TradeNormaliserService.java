@@ -1,9 +1,13 @@
 package capital.scalable.agent.broker.service;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -19,6 +23,8 @@ import java.util.function.Function;
 import tools.jackson.databind.JsonNode;
 
 import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.model.ObservedTrade;
+import capital.scalable.agent.broker.repository.TradeHistoryRepository;
 import capital.scalable.agent.engine.model.Trade;
 
 import org.springframework.util.StringUtils;
@@ -76,7 +82,7 @@ public class TradeNormaliserService {
 	private static final int MAX_PAGES = 500;
 
 	public List<Trade> normalise(JsonNode raw) {
-		List<Extracted> trades = extract(raw);
+		List<ObservedTrade> trades = extract(raw);
 		return sorted(trades);
 	}
 
@@ -87,13 +93,118 @@ public class TradeNormaliserService {
 	 * buys, which is what a single page cuts off — the sale then reports unmatched, or matches a newer lot
 	 * and names the wrong purchase. Offline stops at one page; a fixture records one envelope per command.
 	 */
-	public List<Trade> fetch(ScClient client) {
-		return fetchPages(flags -> client.run("broker transactions", flags), client.isOffline());
+	/** Optional: absent in tests that only normalise, and switched off for fixture runs. */
+	private TradeHistoryRepository history;
+
+	private Duration historyMaxAge = Duration.ZERO;
+
+	/** How many days back stay the broker's, because settlement can still change them. */
+	private int historyRefetchDays = 1;
+
+	private Clock clock = Clock.systemUTC();
+
+	/**
+	 * Keeps completed days instead of re-reading them.
+	 *
+	 * <p>Optional in the way {@code MonitorScheduleService}'s journal is: unset, {@link #fetch} pages
+	 * the whole history exactly as before, which is what the normalising tests want.
+	 */
+	public void cacheHistoryWith(TradeHistoryRepository history, Duration maxAge, int refetchDays,
+			Clock clock) {
+		this.history = history;
+		this.historyMaxAge = maxAge;
+		this.historyRefetchDays = Math.max(1, refetchDays);
+		this.clock = clock;
 	}
 
-	List<Trade> fetchPages(Function<Map<String, Object>, JsonNode> source,
+	/**
+	 * The full history, from the cache where a day has finished and from the broker where it has not.
+	 *
+	 * <p>A completed day cannot change, so re-reading four years of it on every P&amp;L report is pure
+	 * cost — and that report is the most expensive thing here precisely because it pages all of it.
+	 * <b>Today is always re-fetched</b>: a day still in progress can gain trades after we looked.
+	 *
+	 * <p>That day boundary is also why the number of new trades does not matter. Paging stops on
+	 * reaching a cached day rather than after a fixed page, so a hundred trades arriving between two
+	 * reports costs the pages they occupy and nothing more.
+	 *
+	 * <p>Fixture runs bypass it: a fixture is one recorded envelope per command, and trades derived
+	 * from one must never outlive the run.
+	 */
+	public List<Trade> fetch(ScClient client) {
+		if (Objects.isNull(this.history) || client.isOffline()) {
+			return fetchPages(flags -> client.run("broker transactions", flags), client.isOffline());
+		}
+
+		Instant now = this.clock.instant();
+		if (agedOut(now)) {
+			// Not for new trades — today covers those. For an old trade corrected or cancelled after
+			// the fact, which the day boundary alone would never notice.
+			this.history.clear();
+		}
+
+		// A settlement window, not "yesterday": a trade settles after it executes and its status
+		// decides whether the ledger counts it, so a day can still change after it ends. Midnight
+		// that many days back is the cut — an instant, which is also what the broker filters on.
+		LocalDateTime cutoff = LocalDate.now(this.clock)
+				.minusDays(this.historyRefetchDays).atStartOfDay();
+		boolean cold = this.history.isEmpty();
+		List<ObservedTrade> fetched = fetchSince(client, cold ? null : cutoff);
+
+		// Only what is behind the cut is kept. Anything inside the window is re-read next time, so
+		// a late settlement lands in the cache rather than being sealed out of it.
+		this.history.cache(fetched.stream()
+				.filter(observed -> observed.at().isBefore(cutoff)).toList(), now);
+
+		if (cold) {
+			return sorted(fetched);
+		}
+		// One cut for both sides, so no trade can come from each. The window is the broker's;
+		// everything before it is the cache's.
+		List<ObservedTrade> all = new ArrayList<>(this.history.cachedBefore(cutoff));
+		fetched.stream().filter(observed -> !observed.at().isBefore(cutoff)).forEach(all::add);
+		// One sort for both sides, on the broker's own timestamp — the same order a full page-through
+		// produces, which is what makes a warm build answerable to a cold one.
+		return sorted(all);
+	}
+
+	private boolean agedOut(Instant now) {
+		return this.history.oldestWrite()
+				.map(oldest -> Duration.between(oldest, now).compareTo(this.historyMaxAge) > 0)
+				.orElse(false);
+	}
+
+	/**
+	 * The history from {@code from} onwards, asked of the broker rather than filtered here.
+	 *
+	 * <p>The endpoint takes a {@code fromTime}, which the agent never used — so paging four years to
+	 * reach yesterday was never necessary.
+	 *
+	 * <p>Every page of the filtered result is still followed to exhaustion. Stopping on reaching a
+	 * known day lost 8 of 700 sales: narrowing the request is safe, ending the walk early is not,
+	 * because the feed is not ordered strongly enough to make that sound.
+	 *
+	 * <p>A null asks for all of it, which is what a cold cache wants. If the CLI ignores the flag
+	 * the answer is the whole history, which the caller trims by date — slower, never wrong.
+	 */
+	public List<ObservedTrade> fetchSince(ScClient client, LocalDateTime from) {
+		String fromTime = Objects.isNull(from) ? null : from.toInstant(ZoneOffset.UTC).toString();
+		return observedPages(flags -> {
+			if (Objects.nonNull(fromTime)) {
+				flags.put("from_time", fromTime);
+			}
+			return client.run("broker transactions", flags);
+		}, client.isOffline());
+	}
+
+	List<Trade> fetchPages(Function<Map<String, Object>, JsonNode> source, boolean offline) {
+		return sorted(observedPages(source, offline));
+	}
+
+	/** The same walk, stopping short of reducing each record to what the engine needs. */
+	List<ObservedTrade> observedPages(Function<Map<String, Object>, JsonNode> source,
 			boolean offline) {
-		List<Extracted> all = new ArrayList<>();
+		List<ObservedTrade> all = new ArrayList<>();
 		Set<String> seen = new HashSet<>();
 		String cursor = null;
 		for (int page = 0; page < MAX_PAGES; page++) {
@@ -105,7 +216,7 @@ public class TradeNormaliserService {
 			JsonNode raw = source.apply(flags);
 
 			boolean empty = !items(raw).iterator().hasNext();
-			for (Extracted extracted : extract(raw)) {
+			for (ObservedTrade extracted : extract(raw)) {
 				// Deduplicated by transaction id: a server that echoes a page — same cursor, or
 				// overlapping pages — must not multiply the ledger's totals. "?" means the feed
 				// carried no id at all; those cannot be told apart and are all kept.
@@ -117,20 +228,19 @@ public class TradeNormaliserService {
 			String next = cursorOf(raw);
 			// An unchanged cursor is a terminal page wearing a next-page sign. Following it
 			// re-fetches the same page forever.
+			//
+			// Nothing else ends this loop early. Stopping on reaching data already held needs the
+			// feed to be ordered, and it is not: that assumption cost 8 of 700 sales.
 			if (next == null || next.equals(cursor) || empty || offline) {
 				break;
 			}
 			cursor = next;
 		}
-		return sorted(all);
+		return List.copyOf(all);
 	}
 
-	/** A trade plus the two fields that only matter for ordering it. */
-	private record Extracted(Trade trade, LocalDateTime at, String txId) {
-	}
-
-	private static List<Extracted> extract(JsonNode raw) {
-		List<Extracted> trades = new ArrayList<>();
+	private static List<ObservedTrade> extract(JsonNode raw) {
+		List<ObservedTrade> trades = new ArrayList<>();
 
 		for (JsonNode record : items(raw)) {
 			if (isTrue(record, "is_cancellation", "isCancellation")) {
@@ -154,10 +264,11 @@ public class TradeNormaliserService {
 				continue;
 			}
 
-			trades.add(new Extracted(
+			trades.add(new ObservedTrade(
 					new Trade(when, isin, textOr(record, NAME, isin), kind,
 							quantity.abs(), amount),
-					timestampOf(rawWhen, when), textOr(record, TX_ID, "?")));
+					timestampOf(rawWhen, when), textOr(record, TX_ID, "?"),
+					textOr(record, STATUS, "unknown"), false));
 		}
 		return trades;
 	}
@@ -167,10 +278,10 @@ public class TradeNormaliserService {
 	 * same-day buy-then-sell returned sell-first pairs the sale against nothing — a phantom unmatched
 	 * sale whose buy sits unspent. Date-only sorting left that to whatever order the broker returned.
 	 */
-	private static List<Trade> sorted(List<Extracted> trades) {
+	private static List<Trade> sorted(List<ObservedTrade> trades) {
 		return trades.stream()
-				.sorted(Comparator.comparing(Extracted::at).thenComparing(Extracted::txId))
-				.map(Extracted::trade)
+				.sorted(Comparator.comparing(ObservedTrade::at).thenComparing(ObservedTrade::txId))
+				.map(ObservedTrade::trade)
 				.toList();
 	}
 

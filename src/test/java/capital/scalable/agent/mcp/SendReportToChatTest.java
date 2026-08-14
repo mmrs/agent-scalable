@@ -9,7 +9,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.BaseIT;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * this file to Telegram" reachable from anything that model could be talked into. These cases pin
  * the resolution to the archive.
  */
-class SendReportToChatTest extends capital.scalable.agent.BaseIT {
+class SendReportToChatTest extends BaseIT {
 
 	@TempDir
 	static Path output;
@@ -43,7 +44,7 @@ class SendReportToChatTest extends capital.scalable.agent.BaseIT {
 	private ReportArchiveService archive;
 
 	/** Records what it was handed rather than reaching Telegram. */
-	private static final class CapturingDelivery extends AlertDelivery {
+	private static final class CapturingDelivery extends AlertDeliveryService {
 
 		private final List<Path> sent = new ArrayList<>();
 

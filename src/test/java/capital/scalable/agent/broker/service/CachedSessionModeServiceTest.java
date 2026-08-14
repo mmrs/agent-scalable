@@ -49,7 +49,7 @@ class CachedSessionModeServiceTest {
 	}
 
 	/** Counts detections and returns whatever the test set. */
-	private static final class CountingDetector extends SessionModeDetector {
+	private static final class CountingDetector extends SessionModeDetectorService {
 
 		private final AtomicInteger calls = new AtomicInteger();
 

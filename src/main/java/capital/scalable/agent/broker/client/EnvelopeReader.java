@@ -69,7 +69,7 @@ public class EnvelopeReader {
 	private static BrokerException classify(String command, JsonNode envelope, int exitCode) {
 		JsonNode error = envelope.get("error");
 		String code = text(error, "code").toLowerCase(Locale.ROOT);
-        String message = text(error, "message");
+		String message = text(error, "message");
 		String blob = (code + " " + message).toLowerCase(Locale.ROOT);
 
 		if (code.contains("rate_limit") || blob.contains("rate limit")) {

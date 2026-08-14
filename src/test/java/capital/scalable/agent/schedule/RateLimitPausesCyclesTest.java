@@ -1,0 +1,261 @@
+package capital.scalable.agent.schedule;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.broker.exception.BrokerException;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
+import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.config.VerdictProperties;
+import capital.scalable.agent.engine.service.ExtremeTrackerService;
+import capital.scalable.agent.engine.service.RealertGateService;
+import capital.scalable.agent.engine.service.StatePrunerService;
+import capital.scalable.agent.engine.service.VerdictEngine;
+import capital.scalable.agent.engine.service.WatchBandService;
+import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.schedule.model.Announcement;
+import capital.scalable.agent.schedule.repository.InMemoryAlertStateRepository;
+import capital.scalable.agent.schedule.repository.InMemoryCycleStateRepository;
+import capital.scalable.agent.schedule.repository.InMemoryExtremeStateRepository;
+import capital.scalable.agent.schedule.service.AlertJournalService;
+import capital.scalable.agent.schedule.service.MarketHoursService;
+import capital.scalable.agent.schedule.service.MonitorCycleService;
+import capital.scalable.agent.schedule.service.MonitorScheduleService;
+import capital.scalable.agent.schedule.service.RateLimitBreakerService;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * A rate-limited agent must stop reading, not read harder.
+ *
+ * <p>{@code RetryPolicy} backs off inside one call, and nothing spanned cycles — so a refusal left
+ * the schedule starting a fresh cycle every minute, each retrying its four reads. Being refused
+ * made the agent press harder: 5 299 broker calls on 13.08.2026, with the monitor down.
+ *
+ * <p>The market-hours sibling of this is {@code ClosedHoursCostNoBrokerReadTest}, and the shape is
+ * the same: prove the broker was never touched, and prove the check can let a read through.
+ */
+class RateLimitPausesCyclesTest {
+
+	private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
+
+	/** A Tuesday mid-morning: inside market hours, so nothing else can explain a skip. */
+	private static final ZonedDateTime OPEN =
+			ZonedDateTime.of(2026, 8, 11, 10, 0, 0, 0, BERLIN);
+
+	private static final Duration COOL_OFF = Duration.ofMinutes(15);
+
+	private static final AgentProperties PROPERTIES = new AgentProperties(
+			new VerdictProperties(new BigDecimal("7.0"),
+					new BigDecimal("-10.0"), null, new BigDecimal("0.7"), new BigDecimal("0.5"),
+					new BigDecimal("1.5"), new BigDecimal("3.0")),
+			new AgentProperties.MonitorProperties(Duration.ofMinutes(1), COOL_OFF),
+			new AgentProperties.MarketHoursProperties("Europe/Berlin", LocalTime.of(7, 30),
+					LocalTime.of(23, 0),
+					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
+							DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),
+			new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
+			new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, false),
+			new AgentProperties.UsageProperties(Duration.ofDays(90)));
+
+	/** Fails the test the moment anything asks it for a snapshot. */
+	private static final class UntouchablePortfolio extends PortfolioService {
+
+		private UntouchablePortfolio() {
+			super(null, null, null, null, null, null, "EUR");
+		}
+
+		@Override
+		public Snapshot snapshot() {
+			throw new AssertionError("the broker was read while cooling off from a rate limit");
+		}
+	}
+
+	private static final class UntouchableDelivery extends AlertDeliveryService {
+
+		private UntouchableDelivery() {
+			super(null, null, null, "chat", "EUR", null);
+		}
+
+		@Override
+		public Result deliver(List<Announcement> verdicts) {
+			throw new AssertionError("a skipped cycle must not deliver");
+		}
+	}
+
+	/** A clock the test moves, so a cool-off can elapse without the suite waiting for it. */
+	private static final class MovableClock extends Clock {
+
+		private Instant now;
+
+		private MovableClock(Instant now) {
+			this.now = now;
+		}
+
+		private void advance(Duration by) {
+			this.now = this.now.plus(by);
+		}
+
+		@Override
+		public Instant instant() {
+			return this.now;
+		}
+
+		@Override
+		public ZoneId getZone() {
+			return BERLIN;
+		}
+
+		@Override
+		public Clock withZone(ZoneId zone) {
+			return this;
+		}
+	}
+
+	private static MonitorScheduleService scheduleWith(Clock clock, RateLimitBreakerService breaker) {
+		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES),
+				new VerdictEngine(),
+				new RealertGateService(),
+				new WatchBandService(),
+				new StatePrunerService(),
+				new ExtremeTrackerService(),
+				new AlertJournalService(new InMemoryAlertStateRepository()),
+				new InMemoryCycleStateRepository(), new InMemoryExtremeStateRepository(),
+				PROPERTIES, InstrumentSettings.of());
+		return new MonitorScheduleService(cycle, new UntouchablePortfolio(),
+				new UntouchableDelivery(), clock, breaker);
+	}
+
+	@Test
+	@DisplayName("an open market reads the broker — so a skip below means the breaker, not the clock")
+	void withoutARateLimitTheCycleReads() {
+		// The half that proves the rest can fail. Were this hour closed, every assertion below
+		// would pass with the breaker doing nothing at all.
+		MovableClock clock = new MovableClock(OPEN.toInstant());
+
+		assertThatThrownBy(() -> scheduleWith(clock, new RateLimitBreakerService(COOL_OFF, clock))
+				.runOnce(false))
+				.isInstanceOf(AssertionError.class)
+				.hasMessageContaining("the broker was read");
+	}
+
+	@Test
+	@DisplayName("once tripped, a cycle reads nothing and says when it resumes")
+	void trippedBreakerCostsNoBrokerRead() {
+		MovableClock clock = new MovableClock(OPEN.toInstant());
+		RateLimitBreakerService breaker = new RateLimitBreakerService(COOL_OFF, clock);
+		breaker.trip();
+
+		MonitorCycleService.Outcome outcome = scheduleWith(clock, breaker).runOnce(false);
+
+		assertThat(outcome.ran()).isFalse();
+		assertThat(outcome.reason()).contains("rate limited").contains("resume");
+	}
+
+	@Test
+	@DisplayName("the cool-off ends by itself, without anything having to clear it")
+	void breakerReopensWhenTheCoolOffElapses() {
+		// The failure this guards against is a breaker that latches: monitoring would stay off
+		// until someone restarted the server, which looks exactly like a dead agent.
+		MovableClock clock = new MovableClock(OPEN.toInstant());
+		RateLimitBreakerService breaker = new RateLimitBreakerService(COOL_OFF, clock);
+		breaker.trip();
+		assertThat(breaker.isOpen()).isTrue();
+
+		clock.advance(COOL_OFF.plusSeconds(1));
+
+		assertThat(breaker.isOpen()).isFalse();
+		assertThatThrownBy(() -> scheduleWith(clock, breaker).runOnce(false))
+				.isInstanceOf(AssertionError.class)
+				.hasMessageContaining("the broker was read");
+	}
+
+	@Test
+	@DisplayName("force reads through the cool-off — a person asking once is not the hammering")
+	void forceBypassesTheBreaker() {
+		MovableClock clock = new MovableClock(OPEN.toInstant());
+		RateLimitBreakerService breaker = new RateLimitBreakerService(COOL_OFF, clock);
+		breaker.trip();
+
+		assertThatThrownBy(() -> scheduleWith(clock, breaker).runOnce(true))
+				.isInstanceOf(AssertionError.class)
+				.hasMessageContaining("the broker was read");
+	}
+
+	/** Refuses every read the way the broker does when the account has been read too often. */
+	private static final class RateLimitedPortfolio extends PortfolioService {
+
+		private RateLimitedPortfolio() {
+			super(null, null, null, null, null, null, "EUR");
+		}
+
+		@Override
+		public Snapshot snapshot() {
+			throw new BrokerException.RateLimited("backend rate limit exceeded during BrokerHoldings");
+		}
+	}
+
+	private static MonitorScheduleService refusingSchedule(Clock clock, RateLimitBreakerService breaker) {
+		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES),
+				new VerdictEngine(), new RealertGateService(), new WatchBandService(),
+				new StatePrunerService(), new ExtremeTrackerService(),
+				new AlertJournalService(new InMemoryAlertStateRepository()),
+				new InMemoryCycleStateRepository(), new InMemoryExtremeStateRepository(),
+				PROPERTIES, InstrumentSettings.of());
+		return new MonitorScheduleService(cycle, new RateLimitedPortfolio(),
+				new UntouchableDelivery(), clock, breaker);
+	}
+
+	@Test
+	@DisplayName("a refusal starts the cool-off wherever it happened, not only on the schedule")
+	void aRefusalTripsTheBreaker() {
+		// `run_monitor_cycle` reaches runOnce straight from an MCP host. Tripping only in the
+		// scheduled caller left a chat-triggered cycle able to be refused over and over with the
+		// cool-off none the wiser — the pressing-harder this exists to stop.
+		MovableClock clock = new MovableClock(OPEN.toInstant());
+		RateLimitBreakerService breaker = new RateLimitBreakerService(COOL_OFF, clock);
+
+		assertThatThrownBy(() -> refusingSchedule(clock, breaker).runOnce(false))
+				.isInstanceOf(BrokerException.RateLimited.class);
+
+		assertThat(breaker.isOpen()).as("the refusal must have started the cool-off").isTrue();
+	}
+
+	@Test
+	@DisplayName("a forced run is refused too, and still starts the cool-off")
+	void aForcedRefusalAlsoTrips() {
+		// Force bypasses the check, never the consequence: a manual run that is refused is still
+		// evidence the account has had enough, and the next scheduled tick should wait.
+		MovableClock clock = new MovableClock(OPEN.toInstant());
+		RateLimitBreakerService breaker = new RateLimitBreakerService(COOL_OFF, clock);
+
+		assertThatThrownBy(() -> refusingSchedule(clock, breaker).runOnce(true))
+				.isInstanceOf(BrokerException.RateLimited.class);
+
+		assertThat(breaker.isOpen()).isTrue();
+	}
+
+	@Test
+	@DisplayName("a completed cycle clears the cool-off")
+	void resetClosesTheBreaker() {
+		MovableClock clock = new MovableClock(OPEN.toInstant());
+		RateLimitBreakerService breaker = new RateLimitBreakerService(COOL_OFF, clock);
+		breaker.trip();
+		breaker.reset();
+
+		assertThat(breaker.isOpen()).isFalse();
+		assertThat(breaker.secondsRemaining()).isZero();
+	}
+}

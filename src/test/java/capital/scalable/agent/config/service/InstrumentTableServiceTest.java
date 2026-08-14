@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -123,6 +124,139 @@ class InstrumentTableServiceTest {
 		assertThat(table.forIsin("US7960508882").symbolOr(null))
 				.as("visible immediately, so the next earnings pass reports it as unmapped")
 				.isNull();
+	}
+
+	@Test
+	@DisplayName("with a lookup wired, a discovered name arrives with its symbol filled")
+	void discoveryFillsTheSymbolWhenALookupIsWired() {
+		InstrumentRepository store = storeWith();
+		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
+		table.resolveSymbolsWith(isin -> Optional.of("JNJ"));
+
+		table.observe(List.of("US4781601046"));
+
+		assertThat(store.find("US4781601046")).get().satisfies(discovered -> {
+			assertThat(discovered.financeSymbol()).isEqualTo("JNJ");
+			assertThat(discovered.history())
+					.as("a resolved symbol is a change like any other, so it leaves a record")
+					.anySatisfy(change -> {
+						assertThat(change.field()).isEqualTo("financeSymbol");
+						assertThat(change.to()).isEqualTo("JNJ");
+					});
+		});
+		assertThat(table.forIsin("US4781601046").symbolOr(null))
+				.as("visible immediately, so the next earnings pass covers it")
+				.isEqualTo("JNJ");
+	}
+
+	@Test
+	@DisplayName("a failing lookup costs the row its symbol, never the row")
+	void aFailingLookupStillRecordsTheRow() {
+		InstrumentRepository store = storeWith();
+		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
+		table.resolveSymbolsWith(isin -> {
+			throw new IllegalStateException("provider down");
+		});
+
+		table.observe(List.of("US4781601046"));
+
+		assertThat(store.find("US4781601046")).get().satisfies(discovered ->
+				assertThat(discovered.financeSymbol()).isNull());
+	}
+
+	@Test
+	@DisplayName("a lookup that knows nothing records the name without a symbol")
+	void anEmptyLookupRecordsTheRowUnmapped() {
+		InstrumentRepository store = storeWith();
+		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
+		table.resolveSymbolsWith(isin -> Optional.empty());
+
+		table.observe(List.of("US4781601046"));
+
+		assertThat(store.find("US4781601046")).get().satisfies(discovered ->
+				assertThat(discovered.financeSymbol()).isNull());
+	}
+
+	@Test
+	@DisplayName("the lookup is asked only for names the table has never seen")
+	void theLookupIsAskedOnlyForNewNames() {
+		// Discovery runs once a minute over every ISIN a snapshot touched; a lookup per known
+		// name per cycle would be the whole free-tier quota spent on answers already stored.
+		InstrumentRepository store = storeWith(row("US1", "AAPL", null, null));
+		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
+		AtomicInteger lookups = new AtomicInteger();
+		table.resolveSymbolsWith(isin -> {
+			lookups.incrementAndGet();
+			return Optional.of("JNJ");
+		});
+
+		table.observe(List.of("US1", "US4781601046"));
+		table.observe(List.of("US1", "US4781601046"));
+
+		assertThat(lookups.get()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("backfill fills rows discovered before the resolver existed")
+	void backfillFillsRowsDiscoveredBeforeTheResolver() {
+		// Discovery's trigger is "never seen"; a name recorded symbol-less before the resolver
+		// was wired has been seen, so only this pass can ever reach it.
+		InstrumentRepository store = storeWith(row("US4781601046", null, null, null));
+		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
+		table.resolveSymbolsWith(isin -> Optional.of("JNJ"));
+
+		table.backfillSymbols();
+
+		assertThat(store.find("US4781601046")).get().satisfies(filled ->
+				assertThat(filled.financeSymbol()).isEqualTo("JNJ"));
+		assertThat(table.forIsin("US4781601046").symbolOr(null)).isEqualTo("JNJ");
+	}
+
+	@Test
+	@DisplayName("backfill never touches a symbol somebody set")
+	void backfillLeavesSetSymbolsAlone() {
+		InstrumentRepository store = storeWith(row("US1", "AAPL", null, null));
+		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
+		AtomicInteger lookups = new AtomicInteger();
+		table.resolveSymbolsWith(isin -> {
+			lookups.incrementAndGet();
+			return Optional.of("WRONG");
+		});
+
+		table.backfillSymbols();
+
+		assertThat(lookups.get()).isZero();
+		assertThat(store.find("US1")).get().satisfies(kept ->
+				assertThat(kept.financeSymbol()).isEqualTo("AAPL"));
+	}
+
+	@Test
+	@DisplayName("backfill without a resolver is a no-op")
+	void backfillWithoutResolverIsANoOp() {
+		InstrumentRepository store = storeWith(row("US4781601046", null, null, null));
+		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
+
+		table.backfillSymbols();
+
+		assertThat(store.find("US4781601046")).get().satisfies(untouched ->
+				assertThat(untouched.financeSymbol()).isNull());
+	}
+
+	@Test
+	@DisplayName("a name the provider cannot resolve stays unmapped, and costs the pass nothing")
+	void backfillSkipsWhatItCannotResolve() {
+		InstrumentRepository store = storeWith(row("US4781601046", null, null, null),
+				row("US84615Q1031", null, null, null));
+		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
+		table.resolveSymbolsWith(isin ->
+				"US4781601046".equals(isin) ? Optional.of("JNJ") : Optional.empty());
+
+		table.backfillSymbols();
+
+		assertThat(store.find("US4781601046")).get().satisfies(filled ->
+				assertThat(filled.financeSymbol()).isEqualTo("JNJ"));
+		assertThat(store.find("US84615Q1031")).get().satisfies(unresolved ->
+				assertThat(unresolved.financeSymbol()).isNull());
 	}
 
 	@Test

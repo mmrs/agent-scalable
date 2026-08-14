@@ -21,7 +21,7 @@ import capital.scalable.agent.broker.model.SessionMode;
  * matters to the user, because only one of them is worth investigating. An amber badge that can
  * never clear trains the eye to skip amber badges.
  */
-public class SessionModeDetector {
+public class SessionModeDetectorService {
 
 	/**
 	 * Discard any remembered answer.

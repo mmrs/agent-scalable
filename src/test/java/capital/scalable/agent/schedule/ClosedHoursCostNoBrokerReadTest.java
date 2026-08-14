@@ -12,7 +12,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.config.VerdictProperties;
@@ -20,7 +20,7 @@ import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.engine.service.RealertGateService;
 import capital.scalable.agent.engine.service.StatePrunerService;
 import capital.scalable.agent.engine.service.VerdictEngine;
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.portfolio.PortfolioService;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.service.AlertJournalService;
@@ -30,6 +30,7 @@ import capital.scalable.agent.schedule.repository.InMemoryExtremeStateRepository
 import capital.scalable.agent.schedule.service.MarketHoursService;
 import capital.scalable.agent.schedule.service.MonitorCycleService;
 import capital.scalable.agent.schedule.service.MonitorScheduleService;
+import capital.scalable.agent.schedule.service.RateLimitBreakerService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -50,7 +51,7 @@ class ClosedHoursCostNoBrokerReadTest {
 			new VerdictProperties(new BigDecimal("7.0"),
 					new BigDecimal("-10.0"), null, new BigDecimal("0.7"), new BigDecimal("0.5"),
 					new BigDecimal("1.5"), new BigDecimal("3.0")),
-			new AgentProperties.MonitorProperties(Duration.ofMinutes(1)),
+			new AgentProperties.MonitorProperties(Duration.ofMinutes(1), Duration.ofMinutes(15)),
 			new AgentProperties.MarketHoursProperties("Europe/Berlin", LocalTime.of(7, 30),
 					LocalTime.of(23, 0),
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
@@ -73,7 +74,7 @@ class ClosedHoursCostNoBrokerReadTest {
 	}
 
 	/** Fails the test if any delivery is attempted. */
-	private static final class UntouchableDelivery extends AlertDelivery {
+	private static final class UntouchableDelivery extends AlertDeliveryService {
 
 		private UntouchableDelivery() {
 			super(null, null, null, "chat", "EUR", null);
@@ -88,14 +89,16 @@ class ClosedHoursCostNoBrokerReadTest {
 	private static MonitorScheduleService scheduleAt(ZonedDateTime now) {
 		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES), new VerdictEngine(),
 				new RealertGateService(),
-				new WatchBand(),
+				new WatchBandService(),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
 				new AlertJournalService(new InMemoryAlertStateRepository()),
 				new InMemoryCycleStateRepository(), new InMemoryExtremeStateRepository(),
 				PROPERTIES, InstrumentSettings.of());
+		Clock clock = Clock.fixed(now.toInstant(), BERLIN);
+		// An untripped breaker, so this test still measures only the market-hours check.
 		return new MonitorScheduleService(cycle, new UntouchablePortfolio(), new UntouchableDelivery(),
-				Clock.fixed(now.toInstant(), BERLIN));
+				clock, new RateLimitBreakerService(Duration.ofMinutes(15), clock));
 	}
 
 	@Test

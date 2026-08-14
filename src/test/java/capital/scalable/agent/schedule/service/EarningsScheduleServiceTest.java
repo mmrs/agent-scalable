@@ -14,7 +14,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.EarningsProperties;
 import capital.scalable.agent.schedule.model.EarningsHit;
 
@@ -31,7 +31,7 @@ class EarningsScheduleServiceTest {
 	private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
 	/** Captures cards instead of sending them; no Telegram client is ever constructed. */
-	private static final class CapturingDelivery extends AlertDelivery {
+	private static final class CapturingDelivery extends AlertDeliveryService {
 
 		private final List<EarningsHit> delivered = new ArrayList<>();
 

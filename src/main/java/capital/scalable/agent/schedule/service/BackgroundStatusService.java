@@ -8,7 +8,7 @@ import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 
 import capital.scalable.agent.chat.client.TelegramClient;
-import capital.scalable.agent.chat.service.ChatBridgeStatus;
+import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.reports.service.ReportArchiveService;
@@ -43,7 +43,7 @@ public class BackgroundStatusService {
 
 	private final ObjectProvider<PollerSupervisorService> supervisor;
 
-	private final ObjectProvider<ChatBridgeStatus> chatPoller;
+	private final ObjectProvider<ChatBridgeStatusService> chatPoller;
 
 	private final TelegramClient telegram;
 
@@ -57,7 +57,7 @@ public class BackgroundStatusService {
 
 	public List<Component> components() {
 		boolean earningsScheduled = this.earningsSchedule.getIfAvailable() != null;
-		ChatBridgeStatus poller = this.chatPoller.getIfAvailable();
+		ChatBridgeStatusService poller = this.chatPoller.getIfAvailable();
 		// Usability, not bean presence. The supervisor bean exists whether or not the bridge runs —
 		// deliberately, so a caller can be told it is off — which meant asking "is the bean there"
 		// answered yes on a machine with no token, no chat id, and chat switched off entirely.
@@ -114,7 +114,7 @@ public class BackgroundStatusService {
 	 * Off with a reason, running but unproven, or running with evidence. The middle case matters:
 	 * straight after a deploy no cycle has completed, and calling that healthy is a claim on nothing.
 	 */
-	private String chatDetail(ChatBridgeStatus poller, boolean running) {
+	private String chatDetail(ChatBridgeStatusService poller, boolean running) {
 		if (!running) {
 			return poller == null ? "the poller is not wired into this context"
 					: poller.unusableReason();

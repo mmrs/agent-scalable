@@ -5,25 +5,25 @@ import java.math.BigDecimal;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The band a watch alert fired on, stated on the alert.
  *
- * <p>Written because its absence was invisible: {@code WatchBand.Move} has carried a
+ * <p>Written because its absence was invisible: {@code WatchBandService.Move} has carried a
  * {@code thresholdPercent} since it was built, the engine tests assert it, and the formatter
  * dropped it on the floor — so the alert never said what it had crossed. Changing that message
  * broke no test, which is the gap this closes rather than the bug.
  */
 class WatchAlertTargetTest {
 
-	private final AlertText text = new AlertText();
+	private final AlertTextService text = new AlertTextService();
 
-	private static WatchBand.Move move(String price, String anchor, String movePercent,
+	private static WatchBandService.Move move(String price, String anchor, String movePercent,
 			String threshold) {
-		return new WatchBand.Move("US1", "Palo Alto Networks", null, new BigDecimal(price),
+		return new WatchBandService.Move("US1", "Palo Alto Networks", null, new BigDecimal(price),
 				new BigDecimal(anchor), new BigDecimal(movePercent), new BigDecimal(threshold),
 				"EUR");
 	}
@@ -58,7 +58,7 @@ class WatchAlertTargetTest {
 	@Test
 	@DisplayName("no band means no target line, rather than a bare marker")
 	void noThreshold() {
-		assertThat(this.text.forMove(new WatchBand.Move("US1", "Palo Alto Networks", null,
+		assertThat(this.text.forMove(new WatchBandService.Move("US1", "Palo Alto Networks", null,
 				new BigDecimal("331.00"), new BigDecimal("315.20"), new BigDecimal("5.0"), null,
 				"EUR"))).doesNotContain("🎯");
 	}

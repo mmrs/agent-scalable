@@ -7,8 +7,8 @@ import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.broker.service.SessionModeDetector;
-import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.broker.service.SessionModeDetectorService;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.schedule.service.BackgroundStatusService.Component;
 
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -30,9 +30,9 @@ public class StartupNoticeService {
 
 	private final BackgroundStatusService status;
 
-	private final AlertDelivery delivery;
+	private final AlertDeliveryService delivery;
 
-	private final SessionModeDetector modes;
+	private final SessionModeDetectorService modes;
 
 	private final ScClient client;
 
@@ -46,7 +46,7 @@ public class StartupNoticeService {
 	@EventListener(ApplicationReadyEvent.class)
 	public String announce() {
 		String text = compose(this.status.components(), sessionMode());
-		AlertDelivery.Result result = this.delivery.notifyOperational(text);
+		AlertDeliveryService.Result result = this.delivery.notifyOperational(text);
 		if (result.sent() == 0) {
 			// Logged rather than retried. Nothing downstream depends on this message, and a deploy
 			// that fails to announce itself must still be a deploy that started.

@@ -50,7 +50,16 @@ public record AgentProperties(
 	public record MonitorProperties(
 
 			@NotNull(message = "agent.monitor.interval is required")
-			Duration interval) {
+			Duration interval,
+
+			/**
+			 * How long to stop cycling once the broker has refused for rate limiting.
+			 *
+			 * <p>Its own window rather than the interval's: the interval is how often to look when
+			 * looking is allowed, and this is how long to stop when it is not.
+			 */
+			@NotNull(message = "agent.monitor.rate-limit-cool-off is required")
+			Duration rateLimitCoolOff) {
 	}
 
 	/**

@@ -51,10 +51,21 @@ public class ClaudeBackendService implements AnswerBackendService {
 			news, earnings/financial-report dates, corporate events and analyst takes, 'instruct' \
 			to change a threshold or mute a holding. When a question is about a ticker's news, why \
 			it moved, or when it reports, use the 'research' skill — do not answer those from \
-			memory. Never run 'portfolio-report' or 'market-report' from a chat question: they \
-			build an HTML file and take minutes, which is not what a one-line question asked from \
-			a phone needs. 'How am I doing' is 'portfolio'; 'what's happening with X' is \
-			'research'. \
+			memory. 'How am I doing' is 'portfolio'; 'what's happening with X' is 'research'. \
+			Reports are a separate route. When the question asks for a report or an HTML file — \
+			'html', 'report', 'brief', 'send me the file' — the kinds are 'market' for the daily \
+			market brief (via the 'market-report' skill), 'portfolio' for the holdings brief (via \
+			'portfolio-report'), and 'pnl' for realized profit and loss (via 'build_pnl_report'). \
+			Check 'list_reports' FIRST. If one of that kind already exists for today, send it with \
+			'send_report' and do not rebuild: a rebuild costs minutes and, for pnl, pages the entire \
+			trade history — the most expensive thing here. Rebuild only when none exists for today, \
+			or when the question asks for a fresh, updated or regenerated one. \
+			The file is the answer: never paste a report's contents into the reply, and never \
+			offer a text summary in place of the file. Reply with one short line saying it has \
+			been sent, and whether it was today's existing file or a fresh build. Say plainly if a \
+			build or a send failed. \
+			Without an explicit ask for a report or a file, answer in the chat and build nothing — \
+			these take minutes, so never reach for one where a few lines of text would answer. \
 			You are running headless — nobody is at a terminal to approve anything mid-answer. \
 			Never ask for permission, never say what you are about to do next, and never end a \
 			reply with a promise to continue: that reply is the whole answer. If a tool, a file \

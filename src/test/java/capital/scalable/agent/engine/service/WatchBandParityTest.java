@@ -39,8 +39,8 @@ class WatchBandParityTest {
 	private static final String ISIN = "NL0010273215";
 
 	/** The shipped band: up and down are not the same number, and must not be made so. */
-	private static final WatchBand.Band BAND =
-			new WatchBand.Band(new BigDecimal("5.0"), new BigDecimal("3.0"));
+	private static final WatchBandService.Band BAND =
+			new WatchBandService.Band(new BigDecimal("5.0"), new BigDecimal("3.0"));
 
 	@Test
 	@DisplayName("every frozen watch decision is reproduced")
@@ -59,8 +59,8 @@ class WatchBandParityTest {
 			AlertState state = AlertState.of(Map.of(
 					AlertKey.watchAnchor(ISIN), new BigDecimal(expected.get("anchor").asString())));
 
-			WatchBand.Outcome outcome =
-					new WatchBand().evaluate(List.of(item), state, isin -> BAND, false);
+			WatchBandService.Outcome outcome =
+					new WatchBandService().evaluate(List.of(item), state, isin -> BAND, false);
 
 			assertThat(!outcome.moves().isEmpty())
 					.as("%s: %s -> %s", name, expected.get("anchor").asString(),

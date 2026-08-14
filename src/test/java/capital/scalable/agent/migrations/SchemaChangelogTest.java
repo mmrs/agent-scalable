@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.MongoBackedIT;
 import capital.scalable.agent.config.AgentProperties;
-import capital.scalable.agent.usage.entity.UsageEvent;
+import capital.scalable.agent.usage.entity.UsageEventEntity;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
- * The migration path against a real database: {@code M001} resolves {@link UsageEvent}'s
+ * The migration path against a real database: {@code M001} resolves {@link UsageEventEntity}'s
  * annotations — including the TTL window read from configuration through the placeholder — and
  * applies them. A full context is booted because that resolution needs the property environment;
  * a hand-built {@code MongoTemplate} would silently skip the placeholder and pass wrongly.

@@ -12,13 +12,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.chat.client.TelegramClient;
-import capital.scalable.agent.chat.service.AlertDelivery;
-import capital.scalable.agent.chat.service.AlertText;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
+import capital.scalable.agent.chat.service.AlertTextService;
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.chat.service.ChatAuthorisation;
+import capital.scalable.agent.chat.service.ChatAuthorisationService;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.platform.DesktopNotifier;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.schedule.model.Announcement;
@@ -73,7 +73,7 @@ class PushedMessageSurfaceTest {
 	private static final String CHAT = "4242";
 
 	/** Each pushed message, named, with the call that produces it. */
-	private static final Map<String, Function<AlertDelivery, AlertDelivery.Result>> PUSHED =
+	private static final Map<String, Function<AlertDeliveryService, AlertDeliveryService.Result>> PUSHED =
 			new LinkedHashMap<>(Map.of(
 					"verdict alert — a holding crossed its sell or buy line",
 					delivery -> delivery.deliver(List.of(Announcement.of(verdict()))),
@@ -112,8 +112,8 @@ class PushedMessageSurfaceTest {
 				Verdict.Toward.PAST_SELL_LEVEL, null);
 	}
 
-	private static WatchBand.Move move() {
-		return new WatchBand.Move("CA82509L1076", "Shopify", "SHOP", new BigDecimal("106.20"),
+	private static WatchBandService.Move move() {
+		return new WatchBandService.Move("CA82509L1076", "Shopify", "SHOP", new BigDecimal("106.20"),
 				new BigDecimal("100.00"), new BigDecimal("6.2"), new BigDecimal("5.0"), "USD");
 	}
 
@@ -124,8 +124,8 @@ class PushedMessageSurfaceTest {
 				Duration.ofSeconds(1));
 	}
 
-	private static AlertDelivery deliveryTo(Recording telegram) {
-		return new AlertDelivery(telegram, new ChatAuthorisation(CHAT), new AlertText(),
+	private static AlertDeliveryService deliveryTo(Recording telegram) {
+		return new AlertDeliveryService(telegram, new ChatAuthorisationService(CHAT), new AlertTextService(),
 				CHAT, "EUR", silentNotifier());
 	}
 
@@ -135,7 +135,7 @@ class PushedMessageSurfaceTest {
 		List<String> silent = new ArrayList<>();
 		PUSHED.forEach((name, send) -> {
 			Recording telegram = new Recording();
-			AlertDelivery.Result result = send.apply(deliveryTo(telegram));
+			AlertDeliveryService.Result result = send.apply(deliveryTo(telegram));
 			if (telegram.sent.isEmpty() || result.sent() == 0) {
 				silent.add(name);
 			}
@@ -165,8 +165,8 @@ class PushedMessageSurfaceTest {
 	void noneReachesAnUnauthorisedChat() {
 		PUSHED.forEach((name, send) -> {
 			Recording telegram = new Recording();
-			AlertDelivery elsewhere = new AlertDelivery(telegram, new ChatAuthorisation(CHAT),
-					new AlertText(), "9999", "EUR", silentNotifier());
+			AlertDeliveryService elsewhere = new AlertDeliveryService(telegram, new ChatAuthorisationService(CHAT),
+					new AlertTextService(), "9999", "EUR", silentNotifier());
 
 			send.apply(elsewhere);
 
@@ -184,8 +184,8 @@ class PushedMessageSurfaceTest {
 		// pass every other test in this file.
 		List<String> banners = new ArrayList<>();
 		Recording telegram = new Recording();
-		AlertDelivery delivery = new AlertDelivery(telegram, new ChatAuthorisation(CHAT),
-				new AlertText(), CHAT, "EUR",
+		AlertDeliveryService delivery = new AlertDeliveryService(telegram, new ChatAuthorisationService(CHAT),
+				new AlertTextService(), CHAT, "EUR",
 				new DesktopNotifier(
 						Platform.UNKNOWN,
 						Duration.ofSeconds(1)) {
@@ -212,8 +212,8 @@ class PushedMessageSurfaceTest {
 		// The regression this pins: gating the banner on the Telegram destination meant a machine
 		// with no bot token alerted nowhere at all, while every status surface reported it working.
 		List<String> banners = new ArrayList<>();
-		AlertDelivery delivery = new AlertDelivery(new Recording(), new ChatAuthorisation(""),
-				new AlertText(), "", "EUR",
+		AlertDeliveryService delivery = new AlertDeliveryService(new Recording(), new ChatAuthorisationService(""),
+				new AlertTextService(), "", "EUR",
 				new DesktopNotifier(
 						Platform.UNKNOWN,
 						Duration.ofSeconds(1)) {

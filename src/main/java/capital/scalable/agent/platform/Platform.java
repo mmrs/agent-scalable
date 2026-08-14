@@ -30,7 +30,6 @@ public enum Platform {
 		return this.supervisor;
 	}
 
-
 	/** Whether this platform has a desktop notifier the agent can reach. */
 
 	public static Platform current() {

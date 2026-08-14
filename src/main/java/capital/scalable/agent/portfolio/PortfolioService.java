@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.NormaliserService;
-import capital.scalable.agent.broker.service.SessionModeDetector;
+import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.engine.model.Decimals;
@@ -159,7 +159,7 @@ public class PortfolioService {
 
 	private final VerdictEngine engine;
 
-	private final SessionModeDetector modes;
+	private final SessionModeDetectorService modes;
 
 	private final AgentProperties properties;
 
@@ -169,7 +169,7 @@ public class PortfolioService {
 
 	// Written out rather than generated: Lombok cannot put @Value on a parameter it creates.
 	public PortfolioService(ScClient client, NormaliserService normaliser, VerdictEngine engine,
-			SessionModeDetector modes, AgentProperties properties, InstrumentSettings instruments,
+			SessionModeDetectorService modes, AgentProperties properties, InstrumentSettings instruments,
 			@Value("${agent.currency:EUR}") String currency) {
 		this.client = client;
 		this.normaliser = normaliser;
@@ -188,7 +188,7 @@ public class PortfolioService {
 
 		// Mode first: every artifact states it, and an unknown session must be reported as
 		// unknown rather than quietly omitted when the rest of the read succeeds.
-		SessionModeDetector.Status mode = this.modes.detect(this.client);
+		SessionModeDetectorService.Status mode = this.modes.detect(this.client);
 
 		NormaliserService.Result positions = this.normaliser
 				.normaliseHoldings(this.client.run("broker holdings"), this.currency);

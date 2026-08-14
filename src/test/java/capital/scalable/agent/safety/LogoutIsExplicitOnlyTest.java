@@ -11,8 +11,8 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.service.SessionModeDetector;
-import capital.scalable.agent.broker.service.SessionTerminator;
+import capital.scalable.agent.broker.service.SessionModeDetectorService;
+import capital.scalable.agent.broker.service.SessionTerminatorService;
 import capital.scalable.agent.mcp.SessionTools;
 import capital.scalable.agent.usage.UsageRecorder;
 
@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 class LogoutIsExplicitOnlyTest {
 
 	/** Counts invocations without ever running the real command. */
-	private static final class CountingTerminator extends SessionTerminator {
+	private static final class CountingTerminator extends SessionTerminatorService {
 
 		private final AtomicInteger calls = new AtomicInteger();
 
@@ -42,12 +42,12 @@ class LogoutIsExplicitOnlyTest {
 		}
 	}
 
-	private static SessionTools tools(SessionTerminator terminator) {
+	private static SessionTools tools(SessionTerminatorService terminator) {
 		CommandGuard guard = new CommandGuard(
 				List.of("login", "logout", "installation-code"), List.of("whoami"));
 		ScClient client = ScClient.offline(guard,
 				Path.of("tests", "fixtures").toAbsolutePath().normalize());
-		return new SessionTools(client, new SessionModeDetector(), terminator);
+		return new SessionTools(client, new SessionModeDetectorService(), terminator);
 	}
 
 	@Test

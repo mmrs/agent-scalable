@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * behaviour was changed to match, and this test now pins it in the direction that cannot regress
  * quietly.
  */
-class AlertTextTest {
+class AlertTextServiceTest {
 
 	private static Verdict verdict(String pct, String abs, String qty) {
 		return new Verdict("US0378331005", "Apple", "AAPL", Action.SELL, false,
@@ -32,7 +32,7 @@ class AlertTextTest {
 	}
 
 	private static String textFor(String pct, String abs, String qty) {
-		return new AlertText().forVerdict(verdict(pct, abs, qty), "EUR", null, false, false);
+		return new AlertTextService().forVerdict(verdict(pct, abs, qty), "EUR", null, false, false);
 	}
 
 	@Test
@@ -58,7 +58,7 @@ class AlertTextTest {
 		// floor became unconditional, after which the field was assigned and never read — a setting
 		// with no effect, which is its own kind of defect. The flag is gone, so this asserts the
 		// absence of the lever rather than one of its positions.
-		assertThat(AlertText.class.getConstructors())
+		assertThat(AlertTextService.class.getConstructors())
 				.as("a constructor argument here would be a switch on a privacy floor")
 				.allSatisfy(constructor -> assertThat(constructor.getParameterCount()).isZero());
 	}
@@ -78,7 +78,7 @@ class AlertTextTest {
 				new BigDecimal("7.0"), new BigDecimal("-10.0"), null, null, null,
 				Verdict.Toward.NOT_EVALUATED, null);
 
-		String text = new AlertText().forVerdict(unpriced, "EUR", null, false, false);
+		String text = new AlertTextService().forVerdict(unpriced, "EUR", null, false, false);
 
 		// The target line may still appear — a threshold exists whether or not there is a reading
 		// to compare against it, and the previous system prints it the same way. What must not

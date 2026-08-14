@@ -98,7 +98,7 @@ specific API is wanted, rather than reimplementing it locally.
 
 ## 5. Import types; do not write packages inline
 
-`capital.scalable.agent.engine.service.WatchBand` in a signature is noise, and it hides the
+`capital.scalable.agent.engine.service.WatchBandService` in a signature is noise, and it hides the
 shape of a method behind its own length. Import the type and use its simple name.
 
 ```java
@@ -180,6 +180,11 @@ through `AgentProperties`, enforced by `ThresholdsAreNeverHardcodedTest`. A `@Va
 default is preferred over one with a default, so a missing key fails at startup and names itself.
 
 ## 9. Tests
+
+Concrete integration tests are named `*IntegrationTest`; the `*IT` suffix is reserved for shared
+base classes (`BaseIT`, `MongoBackedIT`) and fixture-driven suites. The suffix carries no build
+semantics — there is no Failsafe phase, everything runs under `./mvnw test`, and Mongo-backed
+tests skip themselves when Docker is absent rather than being segregated by name.
 
 Hand-written fakes over mocking frameworks — the suite has no Mockito usage and should not gain
 any. A fake that can be made to fail on demand (`FailableStore`) is how the failure paths get

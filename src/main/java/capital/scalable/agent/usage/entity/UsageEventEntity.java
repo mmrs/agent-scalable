@@ -19,7 +19,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
  */
 @Document(collection = "usage_events")
 @CompoundIndex(name = "usage_events_day_kind", def = "{'day': 1, 'kind': 1}")
-public record UsageEvent(
+public record UsageEventEntity(
 
 		@Id String id,
 

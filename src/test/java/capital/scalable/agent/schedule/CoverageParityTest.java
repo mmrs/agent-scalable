@@ -54,7 +54,7 @@ class CoverageParityTest {
 						new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 						new BigDecimal("0.7"), new BigDecimal("0.5"),
 						new BigDecimal("1.5"), new BigDecimal("3.0")),
-				new AgentProperties.MonitorProperties(interval),
+				new AgentProperties.MonitorProperties(interval, Duration.ofMinutes(15)),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
 						LocalTime.of(7, 30), LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,

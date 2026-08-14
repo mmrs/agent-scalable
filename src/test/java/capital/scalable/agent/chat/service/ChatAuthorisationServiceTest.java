@@ -12,11 +12,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A bot token is a URL. This check is what stands between a leaked one and someone reading a real
  * brokerage account, so every case here is an unauthorised party getting an answer.
  */
-class ChatAuthorisationTest {
+class ChatAuthorisationServiceTest {
 
 	private static final String MINE = "123456789";
 
-	private final ChatAuthorisation auth = new ChatAuthorisation(MINE);
+	private final ChatAuthorisationService auth = new ChatAuthorisationService(MINE);
 
 	@Test
 	@DisplayName("the configured chat is authorised")
@@ -52,7 +52,7 @@ class ChatAuthorisationTest {
 	@ValueSource(strings = { "   " })
 	@DisplayName("an unconfigured bot answers nobody, rather than everybody")
 	void unconfiguredAnswersNobody(String configured) {
-		ChatAuthorisation unconfigured = new ChatAuthorisation(configured);
+		ChatAuthorisationService unconfigured = new ChatAuthorisationService(configured);
 
 		assertThat(unconfigured.isConfigured()).isFalse();
 		assertThat(unconfigured.decide(MINE).authorised()).isFalse();
@@ -62,7 +62,7 @@ class ChatAuthorisationTest {
 	@Test
 	@DisplayName("surrounding whitespace does not change the decision either way")
 	void whitespaceNormalised() {
-		assertThat(new ChatAuthorisation("  " + MINE + "  ").decide(MINE).authorised()).isTrue();
+		assertThat(new ChatAuthorisationService("  " + MINE + "  ").decide(MINE).authorised()).isTrue();
 		assertThat(this.auth.decide("  " + MINE + "  ").authorised()).isTrue();
 	}
 
@@ -71,7 +71,7 @@ class ChatAuthorisationTest {
 	void refusalIsRecordable() {
 		// An unauthorised message is the first sign a token has escaped; discarding it quietly
 		// destroys that evidence.
-		ChatAuthorisation.Decision decision = this.auth.decide("999");
+		ChatAuthorisationService.Decision decision = this.auth.decide("999");
 
 		assertThat(decision.chatId()).isEqualTo("999");
 		assertThat(decision.reason()).isNotBlank();

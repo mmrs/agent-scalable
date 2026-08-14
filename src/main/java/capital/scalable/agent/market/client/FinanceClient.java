@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -158,6 +159,38 @@ public class FinanceClient {
 	public Quote quote(String symbol) {
 		JsonNode body = get("/quote?symbol=" + encode(symbol), "quote");
 		return new Quote(symbol, decimal(body, "c"), decimal(body, "pc"));
+	}
+
+	/**
+	 * The market-data symbol for an ISIN, or empty when the provider knows nothing.
+	 *
+	 * <p>Exact, not a name guess: an ISIN identifies one instrument, so the worst outcome is a
+	 * listing on a venue this plan cannot quote — never another company's figures.
+	 *
+	 * <p>Among several listings the first dotless symbol wins. Dotted symbols are venue-suffixed
+	 * foreign listings, and the seeded table uses the US-listed form throughout.
+	 */
+	public Optional<String> symbolForIsin(String isin) {
+		JsonNode body = get("/search?q=" + encode(isin), "symbol-search");
+		JsonNode rows = Objects.isNull(body) ? null : body.get("result");
+		if (Objects.isNull(rows) || !rows.isArray()) {
+			return Optional.empty();
+		}
+		String first = null;
+		for (JsonNode row : rows) {
+			JsonNode symbol = row.get("symbol");
+			if (Objects.isNull(symbol) || !symbol.isString()
+					|| !StringUtils.hasText(symbol.asText())) {
+				continue;
+			}
+			if (!symbol.asText().contains(".")) {
+				return Optional.of(symbol.asText());
+			}
+			if (Objects.isNull(first)) {
+				first = symbol.asText();
+			}
+		}
+		return Optional.ofNullable(first);
 	}
 
 	private JsonNode get(String path, String name) {

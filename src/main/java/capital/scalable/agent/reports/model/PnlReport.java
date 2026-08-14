@@ -141,16 +141,76 @@ public record PnlReport(
 	public record ByPeriod(String key, BigDecimal gain, BigDecimal cumulative, int sales) {
 	}
 
-	/** One calendar year's realized total, most recent first. */
-	public record ByYear(int year, BigDecimal gain, BigDecimal cumulative, int sales) {
+	/**
+	 * One calendar year's realized total, most recent first.
+	 *
+	 * <p>The gross halves exist because withholding is charged per winning sale and refunded per
+	 * losing one, so a tax display legitimately reads higher than the net — a comparison the net
+	 * alone cannot support, and day-level series cannot either: they net inside each day.
+	 *
+	 * @param grossGains the year's winning sales summed alone
+	 * @param grossLosses the losing sales alone, negative or zero
+	 */
+	public record ByYear(int year, BigDecimal gain, BigDecimal grossGains, BigDecimal grossLosses,
+			BigDecimal cumulative, int sales) {
 	}
 
 	public List<ByYear> byYear() {
+		Map<Integer, BigDecimal> gains = new java.util.TreeMap<>();
+		Map<Integer, BigDecimal> losses = new java.util.TreeMap<>();
+		for (RealizedLedger.Sale sale : this.sales) {
+			Map<Integer, BigDecimal> side = sale.gain().signum() >= 0 ? gains : losses;
+			side.merge(sale.when().getYear(), sale.gain(), BigDecimal::add);
+		}
 		List<ByYear> out = new ArrayList<>();
 		for (ByPeriod period : byPeriod(Granularity.YEAR)) {
-			out.add(new ByYear(Integer.parseInt(period.key()), period.gain(),
+			int year = Integer.parseInt(period.key());
+			out.add(new ByYear(year, period.gain(),
+					gains.getOrDefault(year, BigDecimal.ZERO),
+					losses.getOrDefault(year, BigDecimal.ZERO),
 					period.cumulative(), period.sales()));
 		}
+		return List.copyOf(out);
+	}
+
+	/** The report date's own year, present once any sale has landed in it. */
+	public java.util.Optional<ByYear> currentYear() {
+		return byYear().stream()
+				.filter(year -> year.year() == this.date.getYear())
+				.findFirst();
+	}
+
+	/**
+	 * One instrument's share of the current year's losing sales.
+	 *
+	 * <p>Exists because the by-instrument table cannot answer this: it nets a name's losses away
+	 * inside its total, so €2 226 of losing sales showed while only €267 of net-negative names did
+	 * — and the difference read as an error rather than as exits below cost inside net winners.
+	 *
+	 * @param worstSale the single worst exit, dated, so a surprising total names a transaction
+	 */
+	public record YearLoss(String isin, String name, BigDecimal loss, int sales,
+			BigDecimal worstSale, LocalDate worstOn) {
+	}
+
+	/** The current year's losing sales by instrument, worst total first. */
+	public List<YearLoss> currentYearLosses() {
+		Map<String, YearLoss> byName = new LinkedHashMap<>();
+		for (RealizedLedger.Sale sale : this.sales) {
+			if (sale.when().getYear() != this.date.getYear() || sale.gain().signum() >= 0) {
+				continue;
+			}
+			byName.merge(sale.isin(),
+					new YearLoss(sale.isin(), sale.name(), sale.gain(), 1, sale.gain(),
+							sale.when()),
+					(existing, added) -> new YearLoss(existing.isin(), existing.name(),
+							existing.loss().add(added.loss()), existing.sales() + 1,
+							existing.worstSale().min(added.worstSale()),
+							existing.worstSale().compareTo(added.worstSale()) <= 0
+									? existing.worstOn() : added.worstOn()));
+		}
+		List<YearLoss> out = new ArrayList<>(byName.values());
+		out.sort(Comparator.comparing(YearLoss::loss));
 		return List.copyOf(out);
 	}
 

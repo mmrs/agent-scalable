@@ -7,7 +7,7 @@ package capital.scalable.agent.chat.service;
  * which takes ten collaborators to build — depending on the whole thing made the reading impossible
  * to test without standing up a Telegram client, an audit log and a backend.
  */
-public interface ChatBridgeStatus {
+public interface ChatBridgeStatusService {
 
 	boolean isUsable();
 

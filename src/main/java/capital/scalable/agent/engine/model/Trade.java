@@ -6,9 +6,9 @@ import java.time.LocalDate;
 /**
  * One executed trade from the broker's history.
  *
- * @param amount net cash moved, fees included, sign as the broker reported it — the ledger takes
- *     its absolute value, so a buy recorded as negative and one recorded as positive behave the
- *     same
+ * @param amount the trade's consideration as the broker reported it — quantity times price, with
+ *     order fees arriving as separate cash transactions, never inside this figure. The ledger
+ *     takes its absolute value, so a buy recorded negative and one recorded positive behave the same
  */
 public record Trade(
 		LocalDate when,

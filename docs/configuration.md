@@ -168,7 +168,7 @@ usage:
   retention: "90d"
 ```
 
-Declared on the `UsageEvent` entity (`@Indexed`, window through the `${agent.usage.retention}`
+Declared on the `UsageEventEntity` entity (`@Indexed`, window through the `${agent.usage.retention}`
 placeholder — no literal in code) and applied by migration `M001`: `@EnableMongock` runs
 `M00N` change units once each, recorded in `mongockChangeLog`.
 Usage events are the only collection that grows without bound, so this window is what decides
@@ -282,8 +282,11 @@ image.
 ## Per-holding overrides
 
 Per-instrument settings live in the `instruments` MongoDB collection, not in a file.
-The 78-row shipped table is seeded once by migration 002; after that the one write path
-is the `set_instrument_override` tool — a mute, a per-name sell or buy line, or a
+The 78-row shipped table is seeded once by migration 002; after that there are two
+write paths. Discovery records any ISIN a snapshot sees that the table does not
+cover, resolving its market-data symbol by exact ISIN lookup when a Finnhub key is
+set (see [earnings.md](earnings.md)). Everything a person changes goes through the
+`set_instrument_override` tool — a mute, a per-name sell or buy line, or a
 corrected market-data symbol, stored with the sentence that asked for it:
 
 ```

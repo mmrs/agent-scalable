@@ -15,7 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -84,15 +84,15 @@ class LocalAlertTextParityTest {
 		};
 	}
 
-	private static WatchBand.Move moveFor(String name) {
+	private static WatchBandService.Move moveFor(String name) {
 		return switch (name) {
-			case "watch-down" -> new WatchBand.Move("US67066G1040", "NVIDIA", "NVDA",
+			case "watch-down" -> new WatchBandService.Move("US67066G1040", "NVIDIA", "NVDA",
 					dec("113.40"), dec("120.00"), dec("-5.5"), dec("5.0"), "USD");
-			case "watch-euro" -> new WatchBand.Move("US67066G1040", "Rheinmetall", "RNMBY",
+			case "watch-euro" -> new WatchBandService.Move("US67066G1040", "Rheinmetall", "RNMBY",
 					dec("126.40"), dec("120.00"), dec("5.33"), dec("5.0"), "EUR");
-			case "watch-no-ticker" -> new WatchBand.Move("US67066G1040", "NVIDIA", null,
+			case "watch-no-ticker" -> new WatchBandService.Move("US67066G1040", "NVIDIA", null,
 					dec("126.40"), dec("120.00"), dec("5.33"), dec("5.0"), "USD");
-			default -> new WatchBand.Move("US67066G1040", "NVIDIA", "NVDA",
+			default -> new WatchBandService.Move("US67066G1040", "NVIDIA", "NVDA",
 					dec("126.40"), dec("120.00"), dec("5.33"), dec("5.0"), "USD");
 		};
 	}
@@ -102,7 +102,7 @@ class LocalAlertTextParityTest {
 	@DisplayName("the holding banner matches the retiring implementation")
 	void verdictBannerMatches(Case scenario) {
 		JsonNode previous = scenario.entry().get("previous_pct");
-		LocalAlertText.Banner banner = LocalAlertText.forVerdict(verdictFor(scenario.name()), "EUR",
+		LocalAlertTextService.Banner banner = LocalAlertTextService.forVerdict(verdictFor(scenario.name()), "EUR",
 				previous == null || previous.isNull() ? null : dec(previous.asString()));
 
 		assertThat(banner.title()).as("title for %s", scenario.name())
@@ -115,7 +115,7 @@ class LocalAlertTextParityTest {
 	@MethodSource("moves")
 	@DisplayName("the watchlist banner matches the retiring implementation")
 	void moveBannerMatches(Case scenario) {
-		LocalAlertText.Banner banner = LocalAlertText.forMove(moveFor(scenario.name()), "EUR");
+		LocalAlertTextService.Banner banner = LocalAlertTextService.forMove(moveFor(scenario.name()), "EUR");
 
 		assertThat(banner.title()).as("title for %s", scenario.name())
 				.isEqualTo(scenario.entry().get("title").asString());
@@ -126,9 +126,9 @@ class LocalAlertTextParityTest {
 	@Test
 	@DisplayName("a first alert claims no movement it cannot substantiate")
 	void firstAlertHasNoMovePhrase() {
-		assertThat(LocalAlertText.movePhrase(dec("13.77"), null)).isEmpty();
-		assertThat(LocalAlertText.movePhrase(null, dec("11.0"))).isEmpty();
-		assertThat(LocalAlertText.movePhrase(dec("11.0"), dec("11.0"))).isEmpty();
+		assertThat(LocalAlertTextService.movePhrase(dec("13.77"), null)).isEmpty();
+		assertThat(LocalAlertTextService.movePhrase(null, dec("11.0"))).isEmpty();
+		assertThat(LocalAlertTextService.movePhrase(dec("11.0"), dec("11.0"))).isEmpty();
 	}
 
 	@Test
@@ -154,10 +154,10 @@ class LocalAlertTextParityTest {
 	@org.junit.jupiter.api.DisplayName("a rounding tie goes half-up, the same way the Telegram card rounds it")
 	void tieRoundsHalfUpLikeTheCard() {
 		// Not in the frozen baselines (none carries a tie), pinned here because the banner used
-		// HALF_EVEN while AlertText used HALF_UP — so the desktop banner and the Telegram card
+		// HALF_EVEN while AlertTextService used HALF_UP — so the desktop banner and the Telegram card
 		// could disagree on the same reading (+12.55 → +12.5 vs +12.6). The declared divergence
 		// from Python is "ties go half-up"; both channels have to mean it.
-		LocalAlertText.Banner banner = LocalAlertText.forVerdict(
+		LocalAlertTextService.Banner banner = LocalAlertTextService.forVerdict(
 				verdict(Action.SELL, "Alphabet A", "GOOGL", dec("27"), dec("101.86"),
 						dec("89.53"), dec("332.91"), dec("12.55")),
 				"EUR", null);

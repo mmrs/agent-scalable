@@ -3,6 +3,8 @@ package capital.scalable.agent.mcp;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
+
 import org.springframework.beans.factory.annotation.Autowired;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -10,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * With no API key configured — which is the state this machine is actually in.
  */
-class EarningsToolsTest extends capital.scalable.agent.BaseIT {
+class EarningsToolsTest extends BaseIT {
 
 	@Autowired
 	private EarningsTools tools;

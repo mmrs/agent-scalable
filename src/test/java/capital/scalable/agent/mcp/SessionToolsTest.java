@@ -7,8 +7,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.broker.service.SessionModeDetector;
-import capital.scalable.agent.broker.service.SessionTerminator;
+import capital.scalable.agent.broker.service.SessionModeDetectorService;
+import capital.scalable.agent.broker.service.SessionTerminatorService;
 import capital.scalable.agent.usage.UsageRecorder;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SessionToolsTest {
 
 	/** Counts logouts instead of performing one; no subprocess is ever created. */
-	private static final class CountingTerminator extends SessionTerminator {
+	private static final class CountingTerminator extends SessionTerminatorService {
 
 		private final AtomicInteger calls = new AtomicInteger();
 
@@ -49,7 +49,7 @@ class SessionToolsTest {
 	private static SessionTools toolsWith(CountingTerminator terminator) {
 		// Null collaborators are deliberate: reaching either one would mean logout consulted the
 		// broker, which it must not.
-		return new SessionTools(null, new SessionModeDetector(), terminator);
+		return new SessionTools(null, new SessionModeDetectorService(), terminator);
 	}
 
 	@Test
@@ -86,7 +86,7 @@ class SessionToolsTest {
 
 	/** A terminator whose exit code and output the test dictates. */
 	private static SessionTools toolsReporting(String output, int exitCode) {
-		return new SessionTools(null, new SessionModeDetector(), new SessionTerminator("sc", Duration.ofSeconds(1), UsageRecorder.inMemory(Clock.systemUTC())) {
+		return new SessionTools(null, new SessionModeDetectorService(), new SessionTerminatorService("sc", Duration.ofSeconds(1), UsageRecorder.inMemory(Clock.systemUTC())) {
 			@Override
 			public Outcome logout() {
 				return new Outcome(output, exitCode);

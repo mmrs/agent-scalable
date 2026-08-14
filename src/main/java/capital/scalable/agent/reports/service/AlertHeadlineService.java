@@ -17,9 +17,9 @@ import capital.scalable.agent.engine.model.Verdict;
  * <p>Reproduced from the previous system character for character against frozen baselines, because it
  * is the record a user goes back to weeks later to ask what the agent actually said.
  */
-public final class AlertHeadline {
+public final class AlertHeadlineService {
 
-	private AlertHeadline() {
+	private AlertHeadlineService() {
 	}
 
 	public static String of(Verdict verdict, String currency) {

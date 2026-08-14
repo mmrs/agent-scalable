@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.mcp.PortfolioTools;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  * The tools against the shipped fixtures, through the real application context — broker read,
  * normalisation, engine and mode detection in one path, exactly as a host would reach them.
  */
-class PortfolioToolsIntegrationTest extends capital.scalable.agent.BaseIT {
+class PortfolioToolsIntegrationTest extends BaseIT {
 
 	@Autowired
 	private PortfolioTools tools;

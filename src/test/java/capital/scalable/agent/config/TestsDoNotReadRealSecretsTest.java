@@ -3,6 +3,7 @@ package capital.scalable.agent.config;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -22,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * have quietly taken the token from whichever machine owns alert delivery, and that machine would
  * have answered nothing while appearing healthy. Nothing in the suite would have reported it.
  */
-class TestsDoNotReadRealSecretsTest extends capital.scalable.agent.BaseIT {
+class TestsDoNotReadRealSecretsTest extends BaseIT {
 
 	@Value("${TELEGRAM_BOT_TOKEN:}")
 	private String botToken;

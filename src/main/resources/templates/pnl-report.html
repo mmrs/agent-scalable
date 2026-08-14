@@ -59,6 +59,9 @@
 		.scroll { overflow-x:auto; border:1px solid var(--line); border-radius:12px;
 		          background:var(--card); }
 		.note { font-size:12.5px; color:var(--muted); margin-top:10px; }
+		summary { font-size:12.5px; color:var(--muted); cursor:pointer; user-select:none; }
+		summary:hover { color:var(--accent); }
+		details[open] summary { margin-bottom:8px; }
 		.dateline { font-size:12.5px; color:var(--muted); }
 		.privacy { margin:14px 0 0; padding:9px 12px; border-left:3px solid var(--line);
 		           font-size:12.5px; color:var(--muted); }
@@ -130,6 +133,53 @@
 		<div class="note">Realized on positions you have sold</div>
 		<div class="v" th:classappend="${report.total.signum() >= 0} ? 'up' : 'down'"
 		     th:text="${report.currencySign()} + ${#numbers.formatDecimal(report.total, 1, 'COMMA', 2, 'POINT')}">—</div>
+		<!-- Stated on the page, not only in a tool description: the broker bills order fees as
+		     separate cash transactions, so nothing here nets them — and a reader comparing this
+		     against a tax statement needs to know that before the figures disagree. -->
+		<div class="note">Gross of order fees and of tax — fees are billed separately by the broker
+			and are not netted here.</div>
+	</div>
+
+	<!-- The current year split by sign, because tax is withheld per winning sale and refunded
+	     per losing one: a withholding display corresponds to the gains half, not to the net,
+	     and the net alone cannot be reconciled against one. -->
+	<div th:if="${report.currentYear().isPresent()}" class="headline"
+	     th:with="year=${report.currentYear().get()}">
+		<div class="note" th:text="${year.year()} + ' so far — what tax sees'">This year</div>
+		<div>
+			<span class="note">Winning sales </span>
+			<span class="up" style="font-family:var(--mono); font-weight:700;"
+			      th:text="'+' + ${report.currencySign()} + ${#numbers.formatDecimal(year.grossGains(), 1, 'COMMA', 2, 'POINT')}">—</span>
+			<span class="note"> · losing sales </span>
+			<span class="down" style="font-family:var(--mono); font-weight:700;"
+			      th:text="${report.currencySign()} + ${#numbers.formatDecimal(year.grossLosses(), 1, 'COMMA', 2, 'POINT')}">—</span>
+			<span class="note"> · net </span>
+			<span style="font-family:var(--mono); font-weight:700;"
+			      th:text="${report.currencySign()} + ${#numbers.formatDecimal(year.gain(), 1, 'COMMA', 2, 'POINT')}">—</span>
+		</div>
+		<!-- Names, not just a total: the by-instrument table nets a name's losses away inside
+		     its row, so a losing-sales figure several times the net-negative names reads as an
+		     error until the exits behind it are listed. Collapsed by default — dozens of rows
+		     buried the rest of the report — with the count in the summary line so a closed
+		     table still says how much it hides. Wrapped in .scroll like every other table:
+		     a bare table cannot scroll sideways on a phone. -->
+		<details th:if="${!report.currentYearLosses().isEmpty()}" style="margin-top:10px;">
+			<summary th:text="'Losses came from ' + ${#lists.size(report.currentYearLosses())} + ' name(s) — show them'">—</summary>
+			<div class="scroll">
+				<table>
+					<thead><tr><th>Name</th><th>losing sales</th><th>worst single exit</th>
+						<th>total</th></tr></thead>
+					<tbody>
+						<tr th:each="l : ${report.currentYearLosses()}">
+							<td th:text="${l.name()}">—</td>
+							<td th:text="${l.sales()}">—</td>
+							<td th:text="${report.currencySign()} + ${#numbers.formatDecimal(l.worstSale(), 1, 'COMMA', 2, 'POINT')} + ' on ' + ${#temporals.format(l.worstOn(), 'dd MMM')}">—</td>
+							<td class="down" th:text="${report.currencySign()} + ${#numbers.formatDecimal(l.loss(), 1, 'COMMA', 2, 'POINT')}">—</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+		</details>
 	</div>
 
 	<!-- Prominent, not a footnote: a total that quietly excludes sales with no cost basis

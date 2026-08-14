@@ -2,7 +2,7 @@ package capital.scalable.agent.usage.repository;
 
 import java.util.Optional;
 
-import capital.scalable.agent.usage.entity.UsageEvent;
+import capital.scalable.agent.usage.entity.UsageEventEntity;
 
 import org.springframework.data.mongodb.repository.Aggregation;
 import org.springframework.data.mongodb.repository.MongoRepository;
@@ -10,7 +10,7 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 /**
  * The {@code usage_events} collection, as Spring Data exposes it.
  */
-public interface UsageEventDocumentRepository extends MongoRepository<UsageEvent, String> {
+public interface UsageEventDocumentRepository extends MongoRepository<UsageEventEntity, String> {
 
 	long countByDayAndKind(String day, String kind);
 
@@ -49,7 +49,7 @@ public interface UsageEventDocumentRepository extends MongoRepository<UsageEvent
 	 * The oldest and newest day held. {@code day} is an ISO date string, so ordering it
 	 * lexicographically orders it chronologically.
 	 */
-	Optional<UsageEvent> findFirstByOrderByDayAsc();
+	Optional<UsageEventEntity> findFirstByOrderByDayAsc();
 
-	Optional<UsageEvent> findFirstByOrderByDayDesc();
+	Optional<UsageEventEntity> findFirstByOrderByDayDesc();
 }

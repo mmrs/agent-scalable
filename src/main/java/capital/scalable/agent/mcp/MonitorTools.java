@@ -6,7 +6,7 @@ import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
 
-import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.portfolio.PortfolioService;
 import capital.scalable.agent.schedule.service.MonitorCycleService;
 import capital.scalable.agent.schedule.service.MonitorScheduleService;
@@ -39,7 +39,7 @@ public class MonitorTools {
 
 	private final PortfolioService portfolio;
 
-	private final AlertDelivery delivery;
+	private final AlertDeliveryService delivery;
 
 	/**
 	 * @param missed cycles that should have run and did not, detected by comparing the last

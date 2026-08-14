@@ -82,7 +82,7 @@ class AlertTextParityTest {
 	void matchesFrozenText(Case testCase) {
 		JsonNode in = testCase.inputs();
 
-		String actual = new AlertText().composeForParity(
+		String actual = new AlertTextService().composeForParity(
 				emojiFor(string(in, "kind")), string(in, "action"), string(in, "name"),
 				string(in, "ticker"), number(in, "price"), string(in, "currency"),
 				number(in, "value"), number(in, "prev"), number(in, "prev_price"),

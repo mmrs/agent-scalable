@@ -28,7 +28,7 @@ import capital.scalable.agent.chat.repository.ChatOffsetRepository;
 import capital.scalable.agent.chat.repository.InMemoryChatOffsetRepository;
 import capital.scalable.agent.chat.service.AnswerBackendService;
 import capital.scalable.agent.chat.service.ChatAuditService;
-import capital.scalable.agent.chat.service.ChatAuthorisation;
+import capital.scalable.agent.chat.service.ChatAuthorisationService;
 import capital.scalable.agent.chat.service.ChatPollerService;
 import capital.scalable.agent.chat.service.ReplyExpiryService;
 import capital.scalable.agent.config.ChatProperties;
@@ -117,14 +117,14 @@ class ChatBridgeOverHttpTest {
 		return new ChatProperties(true, "claude", "claude-haiku-4-5-20251001", true, "html", true,
 				Duration.ofMinutes(5), Duration.ZERO, false, "target/unused-audit.jsonl",
 				Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1),
-				Duration.ofSeconds(1), TOKEN, CHAT,
+				Duration.ofSeconds(1), 0, Duration.ZERO, TOKEN, CHAT,
 				new ChatProperties.ClaudeProperties("claude", List.of()));
 	}
 
 	private ChatPollerService pollerWith(AnswerBackendService backend, ChatOffsetRepository offsets) {
 		TelegramClient telegram = client();
 		ChatProperties properties = properties();
-		return new ChatPollerService(properties, telegram, new ChatAuthorisation(CHAT), backend, offsets,
+		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(CHAT), backend, offsets,
 				new ChatAuditService(Path.of("target/unused-audit.jsonl"), false, "claude", "m", true,
 						CLOCK),
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
@@ -279,7 +279,7 @@ class ChatBridgeOverHttpTest {
 		// wrong reason rather than the code being wrong.
 		MovableClock clock = new MovableClock(CLOCK.instant());
 		ReplyExpiryService expiry = new ReplyExpiryService(telegram, Duration.ofHours(2), clock);
-		ChatPollerService poller = new ChatPollerService(properties(), telegram, new ChatAuthorisation(CHAT),
+		ChatPollerService poller = new ChatPollerService(properties(), telegram, new ChatAuthorisationService(CHAT),
 				question -> new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE),
 				new InMemoryChatOffsetRepository(),
 				new ChatAuditService(Path.of("target/unused-audit.jsonl"), false, "claude", "m", true,

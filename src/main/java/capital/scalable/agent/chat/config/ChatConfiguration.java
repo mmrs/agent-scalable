@@ -7,7 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.broker.service.SessionModeDetector;
+import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.exception.BackendException;
 import capital.scalable.agent.chat.repository.ChatOffsetDocumentRepository;
@@ -16,7 +16,7 @@ import capital.scalable.agent.chat.repository.InMemoryChatOffsetRepository;
 import capital.scalable.agent.chat.repository.MongoChatOffsetRepository;
 import capital.scalable.agent.chat.service.AnswerBackendService;
 import capital.scalable.agent.chat.service.ChatAuditService;
-import capital.scalable.agent.chat.service.ChatAuthorisation;
+import capital.scalable.agent.chat.service.ChatAuthorisationService;
 import capital.scalable.agent.chat.service.ChatPollerService;
 import capital.scalable.agent.chat.service.ClaudeBackendService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
@@ -83,18 +83,18 @@ public class ChatConfiguration {
 	@Bean
 	ChatPollerService chatPoller(ChatProperties properties, TelegramClient telegram,
 			AnswerBackendService backend, ChatOffsetRepository offsets, ChatAuditService audit, Clock clock,
-			ObjectProvider<ScClient> client, ObjectProvider<SessionModeDetector> modes,
+			ObjectProvider<ScClient> client, ObjectProvider<SessionModeDetectorService> modes,
 			@Value("${agent.broker.fixtures:}") String fixtures) {
-		return new ChatPollerService(properties, telegram, new ChatAuthorisation(properties.id()), backend,
+		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(properties.id()), backend,
 				offsets, audit,
 				new ReplyExpiryService(telegram, properties.expireRepliesAfter(), clock),
 				() -> detect(client, modes), FixtureRun.isFixtureRun(fixtures), clock);
 	}
 
 	private static SessionMode detect(ObjectProvider<ScClient> client,
-			ObjectProvider<SessionModeDetector> modes) {
+			ObjectProvider<SessionModeDetectorService> modes) {
 		ScClient broker = client.getIfAvailable();
-		SessionModeDetector detector = modes.getIfAvailable();
+		SessionModeDetectorService detector = modes.getIfAvailable();
 		if (broker == null || detector == null) {
 			return SessionMode.UNKNOWN;
 		}

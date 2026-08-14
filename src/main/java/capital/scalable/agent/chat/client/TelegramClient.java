@@ -60,6 +60,10 @@ public class TelegramClient {
 
 	private final Duration reply;
 
+	private final int sendRetries;
+
+	private final Duration retryBackoff;
+
 	private Consumer<String> usage = name -> { };
 
 	public TelegramClient(String token, Duration longPoll) {
@@ -70,26 +74,34 @@ public class TelegramClient {
 		this(token, longPoll, reply, BASE);
 	}
 
+	public TelegramClient(String token, Duration longPoll, Duration reply, int sendRetries,
+			Duration retryBackoff) {
+		this(token, longPoll, reply, BASE, sendRetries, retryBackoff);
+	}
+
 	TelegramClient(String token, Duration longPoll, String base) {
 		this(token, longPoll, longPoll.plusSeconds(15), base);
 	}
 
+	/** No retries unless asked for: a caller that has not chosen a policy gets the old behaviour. */
 	TelegramClient(String token, Duration longPoll, Duration reply, String base) {
+		this(token, longPoll, reply, base, 0, Duration.ZERO);
+	}
+
+	TelegramClient(String token, Duration longPoll, Duration reply, String base, int sendRetries,
+			Duration retryBackoff) {
 		this.base = base;
 		this.token = token == null ? "" : token.strip();
 		this.longPoll = longPoll;
 		this.reply = reply;
+		this.sendRetries = Math.max(0, sendRetries);
+		this.retryBackoff = retryBackoff == null ? Duration.ZERO : retryBackoff;
 		this.http = HttpClient.newBuilder()
 				// Outlive the server-side long poll, or every wait reads as a failure.
 				.connectTimeout(longPoll.plusSeconds(10))
 				.build();
 	}
 
-	/**
-	 * Only {@code getUpdates} waits out the server-side long poll; everything else is a plain
-	 * request-response and gets the configured reply timeout. One timeout for both left
-	 * {@code agent.chat.reply-timeout} bound but unread, and held a wedged send 4.5× longer than set.
-	 */
 	/**
 	 * A document is an upload, not a message, and cannot share the reply timeout.
 	 *
@@ -99,6 +111,11 @@ public class TelegramClient {
 	 */
 	static final Duration UPLOAD_TIMEOUT = Duration.ofMinutes(3);
 
+	/**
+	 * Only {@code getUpdates} waits out the server-side long poll; everything else is a plain
+	 * request-response and gets the configured reply timeout. One timeout for both left
+	 * {@code agent.chat.reply-timeout} bound but unread, and held a wedged send 4.5× longer than set.
+	 */
 	Duration timeoutFor(String method) {
 		if ("getUpdates".equals(method)) {
 			return this.longPoll.plusSeconds(15);
@@ -392,7 +409,51 @@ public class TelegramClient {
 						.header("Content-Type", "multipart/form-data; boundary=" + boundary)
 						.POST(HttpRequest.BodyPublishers.ofByteArray(body))
 						.build();
-		dispatch("sendDocument", request);
+		dispatchWithRetry("sendDocument", request);
+	}
+
+	/**
+	 * Sends again when the failure said nothing about the request.
+	 *
+	 * <p>Documents only, and the asymmetry is deliberate. A text send that times out may still have
+	 * been delivered, so retrying risks the same alert twice; a report is asked for by name, and a
+	 * duplicate file is a nuisance where a lost one is the failure actually seen.
+	 *
+	 * <p>The request is re-sent as built — {@code HttpRequest} is immutable and its byte-array body
+	 * publishes more than once, so no part of the upload has to be reassembled.
+	 */
+	private JsonNode dispatchWithRetry(String method, HttpRequest request) {
+		TelegramException last = null;
+		for (int attempt = 0; attempt <= this.sendRetries; attempt++) {
+			if (attempt > 0 && !pause()) {
+				break;   // interrupted; the caller's shutdown outranks another attempt
+			}
+			try {
+				return dispatch(method, request);
+			}
+			catch (TelegramException ex) {
+				if (!ex.isTransient()) {
+					throw ex;
+				}
+				last = ex;
+			}
+		}
+		throw last;
+	}
+
+	/** @return false when the wait was interrupted, so the loop stops rather than spinning */
+	private boolean pause() {
+		if (this.retryBackoff.isZero() || this.retryBackoff.isNegative()) {
+			return true;
+		}
+		try {
+			Thread.sleep(this.retryBackoff.toMillis());
+			return true;
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			return false;
+		}
 	}
 
 	private static byte[] multipart(String boundary, String chatId, Path file,
@@ -488,6 +549,23 @@ public class TelegramClient {
 		 */
 		public boolean isPollerConflict() {
 			return this.errorCode == 409;
+		}
+
+		/**
+		 * Whether retrying the identical request could plausibly succeed.
+		 *
+		 * <p>A 5xx or a rate limit describes Telegram's moment, not the request. A 400 or a 413
+		 * describes the request and will fail identically forever — retrying one only turns a clear
+		 * failure into a slow one.
+		 *
+		 * <p>Code zero is our own transport: a genuine network error carries a cause, while an
+		 * unconfigured token carries none and must not be retried.
+		 */
+		public boolean isTransient() {
+			if (this.errorCode == 0) {
+				return getCause() instanceof java.io.IOException;
+			}
+			return this.errorCode == 429 || (this.errorCode >= 500 && this.errorCode < 600);
 		}
 	}
 

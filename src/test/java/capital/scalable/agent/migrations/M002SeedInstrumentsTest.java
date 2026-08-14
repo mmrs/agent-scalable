@@ -24,7 +24,6 @@ class M002SeedInstrumentsTest {
 	private static final Clock CLOCK =
 			Clock.fixed(Instant.parse("2026-08-11T09:00:00Z"), ZoneOffset.UTC);
 
-
 	@Test
 	@DisplayName("the shipped table is read, with its symbols")
 	void tableIsRead() {

@@ -25,12 +25,12 @@ import capital.scalable.agent.broker.model.SessionMode;
  * stale problem after they had already logged back in.
  */
 @RequiredArgsConstructor
-public class CachedSessionModeService extends SessionModeDetector {
+public class CachedSessionModeService extends SessionModeDetectorService {
 
 	private record Cached(Status status, Instant takenAt) {
 	}
 
-	private final SessionModeDetector delegate;
+	private final SessionModeDetectorService delegate;
 
 	private final Duration ttl;
 

@@ -10,10 +10,10 @@ import java.util.Set;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.client.TelegramClient;
-import capital.scalable.agent.chat.service.AlertDelivery;
-import capital.scalable.agent.chat.service.AlertText;
-import capital.scalable.agent.chat.service.ChatAuthorisation;
-import capital.scalable.agent.chat.service.ChatBridgeStatus;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
+import capital.scalable.agent.chat.service.AlertTextService;
+import capital.scalable.agent.chat.service.ChatAuthorisationService;
+import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.AlertsProperties;
@@ -27,10 +27,9 @@ import capital.scalable.agent.engine.service.RealertGateService;
 import capital.scalable.agent.engine.service.RealizedLedger;
 import capital.scalable.agent.engine.service.StatePrunerService;
 import capital.scalable.agent.engine.service.VerdictEngine;
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.market.client.LogoCache;
-import capital.scalable.agent.mcp.AdvisoryPrompts;
 import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.platform.DesktopNotifier;
 import capital.scalable.agent.platform.Platform;
@@ -48,10 +47,12 @@ import capital.scalable.agent.schedule.service.EarningsScheduleService;
 import capital.scalable.agent.schedule.service.MarketHoursService;
 import capital.scalable.agent.schedule.service.MonitorCycleService;
 import capital.scalable.agent.schedule.service.MonitorScheduleService;
+import capital.scalable.agent.schedule.service.RateLimitBreakerService;
 import capital.scalable.agent.usage.UsageRecorder;
 import capital.scalable.agent.usage.repository.MongoUsageEventRepository;
 import capital.scalable.agent.usage.repository.UsageEventDocumentRepository;
 
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -87,21 +88,21 @@ public class ScheduleConfiguration {
 		// binding them to different property names would let the two halves disagree about which
 		// bot they are.
 		TelegramClient client = new TelegramClient(chat.token(), chat.pollTimeout(),
-				chat.replyTimeout());
+				chat.replyTimeout(), chat.sendRetries(), chat.sendRetryBackoff());
 		client.recordUsageWith(method -> usage.record(UsageRecorder.Kind.HTTP, method, "telegram"));
 		return client;
 	}
 
 	@Bean
-	AlertDelivery alertDelivery(TelegramClient telegram,
+	AlertDeliveryService alertDelivery(TelegramClient telegram,
 			ChatProperties chat,
 			AlertsProperties alerts, DesktopNotifier desktop,
 			@Value("${agent.currency:EUR}") String currency, ScClient client) {
 		// The client knows whether this run reads fixtures; delivery inherits that so fixture
 		// data can never reach a real chat, however the rest of the wiring is configured.
-		return new AlertDelivery(telegram, new ChatAuthorisation(chat.id()), new AlertText(),
+		return new AlertDeliveryService(telegram, new ChatAuthorisationService(chat.id()), new AlertTextService(),
 				chat.id(), currency, desktop, client.isOffline(),
-				new AlertDelivery.Routing(Set.copyOf(alerts.desktopKinds()),
+				new AlertDeliveryService.Routing(Set.copyOf(alerts.desktopKinds()),
 						Set.copyOf(alerts.telegramKinds())));
 	}
 
@@ -118,9 +119,10 @@ public class ScheduleConfiguration {
 	@ConditionalOnProperty(name = "agent.monitor.enabled", havingValue = "true",
 			matchIfMissing = true)
 	MonitorScheduleService monitorSchedule(MonitorCycleService cycle, PortfolioService portfolio,
-			AlertDelivery delivery, Clock clock,
-			ReportArchiveService reports) {
-		MonitorScheduleService schedule = new MonitorScheduleService(cycle, portfolio, delivery, clock);
+			AlertDeliveryService delivery, Clock clock,
+			ReportArchiveService reports, AgentProperties properties) {
+		MonitorScheduleService schedule = new MonitorScheduleService(cycle, portfolio, delivery, clock,
+				new RateLimitBreakerService(properties.monitor().rateLimitCoolOff(), clock));
 		// The journal goes beside the reports, so a fixture run redirects both together rather
 		// than leaving fixture-derived alerts in the live tree.
 		schedule.setJournal(new AlertArchiveService(reports.root()));
@@ -143,17 +145,6 @@ public class ScheduleConfiguration {
 	}
 
 	/**
-	 * The research instruction for the market brief.
-	 *
-	 * <p>A bean because the prompt provider scans them; the class holds no state and takes no
-	 * collaborators, since everything it needs to say is about work the host does before calling.
-	 */
-	@Bean
-	AdvisoryPrompts advisoryPrompts() {
-		return new AdvisoryPrompts();
-	}
-
-	/**
 	 * Written, wired to nothing, and shipped that way: every report rendered without logos while
 	 * a complete implementation sat unused. Null when disabled — ReportTools renders logo-less.
 	 */
@@ -166,18 +157,14 @@ public class ScheduleConfiguration {
 			String urlTemplate,
 			@Value("${agent.report.logo-max-bytes:262144}") long maxBytes,
 			@Value("${agent.report.logo-timeout:6s}") Duration timeout) {
-		return new LogoCache(directory, urlTemplate, maxBytes,
-				timeout);
+		return new LogoCache(directory, urlTemplate, maxBytes, timeout);
 	}
 
 	@Bean
 	ReportTools reportTools(PortfolioService portfolio, ReportRendererService renderer,
 			ReportArchiveService archive, Clock clock, ScClient client, TradeNormaliserService trades,
-			RealizedLedger ledger,
-			org.springframework.beans.factory.ObjectProvider<
-					LogoCache> logos,
-			org.springframework.beans.factory.ObjectProvider<
-					AlertDelivery> delivery) {
+			RealizedLedger ledger, ObjectProvider<LogoCache> logos,
+			ObjectProvider<AlertDeliveryService> delivery) {
 		return new ReportTools(portfolio, renderer, archive, clock, client, trades, ledger,
 				logos.getIfAvailable(), delivery.getIfAvailable());
 	}
@@ -193,6 +180,29 @@ public class ScheduleConfiguration {
 	}
 
 	/**
+	 * Lets discovery fill the market-data symbol of a newly seen instrument by ISIN lookup.
+	 *
+	 * <p>Wired only when a key exists: without one every lookup would fail, and each discovery
+	 * would log a warning for a state that is simply "market data is off".
+	 *
+	 * <p>The backfill covers names discovered before the resolver existed, and runs on its own
+	 * thread because its lookups are paced — boot must not wait out one pause per unmapped row.
+	 */
+	@Bean
+	InitializingBean discoverySymbolResolution(InstrumentTableService table,
+			FinanceClient finance) {
+		return () -> {
+			if (!finance.isAvailable()) {
+				return;
+			}
+			table.resolveSymbolsWith(finance::symbolForIsin);
+			Thread backfill = new Thread(table::backfillSymbols, "symbol-backfill");
+			backfill.setDaemon(true);
+			backfill.start();
+		};
+	}
+
+	/**
 	 * Opt-out for the same reason the monitor is: a running schedule reaches a real account and
 	 * writes to a real chat. Anything that boots this application without meaning to push — a test,
 	 * a one-shot render — sets this false.
@@ -200,7 +210,7 @@ public class ScheduleConfiguration {
 	@Bean
 	@ConditionalOnProperty(name = "agent.earnings.enabled", havingValue = "true",
 			matchIfMissing = true)
-	EarningsScheduleService earningsSchedule(EarningsDigestService digest, AlertDelivery delivery,
+	EarningsScheduleService earningsSchedule(EarningsDigestService digest, AlertDeliveryService delivery,
 			EarningsProperties earnings, Clock clock,
 			AgentProperties properties) {
 		// The exchange's zone, not the machine's: the configured times are Berlin local, and a
@@ -212,7 +222,7 @@ public class ScheduleConfiguration {
 	@Bean
 	BackgroundStatusService backgroundStatusService(
 			ObjectProvider<PollerSupervisorService> supervisor,
-			ObjectProvider<ChatBridgeStatus> chatPoller,
+			ObjectProvider<ChatBridgeStatusService> chatPoller,
 			TelegramClient telegram, FinanceClient finance,
 			ObjectProvider<EarningsScheduleService> earningsSchedule,
 			ReportArchiveService reports,

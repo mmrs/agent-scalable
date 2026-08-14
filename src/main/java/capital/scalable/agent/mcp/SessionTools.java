@@ -5,8 +5,8 @@ import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.broker.service.SessionModeDetector;
-import capital.scalable.agent.broker.service.SessionTerminator;
+import capital.scalable.agent.broker.service.SessionModeDetectorService;
+import capital.scalable.agent.broker.service.SessionTerminatorService;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -34,9 +34,9 @@ public class SessionTools {
 
 	private final ScClient client;
 
-	private final SessionModeDetector modes;
+	private final SessionModeDetectorService modes;
 
-	private final SessionTerminator terminator;
+	private final SessionTerminatorService terminator;
 
 	/**
 	 * @param mode READ-ONLY, READ-WRITE, UNKNOWN, NOT LOGGED IN, and so on — reported as
@@ -49,7 +49,7 @@ public class SessionTools {
 			description = "The broker session's mode and who it belongs to. Reports UNKNOWN when "
 					+ "the CLI does not expose scope — read-only is never assumed.")
 	public SessionStatus getSessionStatus() {
-		SessionModeDetector.Status status = this.modes.detect(this.client);
+		SessionModeDetectorService.Status status = this.modes.detect(this.client);
 		return new SessionStatus(status.session().label(), status.subject(), status.detail(),
 				status.session() == SessionMode.READ_ONLY);
 	}
@@ -73,7 +73,7 @@ public class SessionTools {
 			return new LogoutResult(false, "Not logged out. This ends a session the user has to "
 					+ "re-establish themselves, so it runs only on an explicit request.");
 		}
-		SessionTerminator.Outcome outcome = this.terminator.logout();
+		SessionTerminatorService.Outcome outcome = this.terminator.logout();
 		// Whatever the outcome, the remembered mode may now describe a session that no longer
 		// exists. Reporting a stale READ-ONLY is the one failure this tool must not cause.
 		this.modes.invalidate();

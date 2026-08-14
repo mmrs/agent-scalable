@@ -18,7 +18,7 @@ snapshot (holdings + watchlist)
 FinanceClient (Finnhub — free tier, token-authenticated)
     │  earnings calendar
     ▼
-EarningsScheduleService → EarningsDigestService → AlertDelivery → desktop banner / Telegram
+EarningsScheduleService → EarningsDigestService → AlertDeliveryService → desktop banner / Telegram
 ```
 
 ---
@@ -40,24 +40,19 @@ never guessed: a move that stays unknown is carded as
 
 The finance API needs a ticker symbol, and identifies instruments differently than
 Scalable does — in fact `sc broker holdings`/`watchlist` don't return a ticker
-field at all, so **every** instrument the bot checks needs an explicit override.
-By default the broker's own `ticker` field is used if present; when it isn't (the
-normal case), override per instrument:
+field at all, so **every** instrument the bot checks needs a symbol mapping. The
+mappings live in the `instruments` MongoDB collection (seeded by migration 002
+from `db/instruments.json`, edited per name through the `set_instrument_override`
+tool), and since 14.08.2026 they largely maintain themselves: when a snapshot
+first sees an ISIN the table does not cover, discovery asks Finnhub's ISIN search
+for the symbol — an exact identity lookup, never a name guess — and stores the
+row already mapped. A startup backfill does the same once for names recorded
+before the resolver existed.
 
-```yaml
-instruments:
-  - isin: "CA82509L1076"
-    name: "Shopify"
-    finance-symbol: "SHOP"
-```
-
-An instrument with neither a broker ticker nor an override is skipped — not
-guessed at. The shipped config carries overrides for most real holdings and
-watchlist names, resolved and quote-verified against Finnhub (never guessed);
-see the comment block above the `[[instrument]]` entries in ``application.yaml``
-for exactly which ISINs were left unmapped and why (private companies, unnamed
-instruments, listings Finnhub's free tier doesn't serve, or genuinely ambiguous
-share classes).
+An instrument the lookup cannot resolve is skipped — not guessed at. It stays
+unmapped (typically private companies, GDRs, or listings Finnhub's free tier
+doesn't serve), is named in the log at discovery time, and is retried on the
+next start.
 
 Finnhub's free tier only serves US-exchange-listed symbols (quote and earnings
 calls 403 on a primary Frankfurt/Tokyo/Hong Kong/etc. listing) — for a non-US
@@ -89,7 +84,7 @@ machine's, so a travelling laptop does not move when the digest fires.
 Requires a free `FINNHUB_API_KEY` in ``secret/prod.yaml`` — sign up at
 [finnhub.io/register](https://finnhub.io/register) (no card needed).
 
-Delivery goes through `AlertDelivery`, the same seam the monitor's alerts use, so
+Delivery goes through `AlertDeliveryService`, the same seam the monitor's alerts use, so
 a card reaches both channels: the desktop banner and the configured Telegram chat.
 The destination is checked rather than trusted — a card goes to the configured
 chat or nowhere.

@@ -8,14 +8,14 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 import capital.scalable.agent.usage.UsageRecorder;
-import capital.scalable.agent.usage.entity.UsageEvent;
+import capital.scalable.agent.usage.entity.UsageEventEntity;
 import capital.scalable.agent.usage.repository.UsageEventDocumentRepository.SummedFigures;
 
 /**
  * Writes usage events so a restart does not reset the day's count.
  *
  * <p>Append-only, and the one collection here that is safe to expire: an event is interesting for
- * a few weeks and then is not, which is why {@link UsageEvent} declares a TTL while alert state
+ * a few weeks and then is not, which is why {@link UsageEventEntity} declares a TTL while alert state
  * and the lot ledger get none.
  *
  * <p>Every write is best effort. Telemetry that can fail a real call is worse than no telemetry —
@@ -36,7 +36,7 @@ public class MongoUsageEventRepository implements Consumer<UsageRecorder.Event> 
 			// Written per event rather than as a running total, for the same reason the calls are:
 			// a day's spend can then be re-sliced by feature or by model afterwards, and a lost
 			// write costs one event instead of corrupting a counter.
-			this.documents.insert(new UsageEvent(null,
+			this.documents.insert(new UsageEventEntity(null,
 					event.day().toString(), event.kind().name(),
 					event.command(), event.feature(), Instant.now(),
 					whole(event, UsageRecorder.TOKENS_IN),
@@ -100,7 +100,7 @@ public class MongoUsageEventRepository implements Consumer<UsageRecorder.Event> 
 	 * Everything the collection still holds, summed, with the span it covers.
 	 *
 	 * <p>The span is read from the data rather than from when the agent was first run: the TTL on
-	 * {@link UsageEvent} means the oldest day here is the oldest day <em>kept</em>, and a total presented
+	 * {@link UsageEventEntity} means the oldest day here is the oldest day <em>kept</em>, and a total presented
 	 * as lifetime when retention has already trimmed it would understate everything.
 	 */
 	public UsageRecorder.Totals totals() {
@@ -126,8 +126,8 @@ public class MongoUsageEventRepository implements Consumer<UsageRecorder.Event> 
 		return this.documents.countByKind(kind.name());
 	}
 
-	private static LocalDate day(Optional<UsageEvent> event) {
-		return event.map(UsageEvent::day).map(LocalDate::parse).orElse(null);
+	private static LocalDate day(Optional<UsageEventEntity> event) {
+		return event.map(UsageEventEntity::day).map(LocalDate::parse).orElse(null);
 	}
 
 	/**

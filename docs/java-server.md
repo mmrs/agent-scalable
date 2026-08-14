@@ -16,7 +16,7 @@ Exposing the system as an MCP server moves that perimeter from the host into cod
 | Rule | Before | Now |
 |---|---|---|
 | 1 Never trade | hook + permission globs + allow-list | no trading tool is **defined**; `SafetyPerimeterTest` enumerates the surface and fails if one appears |
-| 2 Never log in | same | no login tool exists; logout lives in `SessionTerminator`, which nothing else references |
+| 2 Never log in | same | no login tool exists; logout lives in `SessionTerminatorService`, which nothing else references |
 | 3 Never invent a number | prose in `CLAUDE.md` | tools return typed values; absent figures are `null`, never `0` |
 | 4 Never change safety settings | prose only | `ConfigWriteGuard` refuses `[safety]`, the mode, and the command lists in code |
 
@@ -38,7 +38,7 @@ Deleting that import was the cutover flip, and the generator, the TOML and the t
 that policed the chain retired with the Python system.
 
 ```
-application.yaml   the agent section: 24 bound keys
+application.yaml   the agent section: 25 bound keys
                    + every secret declared as ${VARIABLE}, no values
 M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
                    and changed after that only through set_instrument_override
@@ -48,7 +48,7 @@ The agent section is deliberately **not** a full conversion of the TOML. The TOM
 names (`agent.broker.*`, `agent.security.*`). A key that looks live and is ignored is worse than
 no key.
 
-`agent.chat.*` is bound separately, by `ChatProperties` — **15 chat keys**, plus the bot token and
+`agent.chat.*` is bound separately, by `ChatProperties` — **17 chat keys**, plus the bot token and
 the chat id, which are credentials and carry no default. It is counted apart from the 22 on
 purpose: those 22 were what the retired generator had to reproduce, while the chat settings were
 CLI-side and never passed through it. The tool allow-list differs from the TOML it came from in

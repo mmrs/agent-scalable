@@ -42,9 +42,11 @@ If markets are closed (weekend/holiday), use the most recent close, set
 
 ## Build & deliver
 
-Call `build_market_report` with what you found. The result carries `path` — share that
-file with `SendUserFile` and a one-sentence summary. The file in `output/` is the
-deliverable; do not email or post it anywhere. No auto-deletion — older reports stay.
+Call `build_market_report` with what you found. The result carries `path`, and the file
+in `output/` is the deliverable — never a text rendering of it. Answering over Telegram,
+send it with `send_report` (`kind: "market"`), which delivers the newest of that kind;
+otherwise share the path with `SendUserFile`. Add a one-sentence summary. Do not email or
+post it anywhere. No auto-deletion — older reports stay.
 
 ## Rules
 

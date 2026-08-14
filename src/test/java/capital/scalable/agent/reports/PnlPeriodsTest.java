@@ -198,4 +198,39 @@ class PnlPeriodsTest {
 				.satisfies(v -> assertThat(v.scale()).isEqualTo(2));
 		assertThat(report.series().get("month").get(0).cumulative().scale()).isEqualTo(2);
 	}
+
+	@Test
+	@DisplayName("the year's losses are named by instrument, with the worst exit dated")
+	void yearLossesAreNamed() {
+		// The by-instrument table nets a name's losses away inside its total, so a losing-sales
+		// figure several times the net-negative names reads as an error until the exits are listed.
+		// Alpha here is a net WINNER (+50 −30 −15 = +5) and must still appear among the losses.
+		PnlReport report = reportOf(
+				sale("2026-02-01", "A", "Alpha", "150", "100"),   // +50
+				sale("2026-03-01", "A", "Alpha", "70", "100"),    // -30, Alpha's worst
+				sale("2026-05-01", "A", "Alpha", "85", "100"),    // -15
+				sale("2026-04-01", "B", "Beta", "60", "100"),     // -40
+				sale("2025-06-01", "C", "Gamma", "10", "100"));   // -90, wrong year
+
+		List<PnlReport.YearLoss> losses = report.currentYearLosses();
+
+		assertThat(losses).extracting(PnlReport.YearLoss::isin)
+				.as("worst total first, and 2025's loss stays out of a 2026 breakdown")
+				.containsExactly("A", "B");
+		PnlReport.YearLoss alpha = losses.get(0);
+		assertThat(alpha.loss()).isEqualByComparingTo("-45");
+		assertThat(alpha.sales()).isEqualTo(2);
+		assertThat(alpha.worstSale()).isEqualByComparingTo("-30");
+		assertThat(alpha.worstOn()).isEqualTo(LocalDate.parse("2026-03-01"));
+	}
+
+	@Test
+	@DisplayName("a year of only winning sales reports no losses at all")
+	void winningYearHasNoLosses() {
+		// The half that proves the filter filters: were the sign test inverted or dropped, the
+		// winners themselves would appear here and the table above would pass regardless.
+		PnlReport report = reportOf(sale("2026-02-01", "A", "Alpha", "150", "100"));
+
+		assertThat(report.currentYearLosses()).isEmpty();
+	}
 }

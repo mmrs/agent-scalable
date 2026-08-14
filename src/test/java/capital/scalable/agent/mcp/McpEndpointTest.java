@@ -3,6 +3,8 @@ package capital.scalable.agent.mcp;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -20,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * a running database to prove a request is rejected would make the safety test the least reliable
  * one in the suite.
  */
-class McpEndpointTest extends capital.scalable.agent.BaseIT {
+class McpEndpointTest extends BaseIT {
 
 	private static final String TOKEN = "test-token-that-is-long-enough-32ch";
 

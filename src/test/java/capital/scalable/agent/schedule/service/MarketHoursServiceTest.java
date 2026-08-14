@@ -30,7 +30,7 @@ class MarketHoursServiceTest {
 	private static MarketHoursService hours() {
 		return new MarketHoursService(new AgentProperties(
 				new VerdictProperties(null, null, null, null, null, null, null),
-				new AgentProperties.MonitorProperties(Duration.ofMinutes(1)),
+				new AgentProperties.MonitorProperties(Duration.ofMinutes(1), Duration.ofMinutes(15)),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
 						LocalTime.of(7, 30), LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,

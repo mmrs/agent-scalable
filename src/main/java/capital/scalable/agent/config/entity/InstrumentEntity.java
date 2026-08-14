@@ -122,7 +122,7 @@ public record InstrumentEntity(
 	 *
 	 * <p>{@code financeSymbol} stays null rather than being guessed from the name: RNMBY and RHM.DE
 	 * are different instruments, and a guess would return another company's earnings while looking
-	 * like coverage.
+	 * like coverage. The table may fill it before inserting — but only from an exact ISIN lookup.
 	 */
 	public static InstrumentEntity discovered(String isin) {
 		return new InstrumentEntity(isin, null, null, null, null, null, null, null, "discovery",

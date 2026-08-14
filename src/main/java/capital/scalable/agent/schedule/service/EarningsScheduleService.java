@@ -9,7 +9,7 @@ import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.EarningsProperties;
 
 import org.springframework.scheduling.annotation.Scheduled;
@@ -30,7 +30,7 @@ public class EarningsScheduleService {
 
 	private final EarningsDigestService digest;
 
-	private final AlertDelivery delivery;
+	private final AlertDeliveryService delivery;
 
 	private final EarningsProperties properties;
 
@@ -129,14 +129,14 @@ public class EarningsScheduleService {
 
 		EarningsDigestService.Pass pass = this.digest.run(now.toLocalDate(), now.toLocalTime());
 		if (pass.hits().isEmpty()) {
-			AlertDelivery.Result none = this.delivery.deliverNoEarnings(pass.horizon(),
+			AlertDeliveryService.Result none = this.delivery.deliverNoEarnings(pass.horizon(),
 					pass.candidates());
 			log.info("Earnings digest: nothing reporting {} · {} candidate(s) checked · {} · "
 					+ "{} sent, {} failed", pass.horizon(), pass.candidates(), pass.reason(),
 					none.sent(), none.failed());
 			return true;
 		}
-		AlertDelivery.Result result = this.delivery.deliverEarnings(pass.hits());
+		AlertDeliveryService.Result result = this.delivery.deliverEarnings(pass.hits());
 		log.info("Earnings digest: {} reporting {} · {} sent, {} failed", pass.hits().size(),
 				pass.horizon(), result.sent(), result.failed());
 		return true;

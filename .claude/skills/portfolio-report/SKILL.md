@@ -39,9 +39,10 @@ already in the deterministic report, and the server renders it.
    Include only holdings you found something for; the rest render clean. A headline
    without a `url` is not reportable — the tool's own contract says so.
 
-4. **Deliver.** The result carries `path`. Share that file with `SendUserFile` and a
-   one-sentence summary. The file in `output/` is the deliverable — do not email or post
-   it anywhere.
+4. **Deliver.** The result carries `path`, and the file in `output/` is the deliverable —
+   never a text rendering of it. Answering over Telegram, send it with `send_report`
+   (`kind: "portfolio"`), which delivers the newest of that kind; otherwise share the
+   path with `SendUserFile`. Add a one-sentence summary. Do not email or post it anywhere.
 
 ## Rules
 

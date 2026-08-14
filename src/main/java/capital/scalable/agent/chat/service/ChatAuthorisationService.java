@@ -10,7 +10,7 @@ package capital.scalable.agent.chat.service;
  * <p>A rejection is recorded rather than silently dropped: an unauthorised message is the first
  * sign a token has escaped, and a bot that discards it quietly destroys that evidence.
  */
-public class ChatAuthorisation {
+public class ChatAuthorisationService {
 
 	/** What was decided about one inbound message, and why. */
 	public record Decision(boolean authorised, String chatId, String reason) {
@@ -18,7 +18,7 @@ public class ChatAuthorisation {
 
 	private final String allowedChatId;
 
-	public ChatAuthorisation(String allowedChatId) {
+	public ChatAuthorisationService(String allowedChatId) {
 		this.allowedChatId = allowedChatId == null ? "" : allowedChatId.strip();
 	}
 

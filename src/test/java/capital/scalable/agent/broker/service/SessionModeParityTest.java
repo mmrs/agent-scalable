@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import capital.scalable.agent.broker.service.SessionModeDetector;
+import capital.scalable.agent.broker.service.SessionModeDetectorService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,8 +37,8 @@ class SessionModeParityTest {
 
 		cases.propertyNames().forEach(name -> {
 			JsonNode expected = cases.get(name);
-			SessionModeDetector.Status status =
-					new SessionModeDetector().fromWhoami(expected.get("payload"));
+			SessionModeDetectorService.Status status =
+					new SessionModeDetectorService().fromWhoami(expected.get("payload"));
 
 			assertThat(status.session().label())
 					.as("%s: %s", name, expected.get("payload"))

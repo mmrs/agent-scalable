@@ -106,7 +106,6 @@ public class ReportArchiveService {
 		return target;
 	}
 
-
 	/** Every report of a kind, newest first. */
 	public List<Stored> list(Kind kind) {
 		if (!Files.isDirectory(this.root)) {

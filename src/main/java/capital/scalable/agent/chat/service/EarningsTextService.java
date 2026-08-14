@@ -22,9 +22,9 @@ import org.springframework.util.StringUtils;
  * only ever carries prices and percentages — there is no share count or position value on it to
  * omit, which is why this needs no redacted twin the way a verdict alert does.
  */
-public final class EarningsText {
+public final class EarningsTextService {
 
-	private EarningsText() {
+	private EarningsTextService() {
 	}
 
 	/**
@@ -34,7 +34,7 @@ public final class EarningsText {
 	 * Reading the date as the answer is how a card announces results hours before they exist.
 	 */
 	public static String forHit(EarningsHit hit) {
-		String who = AlertText.shortName(hit.name());
+		String who = AlertTextService.shortName(hit.name());
 		if (who.isEmpty()) {
 			who = hit.ticker() == null ? "a holding" : hit.ticker();
 		}
@@ -90,7 +90,7 @@ public final class EarningsText {
 	}
 
 	/**
-	 * Half-up, matching {@link AlertText}.
+	 * Half-up, matching {@link AlertTextService}.
 	 *
 	 * <p>An exact tie — 2.55 to one place — reads as 2.6 here and read as 2.5 in the renderer this came
 	 * from, because Python rounded a double fractionally under the tie rather than the tie itself.

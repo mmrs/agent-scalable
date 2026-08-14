@@ -24,7 +24,7 @@ Domains that mix kinds of code are layered inside: `model/` for the value types 
 between layers, `service/` for the logic, `client/` where the domain wraps an external
 system (`sc`, Telegram, the market API), `exception/` for the domain's failures,
 `config/` for the Spring assembly class, `entity/` for database-mapped classes with
-their `@Indexed`/`@CompoundIndex` declarations (`usage/entity/UsageEvent` is the
+their `@Indexed`/`@CompoundIndex` declarations (`usage/entity/UsageEventEntity` is the
 first), and `repository/` for their persistence — interfaces plus the Mongo and
 in-memory implementations, with the fixture-never-persists gate shared through
 `config/FixtureRun` so the safety rule cannot drift between domains. The root-level
@@ -81,8 +81,8 @@ already done.
 ### Privacy lives in the formatter
 
 Two texts for two audiences, and the split is the mechanism rather than a convention.
-`LocalAlertText` carries the share count, cost basis and amount — it is drawn on the user's
-own screen. `AlertText` carries none of them — it crosses a third party. A test asserts both
+`LocalAlertTextService` carries the share count, cost basis and amount — it is drawn on the user's
+own screen. `AlertTextService` carries none of them — it crosses a third party. A test asserts both
 directions, because a later refactor that "unified" them would either leak amounts to the
 relay or hide them from the person the alert is for, and both would pass every other test.
 
@@ -159,11 +159,11 @@ sc CLI ──▶ ScClient ──▶ NormaliserService ──▶ Holding / WatchI
                                             │
                     ┌───────────────────────┼───────────────────────┐
                     ▼                       ▼                       ▼
-              RealertGateService            PortfolioReport            AlertJournalService
-                    │                  (rendered)             (state, persisted
-                    ▼                                          before delivery)
-              AlertDelivery                                          │
-              ├── DesktopNotifier  full detail, stays local          ▼
+          RealertGateService        PortfolioReport        AlertJournalService
+                    │                  (rendered)            (state, persisted
+                    ▼                                         before delivery)
+          AlertDeliveryService                                        │
+              ├── DesktopNotifier  full detail, stays local           ▼
               └── TelegramClient   redacted, crosses a relay    output/alerts/
 ```
 

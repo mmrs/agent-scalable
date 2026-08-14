@@ -97,7 +97,7 @@ class ChatPollerServiceTest {
 		return new ChatProperties(true, "claude", "claude-haiku-4-5-20251001", true,
 				html ? "html" : "plain", true, Duration.ofMinutes(5), expiry, false,
 				"target/unused-audit.jsonl", Duration.ofSeconds(1), Duration.ofSeconds(1),
-				Duration.ofSeconds(1), Duration.ofSeconds(1), "test-token", ALLOWED,
+				Duration.ofSeconds(1), Duration.ofSeconds(1), 0, Duration.ZERO, "test-token", ALLOWED,
 				new ChatProperties.ClaudeProperties("claude", List.of()));
 	}
 
@@ -108,7 +108,7 @@ class ChatPollerServiceTest {
 
 	private static ChatPollerService poller(RecordingTelegram telegram, AnswerBackendService backend,
 			ChatOffsetRepository offsets, ChatProperties properties) {
-		return new ChatPollerService(properties, telegram, new ChatAuthorisation(ALLOWED), backend,
+		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED), backend,
 				offsets, silentAudit(),
 				new ReplyExpiryService(telegram, properties.expireRepliesAfter(), CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK);
@@ -159,7 +159,7 @@ class ChatPollerServiceTest {
 	void failedModeCheckSaysUnknown() {
 		RecordingTelegram telegram = new RecordingTelegram();
 		ChatProperties properties = properties(true, Duration.ZERO);
-		ChatPollerService poller = new ChatPollerService(properties, telegram, new ChatAuthorisation(ALLOWED),
+		ChatPollerService poller = new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED),
 				answering("All quiet."), new InMemoryChatOffsetRepository(), silentAudit(),
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> {
@@ -339,7 +339,7 @@ class ChatPollerServiceTest {
 		MovableClock clock = new MovableClock(CLOCK.instant());
 		ChatProperties properties = properties(true, Duration.ofHours(2));
 		ReplyExpiryService expiry = new ReplyExpiryService(telegram, Duration.ofHours(2), clock);
-		ChatPollerService poller = new ChatPollerService(properties, telegram, new ChatAuthorisation(ALLOWED),
+		ChatPollerService poller = new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED),
 				answering("All quiet."), new InMemoryChatOffsetRepository(), silentAudit(), expiry,
 				() -> SessionMode.READ_ONLY, false, clock);
 

@@ -1,10 +1,16 @@
 package capital.scalable.agent.market.client;
 
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -123,6 +129,70 @@ class FinanceClientTest {
 			// full-second pace would trip. Tighter bounds flake on GC pauses.
 			assertThat(Duration.ofNanos(System.nanoTime() - start))
 					.isLessThan(Duration.ofMillis(500));
+		}
+	}
+
+	@Nested
+	@DisplayName("an ISIN resolves to the symbol its market data is served under")
+	class SymbolLookup {
+
+		private HttpServer server;
+
+		private String reply;
+
+		private FinanceClient client;
+
+		@BeforeEach
+		void startFakeProvider() throws IOException {
+			this.server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			this.server.createContext("/", exchange -> {
+				byte[] body = this.reply.getBytes(StandardCharsets.UTF_8);
+				exchange.getResponseHeaders().add("Content-Type", "application/json");
+				exchange.sendResponseHeaders(200, body.length);
+				exchange.getResponseBody().write(body);
+				exchange.close();
+			});
+			this.server.start();
+			this.client = new FinanceClient(TOKEN, Duration.ofSeconds(2),
+					"http://127.0.0.1:" + this.server.getAddress().getPort() + "/api/v1");
+		}
+
+		@AfterEach
+		void stopFakeProvider() {
+			this.server.stop(0);
+		}
+
+		@Test
+		@DisplayName("a dotless symbol wins over venue-suffixed listings, whatever the order")
+		void prefersDotlessSymbol() {
+			// The seeded table uses the US-listed form throughout; RHM.DE quotes as nothing on
+			// this plan while RNMBY quotes fine, and both are the same company by ISIN.
+			this.reply = "{\"count\":2,\"result\":[{\"symbol\":\"RHM.DE\"},{\"symbol\":\"RNMBY\"}]}";
+
+			assertThat(this.client.symbolForIsin("DE0007030009")).hasValue("RNMBY");
+		}
+
+		@Test
+		@DisplayName("all listings suffixed falls back to the first rather than nothing")
+		void fallsBackToFirstListing() {
+			this.reply = "{\"count\":2,\"result\":[{\"symbol\":\"RHM.DE\"},{\"symbol\":\"0KFE.L\"}]}";
+
+			assertThat(this.client.symbolForIsin("DE0007030009")).hasValue("RHM.DE");
+		}
+
+		@Test
+		@DisplayName("a provider that knows nothing yields empty, not a guess")
+		void unknownIsinIsEmpty() {
+			this.reply = "{\"count\":0,\"result\":[]}";
+
+			assertThat(this.client.symbolForIsin("XX0000000000")).isEmpty();
+		}
+
+		@Test
+		@DisplayName("without a key the lookup fails like every other call")
+		void noKeyFailsWithGuidance() {
+			assertThatExceptionOfType(MarketDataException.MissingApiKey.class)
+					.isThrownBy(() -> withKey(null).symbolForIsin("US4781601046"));
 		}
 	}
 

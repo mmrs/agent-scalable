@@ -17,12 +17,12 @@ import capital.scalable.agent.chat.client.TelegramMarkup;
  * different questions and a merged badge lets one stand in for the other. The session line is what the
  * broker reported: {@code UNKNOWN} where the check failed, never an unverified {@code READ-ONLY}.
  */
-public final class ChatHeader {
+public final class ChatHeaderService {
 
 	/** Always MONITOR. This server has no route that could place an order. */
 	private static final String AGENT_MODE = "MONITOR — suggests, never trades";
 
-	private ChatHeader() {
+	private ChatHeaderService() {
 	}
 
 	public static String render(SessionMode session, String model, boolean fixtures) {

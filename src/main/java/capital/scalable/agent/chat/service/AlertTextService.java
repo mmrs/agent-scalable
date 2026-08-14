@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 
 import org.springframework.util.StringUtils;
 
@@ -26,7 +26,7 @@ import org.springframework.util.StringUtils;
  * alert carries the instrument, action, percentage and market price — never a euro P/L or a share
  * count. It holds no redaction flag on purpose: a boundary that can be switched off is not one.
  */
-public class AlertText {
+public class AlertTextService {
 
 	/** Dropped from a remote line so it reads "SELL Canadian Solar", not "…Solar Inc". */
 	private static final Set<String> NAME_NOISE = Set.of(
@@ -55,7 +55,7 @@ public class AlertText {
 				previousPercent, null, threshold, high, low);
 	}
 
-	public String forMove(WatchBand.Move move) {
+	public String forMove(WatchBandService.Move move) {
 		// Signed to the direction that fired. Both bands are configured positive — up 5, down 3 —
 		// so passing the gate through unchanged would print "🎯 +3%" under a fall of three percent
 		// and read as a target the price had moved away from.

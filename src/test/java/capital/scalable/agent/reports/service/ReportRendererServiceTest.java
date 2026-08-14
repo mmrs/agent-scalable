@@ -11,6 +11,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
@@ -26,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The rendered brief is what the user actually reads, so these assert on the document rather than
  * on the model that produced it.
  */
-class ReportRendererServiceTest extends capital.scalable.agent.BaseIT {
+class ReportRendererServiceTest extends BaseIT {
 
 	@Autowired
 	private ReportRendererService renderer;

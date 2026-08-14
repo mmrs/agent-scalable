@@ -18,14 +18,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The watchlist says only "this moved". It has no cost basis, so it can never produce a verdict —
  * and its first sighting must stay silent, which is the opposite of how held positions behave.
  */
-class WatchBandTest {
+class WatchBandServiceTest {
 
 	private static final String ISIN = "US88160R1014";
 
-	private static final WatchBand.Band BAND =
-			new WatchBand.Band(new BigDecimal("5.0"), new BigDecimal("3.0"));
+	private static final WatchBandService.Band BAND =
+			new WatchBandService.Band(new BigDecimal("5.0"), new BigDecimal("3.0"));
 
-	private final WatchBand band = new WatchBand();
+	private final WatchBandService band = new WatchBandService();
 
 	private static WatchItem item(String price, boolean stale) {
 		return new WatchItem(ISIN, "Tesla", "TSLA",
@@ -36,7 +36,7 @@ class WatchBandTest {
 		return AlertState.of(Map.of(AlertKey.watchAnchor(ISIN), new BigDecimal(price)));
 	}
 
-	private WatchBand.Outcome run(AlertState state, WatchItem item) {
+	private WatchBandService.Outcome run(AlertState state, WatchItem item) {
 		return this.band.evaluate(List.of(item), state, isin -> BAND, null);
 	}
 
@@ -47,7 +47,7 @@ class WatchBandTest {
 		@Test
 		@DisplayName("a name never seen before is silent, and only records where to measure from")
 		void firstSightingIsSilent() {
-			WatchBand.Outcome outcome = run(AlertState.of(Map.of()), item("100", false));
+			WatchBandService.Outcome outcome = run(AlertState.of(Map.of()), item("100", false));
 
 			assertThat(outcome.moves()).isEmpty();
 			assertThat(outcome.state().last(AlertKey.watchAnchor(ISIN)))
@@ -57,7 +57,7 @@ class WatchBandTest {
 		@Test
 		@DisplayName("a seeding run establishes anchors without reporting moves")
 		void seedingReportsNothing() {
-			WatchBand.Outcome outcome = WatchBandTest.this.band.evaluate(
+			WatchBandService.Outcome outcome = WatchBandServiceTest.this.band.evaluate(
 					List.of(item("200", false)), anchoredAt("100"), isin -> BAND, true);
 			assertThat(outcome.moves()).isEmpty();
 		}
@@ -90,7 +90,7 @@ class WatchBandTest {
 		@Test
 		@DisplayName("the reported move is what the gate actually tested")
 		void reportedMoveMatchesTheTest() {
-			WatchBand.Move move = run(anchoredAt("100"), item("110", false)).moves().get(0);
+			WatchBandService.Move move = run(anchoredAt("100"), item("110", false)).moves().get(0);
 			assertThat(move.movePercent()).isEqualByComparingTo("10");
 			assertThat(move.anchor()).isEqualByComparingTo("100");
 			assertThat(move.thresholdPercent()).isEqualByComparingTo("5.0");
@@ -140,7 +140,7 @@ class WatchBandTest {
 		@Test
 		@DisplayName("a muted name is skipped")
 		void mutedIsSkipped() {
-			WatchBand.Outcome outcome = WatchBandTest.this.band.evaluate(
+			WatchBandService.Outcome outcome = WatchBandServiceTest.this.band.evaluate(
 					List.of(item("150", false)), anchoredAt("100"), isin -> null, null);
 			assertThat(outcome.moves()).isEmpty();
 		}

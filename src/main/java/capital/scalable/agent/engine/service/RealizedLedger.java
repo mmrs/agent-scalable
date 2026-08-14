@@ -20,8 +20,11 @@ import org.springframework.stereotype.Service;
  * Realized profit and loss, FIFO.
  *
  * <p>Each sale is matched against the oldest still-open buys for that instrument — the method Scalable
- * and German tax use — so a realized figure always names the purchase it refers to. Fees are inside the
- * amounts on both sides, making this money actually made rather than a gross price difference.
+ * and German tax use — so a realized figure always names the purchase it refers to.
+ *
+ * <p>Gross of order fees and of tax, and it must say so: {@code amount} is exactly quantity times
+ * price, with fees arriving as separate cash rows this ledger drops. This class once claimed the
+ * opposite, and that claim reached a user as fact before the feed disproved it.
  *
  * <p>Current holdings are irrelevant here: this answers "did the things I sold make money", not "am I
  * up on paper".

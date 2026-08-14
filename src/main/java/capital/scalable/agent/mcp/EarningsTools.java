@@ -8,7 +8,7 @@ import java.util.List;
 
 import lombok.RequiredArgsConstructor;
 
-import capital.scalable.agent.chat.service.AlertDelivery;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.EarningsProperties;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.market.client.FinanceClient;
@@ -47,7 +47,7 @@ public class EarningsTools {
 
 	private final EarningsDigestService digest;
 
-	private final AlertDelivery delivery;
+	private final AlertDeliveryService delivery;
 
 	/** Bound separately from AgentProperties, and read here for the one flag: watchlist coverage. */
 	private final EarningsProperties earnings;
@@ -154,7 +154,7 @@ public class EarningsTools {
 		EarningsDigestService.Pass pass = this.digest.runOn(LocalDate.now(this.clock), when);
 		// An empty pass still sends, matching the schedule: asking for the digest and getting no
 		// message back is the same ambiguity as a silent slot.
-		AlertDelivery.Result result = pass.hits().isEmpty()
+		AlertDeliveryService.Result result = pass.hits().isEmpty()
 				? this.delivery.deliverNoEarnings(pass.horizon(), pass.candidates())
 				: this.delivery.deliverEarnings(pass.hits());
 		return new DigestSent(pass.horizon(), pass.hits().size(), pass.candidates(),

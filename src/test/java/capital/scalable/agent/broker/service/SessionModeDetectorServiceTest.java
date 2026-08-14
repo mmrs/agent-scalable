@@ -21,13 +21,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The badge produced here appears on every artifact the agent writes, so a wrong one is a claim
  * the user will reasonably rely on.
  */
-class SessionModeDetectorTest {
+class SessionModeDetectorServiceTest {
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 
-	private final SessionModeDetector detector = new SessionModeDetector();
+	private final SessionModeDetectorService detector = new SessionModeDetectorService();
 
-	private SessionModeDetector.Status from(String json) {
+	private SessionModeDetectorService.Status from(String json) {
 		return this.detector.fromWhoami(MAPPER.readTree(json));
 	}
 
@@ -89,7 +89,7 @@ class SessionModeDetectorTest {
 			// An amber badge that can never clear trains the eye to skip amber badges, so the
 			// two causes must read differently.
 			assertThat(from("{\"name\": \"Someone\"}").detail())
-					.isEqualTo(SessionModeDetector.NO_SCOPE_REPORTED);
+					.isEqualTo(SessionModeDetectorService.NO_SCOPE_REPORTED);
 		}
 
 		@Test
@@ -118,13 +118,13 @@ class SessionModeDetectorTest {
 		@Test
 		@DisplayName("the real fixture resolves to a definite mode")
 		void realFixtureResolves() {
-			SessionModeDetector.Status status =
-					SessionModeDetectorTest.this.detector.detect(offlineWithout("whoami"));
+			SessionModeDetectorService.Status status =
+					SessionModeDetectorServiceTest.this.detector.detect(offlineWithout("whoami"));
 			// Whatever the shipped fixture reports, it must never be silently READ_ONLY without
 			// the payload actually saying so.
 			assertThat(status.session()).isNotNull();
 			if (status.session() == SessionMode.READ_ONLY) {
-				assertThat(status.detail()).isNotEqualTo(SessionModeDetector.NO_SCOPE_REPORTED);
+				assertThat(status.detail()).isNotEqualTo(SessionModeDetectorService.NO_SCOPE_REPORTED);
 			}
 		}
 
@@ -136,7 +136,7 @@ class SessionModeDetectorTest {
 			// cause is a typo — so it is allowed to escape.
 			org.assertj.core.api.Assertions
 					.assertThatExceptionOfType(CommandGuard.ForbiddenCommandException.class)
-					.isThrownBy(() -> SessionModeDetectorTest.this.detector
+					.isThrownBy(() -> SessionModeDetectorServiceTest.this.detector
 							.detect(offlineWithout("broker holdings")));
 		}
 
@@ -150,8 +150,8 @@ class SessionModeDetectorTest {
 					new CommandGuard(List.of(), List.of("whoami")),
 					Duration.ofSeconds(5));
 
-			SessionModeDetector.Status status =
-					SessionModeDetectorTest.this.detector.detect(absent);
+			SessionModeDetectorService.Status status =
+					SessionModeDetectorServiceTest.this.detector.detect(absent);
 
 			assertThat(status.session()).isEqualTo(SessionMode.NOT_INSTALLED);
 			assertThat(status.detail()).contains("not on PATH");
@@ -166,8 +166,8 @@ class SessionModeDetectorTest {
 					new CommandGuard(List.of(), List.of("whoami")),
 					Path.of("tests", "no-such-fixtures").toAbsolutePath().normalize());
 
-			SessionModeDetector.Status status =
-					SessionModeDetectorTest.this.detector.detect(broken);
+			SessionModeDetectorService.Status status =
+					SessionModeDetectorServiceTest.this.detector.detect(broken);
 			assertThat(status.session()).isEqualTo(SessionMode.UNKNOWN);
 			assertThat(status.detail()).contains("could not determine");
 		}

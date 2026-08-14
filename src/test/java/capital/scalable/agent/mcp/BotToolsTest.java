@@ -3,6 +3,7 @@ package capital.scalable.agent.mcp;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.schedule.service.BackgroundStatusService.Component;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * "Is the bot running" is now "is the server running". This reports the parts honestly rather than
  * pretending there are still processes to start and stop.
  */
-class BotToolsTest extends capital.scalable.agent.BaseIT {
+class BotToolsTest extends BaseIT {
 
 	@Autowired
 	private BotTools tools;

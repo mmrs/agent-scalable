@@ -12,7 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.reports.service.AlertArchiveService;
 import capital.scalable.agent.schedule.model.Announcement;
 
@@ -36,8 +36,8 @@ class JournalWritesOneSectionPerCycleTest {
 				Verdict.Toward.PAST_SELL_LEVEL, null);
 	}
 
-	private static WatchBand.Move move() {
-		return new WatchBand.Move("CA1", "Shopify", "SHOP", new BigDecimal("106.20"),
+	private static WatchBandService.Move move() {
+		return new WatchBandService.Move("CA1", "Shopify", "SHOP", new BigDecimal("106.20"),
 				new BigDecimal("100.00"), new BigDecimal("6.2"), new BigDecimal("5.0"), "USD");
 	}
 

@@ -70,6 +70,18 @@ public record ChatProperties(
 		@NotNull(message = "agent.chat.error-backoff is required")
 		Duration errorBackoff,
 
+		/**
+		 * Extra attempts for a report upload whose failure says nothing about the request.
+		 *
+		 * <p>Telegram answered a 49 KB file with Gateway Timeout on 13.08.2026 and the report was
+		 * lost: nothing below the model retried, so a transient blip cost the whole answer.
+		 */
+		@NotNull(message = "agent.chat.send-retries is required")
+		Integer sendRetries,
+
+		@NotNull(message = "agent.chat.send-retry-backoff is required")
+		Duration sendRetryBackoff,
+
 		/** The bot token. Absent means the bridge does not run. */
 		String token,
 

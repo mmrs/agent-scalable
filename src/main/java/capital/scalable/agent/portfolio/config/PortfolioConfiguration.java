@@ -9,7 +9,7 @@ import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.broker.client.RetryPolicy;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.CachedSessionModeService;
-import capital.scalable.agent.broker.service.SessionModeDetector;
+import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.usage.UsageRecorder;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -50,10 +50,10 @@ public class PortfolioConfiguration {
 	 * mode every time would double that against a rate-limited API.
 	 */
 	@Bean
-	SessionModeDetector sessionModeDetector(
+	SessionModeDetectorService sessionModeDetector(
 			@Value("${agent.broker.session-mode-ttl:5m}") Duration ttl,
 			Clock clock) {
-		return new CachedSessionModeService(new SessionModeDetector(), ttl, clock);
+		return new CachedSessionModeService(new SessionModeDetectorService(), ttl, clock);
 	}
 
 	/**
@@ -75,6 +75,5 @@ public class PortfolioConfiguration {
 				Boolean.TRUE.equals(offline) ? "fixture" : "live"));
 		return client;
 	}
-
 
 }

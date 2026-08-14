@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
  * establishes where to measure from.
  */
 @Service
-public class WatchBand {
+public class WatchBandService {
 
 	private static final BigDecimal HUNDRED = new BigDecimal("100");
 

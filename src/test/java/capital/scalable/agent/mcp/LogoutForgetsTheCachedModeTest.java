@@ -11,8 +11,8 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.CachedSessionModeService;
-import capital.scalable.agent.broker.service.SessionModeDetector;
-import capital.scalable.agent.broker.service.SessionTerminator;
+import capital.scalable.agent.broker.service.SessionModeDetectorService;
+import capital.scalable.agent.broker.service.SessionTerminatorService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
@@ -36,7 +36,7 @@ class LogoutForgetsTheCachedModeTest {
 			ZoneOffset.UTC);
 
 	/** Counts how often the real detection runs behind the cache. */
-	private static final class CountingDetector extends SessionModeDetector {
+	private static final class CountingDetector extends SessionModeDetectorService {
 
 		private int calls;
 
@@ -53,8 +53,8 @@ class LogoutForgetsTheCachedModeTest {
 		CountingDetector real = new CountingDetector();
 		CachedSessionModeService cached = new CachedSessionModeService(real, Duration.ofMinutes(5), CLOCK);
 		ScClient client = mock(ScClient.class);
-		SessionTerminator terminator = mock(SessionTerminator.class);
-		given(terminator.logout()).willReturn(new SessionTerminator.Outcome("logged out", 0));
+		SessionTerminatorService terminator = mock(SessionTerminatorService.class);
+		given(terminator.logout()).willReturn(new SessionTerminatorService.Outcome("logged out", 0));
 
 		cached.detect(client);
 		cached.detect(client);

@@ -7,6 +7,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import capital.scalable.agent.BaseIT;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -14,7 +16,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The P/L tool against the shipped transaction fixtures, writing to a temporary directory. */
-class PnlToolIntegrationTest extends capital.scalable.agent.BaseIT {
+class PnlToolIntegrationTest extends BaseIT {
 
 	@TempDir
 	static Path output;
@@ -36,6 +38,12 @@ class PnlToolIntegrationTest extends capital.scalable.agent.BaseIT {
 		assertThat(built.sales()).isPositive();
 		assertThat(built.currency()).isNotBlank();
 		assertThat(Path.of(built.path())).exists();
+
+		// The year split exists so a per-sale withholding display can be compared against the
+		// net total. The halves must carry their signs: a positive "loss" would silently flip
+		// that comparison rather than fail it.
+		assertThat(new java.math.BigDecimal(built.yearGrossGains())).isNotNegative();
+		assertThat(new java.math.BigDecimal(built.yearGrossLosses())).isNotPositive();
 	}
 
 	@Test

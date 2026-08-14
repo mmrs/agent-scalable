@@ -180,9 +180,9 @@ third party.
 
 Two classes, and a test that asserts the boundary in **both** directions:
 
-- `LocalAlertText` — full detail, including the share count and the amount. Drawn on
+- `LocalAlertTextService` — full detail, including the share count and the amount. Drawn on
   your own screen, never sent anywhere.
-- `AlertText` — redacted. Used for every outbound Telegram message.
+- `AlertTextService` — redacted. Used for every outbound Telegram message.
 
 Both directions matter. A later refactor that "unified" them would either leak amounts
 to the relay or hide them from the person the alert is for, and both would pass every

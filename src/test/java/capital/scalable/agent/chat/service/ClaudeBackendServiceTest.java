@@ -36,7 +36,7 @@ class ClaudeBackendServiceTest {
 		return new ChatProperties(true, "claude", "claude-haiku-4-5-20251001", redact, "html", true,
 				Duration.ofMinutes(5), Duration.ZERO, false, "target/unused.jsonl",
 				Duration.ofSeconds(30), Duration.ofMinutes(2), Duration.ofSeconds(10),
-				Duration.ofSeconds(5), "token", "4242",
+				Duration.ofSeconds(5), 0, Duration.ZERO, "token", "4242",
 				new ChatProperties.ClaudeProperties(command, extraArgs));
 	}
 

@@ -9,8 +9,9 @@ import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import capital.scalable.agent.chat.service.AlertDelivery;
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.broker.exception.BrokerException;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
+import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.portfolio.PortfolioService;
 import capital.scalable.agent.reports.service.AlertArchiveService;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
@@ -37,9 +38,11 @@ public class MonitorScheduleService {
 
 	private final PortfolioService portfolio;
 
-	private final AlertDelivery delivery;
+	private final AlertDeliveryService delivery;
 
 	private final Clock clock;
+
+	private final RateLimitBreakerService breaker;
 
 	private final MonitorHealthService health = new MonitorHealthService();
 
@@ -59,8 +62,17 @@ public class MonitorScheduleService {
 			// and nothing else, so treating it as recovery would clear the alarm every weekend while
 			// a dead session stayed dead.
 			if (outcome.ran()) {
+				this.breaker.reset();   // it read the account, so the limit has evidently cleared
 				this.health.observeSuccess().ifPresent(this.delivery::notifyOperational);
 			}
+		}
+		catch (BrokerException.RateLimited ex) {
+			// Caught ahead of the generic handler because the response differs: every other failure
+			// is worth retrying next minute, and this one is made worse by it. The cool-off was
+			// already started by whoever was refused; this reports it.
+			log.warn("Rate limited; cycles pause for {}s", this.breaker.secondsRemaining());
+			this.health.observeFailure(ex.getMessage())
+					.ifPresent(this.delivery::notifyOperational);
 		}
 		catch (StoreUnavailableException ex) {
 			// Loud, but not fatal to the schedule. Nothing was sent, so nothing is duplicated
@@ -92,7 +104,7 @@ public class MonitorScheduleService {
 	 */
 	/** Written after delivery, so a journal failure can never cost an alert. */
 	private void writeJournal(List<Announcement> announcements,
-			List<WatchBand.Move> moves,
+			List<WatchBandService.Move> moves,
 			PortfolioService.Snapshot snapshot, long missed) {
 		if (Objects.nonNull(this.journal)) {
 			this.journal.append(LocalDateTime.now(this.clock), announcements, moves,
@@ -123,13 +135,36 @@ public class MonitorScheduleService {
 			return closed;
 		}
 
-		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
+		// Before the snapshot, for the same reason the calendar check is: a cycle that will not run
+		// must not spend four broker reads discovering that — least of all while those refusals are
+		// what is being waited out.
+		//
+		// `force` is a person asking once, which is not the hammering this exists to stop.
+		if (!force && this.breaker.isOpen()) {
+			MonitorCycleService.Outcome limited = this.cycle.skipFor(
+					"rate limited; cycles resume in " + this.breaker.secondsRemaining() + "s",
+					this.clock.instant());
+			log.debug("Cycle skipped: {}", limited.reason());
+			return limited;
+		}
+
+		// Tripped here rather than in the scheduled caller, because the scheduler is not the only
+		// one who can be refused: `run_monitor_cycle` reaches this straight from an MCP host, and a
+		// refusal there left the cool-off unaware and the next tick reading again.
+		PortfolioService.Snapshot snapshot;
+		try {
+			snapshot = this.portfolio.snapshot();
+		}
+		catch (BrokerException.RateLimited ex) {
+			this.breaker.trip();
+			throw ex;   // the caller still reports it; this only records that it happened
+		}
 
 		// Collected across both callbacks and written once. The cycle announces verdicts and
 		// watchlist moves through separate consumers, and journalling from each produced two
 		// timestamped sections for a single cycle — which reads back as two events.
 		List<Announcement> announced = new ArrayList<>();
-		List<WatchBand.Move> moved = new ArrayList<>();
+		List<WatchBandService.Move> moved = new ArrayList<>();
 
 		MonitorCycleService.Outcome outcome = this.cycle.run(this.clock.instant(), snapshot.holdings(),
 				snapshot.watchlist(),

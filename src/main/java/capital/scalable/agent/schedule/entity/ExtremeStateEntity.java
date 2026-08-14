@@ -3,10 +3,10 @@ package capital.scalable.agent.schedule.entity;
 import java.math.BigDecimal;
 import java.time.Instant;
 
+import capital.scalable.agent.engine.service.ExtremeTrackerService;
+
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
-
-import capital.scalable.agent.engine.service.ExtremeTrackerService;
 
 /**
  * One instrument's running high and low, one document per instrument.

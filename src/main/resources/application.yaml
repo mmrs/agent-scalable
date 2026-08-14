@@ -97,6 +97,24 @@ agent:
     timeout: "30s"
     # How long a session-mode answer is reused before asking again.
     session-mode-ttl: "5m"
+    # Completed trading days are cached, so the P&L report stops re-paging four years of
+    # immutable history per build — 23 broker calls cold against 6 warm, and the only
+    # report whose cost grows with the account's age. Zero switches it off entirely.
+    #
+    # Not a staleness window for new trades: today is always re-read, so nothing recent
+    # hides behind it. It bounds one thing only — an OLD trade corrected or cancelled
+    # after the fact, which the day boundary alone would never notice.
+    # Completed trading days are cached, so the P&L stops re-paging four years of history
+    # per build. Zero switches it off. Bounds one thing only: an OLD trade corrected long
+    # after the fact — recent days are re-read every time, see history-refetch-days.
+    history-cache: "6h"
+    # How many days stay the broker's. A trade settles after it executes and its status
+    # decides whether the ledger counts it, so a day can still change after it ends —
+    # freezing at yesterday would seal a late settlement out of the cache.
+    #
+    # These days are re-fetched on every build, which the `fromTime` filter makes cheap:
+    # the broker returns the window rather than the agent paging back to find it.
+    history-refetch-days: 2
     # Set to a directory of recorded envelopes and no `sc` process is ever
     # created. Empty means live.
     fixtures: ""
@@ -211,6 +229,14 @@ agent:
     # before it speaks is [verdict] for holdings and [monitor.watch] for watchlist
     # names. This setting is only how OFTEN the agent looks.
     interval: "1m"
+    # Once the broker refuses for rate limiting, stop cycling for this long. Nothing
+    # spanned cycles before: RetryPolicy backs off inside a call, so a refused agent
+    # still started a fresh cycle every minute and retried each of its four reads.
+    #
+    # Being refused therefore made the agent press harder — 5299 broker calls on
+    # 13.08.2026, and the monitor down. Not the interval's window: that is how often
+    # to look when looking is allowed, this is how long to stop when it is not.
+    rate-limit-cool-off: "15m"
 
   # The inbound Telegram bridge: ask a question from a phone, get an answer.
   # The token and the chat id are credentials and live in secret/<profile>.yaml —
@@ -223,9 +249,14 @@ agent:
     # skills, CLAUDE.md rules and the block-trading hook apply to a chat answer
     # exactly as they do to an interactive one.
     backend: "claude"
-    # Opus: chat answers involve real research and real figures, and the cheaper
-    # model's failure mode here is a confident wrong answer rather than a slow one.
-    model: "claude-opus-5"
+    # Sonnet, chosen for latency after 2m answer timeouts. The reason Opus was here
+    # still stands: chat answers involve real figures, and a cheaper model's failure
+    # mode is a confident wrong answer rather than a slow one.
+    #
+    # Seen once on 13.08.2026: asked for a market brief it invented a CLAUDE.md rule
+    # forbidding them and a dashboard to open instead. The real cause was a denied
+    # tool — but the citation was fabricated, so read replies with that in mind.
+    model: "claude-sonnet-5"
     # Omit euro amounts and share counts from replies, the way alerts are
     # redacted — a reply arrives on a lock screen.
     redact: false
@@ -249,9 +280,21 @@ agent:
     token: "${TELEGRAM_BOT_TOKEN:}"
     id: "${TELEGRAM_CHAT_ID:}"
     poll-timeout: "30s"
-    answer-timeout: "2m"
+    # A portfolio question costs several broker calls at 30s each, and a P/L one
+    # pages the whole trade history; 2m killed those mid-answer. The poller takes
+    # one question at a time, so this is also how long a wedged run blocks the next.
+    answer-timeout: "5m"
     reply-timeout: "10s"
     error-backoff: "5s"
+    # Report uploads only, and only for failures that say nothing about the request
+    # — a 5xx or a rate limit. Telegram answered a 49KB file with Gateway Timeout on
+    # 13.08.2026 and the report was lost, because nothing below the model retried.
+    #
+    # Text sends are deliberately NOT retried: a 504 there may mean the message did
+    # arrive, and a duplicate alert is worse than a missing one. A duplicate report
+    # file is a nuisance, which is why the asymmetry is worth having.
+    send-retries: 2
+    send-retry-backoff: "3s"
     claude:
       command: "claude"
       # Appended to `claude -p`, in order. In headless mode a tool that is not

@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.config.SymbolResolver;
 import capital.scalable.agent.config.entity.InstrumentEntity;
 import capital.scalable.agent.config.repository.InstrumentRepository;
 
@@ -63,12 +64,24 @@ public class InstrumentTableService implements InstrumentSettings {
 
 	private volatile Instant refreshedAt = Instant.EPOCH;
 
+	/** Optional: fills the market-data symbol for a newly discovered name. Null until wired. */
+	private volatile SymbolResolver resolver;
+
 	public InstrumentTableService(InstrumentRepository instruments, Clock clock,
 			@Value("${agent.instrument-table.refresh}") Duration ttl) {
 		this.instruments = instruments;
 		this.clock = clock;
 		this.ttl = ttl;
 		refresh();
+	}
+
+	/**
+	 * Wire an ISIN-to-symbol lookup for discovery. Optional, and a method rather than a
+	 * constructor parameter, so the table keeps working with no market data configured.
+	 */
+	public void resolveSymbolsWith(SymbolResolver resolver) {
+		this.resolver = resolver;
+		log.info("Discovery resolves market-data symbols by ISIN lookup.");
 	}
 
 	/** Never null: an instrument nobody has configured still has defaults. */
@@ -90,6 +103,10 @@ public class InstrumentTableService implements InstrumentSettings {
 	 *
 	 * <p>"Covered" is membership of the ISIN set already in memory, so the common case costs one lookup
 	 * per name and no database traffic — this runs on every snapshot, once a minute.
+	 *
+	 * <p>When a {@link SymbolResolver} is wired, the new row arrives with its market-data symbol
+	 * already filled — an exact lookup by ISIN, not the name-guessing {@code discovered} refuses.
+	 * The resolution is recorded in the row's history like any other change.
 	 *
 	 * <p>A failure is logged and swallowed. Discovery is bookkeeping; letting it propagate would cost
 	 * the snapshot its verdicts, and a monitor that stops judging positions because it could not write
@@ -114,22 +131,103 @@ public class InstrumentTableService implements InstrumentSettings {
 		}
 
 		try {
-			List<String> recorded = new ArrayList<>();
+			List<String> resolved = new ArrayList<>();
+			List<String> unresolved = new ArrayList<>();
 			for (String isin : unknown) {
-				if (this.instruments.insertIfAbsent(InstrumentEntity.discovered(isin))) {
-					recorded.add(isin);
+				InstrumentEntity row = InstrumentEntity.discovered(isin);
+				String symbol = resolve(isin);
+				if (Objects.nonNull(symbol)) {
+					row = row.with(List.of(new InstrumentEntity.Change(Instant.now(this.clock),
+							"discovery", "resolved by market-data ISIN lookup",
+							InstrumentEntity.Field.FINANCE_SYMBOL.key(), null, symbol)));
+				}
+				if (!this.instruments.insertIfAbsent(row)) {
+					continue;
+				}
+				if (Objects.nonNull(symbol)) {
+					resolved.add(isin + " as " + symbol);
+				}
+				else {
+					unresolved.add(isin);
 				}
 			}
-			if (!recorded.isEmpty()) {
+			if (!resolved.isEmpty()) {
+				log.info("Instruments on the account recorded with a symbol from the ISIN "
+						+ "lookup: {}", resolved);
+			}
+			if (!unresolved.isEmpty()) {
 				// Said out loud: these are names on the account with no market-data symbol, so
 				// earnings and news skip them until one is set.
 				log.info("Instruments on the account with no table entry, recorded with no "
-						+ "market-data symbol: {}", recorded);
+						+ "market-data symbol: {}", unresolved);
+			}
+			if (!resolved.isEmpty() || !unresolved.isEmpty()) {
 				refresh();
 			}
 		}
 		catch (RuntimeException ex) {
 			log.warn("could not record newly seen instruments {}: {}", unknown, ex.toString());
+		}
+	}
+
+	/**
+	 * Resolve stored rows that have no market-data symbol, once.
+	 *
+	 * <p>Exists for names discovered before a resolver was wired, which the discovery path will
+	 * never revisit — its trigger is "never seen", and these have been seen. A name the provider
+	 * cannot resolve stays unmapped and is only retried on the next start.
+	 *
+	 * <p>Callers run this off the startup path: lookups are paced and the provider may be slow,
+	 * and boot must not wait on either.
+	 */
+	public void backfillSymbols() {
+		if (Objects.isNull(this.resolver)) {
+			return;
+		}
+		try {
+			int filled = 0;
+			for (InstrumentEntity row : this.instruments.all()) {
+				if (StringUtils.hasText(row.financeSymbol())) {
+					continue;
+				}
+				String symbol = resolve(row.isin());
+				if (Objects.isNull(symbol)) {
+					continue;
+				}
+				this.instruments.apply(row.isin(), List.of(new InstrumentEntity.Change(
+						Instant.now(this.clock), "discovery", "resolved by market-data ISIN lookup",
+						InstrumentEntity.Field.FINANCE_SYMBOL.key(), null, symbol)),
+						row.version());
+				filled++;
+			}
+			if (filled > 0) {
+				log.info("Filled the market-data symbol of {} instrument(s) from the ISIN lookup.",
+						filled);
+				refresh();
+			}
+		}
+		catch (RuntimeException ex) {
+			log.warn("symbol backfill stopped early: {}", ex.toString());
+		}
+	}
+
+	/**
+	 * Null when no resolver is wired, the lookup knows nothing, or it fails. A failure costs the
+	 * row its symbol, never the row: discovery is bookkeeping, and each name is tried only on the
+	 * cycle that first sees it, so a lookup outage is not retried forever.
+	 */
+	private String resolve(String isin) {
+		SymbolResolver lookup = this.resolver;
+		if (Objects.isNull(lookup)) {
+			return null;
+		}
+		try {
+			return lookup.resolve(isin).filter(StringUtils::hasText).orElse(null);
+		}
+		catch (RuntimeException ex) {
+			log.warn("symbol lookup for {} failed, recording it without one: {}", isin,
+					ex.toString());
+			return null;
 		}
 	}
 

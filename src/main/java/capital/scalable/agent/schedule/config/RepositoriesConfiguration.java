@@ -1,9 +1,16 @@
 package capital.scalable.agent.schedule.config;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 
+import capital.scalable.agent.broker.repository.InMemoryTradeHistoryRepository;
+import capital.scalable.agent.broker.repository.MongoTradeHistoryRepository;
+import capital.scalable.agent.broker.repository.TradeHistoryDocumentRepository;
+import capital.scalable.agent.broker.repository.TradeHistoryRepository;
+import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.config.FixtureRun;
 import capital.scalable.agent.schedule.repository.AlertStateDocumentRepository;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
@@ -18,6 +25,7 @@ import capital.scalable.agent.schedule.repository.MongoAlertStateRepository;
 import capital.scalable.agent.schedule.repository.MongoCycleStateRepository;
 import capital.scalable.agent.schedule.repository.MongoExtremeStateRepository;
 
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -68,6 +76,54 @@ public class RepositoriesConfiguration {
 		CycleStateDocumentRepository stored = documents.getIfAvailable();
 		return stored == null ? new InMemoryCycleStateRepository()
 				: new MongoCycleStateRepository(stored);
+	}
+
+	/**
+	 * Where completed trading days are kept.
+	 *
+	 * <p>Fixture runs get the in-memory one for the reason the others do — a fixture is one recorded
+	 * envelope per command, and a ledger built from fixture trades must never outlive the run.
+	 */
+	@Bean
+	TradeHistoryRepository tradeHistoryRepository(
+			ObjectProvider<TradeHistoryDocumentRepository> documents,
+			@Value("${agent.broker.fixtures:}") String fixtures) {
+		if (FixtureRun.isFixtureRun(fixtures)) {
+			return new InMemoryTradeHistoryRepository();
+		}
+		TradeHistoryDocumentRepository stored = documents.getIfAvailable();
+		if (Objects.isNull(stored)) {
+			// Worth saying: without it every P&L report pages the whole history again, which is
+			// the cost this cache exists to remove.
+			log.warn("No database configured — trade history is cached in memory only, so every "
+					+ "restart re-pages the full history.");
+			return new InMemoryTradeHistoryRepository();
+		}
+		log.info("Trade history is cached in MongoDB.");
+		return new MongoTradeHistoryRepository(stored);
+	}
+
+	/**
+	 * Switches the trade cache on, once both halves exist.
+	 *
+	 * <p>Wired here rather than injected into the normaliser, so that class keeps a no-argument
+	 * constructor and its normalising tests stay free of a repository they do not exercise.
+	 */
+	@Bean
+	InitializingBean enableTradeHistoryCache(TradeNormaliserService normaliser,
+			TradeHistoryRepository history, Clock clock,
+			@Value("${agent.broker.history-cache}") Duration maxAge,
+			@Value("${agent.broker.history-refetch-days}") int refetchDays) {
+		return () -> {
+			// Zero is off outright, not "expire immediately" — a cache that rebuilt on every read
+			// would cost the full paging it exists to avoid, plus the writes.
+			if (maxAge.isZero() || maxAge.isNegative()) {
+				log.info("Trade history caching is off; the full history is paged per report.");
+				return;
+			}
+			log.info("Trade history is cached; today and the {} day(s) before it stay live.", refetchDays);
+			normaliser.cacheHistoryWith(history, maxAge, refetchDays, clock);
+		};
 	}
 
 	@Bean

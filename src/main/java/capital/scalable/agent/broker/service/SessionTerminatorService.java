@@ -32,7 +32,7 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-public class SessionTerminator {
+public class SessionTerminatorService {
 
 	private final String executable;
 
@@ -42,7 +42,7 @@ public class SessionTerminator {
 
 	// Written out rather than generated: Lombok cannot put @Value on a parameter it creates, and
 	// these two come from configuration.
-	public SessionTerminator(@Value("${agent.broker.executable:sc}") String executable,
+	public SessionTerminatorService(@Value("${agent.broker.executable:sc}") String executable,
 			@Value("${agent.broker.timeout:30s}") Duration timeout, UsageRecorder usage) {
 		this.executable = executable;
 		this.timeout = timeout;

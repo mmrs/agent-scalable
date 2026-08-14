@@ -21,7 +21,7 @@ import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.engine.service.RealertGateService;
 import capital.scalable.agent.engine.service.StatePrunerService;
 import capital.scalable.agent.engine.service.VerdictEngine;
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.schedule.service.AlertJournalService;
 import capital.scalable.agent.schedule.repository.CycleStateRepository;
 import capital.scalable.agent.schedule.repository.InMemoryAlertStateRepository;
@@ -46,7 +46,7 @@ class MonitoringCoverageServiceTest {
 					new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 					new BigDecimal("0.7"), new BigDecimal("0.5"),
 					new BigDecimal("1.5"), new BigDecimal("3.0")),
-			new AgentProperties.MonitorProperties(Duration.ofMinutes(1)),
+			new AgentProperties.MonitorProperties(Duration.ofMinutes(1), Duration.ofMinutes(15)),
 			new AgentProperties.MarketHoursProperties("Europe/Berlin",
 					LocalTime.of(7, 30), LocalTime.of(23, 0),
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
@@ -131,7 +131,7 @@ class MonitoringCoverageServiceTest {
 		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES),
 				new VerdictEngine(),
 				new RealertGateService(),
-				new WatchBand(),
+				new WatchBandService(),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
 				new AlertJournalService(

@@ -15,7 +15,7 @@ import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.config.AlertKind;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
-import capital.scalable.agent.engine.service.WatchBand;
+import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.platform.DesktopNotifier;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.schedule.model.Announcement;
@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 /**
  * Where authorisation, redaction and the persist-first ordering have to compose.
  */
-class AlertDeliveryTest {
+class AlertDeliveryServiceTest {
 
 	/** Wraps verdicts as they arrive from a cycle, with no prior reading and no extreme. */
 	private static List<Announcement> announce(
@@ -35,7 +35,6 @@ class AlertDeliveryTest {
 		return Arrays.stream(verdicts)
 				.map(Announcement::of).toList();
 	}
-
 
 	private static final String MINE = "123456789";
 
@@ -75,8 +74,8 @@ class AlertDeliveryTest {
 				Verdict.Toward.PAST_SELL_LEVEL, null);
 	}
 
-	private static AlertDelivery delivery(RecordingTelegram telegram, String chatId) {
-		return new AlertDelivery(telegram, new ChatAuthorisation(MINE), new AlertText(),
+	private static AlertDeliveryService delivery(RecordingTelegram telegram, String chatId) {
+		return new AlertDeliveryService(telegram, new ChatAuthorisationService(MINE), new AlertTextService(),
 				chatId, "EUR", silentNotifier());
 	}
 
@@ -98,7 +97,7 @@ class AlertDeliveryTest {
 	void sendsToConfiguredChat() {
 		RecordingTelegram telegram = new RecordingTelegram(false);
 
-		AlertDelivery.Result result = delivery(telegram, MINE).deliver(announce(verdict()));
+		AlertDeliveryService.Result result = delivery(telegram, MINE).deliver(announce(verdict()));
 
 		assertThat(result.sent()).isEqualTo(1);
 		assertThat(telegram.sent).singleElement().satisfies(entry ->
@@ -111,7 +110,7 @@ class AlertDeliveryTest {
 		// A leaked token must not be able to redirect alerts somewhere else.
 		RecordingTelegram telegram = new RecordingTelegram(false);
 
-		AlertDelivery.Result result = delivery(telegram, "999").deliver(announce(verdict()));
+		AlertDeliveryService.Result result = delivery(telegram, "999").deliver(announce(verdict()));
 
 		assertThat(result.sent()).isZero();
 		assertThat(telegram.sent).isEmpty();
@@ -126,7 +125,7 @@ class AlertDeliveryTest {
 		// what the alarm exists to distinguish from.
 		RecordingTelegram telegram = new RecordingTelegram(false);
 
-		AlertDelivery.Result result =
+		AlertDeliveryService.Result result =
 				delivery(telegram, MINE).notifyOperational("MONITOR DOWN — cycles are failing");
 
 		assertThat(result.sent()).isEqualTo(1);
@@ -141,7 +140,7 @@ class AlertDeliveryTest {
 		// reaches an unauthorised chat.
 		RecordingTelegram telegram = new RecordingTelegram(false);
 
-		AlertDelivery.Result result =
+		AlertDeliveryService.Result result =
 				delivery(telegram, "999999999").notifyOperational("MONITOR DOWN");
 
 		assertThat(result.sent()).isZero();
@@ -164,11 +163,11 @@ class AlertDeliveryTest {
 		// This runs inside the scheduled cycle's catch block. Throwing here would replace the
 		// error being reported with a second one, and a scheduled task that throws is never
 		// rescheduled — the alarm would end monitoring instead of announcing it.
-		AlertDelivery delivery = delivery(new RecordingTelegram(true), MINE);
+		AlertDeliveryService delivery = delivery(new RecordingTelegram(true), MINE);
 
-		AlertDelivery.Result result = delivery.notifyOperational("MONITOR DOWN");
+		AlertDeliveryService.Result result = delivery.notifyOperational("MONITOR DOWN");
 
-        assertThat(result.failed()).isEqualTo(1);
+		assertThat(result.failed()).isEqualTo(1);
 		assertThat(result.sent()).isZero();
 	}
 
@@ -190,7 +189,7 @@ class AlertDeliveryTest {
 		// The alert state is already committed by this point; failing the cycle here would
 		// achieve nothing except making the next run look overdue.
 		RecordingTelegram telegram = new RecordingTelegram(true);
-		AlertDelivery delivery = delivery(telegram, MINE);
+		AlertDeliveryService delivery = delivery(telegram, MINE);
 
 		assertThatCode(() -> delivery.deliver(announce(verdict()))).doesNotThrowAnyException();
 		assertThat(delivery.deliver(announce(verdict())).failed()).isEqualTo(1);
@@ -201,7 +200,7 @@ class AlertDeliveryTest {
 	void oneFailureDoesNotStopTheBatch() {
 		RecordingTelegram telegram = new RecordingTelegram(false);
 
-		AlertDelivery.Result result =
+		AlertDeliveryService.Result result =
 				delivery(telegram, MINE).deliver(announce(verdict(), verdict(), verdict()));
 
 		assertThat(result.sent()).isEqualTo(3);
@@ -253,7 +252,7 @@ class AlertDeliveryTest {
 		// indistinguishable on a phone from a holding that actually crossed its line.
 		RecordingTelegram telegram = new RecordingTelegram(false);
 
-		AlertDelivery.Result result = delivery(telegram, MINE)
+		AlertDeliveryService.Result result = delivery(telegram, MINE)
 				.deliverSample(verdict(), new BigDecimal("7.5"), true, false);
 
 		assertThat(result.sent()).isEqualTo(1);
@@ -293,8 +292,8 @@ class AlertDeliveryTest {
 		// dropped it: a dev fixture run with the real secrets file present pushed fixture SELLs
 		// to the real phone. State was already redirected in fixture mode; delivery was not.
 		RecordingTelegram telegram = new RecordingTelegram(false);
-		AlertDelivery offline = new AlertDelivery(telegram, new ChatAuthorisation(MINE),
-				new AlertText(), MINE, "EUR", silentNotifier(), true);
+		AlertDeliveryService offline = new AlertDeliveryService(telegram, new ChatAuthorisationService(MINE),
+				new AlertTextService(), MINE, "EUR", silentNotifier(), true);
 
 		offline.deliver(announce(verdict()));
 		offline.deliverSample(verdict(), null, false, false);
@@ -325,11 +324,11 @@ class AlertDeliveryTest {
 			}
 		}
 
-		private AlertDelivery routed(RecordingTelegram telegram, RecordingNotifier desktop,
+		private AlertDeliveryService routed(RecordingTelegram telegram, RecordingNotifier desktop,
 				Set<AlertKind> desktopKinds, Set<AlertKind> telegramKinds) {
-			return new AlertDelivery(telegram, new ChatAuthorisation(MINE), new AlertText(),
+			return new AlertDeliveryService(telegram, new ChatAuthorisationService(MINE), new AlertTextService(),
 					MINE, "EUR", desktop, false,
-					new AlertDelivery.Routing(desktopKinds, telegramKinds));
+					new AlertDeliveryService.Routing(desktopKinds, telegramKinds));
 		}
 
 		@Test
@@ -351,7 +350,7 @@ class AlertDeliveryTest {
 			RecordingTelegram telegram = new RecordingTelegram(false);
 			RecordingNotifier desktop = new RecordingNotifier();
 
-			AlertDelivery.Result result = routed(telegram, desktop,
+			AlertDeliveryService.Result result = routed(telegram, desktop,
 					Set.of(AlertKind.SELL, AlertKind.BUY), Set.of(AlertKind.BUY))
 					.deliver(announce(verdict()));
 
@@ -365,7 +364,7 @@ class AlertDeliveryTest {
 		void watchMovesAreRouted() {
 			RecordingTelegram telegram = new RecordingTelegram(false);
 			RecordingNotifier desktop = new RecordingNotifier();
-			var move = new WatchBand.Move("US1", "Apple", "AAPL",
+			var move = new WatchBandService.Move("US1", "Apple", "AAPL",
 					new BigDecimal("110"), new BigDecimal("100"), new BigDecimal("10"),
 					new BigDecimal("5"), "EUR");
 
@@ -381,7 +380,7 @@ class AlertDeliveryTest {
 		void earningsAreRouted() {
 			RecordingTelegram telegram = new RecordingTelegram(false);
 			RecordingNotifier desktop = new RecordingNotifier();
-			AlertDelivery delivery = routed(telegram, desktop,
+			AlertDeliveryService delivery = routed(telegram, desktop,
 					Set.of(AlertKind.EARNINGS), Set.of(AlertKind.SELL));
 
 			delivery.deliverEarnings(List.of(
@@ -400,7 +399,7 @@ class AlertDeliveryTest {
 			RecordingTelegram telegram = new RecordingTelegram(false);
 			RecordingNotifier desktop = new RecordingNotifier();
 
-			AlertDelivery.Result result = routed(telegram, desktop, Set.of(), Set.of())
+			AlertDeliveryService.Result result = routed(telegram, desktop, Set.of(), Set.of())
 					.deliverSample(verdict(), null, false, false);
 
 			assertThat(result.sent()).as("a sample was asked for; empty kinds must not mute it")

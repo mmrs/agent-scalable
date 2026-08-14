@@ -29,6 +29,7 @@ class AgentPropertiesTest {
 			"agent.verdict.buy-realert-up-pct=1.5",
 			"agent.verdict.buy-realert-down-pct=3.0",
 			"agent.monitor.interval=1m",
+			"agent.monitor.rate-limit-cool-off=15m",
 			"agent.usage.retention=90d",
 			"agent.reports.max-news-per-instrument=2",
 			"agent.reports.watchlist-day-change=false",
