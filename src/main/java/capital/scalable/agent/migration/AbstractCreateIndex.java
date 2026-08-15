@@ -1,4 +1,4 @@
-package capital.scalable.agent.migrations;
+package capital.scalable.agent.migration;
 
 import io.mongock.api.annotations.Execution;
 import io.mongock.api.annotations.RollbackExecution;

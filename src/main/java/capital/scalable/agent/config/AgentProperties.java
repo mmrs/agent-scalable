@@ -143,9 +143,9 @@ public record AgentProperties(
 	/**
 	 * Where reports are written, and under what name.
 	 *
-	 * <p>The filename patterns are {@code DateTimeFormatter} patterns generated from the strftime forms
-	 * in {@code agent.toml}. Literal text in them is quoted, since an unquoted letter is a field:
-	 * {@code Portfolio Brief.html} would otherwise be parsed as pattern characters.
+	 * <p>The filename patterns are {@code DateTimeFormatter} patterns, translated once from the
+	 * retired system's strftime forms. Literal text in them is quoted, since an unquoted letter is
+	 * a field: {@code Portfolio Brief.html} would otherwise be parsed as pattern characters.
 	 */
 	public record ReportProperties(
 

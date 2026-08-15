@@ -10,7 +10,7 @@ src/main/java/capital/scalable/agent/
   mcp/        the eighteen tools and one prompt a host can call
   reports/    the three rendered documents and the archive they live in
   schedule/   the in-process monitor, market hours, coverage, health
-  migrations/ Mongock M00N change units applying entity-declared indexes
+  migration/  Mongock M00N change units applying entity-declared indexes
   security/   bearer token, loopback guard, prod database guard
   config/     every tunable, bound and validated in one place
   platform/   what differs per operating system, behind one seam
@@ -28,7 +28,7 @@ their `@Indexed`/`@CompoundIndex` declarations (`usage/entity/UsageEventEntity` 
 first), and `repository/` for their persistence — interfaces plus the Mongo and
 in-memory implementations, with the fixture-never-persists gate shared through
 `config/FixtureRun` so the safety rule cannot drift between domains. The root-level
-`migrations` package follows one strategy: `@EnableMongock`, a
+`migration` package follows one strategy: `@EnableMongock`, a
 `ConnectionDriver` from `MongockConfig`, an explicit client from `MongoConfig`, and
 `M00N` change units extending `AbstractCreateIndex<T>`, which applies the indexes an
 entity declares. There is no `dto` layer: records serve the purpose, and inventing
@@ -143,7 +143,7 @@ excluded them would read as complete.
 ### One seam per platform difference
 
 `Platform` and `SupervisorDescriptor` are where "what operating system is this" lives. A
-launchd agent, a systemd unit and a Windows service definition come out of one class, with
+launchd agent and a systemd unit come out of one class, with
 each one's escaping applied — XML entities for the plist, doubled `%` for systemd, because a
 directory named `R&D` is legal on a filesystem and fatal in an unescaped plist.
 

@@ -78,7 +78,7 @@ public class ConfigWriteGuard {
 
 	private static ProtectedSettingException refusal(String path) {
 		return new ProtectedSettingException(("'%s' governs what this agent is allowed to do, so "
-				+ "it is deliberately outside this path. Edit it by hand in config/agent.toml if "
+				+ "it is deliberately outside this path. Edit it by hand in application.yaml if "
 				+ "you mean to change it. Nothing was changed.").formatted(path));
 	}
 }

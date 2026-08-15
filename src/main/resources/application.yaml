@@ -41,7 +41,7 @@ spring:
 # Disabled wherever there is no database to migrate — the test profile does exactly
 # that, which also keeps fixture runs from writing a changelog anywhere.
 mongock:
-  migration-scan-package: capital.scalable.agent.migrations
+  migration-scan-package: capital.scalable.agent.migration
   transactional: false
   # Runs during bean initialisation rather than after the context is up. The default
   # ApplicationRunner fires once refresh() has returned, which is too late for two
@@ -97,16 +97,11 @@ agent:
     timeout: "30s"
     # How long a session-mode answer is reused before asking again.
     session-mode-ttl: "5m"
-    # Completed trading days are cached, so the P&L report stops re-paging four years of
-    # immutable history per build — 23 broker calls cold against 6 warm, and the only
-    # report whose cost grows with the account's age. Zero switches it off entirely.
-    #
-    # Not a staleness window for new trades: today is always re-read, so nothing recent
-    # hides behind it. It bounds one thing only — an OLD trade corrected or cancelled
-    # after the fact, which the day boundary alone would never notice.
     # Completed trading days are cached, so the P&L stops re-paging four years of history
-    # per build. Zero switches it off. Bounds one thing only: an OLD trade corrected long
-    # after the fact — recent days are re-read every time, see history-refetch-days.
+    # per build — 23 broker calls cold against 6 warm. Zero switches it off entirely.
+    #
+    # Bounds one thing only: an OLD trade corrected long after the fact. Recent days are
+    # re-read every time regardless — see history-refetch-days.
     history-cache: "6h"
     # How many days stay the broker's. A trade settles after it executes and its status
     # decides whether the ledger counts it, so a day can still change after it ends —
@@ -281,9 +276,11 @@ agent:
     id: "${TELEGRAM_CHAT_ID:}"
     poll-timeout: "30s"
     # A portfolio question costs several broker calls at 30s each, and a P/L one
-    # pages the whole trade history; 2m killed those mid-answer. The poller takes
-    # one question at a time, so this is also how long a wedged run blocks the next.
-    answer-timeout: "5m"
+    # pages the whole trade history; 2m killed those mid-answer. A market-brief
+    # rebuild researches the web before rendering and outlived 5m on 14.08.2026.
+    # The poller takes one question at a time, so this is also how long a wedged
+    # run blocks the next.
+    answer-timeout: "10m"
     reply-timeout: "10s"
     error-backoff: "5s"
     # Report uploads only, and only for failures that say nothing about the request

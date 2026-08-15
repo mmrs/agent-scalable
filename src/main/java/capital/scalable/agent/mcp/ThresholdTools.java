@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
  * works with no session, no network and no database. That makes it the natural probe for whether
  * the MCP transport itself is healthy.
  *
- * <p>Every figure returned here comes from {@code config/agent.toml}. Nothing is computed, and
+ * <p>Every figure returned here comes from {@code application.yaml}. Nothing is computed, and
  * nothing is defaulted — an absent threshold fails startup long before this is reachable.
  */
 @Service

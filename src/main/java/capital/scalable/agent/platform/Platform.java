@@ -10,14 +10,17 @@ import java.util.Locale;
  * how a process is kept running, and how a desktop notification is raised.
  *
  * <p>Detection is separate from behaviour on purpose, so a descriptor for another platform can be
- * generated from this one — a Windows service file is worth producing on a Mac.
+ * generated from this one — a systemd unit is worth producing on a Mac.
+ *
+ * <p>The server runs on macOS and Linux only. Windows is deliberately not a constant here: a
+ * Windows host lands in {@link #UNKNOWN}, where both seams degrade to no-ops rather than to a
+ * supervisor file nobody installs.
  */
 public enum Platform {
 
 	MACOS("launchd"),
 	LINUX("systemd"),
-	WINDOWS("windows-service"),
-	/** Something else. Everything portable still works; the two seams degrade to no-ops. */
+	/** Something else, Windows included. Everything portable still works; the two seams no-op. */
 	UNKNOWN("none");
 
 	private final String supervisor;
@@ -41,11 +44,6 @@ public enum Platform {
 		if (name.contains("mac") || name.contains("darwin")) {
 			return MACOS;
 		}
-		if (name.contains("win")) {
-			return WINDOWS;
-		}
-		// Checked after Windows: "windows" contains no "nux", but ordering this way keeps the
-		// intent obvious rather than relying on that.
 		if (name.contains("nux") || name.contains("nix") || name.contains("aix")) {
 			return LINUX;
 		}

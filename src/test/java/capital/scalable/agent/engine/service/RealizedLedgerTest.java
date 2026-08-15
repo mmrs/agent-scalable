@@ -136,9 +136,9 @@ class RealizedLedgerTest {
 	class Figures {
 
 		@Test
-		@DisplayName("fees are inside the amounts on both sides")
-		void feesIncluded() {
-			// Paid 105 for 10 shares (100 plus 5 fee), received 195 (200 less 5).
+		@DisplayName("the broker's amounts are used exactly as given")
+		void amountsAreUsedAsGiven() {
+			// Gross of fees on both sides: 105 paid for 10 shares, 195 received for the same 10.
 			Report report = compute(buy("2026-01-01", "10", "105"), sell("2026-02-01", "10", "195"));
 			assertThat(report.sales().get(0).gain()).isEqualByComparingTo("90");
 		}

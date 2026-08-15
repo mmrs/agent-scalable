@@ -207,10 +207,37 @@ The suite runs with no broker and no database:
 ./mvnw test
 ```
 
-On Windows, twelve tests fail for environmental reasons and always have:
-`ScClientLivePathTest` and `ClaudeBackendServiceTest` need POSIX file permissions and `/bin/sh`,
-`SessionTerminatorProcessTest` needs `/bin/echo`, and `ReportArchiveFixtureRootTest` asserts
-POSIX absolute-path semantics. They are not regressions.
+The suite assumes a POSIX host, like the server itself — macOS and Linux are the platforms
+(`docs/limitations.md`); on Windows, run it under WSL.
+
+## 10. A fact is stated in several places; change them together
+
+A claim about behaviour is never in one file. Whether `amount` includes fees is answered in the
+record's Javadoc, in the ledger that consumes it, in the MCP tool description the user reads, and
+in the name of the test that pins it. Implementation work touches one of those and leaves the rest
+saying the old thing.
+
+So before writing a claim, search for it; before correcting one, search again and fix every copy.
+A correction applied to one site out of four leaves three that now disagree, and the next reader
+believes whichever they open first. The site that prompted the change is rarely the only one.
+
+This is not hypothetical. `RealizedLedger` states that `amount` is gross of fees and records that
+the class "once claimed the opposite, and that claim reached a user as fact before the feed
+disproved it" — yet that correction landed there and nowhere else. `Trade.pricePerShare` still
+said fees were inside the amount, and a test was still named `feesIncluded`, until the cleanup of
+15.08.2026 found both.
+
+Where a claim is load-bearing, pin it rather than trusting the next sweep. §8 does this for
+thresholds and §6 for paragraph length; a claim the user can act on earns the same treatment, so
+the second copy fails the build the day it appears.
+
+## 11. Commit messages are short, and carry no AI signature
+
+One short imperative line — "Give the dev profile its own port" is the house length.
+If the line wants a second clause, the commit probably wants a second commit.
+
+No `Co-Authored-By: Claude`, no "Generated with" footer, no robot emoji. The history
+reads as one author's; what wrote a change is visible in the diff review, not the log.
 
 ---
 

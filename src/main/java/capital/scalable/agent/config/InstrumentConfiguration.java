@@ -11,7 +11,7 @@ import capital.scalable.agent.config.repository.InstrumentDocumentRepository;
 import capital.scalable.agent.config.repository.InstrumentRepository;
 import capital.scalable.agent.config.repository.MongoInstrumentRepository;
 import capital.scalable.agent.config.service.InstrumentTableService;
-import capital.scalable.agent.migrations.M002SeedInstruments;
+import capital.scalable.agent.migration.M002SeedInstruments;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;

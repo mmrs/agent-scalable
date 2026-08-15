@@ -31,7 +31,7 @@ class SupervisorDescriptorTest {
 	}
 
 	@ParameterizedTest
-	@EnumSource(value = Platform.class, names = { "MACOS", "LINUX", "WINDOWS" })
+	@EnumSource(value = Platform.class, names = { "MACOS", "LINUX" })
 	@DisplayName("every real descriptor sets an explicit absolute PATH")
 	void pathIsAlwaysExplicit(Platform platform) {
 		// The Python system's hard-won lesson: a supervisor never sees a login shell's PATH, so
@@ -43,7 +43,7 @@ class SupervisorDescriptorTest {
 	}
 
 	@ParameterizedTest
-	@EnumSource(value = Platform.class, names = { "MACOS", "LINUX", "WINDOWS" })
+	@EnumSource(value = Platform.class, names = { "MACOS", "LINUX" })
 	@DisplayName("every real descriptor restarts the process")
 	void restartsOnFailure(Platform platform) {
 		String rendered = this.descriptor.render(platform, DEFINITION).toLowerCase();
@@ -54,7 +54,7 @@ class SupervisorDescriptorTest {
 	}
 
 	@ParameterizedTest
-	@EnumSource(value = Platform.class, names = { "MACOS", "LINUX", "WINDOWS" })
+	@EnumSource(value = Platform.class, names = { "MACOS", "LINUX" })
 	@DisplayName("no descriptor schedules anything — the application owns all timing")
 	void noSchedulingInDescriptors(Platform platform) {
 		// A cron expression or timer here would be a second, divergent copy of the monitor's
@@ -97,16 +97,25 @@ class SupervisorDescriptorTest {
 	void detectionIsCorrect() {
 		assertThat(Platform.of("Mac OS X")).isEqualTo(Platform.MACOS);
 		assertThat(Platform.of("Linux")).isEqualTo(Platform.LINUX);
-		assertThat(Platform.of("Windows 11")).isEqualTo(Platform.WINDOWS);
 		assertThat(Platform.of("SunOS")).isEqualTo(Platform.UNKNOWN);
+	}
+
+	@Test
+	@DisplayName("an unsupported host degrades to UNKNOWN rather than to a broken supervisor")
+	void windowsIsUnknown() {
+		// The server runs on macOS and Linux only. Windows used to be its own constant with a
+		// service renderer; it is UNKNOWN now, which is the honest answer — the descriptor tells
+		// the reader how to start it by hand instead of writing a file nobody installs.
+		assertThat(Platform.of("Windows 11")).isEqualTo(Platform.UNKNOWN);
+		assertThat(this.descriptor.render(Platform.of("Windows 11"), DEFINITION))
+				.contains("Start it yourself");
 	}
 
 	@Test
 	@DisplayName("a descriptor for another platform can be produced from this one")
 	void crossPlatformGeneration() {
-		// Generating a Windows service file on a Mac is the point of separating detection from
-		// rendering.
-		assertThat(this.descriptor.render(Platform.WINDOWS, DEFINITION)).contains("<service>");
+		// Generating a systemd unit on a Mac is the point of separating detection from rendering.
 		assertThat(this.descriptor.render(Platform.LINUX, DEFINITION)).contains("[Service]");
+		assertThat(this.descriptor.render(Platform.MACOS, DEFINITION)).contains("<plist");
 	}
 }

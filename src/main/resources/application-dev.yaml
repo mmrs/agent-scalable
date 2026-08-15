@@ -1,10 +1,9 @@
 # Development profile — the default when no profile is named.
 #
-# Carries one variable, and it is the one that is not a credential: a localhost URI
-# has no password. Everything that is a credential — the MCP bearer token, the bot
-# token, the chat id, the market API key — lives in secret/dev.yaml, the
-# same as prod. The only difference between the two profiles is which database the
-# non-secret variable points at.
+# Carries the two settings that are not credentials: a localhost URI, which has no
+# password, and the port. Everything that is a credential — the MCP bearer token,
+# the bot token, the chat id, the market API key — lives in secret/dev.yaml, the
+# same as prod.
 spring:
   config:
     # One candidate. There were two — this path and a `../secret/` fallback — from
@@ -20,3 +19,11 @@ spring:
 # refuses this value under the prod profile, so the two cannot be swapped by
 # accident.
 MONGO_URI: "mongodb://localhost:27017/agent-scalable"
+
+# A different port from prod's 8721, so a development run and the real server can
+# be up at the same time without one failing to bind — and so an MCP client
+# pointed at 8721 keeps reaching the real one rather than silently attaching to
+# whichever happened to start first. The address is still loopback-only:
+# LoopbackOnlyGuard refuses to start on anything else, whatever the port.
+server:
+  port: 8080

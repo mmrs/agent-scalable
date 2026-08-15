@@ -40,8 +40,8 @@ class SkillsCanReadWhatTheyAreToldToTest {
 	private static final Path SKILLS = Path.of(".claude", "skills");
 
 	/**
-	 * The skills that call the server. The {@code openspec-*} skills alongside them name no tool of
-	 * ours, and their own snake_case vocabulary would read as missing fields to the sweep below.
+	 * The skills that call the server — named rather than globbed, so a future skill that names no
+	 * tool of ours (the retired {@code openspec-*} set did not) never reads as missing fields.
 	 */
 	private static final List<String> PORTFOLIO_SKILLS =
 			List.of("instruct", "market-report", "portfolio", "portfolio-report", "research");

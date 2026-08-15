@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class ReportArchiveServiceTest {
 
-	/** Exactly what tools/generate_agent_yaml.py produces from config/agent.toml. */
+	/** The shipped patterns from application.yaml, quoting rules included, not simplified stand-ins. */
 	private static final String PORTFOLIO = "yyyyMMdd' - Portfolio Brief.html'";
 
 	private static final String PNL = "yyyyMMdd' - Realized P&L.html'";

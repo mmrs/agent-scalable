@@ -245,11 +245,19 @@ broker:
   executable: "sc"
   timeout: "30s"
   session-mode-ttl: "5m"
+  history-cache: "6h"
+  history-refetch-days: 2
   fixtures: ""
 ```
 
 `fixtures` set to a directory means **no `sc` process is ever created**. That is the
 offline mode.
+
+`history-cache` and `history-refetch-days` bound the trade-history cache the P&L is
+built from: completed trading days are cached, the last `history-refetch-days` calendar
+days are re-read from the broker on every build (a same-day amount can be restated at
+settlement), and the whole cache is rebuilt once its oldest row passes `history-cache` —
+so a correction to an old trade is picked up within that window. Zero disables caching.
 
 ```yaml
 market:

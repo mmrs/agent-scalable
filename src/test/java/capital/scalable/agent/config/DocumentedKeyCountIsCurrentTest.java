@@ -35,12 +35,9 @@ class DocumentedKeyCountIsCurrentTest {
 	};
 
 	/**
-	 * Counted separately from the rest, because the two numbers mean different things.
-	 *
-	 * <p>The agent count is what the generator has to reproduce from {@code agent.toml}, so it is
-	 * the one the chain of comparisons is about. Chat keys have no TOML twin the server binds —
-	 * they were CLI-side settings before — so folding them into that number would make a claim
-	 * about generator coverage that the generator has nothing to do with.
+	 * Counted separately from the rest, because the doc states two numbers with different
+	 * ancestries: the agent keys were ported from the retired system's config, while the chat
+	 * keys never existed there — folding them together would blur what each count vouches for.
 	 */
 	private static final Path CHAT_SOURCE =
 			Path.of("src/main/java/capital/scalable/agent/config/ChatProperties.java");

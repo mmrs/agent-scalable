@@ -164,7 +164,8 @@ credential from the OS keyring — so a container has neither, and a second mach
 approval emailed to Scalable. Task 1.1 verified `sc` can reach the keychain from a **LaunchAgent**
 (not a LaunchDaemon, which runs outside the user session).
 
-`SupervisorDescriptor` generates launchd, systemd and Windows service definitions from one
-definition. Each sets an explicit absolute `PATH`, because a supervisor never sees a login shell's.
+`SupervisorDescriptor` generates launchd and systemd definitions from one definition — the
+server runs on macOS and Linux only, and any other host renders instructions to start it by
+hand. Each sets an explicit absolute `PATH`, because a supervisor never sees a login shell's.
 It only renders the text — installing and loading the file is the operator's own action, never the
 application's. See [Scheduling](scheduling.md).

@@ -45,8 +45,8 @@ two reasons. The everyday one is that this state must **survive a restart**: the
 server is redeployed, and alert state that lived in the process would mean every
 open position announcing itself again on the next boot — a burst of alerts caused by
 a deployment rather than by the market. The occasional one is machine portability:
-the agent is meant to move between a Mac and a Windows machine without losing what
-it already said.
+the agent is meant to move between machines — a Mac and a Linux box — without
+losing what it already said.
 
 | What | Where it goes | Why it has to |
 |---|---|---|

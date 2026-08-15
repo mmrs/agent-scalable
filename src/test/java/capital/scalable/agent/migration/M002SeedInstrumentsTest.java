@@ -1,4 +1,4 @@
-package capital.scalable.agent.migrations;
+package capital.scalable.agent.migration;
 
 import java.time.Clock;
 import java.time.Instant;

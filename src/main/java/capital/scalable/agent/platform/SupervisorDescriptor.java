@@ -36,7 +36,6 @@ public class SupervisorDescriptor {
 		return switch (platform) {
 			case MACOS -> launchAgent(definition);
 			case LINUX -> systemdUnit(definition);
-			case WINDOWS -> windowsService(definition);
 			case UNKNOWN -> "# No supervisor is known for this platform.\n"
 					+ "# Start it yourself: " + definition.javaExecutable()
 					+ " -jar " + definition.jarPath() + "\n";
@@ -117,22 +116,5 @@ public class SupervisorDescriptor {
 				""".formatted(unit(definition.label()), unit(definition.javaExecutable()),
 				unit(definition.jarPath()), unit(definition.workingDirectory()),
 				unit(definition.path()));
-	}
-
-	private static String windowsService(Definition definition) {
-		return """
-				<service>
-				  <id>%s</id>
-				  <name>%s</name>
-				  <description>Scalable portfolio monitor. Suggests; never acts.</description>
-				  <executable>%s</executable>
-				  <arguments>-jar "%s"</arguments>
-				  <workingdirectory>%s</workingdirectory>
-				  <env name="PATH" value="%s"/>
-				  <onfailure action="restart" delay="10 sec"/>
-				</service>
-				""".formatted(xml(definition.label()), xml(definition.label()),
-				xml(definition.javaExecutable()), xml(definition.jarPath()),
-				xml(definition.workingDirectory()), xml(definition.path()));
 	}
 }

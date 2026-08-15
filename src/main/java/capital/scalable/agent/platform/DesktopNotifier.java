@@ -114,7 +114,7 @@ public class DesktopNotifier {
 		return switch (this.platform) {
 			case MACOS -> macOsArgv(title, body, group);
 			case LINUX -> List.of("notify-send", "--", title, body);
-			case WINDOWS, UNKNOWN -> List.of();
+			case UNKNOWN -> List.of();
 		};
 	}
 

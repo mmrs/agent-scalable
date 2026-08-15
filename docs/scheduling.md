@@ -46,8 +46,9 @@ A `StartInterval` creeping into the supervisor definition would spawn a second s
 every minute, each monitoring the same account. A test asserts it is absent.
 
 `SupervisorDescriptor` renders the definition for the platform it is on — a launchd
-agent on macOS, a systemd unit on Linux, a service definition on Windows. One seam,
-three platforms, and the values are escaped for each: XML entities for the plist,
+agent on macOS, a systemd unit on Linux. Those are the two the server runs on; any
+other host gets instructions to start it by hand rather than a supervisor file. One
+seam, and the values are escaped for each: XML entities for the plist,
 doubled `%` for systemd, because a directory named `R&D` is legal on a filesystem and
 fatal in an unescaped plist.
 

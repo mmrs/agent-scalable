@@ -6,9 +6,10 @@ honours it.
 **What belongs here:** emphasis, framing, what to highlight, what context to research,
 what to remind you about.
 
-**What does not:** numbers. Every threshold, cooldown and window lives in
-`config/agent.toml` — put them there, or say it in chat and let `/instruct` route it
-for you. Nothing here can unblock trading, relax read-only, or change the agent mode.
+**What does not:** numbers. Global thresholds, cooldowns and windows live in
+`src/main/resources/application.yaml`; per-holding lines and mutes live in the
+instruments table, changed through `/instruct`. Say it in chat and `/instruct` routes
+it. Nothing here can unblock trading, relax read-only, or change the agent mode.
 
 ---
 

@@ -8,7 +8,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -211,9 +210,9 @@ public class ClaudeBackendService implements AnswerBackendService {
 		}
 	}
 
+	/** The server runs on macOS and Linux only, so the POSIX name is the only one needed. */
 	private static String nullDevice() {
-		return System.getProperty("os.name", "").toLowerCase(Locale.ROOT)
-				.startsWith("windows") ? "NUL" : "/dev/null";
+		return "/dev/null";
 	}
 
 	private static String read(Path path) {

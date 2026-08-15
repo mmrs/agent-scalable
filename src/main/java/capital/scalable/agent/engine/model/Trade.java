@@ -26,8 +26,8 @@ public record Trade(
 	/**
 	 * Cash per share for this trade, or null when the quantity is zero.
 	 *
-	 * <p>Fees are already inside {@code amount} on both sides, which is what makes the realized
-	 * figure the money actually made rather than a gross price difference.
+	 * <p>Gross of fees, like {@code amount} itself: order fees are separate cash rows, so this is
+	 * the execution price and not the all-in cost per share.
 	 */
 	public BigDecimal pricePerShare() {
 		if (this.quantity == null || this.quantity.compareTo(BigDecimal.ZERO) == 0) {

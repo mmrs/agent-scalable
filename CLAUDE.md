@@ -56,7 +56,7 @@ digest and the Telegram chat bridge running in-process.
   live in the `instruments` MongoDB collection instead, seeded by migration 002 and
   changed only through the `set_instrument_override` tool.
 - Packages by domain: `broker`, `engine`, `market`, `chat`, `reports`, `schedule`,
-  `mcp`, `migrations`, `security`, `portfolio`, `platform`, `config`, `usage`.
+  `mcp`, `migration`, `security`, `portfolio`, `platform`, `config`, `usage`.
   Domains layer inside as `entity/`, `repository/`, `service/`, `client/`, `model/`,
   `config/` — the shape `docs/conventions.md` defines and names.
 - `broker/client/ScClient` — the only place that shells out to `sc`. Allow-listed

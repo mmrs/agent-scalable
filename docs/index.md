@@ -73,23 +73,22 @@ character for character by frozen parity baselines.
 ## Quick orientation
 
 ```
-server/                       ← the application
-  src/main/java/…/agent/
-    broker/                   ← the only code that runs `sc`; allow-listed reads only
-    engine/                   ← pure, deterministic rule engine
-    chat/                     ← Telegram, both directions
-    mcp/                      ← the tools a host can call
-    reports/                  ← the three rendered documents
-    schedule/                 ← the in-process monitor
-    migrations/               ← Mongock change units
-  src/main/resources/
-    application.yaml          ← every tunable and every declared secret variable
-    application-{dev,prod}.yaml
+src/main/java/…/agent/
+  broker/                     ← the only code that runs `sc`; allow-listed reads only
+  engine/                     ← pure, deterministic rule engine
+  chat/                       ← Telegram, both directions
+  mcp/                        ← the tools a host can call
+  reports/                    ← the three rendered documents
+  schedule/                   ← the in-process monitor
+  migration/                  ← Mongock change units
+src/main/resources/
+  application.yaml            ← every tunable and every declared secret variable
+  application-{dev,prod}.yaml
 secret/{dev,prod}.yaml        ← variable values only, git-ignored
 tests/fixtures/               ← recorded broker envelopes; no real data
 tests/baselines/              ← frozen outputs the port is held to
 output/                       ← generated HTML reports (git-ignored)
-data/                         ← chat audit log, logo cache (git-ignored)
+data/                         ← chat audit log, logo cache, daily server logs (git-ignored)
 ```
 
 Java 25 and Maven, both via the wrapper — no global install. The `sc` CLI is the only
