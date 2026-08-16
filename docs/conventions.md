@@ -35,11 +35,11 @@ public interface InstrumentDocumentRepository extends MongoRepository<Instrument
 }
 ```
 
-Where the application must also run with **no database** — a supported mode here, see
-`docs/architecture.md` — the rest of the code depends on a narrow port (`InstrumentRepository`)
-with a Mongo adapter and an in-memory one. Two reasons that port exists, and no others count:
-starting without a database, and test doubles, since `MongoRepository` is a twenty-method
-interface no hand-written fake can implement.
+The rest of the code depends on a narrow port (`InstrumentRepository`) with a Mongo adapter
+behind it. One reason that port exists, and no others count: test doubles, since
+`MongoRepository` is a twenty-method interface no hand-written fake can implement. It used to
+have a second — running with no database — and that mode is gone: MongoDB is required, and the
+in-memory adapters live in test sources now.
 
 Prefer **saving an entity** over composing an `Update`. An update document skips both the
 `@Version` check and the auditing callback, so an entity carrying those annotations would have
@@ -156,9 +156,9 @@ Write a `@Bean` method when the container cannot express the decision:
 
 - **the type is not ours** — `Clock`, `ConnectionDriver`, `SecurityFilterChain`,
   `ApplicationRunner`;
-- **which implementation is a runtime choice** — the repositories that return a Mongo-backed
-  store or an in-memory one depending on `agent.broker.fixtures`, and `answerBackend`, which
-  returns a backend or a lambda that explains why there is none;
+- **which implementation is a runtime choice** — `answerBackend`, which returns a backend or a
+  lambda that explains why there is none, and the chat audit, which pairs the collection with a
+  file fallback;
 - **the object needs assembling after construction** — a collaborator set by a method call, as
   `FinanceClient` gets its usage recorder;
 - **a constructor argument is computed from another bean** — a derived value rather than the bean
@@ -201,7 +201,7 @@ Every guard test proves it can fail. A scan asserts it found something, a regex 
 matches a real example, and a rule that permits an empty result says so explicitly. A check that
 passes vacuously is worse than no check, because it reads like the strongest kind.
 
-The suite runs with no broker and no database:
+The suite runs with no broker, but needs a Docker daemon for the database-backed tests:
 
 ```bash
 ./mvnw test

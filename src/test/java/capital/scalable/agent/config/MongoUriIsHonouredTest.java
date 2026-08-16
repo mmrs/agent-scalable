@@ -5,7 +5,11 @@ import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import capital.scalable.agent.BaseIT;
+
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,16 +23,21 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the property being correct is not the same as the property being used.
  */
 @SpringBootTest(properties = {
-		// The URI names one database and the explicit property names another, on purpose:
-		// which one wins is the thing under test. Nothing here ever connects — the asserts read
-		// resolved names — but booting the context does try one read, and without the timeout
-		// that read waits the driver's default thirty seconds for a database that is not there.
-		"spring.mongodb.uri=mongodb://localhost:27017/uri_probe_db?serverSelectionTimeoutMS=250",
+		// The URI names one database and the explicit property names another, on purpose: which
+		// one wins is the thing under test. The URI is supplied dynamically below, pointing at the
+		// test container — the context has to boot for real now that there are no in-memory
+		// repositories behind it.
 		"spring.mongodb.database=explicit_probe_db",
 		"agent.security.token=uri-probe-token-that-is-long-enough",
 		"agent.monitor.enabled=false",
 })
 class MongoUriIsHonouredTest {
+
+	@DynamicPropertySource
+	static void mongo(DynamicPropertyRegistry registry) {
+		// A database inside the URI, which the explicit property above must outrank.
+		registry.add("spring.mongodb.uri", () -> BaseIT.mongoConnectionString() + "/uri_probe_db");
+	}
 
 	@Autowired
 	private MongoTemplate mongo;

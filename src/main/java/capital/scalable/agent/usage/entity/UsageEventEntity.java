@@ -14,8 +14,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * annotations, so the declaration has one home and the changelog records when it reached the database.
  * The TTL window reads {@code agent.usage.retention} rather than being a literal.
  *
- * <p>This is the one collection that may expire. Durable state (alert, cycle, extreme) carries
- * no TTL ever — {@code NoTtlOnDurableStateTest} holds that line.
+ * <p>One of the two collections that may expire, with {@code chat_audit}. Durable state (alert,
+ * cycle, extreme) carries no TTL ever — {@code NoTtlOnDurableStateTest} holds that line.
  */
 @Document(collection = "usage_events")
 @CompoundIndex(name = "usage_events_day_kind", def = "{'day': 1, 'kind': 1}")

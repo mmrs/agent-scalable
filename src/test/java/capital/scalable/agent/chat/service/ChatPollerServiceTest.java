@@ -19,6 +19,8 @@ import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.client.TelegramTestFailures;
 import capital.scalable.agent.chat.exception.BackendException;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
+import capital.scalable.agent.chat.entity.ChatAuditEntity;
+import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
 import capital.scalable.agent.chat.repository.InMemoryChatOffsetRepository;
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
@@ -96,13 +98,14 @@ class ChatPollerServiceTest {
 	private static ChatProperties properties(boolean html, Duration expiry) {
 		return new ChatProperties(true, "claude", "claude-haiku-4-5-20251001", true,
 				html ? "html" : "plain", true, Duration.ofMinutes(5), expiry, false,
-				"target/unused-audit.jsonl", Duration.ofSeconds(1), Duration.ofSeconds(1),
-				Duration.ofSeconds(1), Duration.ofSeconds(1), 0, Duration.ZERO, "test-token", ALLOWED,
+				Duration.ofDays(30), Duration.ofSeconds(1),
+				Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1), 0, Duration.ZERO,
+				"test-token", ALLOWED,
 				new ChatProperties.ClaudeProperties("claude", List.of()));
 	}
 
 	private static ChatAuditService silentAudit() {
-		return new ChatAuditService(Path.of("target/unused-audit.jsonl"), false, "claude",
+		return new ChatAuditService(new DiscardingChatAuditRepository(), false, "claude",
 				"m", true, CLOCK);
 	}
 
@@ -116,6 +119,64 @@ class ChatPollerServiceTest {
 
 	private static AnswerBackendService answering(String text) {
 		return question -> new AnswerBackendService.Answer(text, AnswerBackendService.Usage.NONE);
+	}
+
+	@Test
+	@DisplayName("the question is recorded before the answer is asked for, not after it arrives")
+	void questionIsRecordedOnReceipt() {
+		// An answer can take minutes. Recording only on completion meant a process that died in
+		// that window left no trace of the question at all — the exchange most worth having.
+		List<ChatAuditEntity> written = new java.util.ArrayList<>();
+		ChatAuditService audit = new ChatAuditService(written::add, true, "claude", "m", true, CLOCK);
+		RecordingTelegram telegram = new RecordingTelegram();
+
+		AnswerBackendService slow = question -> {
+			// Mid-answer: the receipt must already be stored, and it must carry the question.
+			assertThat(written).hasSize(1);
+			assertThat(written.getFirst().question()).isEqualTo("status?");
+			assertThat(written.getFirst().answer()).isNull();
+			return new AnswerBackendService.Answer("All quiet.", AnswerBackendService.Usage.NONE);
+		};
+
+		new ChatPollerService(properties(false, Duration.ZERO), telegram,
+				new ChatAuthorisationService(ALLOWED), slow, new InMemoryChatOffsetRepository(), audit,
+				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
+				() -> SessionMode.READ_ONLY, false, CLOCK)
+				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
+
+		// Two records, one exchange: the receipt, then what came back.
+		assertThat(written).hasSize(2);
+		assertThat(written.getFirst().exchangeId()).isEqualTo(written.getLast().exchangeId());
+		// What was sent, header and all — the audit records the message, not the raw answer.
+		assertThat(written.getLast().answer()).contains("All quiet.").contains("CLI session");
+		// Two records on the happy path: a failed send would append a third.
+		assertThat(written.getLast().error()).isNull();
+	}
+
+	@Test
+	@DisplayName("a reply that never arrives is recorded as such, beside the answer that was written")
+	void failedDeliveryIsRecorded() {
+		// The answer is stored before the send, so without this the transcript would show a reply
+		// the user never received and read as though it had arrived.
+		List<ChatAuditEntity> written = new java.util.ArrayList<>();
+		ChatAuditService audit = new ChatAuditService(written::add, true, "claude", "m", true, CLOCK);
+		RecordingTelegram telegram = new RecordingTelegram();
+		telegram.failFirstSendWith = new IllegalStateException("telegram unreachable");
+
+		new ChatPollerService(properties(false, Duration.ZERO), telegram,
+				new ChatAuthorisationService(ALLOWED), answering("All quiet."),
+				new InMemoryChatOffsetRepository(), audit,
+				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
+				() -> SessionMode.READ_ONLY, false, CLOCK)
+				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
+
+		// Receipt, answer, and the failure — one exchange throughout.
+		assertThat(written).hasSize(3);
+		assertThat(written).extracting(ChatAuditEntity::exchangeId).containsOnly(
+				written.getFirst().exchangeId());
+		assertThat(written.get(1).error()).as("the answer itself was produced").isNull();
+		assertThat(written.getLast().error()).contains("telegram unreachable");
+		assertThat(written.getLast().answer()).contains("All quiet.");
 	}
 
 	@Test

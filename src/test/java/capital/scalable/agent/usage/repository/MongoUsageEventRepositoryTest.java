@@ -20,7 +20,6 @@ import org.springframework.data.mongodb.repository.support.MongoRepositoryFactor
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * A tally that resets on restart reads as a quiet day rather than as a lost count.
@@ -41,34 +40,23 @@ class MongoUsageEventRepositoryTest {
 
 	private static MongoTemplate template;
 
-	private static boolean reachable;
-
 	@BeforeAll
 	static void connect() {
-		try {
-			client = MongoClients.create(URI + "/?serverSelectionTimeoutMS=1500");
-			template = new MongoTemplate(client, DATABASE);
-			template.getCollectionNames();
-			reachable = capital.scalable.agent.BaseIT.mongoAvailable();
-		}
-		catch (RuntimeException ex) {
-			reachable = false;
-		}
+		client = MongoClients.create(URI + "/?serverSelectionTimeoutMS=1500");
+		template = new MongoTemplate(client, DATABASE);
+		template.getCollectionNames();
 	}
 
 	@AfterAll
 	static void cleanUp() {
 		if (client != null) {
-			if (reachable) {
-				client.getDatabase(DATABASE).drop();
-			}
+			client.getDatabase(DATABASE).drop();
 			client.close();
 		}
 	}
 
 	@BeforeEach
-	void requireMongo() {
-		assumeTrue(reachable, "no MongoDB — skipping durable usage checks");
+	void startClean() {
 		template.getDb().drop();
 	}
 

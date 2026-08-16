@@ -10,9 +10,12 @@ import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.exception.BackendException;
+import capital.scalable.agent.chat.repository.ChatAuditDocumentRepository;
+import capital.scalable.agent.chat.repository.ChatAuditRepository;
 import capital.scalable.agent.chat.repository.ChatOffsetDocumentRepository;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
-import capital.scalable.agent.chat.repository.InMemoryChatOffsetRepository;
+import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
+import capital.scalable.agent.chat.repository.MongoChatAuditRepository;
 import capital.scalable.agent.chat.repository.MongoChatOffsetRepository;
 import capital.scalable.agent.chat.service.AnswerBackendService;
 import capital.scalable.agent.chat.service.ChatAuditService;
@@ -47,17 +50,15 @@ import org.springframework.util.StringUtils;
 @Slf4j
 public class ChatConfiguration {
 
+	/**
+	 * The queue position, in the database.
+	 *
+	 * <p>A fixture run reaches its own database rather than a memory of one, so it still cannot
+	 * acknowledge questions nobody answered on the live account.
+	 */
 	@Bean
-	ChatOffsetRepository chatOffsetRepository(ObjectProvider<ChatOffsetDocumentRepository> documents,
-			@Value("${agent.broker.fixtures:}") String fixtures) {
-		if (FixtureRun.isFixtureRun(fixtures)) {
-			// A fixture run must leave the real queue position exactly as it found it: writing a
-			// live offset from a test would silently acknowledge questions nobody answered.
-			return new InMemoryChatOffsetRepository();
-		}
-		ChatOffsetDocumentRepository stored = documents.getIfAvailable();
-		return stored == null ? new InMemoryChatOffsetRepository()
-				: new MongoChatOffsetRepository(stored);
+	ChatOffsetRepository chatOffsetRepository(ChatOffsetDocumentRepository documents) {
+		return new MongoChatOffsetRepository(documents);
 	}
 
 	@Bean
@@ -74,9 +75,30 @@ public class ChatConfiguration {
 		};
 	}
 
+	/**
+	 * Where the transcript goes: the collection, with the file behind it.
+	 *
+	 * <p>The file rather than an in-memory list, which would satisfy the interface and lose every
+	 * record at exit — for an audit, the same as not recording.
+	 *
+	 * <p>No disk fallback. One briefly existed, writing to a local file when Atlas could not be
+	 * reached — on an ephemeral filesystem that rescues a record from a database blip and loses it
+	 * to the next restart.
+	 *
+	 * <p>{@code ChatAuditService} catches instead: the record is lost, never the answer.
+	 */
 	@Bean
-	ChatAuditService chatAudit(ChatProperties properties, Clock clock) {
-		return new ChatAuditService(Path.of(properties.auditFile()), properties.isAudited(),
+	ChatAuditRepository chatAuditRepository(ChatAuditDocumentRepository documents,
+			@Value("${agent.broker.fixtures:}") String fixtures) {
+		if (FixtureRun.isFixtureRun(fixtures)) {
+			return new DiscardingChatAuditRepository();
+		}
+		return new MongoChatAuditRepository(documents);
+	}
+
+	@Bean
+	ChatAuditService chatAudit(ChatAuditRepository records, ChatProperties properties, Clock clock) {
+		return new ChatAuditService(records, properties.isAudited(),
 				properties.backend(), properties.model(), properties.isRedacted(), clock);
 	}
 

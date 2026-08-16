@@ -9,9 +9,15 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 
+import capital.scalable.agent.reports.entity.AlertJournalEntity;
+import capital.scalable.agent.reports.repository.AlertJournalRepository;
+
 import lombok.extern.slf4j.Slf4j;
+
+import org.springframework.util.StringUtils;
 
 /**
  * A browsable page listing everything the agent has written.
@@ -33,13 +39,20 @@ public class ArchiveIndexService {
 	private static final DateTimeFormatter STAMP =
 			DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
+	private static final DateTimeFormatter SECTION =
+			DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
+
 	private final ReportArchiveService archive;
 
 	private final ZoneId zone;
 
-	public ArchiveIndexService(ReportArchiveService archive, ZoneId zone) {
+	private final AlertJournalRepository journal;
+
+	public ArchiveIndexService(ReportArchiveService archive, ZoneId zone,
+			AlertJournalRepository journal) {
 		this.archive = archive;
 		this.zone = zone;
+		this.journal = journal;
 	}
 
 	/**
@@ -124,28 +137,45 @@ public class ArchiveIndexService {
 		return items.isEmpty() ? "    <li class=\"dim\">None yet.</li>" : String.join("\n", items);
 	}
 
+	/**
+	 * The journal, rendered rather than linked.
+	 *
+	 * <p>It was a list of links to per-day markdown files. The journal lives in the database now,
+	 * so there is no file to point at — and inlining it means the page carries the readings
+	 * themselves rather than a promise of them.
+	 */
 	private String alerts() {
-		Path directory = this.archive.root().resolve(AlertArchiveService.DIRECTORY);
-		if (!Files.isDirectory(directory)) {
+		if (Objects.isNull(this.journal)) {
 			return "    <li class=\"dim\">None yet.</li>";
 		}
-		try (Stream<Path> files = Files.list(directory)) {
-			List<String> items = files
-					.filter(Files::isRegularFile)
-					.filter(path -> path.getFileName().toString().endsWith(".md"))
-					.sorted(Comparator.comparing((Path path) -> path.getFileName().toString())
-							.reversed())
-					.limit(MOST_RECENT)
-					.map(path -> "    <li><a href=\"" + AlertArchiveService.DIRECTORY + "/"
-							+ escape(path.getFileName().toString()) + "\">"
-							+ escape(stem(path.getFileName().toString())) + "</a></li>")
-					.toList();
-			return items.isEmpty() ? "    <li class=\"dim\">None yet.</li>"
-					: String.join("\n", items);
+		List<AlertJournalEntity> sections;
+		try {
+			sections = this.journal.recent(MOST_RECENT);
 		}
-		catch (IOException ex) {
+		catch (RuntimeException ex) {
+			// The index is a convenience; an unreachable database must not cost the reports above.
+			return "    <li class=\"dim\">Unavailable.</li>";
+		}
+		if (sections.isEmpty()) {
 			return "    <li class=\"dim\">None yet.</li>";
 		}
+		List<String> items = new ArrayList<>();
+		for (AlertJournalEntity section : sections) {
+			StringBuilder item = new StringBuilder("    <li><strong>")
+					.append(escape(section.at().format(SECTION))).append("</strong> · ")
+					.append(escape(section.sessionMode()));
+			if (StringUtils.hasText(section.gapNote())) {
+				item.append(" · <em>").append(escape(section.gapNote())).append("</em>");
+			}
+			item.append("<ul>");
+			for (AlertJournalEntity.Entry entry : section.entries()) {
+				item.append("<li><strong>").append(escape(entry.kind())).append("</strong> — ")
+						.append(escape(entry.name())).append("<br/>")
+						.append(escape(entry.headline())).append("</li>");
+			}
+			items.add(item.append("</ul></li>").toString());
+		}
+		return String.join("\n", items);
 	}
 
 	private static String stem(String filename) {

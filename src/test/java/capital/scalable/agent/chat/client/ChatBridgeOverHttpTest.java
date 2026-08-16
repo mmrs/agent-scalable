@@ -25,6 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
+import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
 import capital.scalable.agent.chat.repository.InMemoryChatOffsetRepository;
 import capital.scalable.agent.chat.service.AnswerBackendService;
 import capital.scalable.agent.chat.service.ChatAuditService;
@@ -115,7 +116,8 @@ class ChatBridgeOverHttpTest {
 
 	private static ChatProperties properties() {
 		return new ChatProperties(true, "claude", "claude-haiku-4-5-20251001", true, "html", true,
-				Duration.ofMinutes(5), Duration.ZERO, false, "target/unused-audit.jsonl",
+				Duration.ofMinutes(5), Duration.ZERO, false,
+				Duration.ofDays(30),
 				Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1),
 				Duration.ofSeconds(1), 0, Duration.ZERO, TOKEN, CHAT,
 				new ChatProperties.ClaudeProperties("claude", List.of()));
@@ -125,7 +127,7 @@ class ChatBridgeOverHttpTest {
 		TelegramClient telegram = client();
 		ChatProperties properties = properties();
 		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(CHAT), backend, offsets,
-				new ChatAuditService(Path.of("target/unused-audit.jsonl"), false, "claude", "m", true,
+				new ChatAuditService(new DiscardingChatAuditRepository(), false, "claude", "m", true,
 						CLOCK),
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK);
@@ -282,7 +284,7 @@ class ChatBridgeOverHttpTest {
 		ChatPollerService poller = new ChatPollerService(properties(), telegram, new ChatAuthorisationService(CHAT),
 				question -> new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE),
 				new InMemoryChatOffsetRepository(),
-				new ChatAuditService(Path.of("target/unused-audit.jsonl"), false, "claude", "m", true,
+				new ChatAuditService(new DiscardingChatAuditRepository(), false, "claude", "m", true,
 						clock),
 				expiry, () -> SessionMode.READ_ONLY, false, clock);
 

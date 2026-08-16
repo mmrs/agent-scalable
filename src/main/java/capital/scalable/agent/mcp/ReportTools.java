@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.NormaliserService;
@@ -236,6 +237,25 @@ public class ReportTools {
 	}
 
 	/**
+	 * Logos for the names the P&amp;L report lists.
+	 *
+	 * <p>Mostly names no longer held, so the brief's cache does not already cover them —
+	 * {@code dataUriFor} fetches a miss once and keeps it, and a name it cannot resolve is simply
+	 * left without a logo.
+	 */
+	private Map<String, String> logosFor(PnlReport pnl) {
+		if (this.logos == null || this.client.isOffline()) {
+			return Map.of();
+		}
+		Map<String, String> out = new HashMap<>();
+		Stream.concat(pnl.byInstrument().stream().map(PnlReport.ByInstrument::isin),
+						pnl.currentYearLosses().stream().map(PnlReport.YearLoss::isin))
+				.distinct()
+				.forEach(isin -> this.logos.dataUriFor(isin).ifPresent(uri -> out.put(isin, uri)));
+		return out;
+	}
+
+	/**
 	 * @param yearGrossGains this calendar year's winning sales summed alone, before any loss
 	 *     offsets them — the figure a per-sale withholding display corresponds to, which the net
 	 *     total hides and which cannot be recovered from day-level series
@@ -265,7 +285,8 @@ public class ReportTools {
 		PnlReport pnl = PnlReport.from(today, LocalTime.now(this.clock),
 				snapshot.sessionMode(), snapshot.agentMode(), report, spent);
 
-		String path = this.archive.write(ReportArchiveService.Kind.PNL, today, this.renderer.render(pnl))
+		String path = this.archive
+				.write(ReportArchiveService.Kind.PNL, today, this.renderer.render(pnl, logosFor(pnl)))
 				.toString();
 
 		// The year split the model computes for the page, returned here too so the chat answer and

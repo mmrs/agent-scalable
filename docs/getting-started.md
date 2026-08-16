@@ -6,7 +6,7 @@
 |---|---|---|
 | **Java 25** | Everything | `brew install openjdk@25`, or any JDK 25 build. Maven comes with the wrapper. |
 | **Scalable Capital CLI (`sc`)** | All broker reads | [github.com/ScalableCapital/scalable-cli](https://github.com/ScalableCapital/scalable-cli) |
-| **MongoDB** | Alert state that survives a restart | Local for development; a hosted cluster for real use. Optional — without it the server runs and keeps state in memory. |
+| **MongoDB** | All agent state | Local for development; a hosted cluster for real use. Required — the agent has no in-memory mode, so it will not start without one. |
 | **Claude CLI (`claude`)** | Telegram answers | [claude.ai/code](https://claude.ai/code) — requires a Claude subscription |
 | **`terminal-notifier`** | Desktop banners on macOS (optional) | `brew install terminal-notifier` |
 | **Telegram bot token + chat id** | Telegram alerts and Q&A (optional) | [Alerts → Telegram setup](alerts.md#telegram-push-notifications) |
@@ -19,9 +19,9 @@ cd agent-scalable
 ./mvnw test
 ```
 
-The test suite needs no broker session and no database — it runs against recorded
-fixtures and in-memory stores. If it passes, everything below is a configuration
-problem rather than a build one.
+The test suite needs no broker session, but it does need a running Docker daemon: the
+database-backed tests start MongoDB in a container and fail rather than skip when they
+cannot. If it passes, everything below is a configuration problem rather than a build one.
 
 ## Try it offline first
 

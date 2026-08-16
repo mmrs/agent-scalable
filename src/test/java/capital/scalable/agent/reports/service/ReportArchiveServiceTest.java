@@ -40,7 +40,7 @@ class ReportArchiveServiceTest {
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
 						LocalTime.of(7, 30), LocalTime.of(23, 0), List.of()),
 				new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
-				new AgentProperties.ReportProperties(root.toString(), PORTFOLIO, PNL, MARKET, 2, false),
+				new AgentProperties.ReportProperties(root.toString(), PORTFOLIO, PNL, MARKET, 2, Duration.ofDays(365), false),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 		return new ReportArchiveService(properties, root);
 	}

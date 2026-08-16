@@ -3,6 +3,7 @@ package capital.scalable.agent.reports;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.reports.service.ReportRendererService;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.util.StringUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -107,6 +109,29 @@ class PnlReportRendererTest extends BaseIT {
 
 		assertThat(html).contains("<details");
 		assertThat(html).contains("Losses came from 2 name(s)");
+	}
+
+	@Test
+	@DisplayName("a name's logo sits left of it, in both tables that name instruments")
+	void rendersLogosBesideNames() {
+		String html = this.renderer.render(
+				report(List.of(sale("A", "Alpha", "2026-03-10", "800", "1000")), List.of()),
+				Map.of("A", "data:image/png;base64,AAAA"));
+
+		// Twice: the by-instrument table and the losing-names table both key on the same ISIN.
+		assertThat(html).contains("data:image/png;base64,AAAA")
+				.contains("class=\"logo\"");
+		assertThat(StringUtils.countOccurrencesOf(html, "data:image/png;base64,AAAA")).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("a name with no logo renders without one rather than with a broken image")
+	void rendersWithoutMissingLogos() {
+		String html = this.renderer.render(
+				report(List.of(sale("A", "Alpha", "2026-03-10", "800", "1000")), List.of()),
+				Map.of());
+
+		assertThat(html).doesNotContain("class=\"logo\"").contains("Alpha");
 	}
 
 	@Test

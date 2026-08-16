@@ -32,6 +32,7 @@ class AgentPropertiesTest {
 			"agent.monitor.rate-limit-cool-off=15m",
 			"agent.usage.retention=90d",
 			"agent.reports.max-news-per-instrument=2",
+			"agent.reports.journal-retention=365d",
 			"agent.reports.watchlist-day-change=false",
 			"agent.watch.enabled=true",
 			"agent.watch.up-percent=5.0",

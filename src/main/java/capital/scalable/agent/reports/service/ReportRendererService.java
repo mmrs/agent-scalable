@@ -61,8 +61,14 @@ public class ReportRendererService {
 	}
 
 	public String render(PnlReport report) {
+		return render(report, Map.of());
+	}
+
+	/** @param logos ISIN → data URI, on the same terms as the brief's: presentation, not findings. */
+	public String render(PnlReport report, Map<String, String> logos) {
 		Context context = new Context();
 		context.setVariable("report", report);
+		context.setVariable("logos", logos);
 		return this.engine.process(PNL_TEMPLATE, context);
 	}
 

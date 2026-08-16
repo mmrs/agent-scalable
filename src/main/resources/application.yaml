@@ -1,11 +1,9 @@
 spring:
-  # A launch that names no profile is a development launch. The database URI lives
-  # only in the profiles: dev pins agent-scalable on localhost, prod demands the Atlas
-  # URI from the environment and ProdDatabaseGuard refuses anything less. The base
-  # file deliberately carries none — it used to pin 127.0.0.1/agent, which made a
-  # forgotten profile silently write to a third database.
-  profiles:
-    default: dev
+  # A launch must name its profile. The database URI lives only in the profiles: dev
+  # pins agent-scalable on localhost, prod demands the Atlas URI from the environment
+  # and ProdDatabaseGuard refuses anything less. There is no default profile — it was
+  # dev, which turned a forgotten --spring.profiles.active into a development agent
+  # that read like any other, with the prod guard never running to say otherwise.
   application:
     name: agent-server
 
@@ -15,16 +13,17 @@ spring:
   # by the real environment or by secret/<profile>.yaml. Nothing tracked
   # ever holds a value.
   #
-  # Empty default, not absent. An unresolvable ${VAR} fails with a placeholder
-  # error naming nothing useful; an empty one reaches ProdDatabaseGuard, which says
-  # what is missing and what to do about it. Dev overrides this with localhost.
+  # No default, not even an empty one: an empty default binds, the context starts, and
+  # the repositories fall back to memory — a live account monitored and nothing
+  # persisted. Unset now fails here at placeholder resolution; set-but-empty still
+  # resolves and still reaches ProdDatabaseGuard for the fuller message.
   #
   # Note the prefix: Boot 4 binds spring.mongodb, not spring.data.mongodb, which
   # now carries only gridfs and auto-index settings. Set under the old name it
   # binds nothing and the driver quietly uses localhost — which is how this was
   # found.
   mongodb:
-    uri: "${MONGO_URI:}"
+    uri: "${MONGO_URI}"
     database: "agent-scalable"
 
   ai:
@@ -258,18 +257,25 @@ agent:
     # "html" renders bold and links; "plain" flattens them. A refused HTML
     # message is retried flat, so this is a preference, not a risk.
     format: "html"
-    header: true
+    # The session/agent-mode/model block above each reply. Off: it repeated on every
+    # message, and briefs, alerts and reports carry the mode themselves regardless.
+    header: false
     # How often the session mode behind the reply header is re-checked.
     header-cache: "5m"
     # Self-deleting replies. 0 keeps every reply. The user's own question always
     # stays — Telegram lets a bot delete only its own messages — and the sweep
     # runs once per poll, so a reply can outlive this by up to poll-timeout.
     expire-replies-after: "0s"
-    # The full question and answer, one JSON object per line. A local file: it is
-    # the transcript of questions about a real account, and nothing about machine
-    # portability needs it in a hosted database.
+    # The full question and answer, stored in the chat_audit collection.
     audit: true
-    audit-file: "data/bot-audit.jsonl"
+    # How long a transcript is kept. This is the fullest text the agent stores —
+    # every question about a real account and every answer — so it expires rather
+    # than accumulating. Matches the usage journal's window, so a question and what
+    # it cost fall out of the database together rather than one outliving the other.
+    #
+    # Declared on the ChatAudit entity and applied by migration M005; changing the
+    # window later means authoring a new M00N migration.
+    audit-retention: "90d"
     # Supplied by the environment or secret/<profile>.yaml. Without both
     # of them the bridge does not start and says so.
     token: "${TELEGRAM_BOT_TOKEN:}"
@@ -385,6 +391,14 @@ agent:
     # Relative to the working directory, so the server must be started from the
     # repository root — launched from server/ it writes to server/output/ instead,
     # beside the real archive rather than into it, and list_reports finds nothing.
+    # How long the alert journal is kept. Declared on AlertJournalEntity and applied by
+    # migration M007; changing it later means authoring a new M00N migration, because a
+    # live index cannot be re-created with different options.
+    #
+    # A year rather than the 90 days the transcript and the usage tally get: this is what
+    # explains an alert months later, and one document per alerting cycle is the smallest
+    # of the three collections.
+    journal-retention: "365d"
     output-dir: "output"
     portfolio-filename: "yyyyMMdd' - Portfolio Brief.html'"
     # written by the /market-report skill; this

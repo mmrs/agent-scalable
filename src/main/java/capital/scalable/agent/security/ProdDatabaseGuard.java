@@ -21,7 +21,7 @@ public class ProdDatabaseGuard {
 
 	public ProdDatabaseGuard(@Value("${spring.mongodb.uri:}") String uri) {
 		if (!StringUtils.hasText(uri)) {
-			throw new IllegalStateException("The prod profile requires SPRING_MONGODB_URI. "
+			throw new IllegalStateException("The prod profile requires MONGO_URI. "
 					+ "Without it Spring silently uses localhost — production state would land in "
 					+ "the dev database. Export the Atlas URI, or run with "
 					+ "--spring.profiles.active=dev.");

@@ -25,9 +25,11 @@ between layers, `service/` for the logic, `client/` where the domain wraps an ex
 system (`sc`, Telegram, the market API), `exception/` for the domain's failures,
 `config/` for the Spring assembly class, `entity/` for database-mapped classes with
 their `@Indexed`/`@CompoundIndex` declarations (`usage/entity/UsageEventEntity` is the
-first), and `repository/` for their persistence — interfaces plus the Mongo and
-in-memory implementations, with the fixture-never-persists gate shared through
-`config/FixtureRun` so the safety rule cannot drift between domains. The root-level
+first), and `repository/` for their persistence — an interface plus its Mongo
+implementation. There are no in-memory implementations: MongoDB is required, and a
+fixture run is separated by writing to a `-fixtures` database of its own, applied for
+every launch by `config/FixtureDatabaseEnvironmentPostProcessor` so the safety rule
+cannot drift between domains. The root-level
 `migration` package follows one strategy: `@EnableMongock`, a
 `ConnectionDriver` from `MongockConfig`, an explicit client from `MongoConfig`, and
 `M00N` change units extending `AbstractCreateIndex<T>`, which applies the indexes an
@@ -107,13 +109,14 @@ is redeployment: state in the process means every open position announcing itsel
 the next boot, a burst of alerts caused by a deploy rather than by the market. The
 occasional reason is moving between machines.
 
-Everything else stays local — the broker credential, snapshots, reports, and the chat audit
-log, which is the transcript of questions about a real account and has no portability
-argument behind it.
+Everything else stays local — the broker credential, snapshots and reports. The chat
+transcript moved to the database with the rest: it is the record of what was asked about a
+real account, and a 90-day TTL is what bounds holding it there.
 
-Only the usage journal may expire. Alert state, the cycle clock and the ledger deliberately
-carry no TTL, and a test fails the build if one is added: expiring those corrupts behaviour
-rather than reclaiming space.
+The usage journal and the chat transcript expire after 90 days, the alert journal after a
+year — longer, because it is what explains an old alert. Alert state, the cycle clock and the
+ledger deliberately carry no TTL, and a test fails the build if one is added: expiring those
+corrupts behaviour rather than reclaiming space.
 
 ### The server renders; the host researches
 
@@ -164,7 +167,7 @@ sc CLI ──▶ ScClient ──▶ NormaliserService ──▶ Holding / WatchI
                     ▼                                         before delivery)
           AlertDeliveryService                                        │
               ├── DesktopNotifier  full detail, stays local           ▼
-              └── TelegramClient   redacted, crosses a relay    output/alerts/
+              └── TelegramClient   redacted, crosses a relay    alert_journal
 ```
 
 The ordering in `MonitorCycleService` is not incidental. State is persisted before anything is

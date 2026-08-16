@@ -25,9 +25,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /**
  * The MongoDB implementations, held to the same contract as the in-memory ones.
  *
- * <p>Runs against a local instance and is <em>skipped</em>, not failed, when none is reachable:
- * the engine and safety suites must stay runnable on a machine with no database, and a build that
- * goes red for a missing service teaches people to ignore red builds.
+ * <p>Runs against {@code BaseIT}'s container and <em>fails</em> when there is none: an unverified
+ * persistence contract must not read as a passing one.
  *
  * <p>Uses a throwaway database dropped afterwards, so it can never touch real agent state.
  */
@@ -42,34 +41,23 @@ class MongoRepositoriesTest extends RepositoryContract {
 
 	private static MongoTemplate template;
 
-	private static boolean reachable;
-
 	@BeforeAll
 	static void connect() {
-		try {
-			client = MongoClients.create(URI + "/?serverSelectionTimeoutMS=1500");
-			template = new MongoTemplate(client, DATABASE);
-			template.getCollectionNames();
-			reachable = capital.scalable.agent.BaseIT.mongoAvailable();
-		}
-		catch (RuntimeException ex) {
-			reachable = false;
-		}
+		client = MongoClients.create(URI + "/?serverSelectionTimeoutMS=1500");
+		template = new MongoTemplate(client, DATABASE);
+		template.getCollectionNames();
 	}
 
 	@AfterAll
 	static void cleanUp() {
 		if (client != null) {
-			if (reachable) {
-				client.getDatabase(DATABASE).drop();
-			}
+			client.getDatabase(DATABASE).drop();
 			client.close();
 		}
 	}
 
 	@BeforeEach
-	void requireMongoAndStartClean() {
-		assumeTrue(reachable, "no MongoDB on " + URI + " — skipping the persistent contract");
+	void startClean() {
 		template.getDb().drop();
 	}
 

@@ -108,8 +108,11 @@ the Berlin timezone. It does not:
   Focus mode. The agent has no way to confirm delivery.
 - **Telegram** delivery depends on Telegram's infrastructure. The agent logs an error
   if the API call fails, but cannot retry delivery once it has moved on.
-- **Deduplication** is in-memory within a monitor cycle. If the agent restarts, the
-  dedup state resets and the same alert may fire again.
+- **Deduplication is not best-effort.** Repeat alerts are suppressed by `alert_state` in
+  MongoDB, which survives a restart — `AlertStateSurvivesRestartTest` holds that line, and
+  the collection deliberately carries no TTL because expiring it would re-fire alerts you
+  have already seen. A state that is genuinely empty re-seeds silently rather than
+  re-announcing every open position.
 
 ---
 

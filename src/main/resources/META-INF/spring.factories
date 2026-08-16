@@ -1,2 +1,4 @@
 org.springframework.context.ApplicationListener=\
   capital.scalable.agent.security.LoopbackOnlyGuard
+org.springframework.boot.env.EnvironmentPostProcessor=\
+  capital.scalable.agent.config.FixtureDatabaseEnvironmentPostProcessor

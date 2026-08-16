@@ -1,88 +1,63 @@
 package capital.scalable.agent.schedule.config;
 
-import java.lang.reflect.Proxy;
+import capital.scalable.agent.config.FixtureDatabaseEnvironmentPostProcessor;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.schedule.repository.AlertStateDocumentRepository;
-import capital.scalable.agent.schedule.repository.AlertStateRepository;
-import capital.scalable.agent.schedule.repository.CycleStateDocumentRepository;
-import capital.scalable.agent.schedule.repository.CycleStateRepository;
-import capital.scalable.agent.schedule.repository.MongoAlertStateRepository;
-import capital.scalable.agent.schedule.repository.MongoCycleStateRepository;
-
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.data.mongodb.core.MongoOperations;
+import org.springframework.mock.env.MockEnvironment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * A fixture run must not reach live persistence, even with a database configured.
+ * A fixture run must not reach live state, even with a database configured.
  *
  * <p>Recorded state from fixtures is indistinguishable from real state once written. The cycle
  * clock is the worse of the two: stamping it with the current time erases the evidence of a real
  * outage, which is the one thing the coverage check exists to report. Found by testing the Python
  * agent for the same defect, where a single {@code --offline monitor --force} reset the clock.
+ *
+ * <p>The separation used to be in-memory repositories. Those are gone — the agent requires a
+ * database — so it is now a database of its own, and this is where that is held.
  */
 class FixtureRunsDoNotPersistTest {
 
-	private final RepositoriesConfiguration configuration = new RepositoriesConfiguration();
+	private static final FixtureDatabaseEnvironmentPostProcessor PROCESSOR =
+			new FixtureDatabaseEnvironmentPostProcessor();
 
-	/** A database that is present and reachable — the case where the mistake is possible. */
-	private static ObjectProvider<MongoOperations> databaseAvailable() {
-		return available(dummy(MongoOperations.class));
-	}
-
-	private static ObjectProvider<CycleStateDocumentRepository> documentsAvailable() {
-		return available(dummy(CycleStateDocumentRepository.class));
-	}
-
-	private static ObjectProvider<AlertStateDocumentRepository> alertDocumentsAvailable() {
-		return available(dummy(AlertStateDocumentRepository.class));
-	}
-
-	private static <T> ObjectProvider<T> available(T instance) {
-		return new ObjectProvider<>() {
-			@Override
-			public T getIfAvailable() {
-				return instance;
-			}
-		};
-	}
-
-	/** Present is all that matters here; no call on it is ever answered. */
-	@SuppressWarnings("unchecked")
-	private static <T> T dummy(Class<T> type) {
-		return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type },
-				(proxy, method, args) -> null);
+	private static String databaseFor(String fixtures, String configured) {
+		MockEnvironment environment = new MockEnvironment();
+		environment.setProperty("agent.broker.fixtures", fixtures);
+		environment.setProperty("spring.mongodb.database", configured);
+		PROCESSOR.postProcessEnvironment(environment, null);
+		return environment.getProperty("spring.mongodb.database");
 	}
 
 	@Test
-	@DisplayName("a fixture run keeps the cycle clock in memory")
-	void fixtureCycleStateIsNotPersisted() {
-		CycleStateRepository repository =
-				this.configuration.cycleStateRepository(documentsAvailable(), "fixtures/");
-
-		assertThat(repository).isNotInstanceOf(MongoCycleStateRepository.class);
+	@DisplayName("a fixture run is sent to a database of its own")
+	void fixtureRunGetsItsOwnDatabase() {
+		assertThat(databaseFor("tests/fixtures", "agent-scalable"))
+				.isEqualTo("agent-scalable-fixtures");
 	}
 
 	@Test
-	@DisplayName("a fixture run keeps alert state in memory")
-	void fixtureAlertStateIsNotPersisted() {
-		AlertStateRepository repository =
-				this.configuration.alertStateRepository(alertDocumentsAvailable(), "fixtures/");
-
-		assertThat(repository).isNotInstanceOf(MongoAlertStateRepository.class);
+	@DisplayName("a live run writes where it was told to, so the guard has not disabled persistence")
+	void liveRunIsUntouched() {
+		assertThat(databaseFor("", "agent-scalable")).isEqualTo("agent-scalable");
 	}
 
 	@Test
-	@DisplayName("a live run with a database still persists")
-	void liveRunStillPersists() {
-		// The guard must not have quietly disabled persistence for everyone.
-		assertThat(this.configuration.cycleStateRepository(documentsAvailable(), ""))
-				.isInstanceOf(MongoCycleStateRepository.class);
-		assertThat(this.configuration.alertStateRepository(alertDocumentsAvailable(), ""))
-				.isInstanceOf(MongoAlertStateRepository.class);
+	@DisplayName("applying it twice does not compound the suffix")
+	void suffixIsNotRepeated() {
+		// A nested context re-runs every EnvironmentPostProcessor, and "…-fixtures-fixtures" would
+		// be a third database that neither side ever looks at.
+		assertThat(databaseFor("tests/fixtures", "agent-scalable-fixtures"))
+				.isEqualTo("agent-scalable-fixtures");
+	}
+
+	@Test
+	@DisplayName("no configured database means nothing to redirect, and no invented name")
+	void noDatabaseIsLeftAlone() {
+		assertThat(databaseFor("tests/fixtures", "")).isEmpty();
 	}
 }

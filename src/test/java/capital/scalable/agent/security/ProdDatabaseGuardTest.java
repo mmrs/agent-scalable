@@ -19,9 +19,11 @@ class ProdDatabaseGuardTest {
 	@Test
 	@DisplayName("no URI refuses startup, naming the variable to set")
 	void missingUriRefuses() {
+		// It said SPRING_MONGODB_URI, which nothing has bound since the property moved: the
+		// message sent the operator to export a variable with no effect on the next launch.
 		assertThatThrownBy(() -> new ProdDatabaseGuard(""))
 				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("SPRING_MONGODB_URI");
+				.hasMessageContaining("MONGO_URI");
 	}
 
 	@Test

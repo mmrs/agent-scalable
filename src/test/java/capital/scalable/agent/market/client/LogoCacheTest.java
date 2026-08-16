@@ -1,8 +1,12 @@
 package capital.scalable.agent.market.client;
 
+import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import com.sun.net.httpserver.HttpServer;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -109,5 +113,53 @@ class LogoCacheTest {
 	@DisplayName("no logo means no URI, so a report simply renders without one")
 	void missingLogoIsEmpty(@TempDir Path directory) {
 		assertThat(cache(directory).dataUriFor("US0378331005")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("an unreachable source is retried, because that is the network answering, not the source")
+	void unreachableIsRetried(@TempDir Path directory) throws Exception {
+		// The negative cache must not turn one outage during one report build into a logo that is
+		// missing for the life of the process. `.invalid` never resolves, so every call fails.
+		LogoCache cache = cache(directory);
+
+		assertThat(cache.logoFor("US0378331005")).isEmpty();
+		assertThat(cache.logoFor("US0378331005")).isEmpty();
+
+		// Nothing was remembered, so a later call still tries — the observable proof is that a
+		// logo appearing on disk in the meantime is served rather than suppressed.
+		byte[] arrived = { 1, 2, 3, 4 };
+		Files.write(directory.resolve("US0378331005.img"), arrived);
+
+		assertThat(cache.logoFor("US0378331005")).contains(arrived);
+	}
+
+	@Test
+	@DisplayName("a source with no logo for a name is asked once, not once per report")
+	void missesAreNotRefetched(@TempDir Path directory) throws Exception {
+		// Only successes are cached on disk, so without this the P&L — which names every
+		// instrument ever sold — would pay the full timeout for the same absent logo on every
+		// build, for ever.
+		AtomicInteger requests = new AtomicInteger();
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/", exchange -> {
+			requests.incrementAndGet();
+			exchange.sendResponseHeaders(404, -1);
+			exchange.close();
+		});
+		server.start();
+		try {
+			LogoCache cache = new LogoCache(directory,
+					"http://127.0.0.1:" + server.getAddress().getPort() + "/{isin}", 262_144,
+					Duration.ofSeconds(2));
+
+			assertThat(cache.logoFor("US0378331005")).isEmpty();
+			assertThat(cache.logoFor("US0378331005")).isEmpty();
+			assertThat(cache.logoFor("US0378331005")).isEmpty();
+
+			assertThat(requests).hasValue(1);
+		}
+		finally {
+			server.stop(0);
+		}
 	}
 }

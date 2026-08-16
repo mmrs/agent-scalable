@@ -159,9 +159,23 @@ class ProfileFilesLoadTest {
 	}
 
 	@Test
-	@DisplayName("a launch that names no profile is a development launch")
-	void defaultProfileIsDev() throws IOException {
-		assertThat(load("application.yaml").getProperty("spring.profiles.default")).isEqualTo("dev");
+	@DisplayName("a launch that names no profile is not quietly turned into a development one")
+	void thereIsNoDefaultProfile() throws IOException {
+		// It defaulted to dev, and ProdDatabaseGuard is @Profile("prod") — so a jar launched
+		// without --spring.profiles.active became a development agent with nothing to say so.
+		assertThat(load("application.yaml").getProperty("spring.profiles.default"))
+				.as("no profile must fail the launch, not silently select dev")
+				.isNull();
+	}
+
+	@Test
+	@DisplayName("the URI carries no default, so an unset MONGO_URI cannot bind to nothing")
+	void baseUriHasNoFallback() throws IOException {
+		// "${MONGO_URI:}" bound to empty and started anyway, on in-memory repositories: a real
+		// account monitored and nothing persisted. Unresolvable is what ends that launch.
+		assertThat(load("application.yaml").getProperty("spring.mongodb.uri").toString())
+				.as("an empty default is still a value, and it binds")
+				.isEqualTo("${MONGO_URI}");
 	}
 
 	@Test
@@ -173,7 +187,8 @@ class ProfileFilesLoadTest {
 		// startup rather than defaulting. Checked here too, because the context tests all boot the
 		// same file and would fail with a validation message that names one key at a time.
 		for (String key : List.of("enabled", "backend", "model", "redact", "format", "header",
-				"header-cache", "expire-replies-after", "audit", "audit-file", "poll-timeout",
+				"header-cache", "expire-replies-after", "audit", "audit-retention",
+				"poll-timeout",
 				"answer-timeout", "reply-timeout", "error-backoff", "claude.command")) {
 			assertThat(base.getProperty("agent.chat." + key))
 					.as("agent.chat.%s is bound as required and must be present", key)

@@ -1,4 +1,10 @@
-# Development profile — the default when no profile is named.
+# Development profile — named explicitly, because there is no default any more:
+#
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+#
+# Expects a MongoDB already listening on localhost:27017 — the local container is
+# started by hand. Without one, Mongock waits out the driver's server-selection
+# timeout (~30s) before the context dies. For no database at all, see the README.
 #
 # Carries the two settings that are not credentials: a localhost URI, which has no
 # password, and the port. Everything that is a credential — the MCP bearer token,

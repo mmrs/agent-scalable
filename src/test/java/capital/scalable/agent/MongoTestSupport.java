@@ -20,11 +20,8 @@ public final class MongoTestSupport {
 	private MongoTestSupport() {
 	}
 
-	/** Null when no database is reachable; callers keep their {@code assumeTrue} gate. */
+	/** Fails rather than returning null: the container is required, not probed for. */
 	public static Handle connectTo(String database) {
-		if (!BaseIT.mongoAvailable()) {
-			return null;
-		}
 		MongoClient client = MongoClients.create(BaseIT.mongoConnectionString());
 		return new Handle(client, new MongoTemplate(client, database));
 	}

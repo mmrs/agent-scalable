@@ -49,14 +49,13 @@ public record ChatProperties(
 		Boolean audit,
 
 		/**
-		 * Where the full question/answer record is written.
+		 * How long a stored exchange is kept before the TTL index removes it.
 		 *
-		 * <p>A local file rather than a collection, and a privacy decision rather than an oversight. Every
-		 * other piece of state moved to the database so a second machine can resume from it; this one is the
-		 * transcript of what was asked about a real brokerage account, and no portability argument needs it.
+		 * <p>The bound on how long a real account's questions are held, which is what makes moving
+		 * the transcript off the machine reasonable rather than open-ended.
 		 */
-		@NotNull(message = "agent.chat.audit-file is required")
-		String auditFile,
+		@NotNull(message = "agent.chat.audit-retention is required")
+		Duration auditRetention,
 
 		@NotNull(message = "agent.chat.poll-timeout is required")
 		Duration pollTimeout,

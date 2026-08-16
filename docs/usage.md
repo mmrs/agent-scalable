@@ -83,15 +83,15 @@ been recorded at all, which is a different answer from a quiet day.
 
 ## Where it lives
 
-`usage_events` is the only collection that grows without bound, so it is also the
-only one with a TTL — `agent.usage.retention`, 90 days by default. Alert state,
-cycle state and the lot ledger never expire, because expiry there would re-fire
-sent alerts or destroy cost basis.
+`usage_events` grows without bound, so it carries a TTL — `agent.usage.retention`,
+90 days by default. `chat_audit` is the other bounded collection, on the same
+window (`agent.chat.audit-retention`), so a question and what it cost fall out of
+the database together. Alert state, cycle state and the lot ledger never expire,
+because expiry there would re-fire sent alerts or destroy cost basis.
 
-Without a database the recorder still counts, in memory, and the tally then means
-"since the last restart". A durable tally always wins over the in-memory one:
-reporting this process's tokens beside every process's call count would
-understate spend while the count looked right.
+There is no database-less mode to fall back to: the agent requires MongoDB and
+stops at startup without one, so a tally always covers every run rather than
+sometimes meaning "since the last restart".
 
 ---
 

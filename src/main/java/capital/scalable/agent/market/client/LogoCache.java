@@ -14,6 +14,8 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Instrument logos, fetched once and kept.
@@ -42,6 +44,9 @@ public class LogoCache {
 
 	private final HttpClient http;
 
+	/** ISINs the source had no logo for, so each is asked about once per process. */
+	private final Set<String> unavailable = ConcurrentHashMap.newKeySet();
+
 	public LogoCache(Path directory, String urlTemplate, long maxBytes, Duration timeout) {
 		this.directory = directory;
 		this.urlTemplate = urlTemplate;
@@ -65,13 +70,44 @@ public class LogoCache {
 				return Optional.empty();
 			}
 		}
-		return fetch(isin).map(bytes -> {
-			store(cached, bytes);
-			return bytes;
-		});
+		if (this.unavailable.contains(isin)) {
+			// Asked once per process, not once per report: the P&L names every instrument ever
+			// sold, and an absent logo would otherwise cost its full timeout on every build.
+			//
+			// In memory rather than on disk, so a logo added later appears after a restart.
+			return Optional.empty();
+		}
+		Attempt attempt = fetch(isin);
+		if (!attempt.found()) {
+			// Only a definite "no such logo" is remembered. A timeout or a refused connection is
+			// the network, not an answer — remembering those would let one outage during one
+			// report build suppress a logo for the life of the process.
+			if (attempt.absent()) {
+				this.unavailable.add(isin);
+			}
+			return Optional.empty();
+		}
+		store(cached, attempt.bytes());
+		return Optional.of(attempt.bytes());
 	}
 
-	private Optional<byte[]> fetch(String isin) {
+	/** What one fetch settled: the bytes, or whether the source answered that it has none. */
+	private record Attempt(byte[] bytes, boolean absent) {
+
+		static Attempt of(byte[] bytes) {
+			return new Attempt(bytes, false);
+		}
+
+		boolean found() {
+			return this.bytes != null;
+		}
+
+		static final Attempt ABSENT = new Attempt(null, true);
+
+		static final Attempt UNREACHABLE = new Attempt(null, false);
+	}
+
+	private Attempt fetch(String isin) {
 		HttpRequest request = HttpRequest.newBuilder(URI.create(this.urlTemplate.replace("{isin}", isin)))
 				.timeout(this.timeout)
 				.header("User-Agent", "sc-agent")
@@ -81,18 +117,18 @@ public class LogoCache {
 			HttpResponse<InputStream> response =
 					this.http.send(request, HttpResponse.BodyHandlers.ofInputStream());
 			if (response.statusCode() / 100 != 2) {
-				return Optional.empty();
+				return Attempt.ABSENT;   // the source answered, and the answer is "no logo"
 			}
 			try (InputStream body = response.body()) {
-				return readCapped(body);
+				return readCapped(body).map(Attempt::of).orElse(Attempt.ABSENT);
 			}
 		}
 		catch (IOException ex) {
-			return Optional.empty();   // a logo is decoration; the report still renders
+			return Attempt.UNREACHABLE;   // a logo is decoration; the report still renders
 		}
 		catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
-			return Optional.empty();
+			return Attempt.UNREACHABLE;
 		}
 	}
 

@@ -24,7 +24,6 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Guards the collections where expiry would be a correctness bug rather than housekeeping.
@@ -62,34 +61,23 @@ class NoTtlOnDurableStateTest {
 
 	private static MongoTemplate template;
 
-	private static boolean reachable;
-
 	@BeforeAll
 	static void connect() {
-		try {
-			client = MongoClients.create(URI + "/?serverSelectionTimeoutMS=1500");
-			template = new MongoTemplate(client, DATABASE);
-			template.getCollectionNames();
-			reachable = capital.scalable.agent.BaseIT.mongoAvailable();
-		}
-		catch (RuntimeException ex) {
-			reachable = false;
-		}
+		client = MongoClients.create(URI + "/?serverSelectionTimeoutMS=1500");
+		template = new MongoTemplate(client, DATABASE);
+		template.getCollectionNames();
 	}
 
 	@AfterAll
 	static void cleanUp() {
 		if (client != null) {
-			if (reachable) {
-				client.getDatabase(DATABASE).drop();
-			}
+			client.getDatabase(DATABASE).drop();
 			client.close();
 		}
 	}
 
 	@BeforeEach
-	void requireMongo() {
-		assumeTrue(reachable, "no MongoDB on " + URI + " — skipping the TTL guard");
+	void startClean() {
 		template.getDb().drop();
 	}
 

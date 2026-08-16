@@ -11,7 +11,7 @@ import capital.scalable.agent.broker.model.ObservedTrade;
  * Settled trade history, so the ledger stops re-reading four years of it.
  *
  * <p>A port rather than the document repository itself, for the reason
- * {@code InstrumentRepository} gives: the agent supports running with no database at all, and
+ * {@code InstrumentRepository} gives: the engine stays testable without one, and
  * {@code MongoRepository} is a twenty-method interface no hand-written double can implement.
  *
  * <p>The unit is an instant, not a day. The broker's own filter takes a timestamp, so a date-shaped

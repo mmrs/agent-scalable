@@ -1,8 +1,11 @@
 package capital.scalable.agent.reports.service;
 
+import java.time.Duration;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.time.ZoneId;
 
 import org.junit.jupiter.api.DisplayName;
@@ -10,6 +13,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import capital.scalable.agent.config.AgentProperties;
+
+import capital.scalable.agent.reports.entity.AlertJournalEntity;
+import capital.scalable.agent.reports.repository.RecordingAlertJournalRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -27,7 +33,7 @@ class ArchiveIndexServiceTest {
 	private static AgentProperties.ReportProperties reportProperties() {
 		return new AgentProperties.ReportProperties("output",
 				"yyyyMMdd' - Portfolio Brief.html'", "yyyyMMdd' - Realized P&L.html'",
-				"yyyyMMdd' - Daily Stock Report.html'", 2, false);
+				"yyyyMMdd' - Daily Stock Report.html'", 2, Duration.ofDays(365), false);
 	}
 
 	private static ReportArchiveService archiveAt(Path root) {
@@ -71,21 +77,26 @@ class ArchiveIndexServiceTest {
 	}
 
 	@Test
-	@DisplayName("the alert journal is linked from the index")
-	void linksTheAlertJournal(@TempDir Path root) throws Exception {
-		Files.createDirectories(root.resolve("alerts"));
-		Files.writeString(root.resolve("alerts").resolve("2026-08-09.md"), "# alerts");
+	@DisplayName("the alert journal is rendered into the index, not linked from it")
+	void rendersTheAlertJournal(@TempDir Path root) throws Exception {
+		// It linked to per-day markdown files. The journal is in the database now, so there is no
+		// file to point at — and the page carries the readings themselves instead.
+		RecordingAlertJournalRepository journal = new RecordingAlertJournalRepository();
+		journal.append(new AlertJournalEntity(null, "2026-08-09",
+				LocalDateTime.parse("2026-08-09T09:57:00"), "READ-ONLY", "EUR", null,
+				List.of(new AlertJournalEntity.Entry("SELL", "ServiceNow", "up 13.77%"))));
 
-		new ArchiveIndexService(archiveAt(root), ZoneId.systemDefault()).refresh();
+		new ArchiveIndexService(archiveAt(root), ZoneId.systemDefault(), journal).refresh();
 
 		assertThat(Files.readString(root.resolve("index.html")))
-				.contains("href=\"alerts/2026-08-09.md\"");
+				.contains("ServiceNow").contains("up 13.77%").contains("09.08.2026 09:57")
+				.doesNotContain("href=\"alerts/");
 	}
 
 	@Test
 	@DisplayName("an empty archive still produces a page rather than a broken link")
 	void emptyArchiveStillRenders(@TempDir Path root) throws Exception {
-		new ArchiveIndexService(archiveAt(root), ZoneId.systemDefault()).refresh();
+		new ArchiveIndexService(archiveAt(root), ZoneId.systemDefault(), null).refresh();
 
 		assertThat(Files.readString(root.resolve("index.html"))).contains("None yet.");
 	}

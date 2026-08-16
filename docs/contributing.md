@@ -8,9 +8,10 @@ cd agent-scalable
 ./mvnw test
 ```
 
-Java 25 and Maven via the wrapper. **No broker session and no database are required** — the
-suite runs against recorded fixtures and in-memory stores. If it passes on a fresh clone,
-everything after this is a configuration problem rather than a build one.
+Java 25 and Maven via the wrapper. **No broker session is required**, but a running Docker
+daemon is: the suite reads recorded fixtures for the broker and starts MongoDB in a container
+for the database-backed tests, which fail rather than skip when it is absent. If it passes on
+a fresh clone, everything after this is a configuration problem rather than a build one.
 
 ## Running the server locally
 

@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -144,8 +145,8 @@ public class ChatPollerService implements ChatBridgeStatusService {
 			// Recorded, not silently dropped: an unauthorised message is the first sign a token
 			// has escaped, and discarding it quietly destroys that evidence.
 			log.warn("Ignored a message from an unauthorised chat ({}).", decision.reason());
-			this.audit.record(new ChatAuditService.Entry(false, chat, text, null, null, false, null, 0,
-					AnswerBackendService.Usage.NONE));
+			this.audit.record(new ChatAuditService.Entry(UUID.randomUUID().toString(), false, chat,
+					text, null, null, null, 0, AnswerBackendService.Usage.NONE));
 			return false;
 		}
 		if (text.isEmpty()) {
@@ -153,6 +154,16 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		}
 
 		log.info("Question: {}", text.length() > 120 ? text.substring(0, 120) : text);
+
+		// Recorded before the backend is called, not after delivery: an answer can take minutes,
+		// and a process dying inside that window left no trace of the question at all.
+		//
+		// The session mode is left to the completion record — reading it here would put a broker
+		// call in front of the answer.
+		String exchangeId = UUID.randomUUID().toString();
+		this.audit.record(new ChatAuditService.Entry(exchangeId, true, chat, text, null, null, null, 0,
+				AnswerBackendService.Usage.NONE));
+
 		long started = System.nanoTime();
 		String error = null;
 		String answer;
@@ -174,14 +185,22 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		}
 
 		String message = compose(answer);
-		Delivery delivery = deliver(chat, message);
-		if (delivery.error() != null && error == null) {
-			error = delivery.error();
-		}
 
-		this.audit.record(new ChatAuditService.Entry(true, chat, text,
-				TelegramMarkup.htmlToPlain(message), currentMode().label(), delivery.delivered(),
-				error, Duration.ofNanos(System.nanoTime() - started).toMillis(), usage));
+		// Stored before it is sent, so an answer the agent produced is never one it cannot show it
+		// produced — a crash between the two now costs the delivery, not the record of it.
+		this.audit.record(new ChatAuditService.Entry(exchangeId, true, chat, text,
+				TelegramMarkup.htmlToPlain(message), currentMode().label(), error,
+				Duration.ofNanos(System.nanoTime() - started).toMillis(), usage));
+
+		Delivery delivery = deliver(chat, message);
+		if (Objects.nonNull(delivery.error())) {
+			// A third record, and only on failure: the answer above says what the agent produced,
+			// this says it never arrived. Without it the transcript reads as a delivered reply.
+			this.audit.record(new ChatAuditService.Entry(exchangeId, true, chat, text,
+					TelegramMarkup.htmlToPlain(message), currentMode().label(), delivery.error(),
+					Duration.ofNanos(System.nanoTime() - started).toMillis(),
+					AnswerBackendService.Usage.NONE));
+		}
 		return delivery.delivered();
 	}
 

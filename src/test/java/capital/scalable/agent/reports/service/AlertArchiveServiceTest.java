@@ -13,12 +13,15 @@ import org.junit.jupiter.api.io.TempDir;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBandService;
+import capital.scalable.agent.reports.entity.AlertJournalEntity;
+import capital.scalable.agent.reports.repository.AlertJournalRepository;
+import capital.scalable.agent.reports.repository.RecordingAlertJournalRepository;
 import capital.scalable.agent.schedule.model.Announcement;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
-/** The local journal, which is where the numbers a chat message omits are allowed to live. */
+/** The journal, which is where the numbers a chat message omits are allowed to live. */
 class AlertArchiveServiceTest {
 
 	private static final LocalDateTime WHEN = LocalDateTime.parse("2026-08-10T09:57:00");
@@ -37,61 +40,81 @@ class AlertArchiveServiceTest {
 	}
 
 	@Test
-	@DisplayName("a cycle's alerts are appended with the full reading")
-	void writesTheReading(@TempDir Path root) throws Exception {
-		new AlertArchiveService(root).append(WHEN, List.of(sell()), List.of(), "EUR", "READ-ONLY", null);
+	@DisplayName("a cycle's alerts are recorded with the full reading")
+	void writesTheReading() {
+		RecordingAlertJournalRepository journal = new RecordingAlertJournalRepository();
 
-		String text = Files.readString(root.resolve("alerts").resolve("2026-08-10.md"));
-		assertThat(text).contains("# Alerts — Monday, 10 August 2026");
-		assertThat(text).contains("## 09:57");
-		assertThat(text).contains("- **SELL** — ServiceNow");
-		// The amounts a Telegram message must never carry are exactly what this file is for.
-		assertThat(text).contains("27 shares, bought around EUR 89.53 — now EUR 101.86, "
-				+ "up 13.8% (+332.91 EUR). Past your +7% take-profit line.");
+		new AlertArchiveService(journal).append(WHEN, List.of(sell()), List.of(), "EUR",
+				"READ-ONLY", null);
+
+		assertThat(journal.sections()).hasSize(1);
+		AlertJournalEntity section = journal.sections().getFirst();
+		assertThat(section.day()).isEqualTo("2026-08-10");
+		assertThat(section.at()).isEqualTo(WHEN);
+		assertThat(section.sessionMode()).isEqualTo("READ-ONLY");
+		assertThat(section.entries()).singleElement().satisfies(entry -> {
+			assertThat(entry.kind()).isEqualTo("SELL");
+			assertThat(entry.name()).isEqualTo("ServiceNow");
+			// The whole reading, which the Telegram message deliberately omits.
+			assertThat(entry.headline()).contains("27 shares, bought around EUR 89.53 — now EUR 101.86, ");
+		});
 	}
 
 	@Test
-	@DisplayName("a second cycle appends rather than replacing, and repeats no header")
-	void appendsWithoutRepeatingTheHeader(@TempDir Path root) throws Exception {
-		AlertArchiveService archive = new AlertArchiveService(root);
+	@DisplayName("a second cycle is its own section rather than replacing the first")
+	void appendsRatherThanReplacing() {
+		RecordingAlertJournalRepository journal = new RecordingAlertJournalRepository();
+		AlertArchiveService archive = new AlertArchiveService(journal);
+
 		archive.append(WHEN, List.of(sell()), List.of(), "EUR", "READ-ONLY", null);
 		archive.append(WHEN.plusMinutes(3), List.of(), List.of(move()), "EUR", "READ-ONLY", null);
 
-		String text = Files.readString(root.resolve("alerts").resolve("2026-08-10.md"));
-		assertThat(text).containsOnlyOnce("# Alerts —");
-		assertThat(text).contains("## 09:57").contains("## 10:00");
-		assertThat(text).contains("- **WATCH** — Shopify");
+		assertThat(journal.sections()).hasSize(2);
+		assertThat(journal.sections().getLast().entries()).singleElement()
+				.satisfies(entry -> assertThat(entry.kind()).isEqualTo("WATCH"));
 	}
 
 	@Test
-	@DisplayName("a resumed cycle explains the burst before listing it")
-	void gapIsExplainedFirst(@TempDir Path root) throws Exception {
-		new AlertArchiveService(root).append(WHEN, List.of(sell()), List.of(), "EUR", "READ-ONLY",
-				"2607 cycle(s) missed during market hours; last cycle 4d ago.");
+	@DisplayName("a resumed cycle carries the note that explains the burst")
+	void gapIsRecorded() {
+		RecordingAlertJournalRepository journal = new RecordingAlertJournalRepository();
 
-		String text = Files.readString(root.resolve("alerts").resolve("2026-08-10.md"));
-		assertThat(text.indexOf("Resuming after a gap"))
-				.as("the explanation must precede the alerts it explains")
-				.isLessThan(text.indexOf("- **SELL**"));
+		new AlertArchiveService(journal).append(WHEN, List.of(sell()), List.of(), "EUR",
+				"READ-ONLY", "No cycle completed for 14 hours.");
+
+		// Without it, everything that drifted past its band while the agent was down reads as a
+		// market event rather than as a resumed cycle.
+		assertThat(journal.sections().getFirst().gapNote()).contains("14 hours");
 	}
 
 	@Test
-	@DisplayName("a cycle with nothing to say writes no file at all")
-	void silenceWritesNothing(@TempDir Path root) {
-		new AlertArchiveService(root).append(WHEN, List.of(), List.of(), "EUR", "READ-ONLY", null);
+	@DisplayName("a cycle with nothing to say records nothing at all")
+	void silenceRecordsNothing() {
+		RecordingAlertJournalRepository journal = new RecordingAlertJournalRepository();
 
-		assertThat(root.resolve("alerts")).doesNotExist();
+		new AlertArchiveService(journal).append(WHEN, List.of(), List.of(), "EUR", "READ-ONLY", null);
+
+		assertThat(journal.sections()).isEmpty();
 	}
 
 	@Test
-	@DisplayName("an unwritable journal costs a warning, never the cycle")
-	void failureIsContained(@TempDir Path root) throws Exception {
-		// The alert is delivered before this runs; failing here would only make the next cycle
-		// look overdue.
-		Path blocked = root.resolve("blocked");
-		Files.writeString(blocked, "not a directory");
+	@DisplayName("a store that fails costs a warning, never the cycle")
+	void failureIsContained() {
+		AlertJournalRepository broken = new AlertJournalRepository() {
+			@Override
+			public void append(AlertJournalEntity section) {
+				throw new IllegalStateException("no connection");
+			}
 
-		assertThatCode(() -> new AlertArchiveService(blocked)
+			@Override
+			public List<AlertJournalEntity> recent(int limit) {
+				return List.of();
+			}
+		};
+
+		// The alert has already been delivered by the time this runs; failing here would only
+		// make the next cycle look overdue.
+		assertThatCode(() -> new AlertArchiveService(broken)
 				.append(WHEN, List.of(sell()), List.of(), "EUR", "READ-ONLY", null))
 				.doesNotThrowAnyException();
 	}

@@ -172,6 +172,16 @@ public record AgentProperties(
 			Integer maxNewsPerInstrument,
 
 			/**
+			 * How long the alert journal is kept.
+			 *
+			 * <p>Longer than the chat transcript and the usage tally on purpose: this is the record
+			 * that explains an old alert, and the collection is the smallest of the three — a silent
+			 * cycle writes nothing at all.
+			 */
+			@NotNull(message = "agent.reports.journal-retention is required")
+			Duration journalRetention,
+
+			/**
 			 * Whether the brief's watchlist table carries a day-change column.
 			 *
 			 * <p>Off by default because it is not free. The broker's watchlist response has no previous

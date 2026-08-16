@@ -34,6 +34,9 @@ import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.platform.DesktopNotifier;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.reports.repository.AlertJournalDocumentRepository;
+import capital.scalable.agent.reports.repository.AlertJournalRepository;
+import capital.scalable.agent.reports.repository.MongoAlertJournalRepository;
 import capital.scalable.agent.reports.service.AlertArchiveService;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportRendererService;
@@ -63,9 +66,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 /**
  * Wires the monitor's schedule.
  *
- * <p>Repositories fall back to in-memory when no store is configured, so the application starts
- * and the MCP surface works without a database. That is deliberate: a missing database should
- * cost persistence, not the ability to answer a question about a portfolio.
+ * <p>Every store here requires the database. A missing collection ends the launch naming the
+ * bean rather than starting an agent that monitors a real account and remembers nothing.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
@@ -120,28 +122,40 @@ public class ScheduleConfiguration {
 			matchIfMissing = true)
 	MonitorScheduleService monitorSchedule(MonitorCycleService cycle, PortfolioService portfolio,
 			AlertDeliveryService delivery, Clock clock,
-			ReportArchiveService reports, AgentProperties properties) {
+			AlertJournalRepository journal, AgentProperties properties) {
 		MonitorScheduleService schedule = new MonitorScheduleService(cycle, portfolio, delivery, clock,
 				new RateLimitBreakerService(properties.monitor().rateLimitCoolOff(), clock));
-		// The journal goes beside the reports, so a fixture run redirects both together rather
-		// than leaving fixture-derived alerts in the live tree.
-		schedule.setJournal(new AlertArchiveService(reports.root()));
+		// A fixture run reaches its own database, so fixture-derived alerts cannot land in the
+		// live journal — the separation the output directory used to provide.
+		schedule.setJournal(new AlertArchiveService(journal));
 		return schedule;
 	}
 
 	/**
-	 * Durable when a database is present, in memory otherwise — decided at creation time, for the
-	 * same reason the repositories are (see {@code RepositoriesConfiguration}).
+	 * The journal, and the index page's view of it.
+	 *
+	 * <p>The archive refreshes the index whenever a report is written, so it is what has to know
+	 * where the journal lives — set here rather than threaded through every caller that writes a
+	 * report.
 	 */
 	@Bean
-	UsageRecorder usageRecorder(Clock clock,
-			ObjectProvider<UsageEventDocumentRepository> documents) {
-		UsageEventDocumentRepository stored = documents.getIfAvailable();
-		if (Objects.isNull(stored)) {
-			return UsageRecorder.inMemory(clock);
-		}
+	AlertJournalRepository alertJournalRepository(AlertJournalDocumentRepository documents,
+			ReportArchiveService reports) {
+		AlertJournalRepository journal = new MongoAlertJournalRepository(documents);
+		reports.setJournal(journal);
+		return journal;
+	}
+
+	/**
+	 * Durable, always.
+	 *
+	 * <p>{@code UsageRecorder.inMemory} still exists for tests, and this used to fall back to it
+	 * when no database was configured — a tally that silently meant "since the last restart".
+	 */
+	@Bean
+	UsageRecorder usageRecorder(Clock clock, UsageEventDocumentRepository documents) {
 		// One place knows how to wire both directions.
-		return MongoUsageEventRepository.recorderFor(stored, clock);
+		return MongoUsageEventRepository.recorderFor(documents, clock);
 	}
 
 	/**

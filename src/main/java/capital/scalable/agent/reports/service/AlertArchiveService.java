@@ -1,58 +1,41 @@
 package capital.scalable.agent.reports.service;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.engine.service.WatchBandService;
+import capital.scalable.agent.reports.entity.AlertJournalEntity;
+import capital.scalable.agent.reports.repository.AlertJournalRepository;
 import capital.scalable.agent.schedule.model.Announcement;
 
-import org.springframework.util.StringUtils;
-
 /**
- * The local record of what the agent said, and why.
+ * The record of what the agent said, and why.
  *
  * <p>The counterpart to the chat message rather than a copy of it. A Telegram alert crosses a third
- * party, so it carries no euro amount and no share count; this file never leaves the machine and
- * carries the whole reading. Losing it leaves the deliberately reduced version as the only trace.
+ * party, so it carries no euro amount and no share count; this carries the whole reading.
  *
- * <p>It is also what makes a burst explicable after the fact. Readings are compared against the
- * last completed cycle, so after an outage everything that drifted past its band speaks at once;
- * the note at the head of a resumed section is what distinguishes that from a market event.
+ * <p>It wrote a markdown file per day until 16.08.2026, which made the journal the one piece of the
+ * agent's memory a replaced machine lost. The index page renders it from the database now.
  */
 @Slf4j
+@RequiredArgsConstructor
 public class AlertArchiveService {
 
-	private static final DateTimeFormatter FILE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
-	private static final DateTimeFormatter HEADING =
-			DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy", Locale.UK);
-
-	private static final DateTimeFormatter SECTION = DateTimeFormatter.ofPattern("HH:mm");
-
-	/** Named once: the index links into it, so a rename here must not leave dead links there. */
-	static final String DIRECTORY = "alerts";
-
-	private final Path directory;
-
-	public AlertArchiveService(Path outputRoot) {
-		this.directory = outputRoot.resolve(DIRECTORY);
-	}
+	private final AlertJournalRepository journal;
 
 	/**
-	 * Appends one cycle's announcements. Never throws: a journal that cannot be written is worth a
+	 * Stores one cycle's announcements. Never throws: a journal that cannot be written is worth a
 	 * warning, not a failed cycle — the alert has already been delivered by the time this runs, and
 	 * failing here would achieve nothing except making the next run look overdue.
 	 *
-	 * @param sessionMode written once per file, since a day's alerts share it
+	 * @param sessionMode recorded per section, since it can change between cycles
 	 */
 	public void append(LocalDateTime when, List<Announcement> announcements,
 			List<WatchBandService.Move> moves, String currency, String sessionMode, String gapNote) {
@@ -60,43 +43,20 @@ public class AlertArchiveService {
 			return;
 		}
 		try {
-			Files.createDirectories(this.directory);
-			Path file = this.directory.resolve(when.format(FILE) + ".md");
-			StringBuilder text = new StringBuilder();
-
-			if (Files.notExists(file)) {
-				text.append("# Alerts — ").append(when.format(HEADING)).append("\n\n")
-						.append("**").append(sessionMode).append("** · agent **MONITOR**")
-						.append(" — no orders placed\n\n");
-			}
-			if (StringUtils.hasText(gapNote)) {
-				text.append("> **Resuming after a gap.** ").append(gapNote)
-						.append(" Readings below are measured from the last cycle before it, ")
-						.append("not from this morning.\n\n");
-			}
-
-			text.append("## ").append(when.format(SECTION)).append("\n\n");
+			List<AlertJournalEntity.Entry> entries = new ArrayList<>();
 			for (Announcement announcement : announcements) {
-				text.append("- **").append(announcement.verdict().action()).append("** — ")
-						.append(announcement.verdict().name()).append("  \n  ")
-						.append(AlertHeadlineService.of(announcement.verdict(), currency))
-						.append('\n');
-			}
-			if (!announcements.isEmpty()) {
-				text.append('\n');
+				entries.add(new AlertJournalEntity.Entry(announcement.verdict().action().toString(),
+						announcement.verdict().name(),
+						AlertHeadlineService.of(announcement.verdict(), currency)));
 			}
 			for (WatchBandService.Move move : moves) {
-				text.append("- **WATCH** — ").append(move.name()).append("  \n  ")
-						.append(WatchHeadlineService.of(move, currency)).append('\n');
+				entries.add(new AlertJournalEntity.Entry("WATCH", move.name(),
+						WatchHeadlineService.of(move, currency)));
 			}
-			if (!moves.isEmpty()) {
-				text.append('\n');
-			}
-
-			Files.writeString(file, text.toString(), StandardCharsets.UTF_8,
-					StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+			this.journal.append(new AlertJournalEntity(null, when.format(DAY), when, sessionMode,
+					currency, gapNote, entries));
 		}
-		catch (IOException | RuntimeException ex) {
+		catch (RuntimeException ex) {
 			log.warn("Could not write the alert journal ({}). The alerts were still delivered.",
 					ex.getMessage());
 		}

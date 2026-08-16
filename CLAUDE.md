@@ -66,8 +66,9 @@ digest and the Telegram chat bridge running in-process.
 - `engine/RealizedLedger` — FIFO ledger over the full trade history, pairing each sale
   against the oldest still-open buys, so realized P/L names the purchase it refers to.
 - `<domain>/repository/` — Spring Data document repositories over `snake_case`
-  collections, with in-memory fallbacks so the agent runs without a database;
-  fixture runs never persist.
+  collections. MongoDB is required: there are no in-memory fallbacks, and a missing
+  collection ends the launch naming the bean. A fixture run writes to a
+  `<database>-fixtures` database of its own, so it can never reach live state.
 
 ## Working here
 
@@ -82,8 +83,11 @@ Before claiming anything works:
 ./mvnw test
 ```
 
-No broker and no database are required for the suite. Run the server itself with
-`./mvnw spring-boot:run` (dev) or the packaged jar with the prod profile.
+No broker session is required, but a running Docker daemon is: the database-backed tests
+start MongoDB in a container and fail rather than skip without one. Run the server itself
+with `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` — the profile is required,
+since a launch that names none resolves no `MONGO_URI` and stops at startup — or the
+packaged jar with the prod profile.
 
 ## Reporting to the user
 

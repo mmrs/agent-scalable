@@ -7,9 +7,8 @@
 # inert, which was verified by putting a deliberately wrong token in it and watching
 # nothing happen.
 #
-# Activating it also means the "dev" profile never activates — application.yaml sets
-# spring.profiles.default: dev, and a default applies only when nothing is active. So the
-# real application-dev.yaml, and with it the `spring.config.import` of secret/dev.yaml, is
+# Activating it also means the "dev" profile never activates, so the real
+# application-dev.yaml — and with it the `spring.config.import` of secret/dev.yaml — is
 # never read during a test. That is the point.
 #
 # Why it exists: on 2026-08-09 a test cycle over fixture holdings delivered seven real
@@ -70,8 +69,10 @@ FINNHUB_API_KEY: ""
 # matters to what they assert.
 AGENT_TOKEN: "test-token-that-is-long-enough-32ch"
 
-# No migrations under test: the suite must run with no database at all, and a fixture
-# run must never write a changelog. Migration behaviour is tested directly against a
-# throwaway database instead.
+# Migrations run under test now, because the suite has a database: the instrument table
+# is seeded by M002 exactly as production seeds it, where the fixture path used to apply
+# those rows by hand and could drift from the migration without anything noticing.
+#
+# Writing a changelog is no longer a hazard — a fixture run has its own database.
 mongock:
-  enabled: false
+  enabled: true

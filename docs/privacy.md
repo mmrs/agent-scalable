@@ -30,17 +30,17 @@ keychain credential.
 | Usage tallies | MongoDB | **Yes**, same |
 | Telegram queue position | MongoDB | **Yes**, same — a single integer |
 | Generated HTML reports | `output/` (git-ignored) | No |
-| Alert journal | `output/alerts/*.md` (git-ignored) | No |
-| Chat audit log — full Q&A | `data/bot-audit.jsonl` (git-ignored) | **No**, deliberately |
+| Alert journal — full readings | MongoDB (`alert_journal`) | **Yes**, when the database is hosted — kept 365 days, then deleted by TTL |
+| Chat transcript — full Q&A | MongoDB (`chat_audit`) | **Yes**, when the database is hosted — kept 90 days, then deleted by TTL |
 | Logo cache | `data/logos/` (git-ignored) | Images stay local; the **ISIN** goes out once per instrument to fetch them — see §4 |
 | Credentials | `secret/{dev,prod}.yaml` (git-ignored) | No |
 
 Nothing in `data/`, `output/` or `secret/` is committed. `.gitignore` enforces it, and a
 build-failing test keeps credential shapes out of every tracked configuration file.
 
-### Why four of those rows leave the machine
+### Why six of those rows leave the machine
 
-Four rows above go to a hosted database, deliberately and with the owner's agreement, for
+Six rows above go to a hosted database, deliberately and with the owner's agreement, for
 two reasons. The everyday one is that this state must **survive a restart**: the
 server is redeployed, and alert state that lived in the process would mean every
 open position announcing itself again on the next boot — a burst of alerts caused by

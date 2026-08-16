@@ -133,18 +133,19 @@ honest caveats:
   proves. A client that has been offline since the deletion may still show a
   cached copy until it syncs, and notification previews the OS already recorded
   are untouched. Good against someone picking up your phone later; not a shred.
-- **Your own copies survive.** The full question and answer remain in
-  `data/bot-audit.jsonl` while `chat.audit = true`. Turn that off too if the chat
-  is the only copy you want.
+- **Your own copies survive.** The full question and answer remain in the
+  `chat_audit` collection while `chat.audit = true`, for 90 days. Turn that off too
+  if the chat is the only copy you want.
 
 ---
 
 ## Audit log
 
-Every message is recorded to `data/bot-audit.jsonl`, one JSON object per line
-(JSONL) — the ground-truth trail for review, separate from the operational
-`data/bot.log` (which only carries short status lines). Each record holds the
-**full** question and answer, never truncated:
+Every message is recorded to the `chat_audit` collection, one document per exchange —
+the ground-truth trail for review, separate from the operational log (which only carries
+short status lines). Records expire after `chat.audit-retention`, 90 days by default.
+`data/bot-audit.jsonl` is written only when the database cannot be reached, in the same
+shape. Each record holds the **full** question and answer, never truncated:
 
 ```json
 {"at":"2026-08-04T12:47:35","backend":"claude","model":"claude-haiku-4-5-20251001",
@@ -177,6 +178,10 @@ Sum a day's output tokens, or total cost, straight from the log:
 ```bash
 jq -s 'map(.usage.tokens_out // 0) | add' data/bot-audit.jsonl   # total output tokens
 jq -s 'map(.usage.cost_usd  // 0) | add' data/bot-audit.jsonl    # total $ (subscription: ~0)
+
+# Those read the fallback file. The records themselves are in the collection:
+mongosh "$MONGO_URI/agent-scalable" --eval \
+  'db.chat_audit.aggregate([{$group:{_id:null,out:{$sum:"$usage.tokensOut"},usd:{$sum:"$usage.costUsd"}}}])'
 ```
 
 On a subscription login `cost_usd` is typically `0` (the run is covered by your

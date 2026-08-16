@@ -107,6 +107,8 @@
 		.tip b { display:block; margin-bottom:3px; }
 		.tip .k { color:var(--muted); } .tip .v { font-variant-numeric:tabular-nums; }
 		@media (prefers-reduced-motion: reduce) { .tip { transition:none; } }
+		.logo { width:20px; height:20px; vertical-align:middle; border-radius:4px;
+		        margin-right:6px; object-fit:contain; }
 	</style>
 </head>
 <body>
@@ -171,7 +173,9 @@
 						<th>total</th></tr></thead>
 					<tbody>
 						<tr th:each="l : ${report.currentYearLosses()}">
-							<td th:text="${l.name()}">—</td>
+							<td><img th:if="${logos != null && logos[l.isin()] != null}"
+							         th:src="${logos[l.isin()]}" class="logo" alt=""/><span
+							         th:text="${l.name()}">—</span></td>
 							<td th:text="${l.sales()}">—</td>
 							<td th:text="${report.currencySign()} + ${#numbers.formatDecimal(l.worstSale(), 1, 'COMMA', 2, 'POINT')} + ' on ' + ${#temporals.format(l.worstOn(), 'dd MMM')}">—</td>
 							<td class="down" th:text="${report.currencySign()} + ${#numbers.formatDecimal(l.loss(), 1, 'COMMA', 2, 'POINT')}">—</td>
@@ -275,7 +279,9 @@
 				</tr></thead>
 				<tbody>
 				<tr th:each="row : ${report.byInstrument()}">
-					<td th:text="${row.name()}">Name</td>
+					<td><img th:if="${logos != null && logos[row.isin()] != null}"
+					         th:src="${logos[row.isin()]}" class="logo" alt=""/><span
+					         th:text="${row.name()}">Name</span></td>
 					<td th:text="${row.sales()}">0</td>
 					<td th:text="${#numbers.formatDecimal(row.quantity(), 1, 'COMMA', 0, 'POINT')}">0</td>
 					<td th:text="${#numbers.formatDecimal(row.proceeds(), 1, 'COMMA', 2, 'POINT')}">0</td>

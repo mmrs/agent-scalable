@@ -69,7 +69,18 @@ error that does not obviously point at a missing path segment.
 
 ## Profiles
 
-A launch that names no profile is a **dev** launch.
+Every launch must name its profile. There is no default: it was `dev`, so a jar started without
+`--spring.profiles.active` came up as a development agent, and `ProdDatabaseGuard` — being
+`@Profile("prod")` — never ran to say otherwise. Naming no profile now resolves no `MONGO_URI` and
+stops at placeholder resolution.
+
+```bash
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+**dev** expects a MongoDB already listening on `localhost:27017` — the local container is started by
+hand, and without it Mongock waits out the driver's server-selection timeout (~30s) and then ends the
+context. There is no database-less mode — see the fixture command in the README, which starts one.
 
 | | dev | prod |
 |---|---|---|
@@ -171,9 +182,25 @@ usage:
 Declared on the `UsageEventEntity` entity (`@Indexed`, window through the `${agent.usage.retention}`
 placeholder — no literal in code) and applied by migration `M001`: `@EnableMongock` runs
 `M00N` change units once each, recorded in `mongockChangeLog`.
-Usage events are the only collection that grows without bound, so this window is what decides
-how large the database gets. Editing it after first deployment requires a new `M00N` migration,
-because a live index cannot be re-created with different options.
+Usage events, the chat transcript and the alert journal are the three collections that grow
+without bound, so their windows are what decide how large the database gets. The journal's is
+`agent.reports.journal-retention`, a year — it is the smallest of the three, since a silent
+cycle writes nothing, and the one most worth reading months later. Editing either after first deployment
+requires a new `M00N` migration, because a live index cannot be re-created with different options.
+
+### `chat.audit-retention` — how long the transcript is kept
+
+```yaml
+chat:
+  audit: true
+  audit-retention: "90d"
+```
+
+The full question and the full answer, in the `chat_audit` collection — the fullest text the
+agent stores, and a record of what was asked about a real account. Declared on `ChatAuditEntity`
+and applied by migration `M005`, on the same window as the usage journal so a question and what
+it cost fall out of the database together. `audit-file` is only the fallback used when the
+database cannot be reached.
 
 Alert state, the cycle clock and the lot ledger deliberately have **no** TTL. Expiring
 those corrupts behaviour rather than reclaiming space — re-firing alerts you have seen,

@@ -75,7 +75,7 @@ class DegradedSnapshotTest {
 								DayOfWeek.FRIDAY)),
 				new AgentProperties.WatchProperties(true, new BigDecimal("5"),
 						new BigDecimal("3")),
-				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, false),
+				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, Duration.ofDays(365), false),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 		return new PortfolioService(client, new NormaliserService(), new VerdictEngine(),
 				new SessionModeDetectorService(), properties,

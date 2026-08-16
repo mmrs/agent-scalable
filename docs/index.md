@@ -52,6 +52,7 @@ character for character by frozen parity baselines.
 | Document | What it covers |
 |---|---|
 | [Getting Started](getting-started.md) | Prerequisites, building the server, first run |
+| [Installation](installation.md) | The host build: what is installed, why, and the PATH traps |
 | [Configuration](configuration.md) | `application.yaml` reference, profiles, secrets, per-holding overrides |
 | [The Java MCP server](java-server.md) | What it exposes, how it is configured, how it differs from the CLI |
 | [Commands](commands.md) | The MCP tools and what each answers |
@@ -88,7 +89,7 @@ secret/{dev,prod}.yaml        ← variable values only, git-ignored
 tests/fixtures/               ← recorded broker envelopes; no real data
 tests/baselines/              ← frozen outputs the port is held to
 output/                       ← generated HTML reports (git-ignored)
-data/                         ← chat audit log, logo cache, daily server logs (git-ignored)
+data/                         ← logo cache, daily server logs, audit fallback (git-ignored)
 ```
 
 Java 25 and Maven, both via the wrapper — no global install. The `sc` CLI is the only

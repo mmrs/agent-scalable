@@ -17,7 +17,6 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The property the whole persistence layer exists for: what the agent has already said must
@@ -36,26 +35,16 @@ class AlertStateSurvivesRestartTest {
 
 	private static MongoClient client;
 
-	private static boolean reachable;
-
 	@BeforeAll
 	static void connect() {
-		try {
-			client = MongoClients.create(URI + "/?serverSelectionTimeoutMS=1500");
-			new MongoTemplate(client, DATABASE).getCollectionNames();
-			reachable = capital.scalable.agent.BaseIT.mongoAvailable();
-		}
-		catch (RuntimeException ex) {
-			reachable = false;
-		}
+		client = MongoClients.create(URI + "/?serverSelectionTimeoutMS=1500");
+		new MongoTemplate(client, DATABASE).getCollectionNames();
 	}
 
 	@AfterAll
 	static void cleanUp() {
 		if (client != null) {
-			if (reachable) {
-				client.getDatabase(DATABASE).drop();
-			}
+			client.getDatabase(DATABASE).drop();
 			client.close();
 		}
 	}
@@ -70,7 +59,6 @@ class AlertStateSurvivesRestartTest {
 	@Test
 	@DisplayName("what one process recorded, the next one reads")
 	void survivesAcrossProcesses() {
-		assumeTrue(reachable, "no MongoDB — cannot verify survival");
 		client.getDatabase(DATABASE).drop();
 
 		AlertStateRepository first = freshProcess();
@@ -91,7 +79,6 @@ class AlertStateSurvivesRestartTest {
 	@Test
 	@DisplayName("a restart does not resurrect a reading that was pruned")
 	void prunedStaysPruned() {
-		assumeTrue(reachable, "no MongoDB");
 		client.getDatabase(DATABASE).drop();
 
 		AlertStateRepository first = freshProcess();
@@ -109,7 +96,6 @@ class AlertStateSurvivesRestartTest {
 	@Test
 	@DisplayName("an empty state is stored as empty, not as absent")
 	void emptyIsDistinctFromUnwritten() {
-		assumeTrue(reachable, "no MongoDB");
 		client.getDatabase(DATABASE).drop();
 
 		AlertStateRepository repository = freshProcess();

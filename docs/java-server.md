@@ -27,7 +27,7 @@ The hook is **retained**. MCP adds a clean path; it does not close the Bash one.
 ## Running it
 
 ```bash
-./mvnw test          # no broker and no database required
+./mvnw test          # no broker required; Docker is, for the database tests
 ./mvnw spring-boot:run
 ```
 
@@ -38,13 +38,13 @@ Deleting that import was the cutover flip, and the generator, the TOML and the t
 that policed the chain retired with the Python system.
 
 ```
-application.yaml   the agent section: 25 bound keys
+application.yaml   the agent section: 26 bound keys
                    + every secret declared as ${VARIABLE}, no values
 M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
                    and changed after that only through set_instrument_override
 ```
 
-The agent section is deliberately **not** a full conversion of the TOML. The TOML it succeeded held 90 keys; `AgentProperties` binds 22. CLI invocation and safety settings live under Spring's own
+The agent section is deliberately **not** a full conversion of the TOML. The TOML it succeeded held 90 keys; `AgentProperties` binds 26. CLI invocation and safety settings live under Spring's own
 names (`agent.broker.*`, `agent.security.*`). A key that looks live and is ignored is worse than
 no key.
 
@@ -70,8 +70,11 @@ three ways, each deliberate:
 
 ### Profiles
 
-A launch that names no profile is a **dev** launch: local MongoDB, database `agent-scalable`, no cloud
-capacity consumed, no secrets required. **prod** takes the Atlas URI from the environment or from
+Every launch names its profile; there is no default. **dev** is local MongoDB (started by hand,
+on `localhost:27017`), database `agent-scalable`, no cloud capacity consumed, no secrets required —
+and it has to be asked for with `-Dspring-boot.run.profiles=dev`, because a launch naming no profile
+resolves no `MONGO_URI` and stops at startup rather than quietly becoming a development server.
+**prod** takes the Atlas URI from the environment or from
 gitignored `secret/prod.yaml`, and `ProdDatabaseGuard` refuses startup if neither supplied
 it or if it points at localhost — Spring's silent default would otherwise write production state to
 the dev database. Secrets are yaml files; the only thing that makes them secret files is that git

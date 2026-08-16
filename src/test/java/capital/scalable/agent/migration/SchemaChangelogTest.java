@@ -9,7 +9,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.MongoBackedIT;
+import capital.scalable.agent.chat.entity.ChatAuditEntity;
 import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.ChatProperties;
+import capital.scalable.agent.reports.entity.AlertJournalEntity;
 import capital.scalable.agent.usage.entity.UsageEventEntity;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +35,9 @@ class SchemaChangelogTest extends MongoBackedIT {
 
 	@Autowired
 	private AgentProperties properties;
+
+	@Autowired
+	private ChatProperties chat;
 
 	@BeforeEach
 	void startFromNoIndexes() {
@@ -57,6 +63,61 @@ class SchemaChangelogTest extends MongoBackedIT {
 		});
 		assertThat(indexes).anySatisfy(index ->
 				assertThat(index.getString("name")).isEqualTo("usage_events_day_kind"));
+	}
+
+	@Test
+	@DisplayName("M005 bounds the chat transcript, TTL window from configuration")
+	void m005AppliesChatAuditTtl() {
+		new M005ChatAuditIndexes(this.mongo).changeSet();
+
+		// The window is the whole argument for holding a real account's questions off the machine,
+		// so it has to be the configured one and not a literal that drifted from it.
+		assertThat(indexes(ChatAuditEntity.COLLECTION)).anySatisfy(index -> {
+			assertThat(index.getString("name")).isEqualTo("chat_audit_ttl");
+			assertThat(index.get("expireAfterSeconds", Number.class).longValue())
+					.isEqualTo(this.chat.auditRetention().toSeconds());
+		});
+	}
+
+	@Test
+	@DisplayName("the alert journal is indexed on the field its query sorts by, and bounded")
+	void alertJournalIsIndexedAndBounded() {
+		// One index serves both: the page's sort by time, and the retention window.
+		new M006AlertJournalIndexes(this.mongo).changeSet();
+
+		assertThat(indexes(AlertJournalEntity.COLLECTION)).anySatisfy(index -> {
+			assertThat(index.getString("name")).isEqualTo("alert_journal_ttl");
+			assertThat(index.get("expireAfterSeconds", Number.class).longValue())
+					.isEqualTo(this.properties.reports().journalRetention().toSeconds());
+		});
+	}
+
+	@Test
+	@DisplayName("M007 replaces the journal's pre-TTL index rather than leaving both")
+	void m007ReplacesTheUnboundedIndex() {
+		// The deployed database already carried the plain index, and a live one cannot be
+		// re-created with different options — so it has to go before the TTL index arrives.
+		this.mongo.indexOps(AlertJournalEntity.class)
+				.createIndex(new org.springframework.data.mongodb.core.index.Index()
+						.on("at", org.springframework.data.domain.Sort.Direction.DESC)
+						.named("alert_journal_at"));
+
+		new M007AlertJournalTtl(this.mongo).changeSet();
+
+		assertThat(indexes(AlertJournalEntity.COLLECTION))
+				.as("the superseded index must not survive beside its replacement")
+				.noneSatisfy(index -> assertThat(index.getString("name")).isEqualTo("alert_journal_at"));
+		assertThat(indexes(AlertJournalEntity.COLLECTION)).anySatisfy(index ->
+				assertThat(index.getString("name")).isEqualTo("alert_journal_ttl"));
+	}
+
+	@Test
+	@DisplayName("M007 on a database that never had the old index still installs the TTL")
+	void m007IsSafeOnAFreshDatabase() {
+		new M007AlertJournalTtl(this.mongo).changeSet();
+
+		assertThat(indexes(AlertJournalEntity.COLLECTION)).anySatisfy(index ->
+				assertThat(index.getString("name")).isEqualTo("alert_journal_ttl"));
 	}
 
 	@Test

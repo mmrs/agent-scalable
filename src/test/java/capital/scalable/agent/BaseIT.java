@@ -3,7 +3,16 @@ package capital.scalable.agent;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
 
+import java.util.Set;
+
+import org.junit.jupiter.api.BeforeEach;
+
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 /**
  * The base every test that needs a Spring context extends.
@@ -42,26 +51,55 @@ import org.springframework.boot.test.context.SpringBootTest;
 				// even if it reaches for it.
 				"agent.broker.fixtures=tests/fixtures",
 
-				// The database is excluded rather than pointed somewhere harmless: a test that
-				// needs persistence should say so and get its own context.
-				"spring.autoconfigure.exclude="
-						+ "org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration,"
-						+ "org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration,"
-						// Without this third entry the registrar still defines every repository
-						// interface eagerly, and with no template behind them the context dies
-						// on the first one instead of falling back to memory.
-						+ "org.springframework.boot.data.mongodb.autoconfigure"
-						+ ".DataMongoRepositoriesAutoConfiguration",
-
-				// The exclusion alone is not enough: MongoConfig is this project's own
-				// configuration, keyed on the URI being non-empty, so the profile's localhost URI
-				// still built a real client in every context — and each write then waited out the
-				// full selection timeout against a database that was never there. Blank means what
-				// the exclusion always claimed: no database, in-memory fallbacks, which is also
-				// the one mode a fixture run should be in — fixture runs never persist.
-				"spring.mongodb.uri=",
+				// The container, not an exclusion. There are no in-memory repositories to fall
+				// back to any more, so a context without a database has nothing to run on — and
+				// the fixture-run suffix keeps these writes out of any live database anyway.
+				"spring.mongodb.database=agent_base_it",
 		})
 public abstract class BaseIT {
+
+	/**
+	 * The container's address, for every context in this family.
+	 *
+	 * <p>Registered here rather than as a static property because the port is only known once the
+	 * container is up, and it starts on first request.
+	 */
+	@DynamicPropertySource
+	static void mongo(DynamicPropertyRegistry registry) {
+		registry.add("spring.mongodb.uri", BaseIT::mongoConnectionString);
+	}
+
+	private static final Set<String> KEPT_BETWEEN_TESTS = Set.of("instruments", "usage_events");
+
+	@Autowired
+	private MongoTemplate database;
+
+	/**
+	 * Every test starts on an empty database.
+	 *
+	 * <p>These contexts used to hold their state in memory, so each got a fresh one for free. They
+	 * share a real database now, and without this a test reads what an earlier one left — which is
+	 * how {@code neverRanIsNotCurrent} began failing on a cycle another test had stamped.
+	 *
+	 * <p>Three are left alone, and neither exclusion is free. {@code instruments} and the mongock
+	 * collections carry migration state the context resolved at startup — but discovery writes
+	 * there too ({@code PortfolioService} records every ISIN it sees), so those rows accumulate
+	 * across the run. That is tolerable only because the fixtures are fixed: the same reads
+	 * discover the same instruments in any order. A test asserting a count would not be safe.
+	 *
+	 * <p>{@code usage_events} is subtler: {@code UsageRecorder} keeps an in-process counter beside
+	 * the durable tally and prefers the durable one whenever it is non-empty, so emptying only the
+	 * durable half makes the count fall mid-test — which is how {@code UsageIsRecordedTest} started
+	 * failing.
+	 */
+	@BeforeEach
+	void startFromCleanState() {
+		for (String collection : this.database.getCollectionNames()) {
+			if (!KEPT_BETWEEN_TESTS.contains(collection) && !collection.startsWith("mongock")) {
+				this.database.remove(new Query(), collection);
+			}
+		}
+	}
 
 	/**
 	 * The database the suite runs against, started once and reaped when the JVM exits.
@@ -79,26 +117,30 @@ public abstract class BaseIT {
 	 * context handed the driver an unreachable address instead, and the driver retries every
 	 * thirty seconds rather than failing, so the suite hung with no indication of why.
 	 *
-	 * <p>Null when Docker is absent. Kept skippable deliberately: the engine and safety suites
-	 * must stay runnable on a machine with nothing installed, and a build that goes red for a
-	 * missing service teaches people to ignore red builds. What is gone is the silent hang —
-	 * {@link #mongoAvailable()} answers in seconds.
+	 * <p>Required, not optional: a database-backed test that cannot reach a container fails. It
+	 * used to skip and fall back to {@code 127.0.0.1:27017}, which meant the durability guarantees
+	 * went unverified on any machine without Docker while the build stayed green — and, worse, that
+	 * a developer's own local MongoDB could answer instead of the pinned container.
 	 */
 	private static MongoDBContainer mongo;
 
-	private static boolean started;
+	private static RuntimeException failure;
 
 	/**
-	 * Started on first request rather than at class load. Contexts in this family run with no
-	 * database at all — the blank URI above — so eager startup would pay for Docker on every run
-	 * of the suite whether or not a database-backed test is in it. Only {@code MongoBackedIT}'s
-	 * probe and property suppliers ever ask.
+	 * Started on first request rather than at class load, so a run of only the engine and safety
+	 * suites — neither of which boots a context — pays nothing for Docker. Every context test now
+	 * asks, through the property above, and for all of them a container that will not start is the
+	 * test result rather than a skip.
 	 */
 	private static synchronized MongoDBContainer startMongo() {
-		if (started) {
+		if (mongo != null) {
 			return mongo;
 		}
-		started = true;
+		// Remembered, so a Docker that is not there is waited for once rather than once per
+		// database-backed class.
+		if (failure != null) {
+			throw failure;
+		}
 		try {
 			// Pinned. A suite whose database version can change underneath it starts failing on a
 			// day nothing in this repository changed.
@@ -106,24 +148,18 @@ public abstract class BaseIT {
 					new MongoDBContainer(DockerImageName.parse("mongo:7.0.28"));
 			container.start();
 			mongo = container;
+			return mongo;
 		}
 		catch (RuntimeException | LinkageError ex) {
-			// Said out loud, not swallowed. A silent fallback here is indistinguishable from
-			// having no Docker at all, and the difference matters: one is a machine without the
-			// tool, the other is a misconfigured daemon that a line of output would identify.
-			System.err.println("[BaseIT] no test database: " + ex);
+			failure = new IllegalStateException(
+					"no test database: Docker has to be running for the database-backed tests, "
+							+ "which do not skip and have no localhost fallback", ex);
+			throw failure;
 		}
-		return mongo;
 	}
 
-	/** False when Docker is not available; the database-backed tests skip rather than hang. */
-	public static boolean mongoAvailable() {
-		MongoDBContainer container = startMongo();
-		return container != null && container.isRunning();
-	}
-
-	/** The container's own address — no test names a host or a port. */
+	/** The container's own address — no test names a host or a port, and there is no fallback. */
 	public static String mongoConnectionString() {
-		return mongoAvailable() ? startMongo().getConnectionString() : "mongodb://127.0.0.1:27017";
+		return startMongo().getConnectionString();
 	}
 }

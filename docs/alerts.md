@@ -44,9 +44,9 @@ kinds   = ["sell", "buy"]
 sound   = "default"           # "" = silent; try "Ping", "Glass", "Hero"
 ```
 
-Banners are delivered via `terminal-notifier` if it is installed (gives you a
-clickable notification that opens the day's alert log), otherwise via `osascript`
-(simpler, non-clickable). Both respect the `sound` setting.
+Banners are delivered via `terminal-notifier` if it is installed, otherwise via
+`osascript`. The difference is attribution: an `osascript` banner is filed under
+Script Editor and carries its icon. Both respect the `sound` setting.
 
 Install `terminal-notifier` with Homebrew if you want clickable banners:
 

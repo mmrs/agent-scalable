@@ -4,8 +4,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.BaseIT;
+import capital.scalable.agent.schedule.entity.CycleStateEntity;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.mongodb.core.MongoTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,6 +27,9 @@ class PortfolioStatusToolTest extends BaseIT {
 
 	@Autowired
 	private PortfolioTools tools;
+
+	@Autowired
+	private MongoTemplate mongo;
 
 	@Test
 	@DisplayName("the status carries how current the monitoring is, beside the verdicts")
@@ -79,9 +84,11 @@ class PortfolioStatusToolTest extends BaseIT {
 	@Test
 	@DisplayName("a run with no completed cycle is not reported as current")
 	void neverRanIsNotCurrent() {
-		// This context has an in-memory cycle store and the monitor disabled, so nothing has
-		// completed. Reporting that as current would be the failure the field exists to prevent:
-		// absence of evidence rendering as a clean bill of health.
+		// The premise is established rather than assumed: the cycle store is a real collection
+		// now, shared by every test in this context, so "nothing has completed" has to be made
+		// true here. Reporting no evidence as a clean bill of health is the failure this prevents.
+		this.mongo.getCollection(CycleStateEntity.COLLECTION).drop();
+
 		PortfolioTools.PortfolioStatus status = this.tools.getPortfolioStatus();
 
 		assertThat(status.monitoringCurrent()).isFalse();
