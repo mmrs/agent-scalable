@@ -14,9 +14,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Tool arguments come from a model, so they can be anything.
  *
  * <p>Every existing test calls these tools the way a well-behaved caller would. That is the same
- * mistake as a crontab fixture containing only lines this agent wrote: it exercises the handling of
- * input the system produced itself. An MCP host is a language model, and the arguments it sends are
- * the least predictable input this server takes.
+ * mistake as a crontab fixture containing only lines this agent wrote: it exercises the handling
+ * of input the system produced itself.
+ *
+ * <p>An MCP host is a language model, and the arguments it sends are the least predictable input
+ * this server takes.
  *
  * <p>The bar here is not that every input succeeds — a lookup for an instrument that does not exist
  * should fail, and say so. It is that failures are the tool's own, legible and specific, rather than

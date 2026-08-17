@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A bug here produces a wrong suggestion about real money, which is why the Python suite says the
  * same thing about its own copy of these rules.
  */
-class VerdictEngineTest {
+class VerdictEngineServiceTest {
 
 	private static final VerdictProperties THRESHOLDS = new VerdictProperties(
 			new BigDecimal("10.0"),   // sell at +10%
@@ -27,7 +27,7 @@ class VerdictEngineTest {
 			new BigDecimal("0.7"), new BigDecimal("0.5"),
 			new BigDecimal("1.5"), new BigDecimal("3.0"));
 
-	private final VerdictEngine engine = new VerdictEngine();
+	private final VerdictEngineService engine = new VerdictEngineService();
 
 	private static Holding holding(String price, String averageCost) {
 		return new Holding("US0378331005", "Test Co", "TST", new BigDecimal("10"),
@@ -109,7 +109,7 @@ class VerdictEngineTest {
 		@Test
 		@DisplayName("a muted holding keeps its verdict but never alerts")
 		void mutedKeepsVerdict() {
-			Verdict verdict = VerdictEngineTest.this.engine
+			Verdict verdict = VerdictEngineServiceTest.this.engine
 					.evaluate(holding("120.00", "100.00"), THRESHOLDS, true, "muted in agent.toml");
 			assertThat(verdict.action()).isEqualTo(Action.SELL);
 			assertThat(verdict.muted()).isTrue();
@@ -133,7 +133,7 @@ class VerdictEngineTest {
 					THRESHOLDS.sellProfitPct(), THRESHOLDS.buyDipPct(), new BigDecimal(floor),
 					THRESHOLDS.sellRealertUpPct(), THRESHOLDS.sellRealertDownPct(),
 					THRESHOLDS.buyRealertUpPct(), THRESHOLDS.buyRealertDownPct());
-			return VerdictEngineTest.this.engine
+			return VerdictEngineServiceTest.this.engine
 					.evaluate(holding(price, "100.00"), withMinimum, false, null);
 		}
 
@@ -201,11 +201,11 @@ class VerdictEngineTest {
 		@Test
 		@DisplayName("SELL before BUY before HOLD, larger money first within each")
 		void mostConsequentialFirst() {
-			List<Verdict> ranked = VerdictEngineTest.this.engine.rank(List.of(
-					VerdictEngineTest.this.judge("100.00", "100.00"),   // HOLD
-					VerdictEngineTest.this.judge("80.00", "100.00"),    // BUY, 200 down
-					VerdictEngineTest.this.judge("120.00", "100.00"),   // SELL, 200 up
-					VerdictEngineTest.this.judge("200.00", "100.00"))); // SELL, 1000 up
+			List<Verdict> ranked = VerdictEngineServiceTest.this.engine.rank(List.of(
+					VerdictEngineServiceTest.this.judge("100.00", "100.00"),   // HOLD
+					VerdictEngineServiceTest.this.judge("80.00", "100.00"),    // BUY, 200 down
+					VerdictEngineServiceTest.this.judge("120.00", "100.00"),   // SELL, 200 up
+					VerdictEngineServiceTest.this.judge("200.00", "100.00"))); // SELL, 1000 up
 
 			assertThat(ranked).extracting(Verdict::action)
 					.containsExactly(Action.SELL, Action.SELL, Action.BUY, Action.HOLD);

@@ -19,13 +19,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Written after the rule failed as prose. Six in-memory repositories were deleted in one pass
  * and two optional-database fallbacks survived it — {@code usageRecorder}, whose tally then meant
- * "since the last restart", and the chat audit's own wiring, written during that same pass. The
- * sweep searched for classes named {@code InMemory*}, and neither wore that name.
+ * "since the last restart", and the chat audit's own wiring, written during that same pass.
+ *
+ * <p>The sweep searched for classes named {@code InMemory*}, and neither wore that name.
  *
  * <p>The shape is what identifies them: a document repository asked for through an
- * {@code ObjectProvider}, so it can be absent. Optional <em>features</em> — logos, desktop
- * delivery, the broker client in a fixture run — stay free to be optional; only persistence
- * does not.
+ * {@code ObjectProvider}, so it can be absent. Optional <em>features</em> — logos, desktop delivery,
+ * the broker client in a fixture run — stay free to be optional; only persistence does not.
  *
  * <p>Read from source rather than bytecode on purpose: the type argument is what makes an
  * {@code ObjectProvider} an offender, and erasure removes it. An ArchUnit version of this rule
@@ -77,7 +77,7 @@ class DatabaseIsNeverOptionalTest {
 		// The version of this rule that shipped first could not fail, which is worse than no rule:
 		// it reads as the strongest kind of check while matching nothing.
 		assertThat(OPTIONAL_PERSISTENCE.matcher(
-				"UsageRecorder usageRecorder(ObjectProvider<UsageEventDocumentRepository> documents) {")
+				"UsageRecorderService usageRecorder(ObjectProvider<UsageEventDocumentRepository> documents) {")
 				.find()).isTrue();
 		assertThat(OPTIONAL_PERSISTENCE.matcher(
 				"usageRecorder(ObjectProvider<\n\t\t\tUsageEventDocumentRepository> documents) {")

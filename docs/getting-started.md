@@ -31,8 +31,10 @@ and from the wrong directory the reports land somewhere `list_reports` will not 
 
 ```bash
 java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
+  --spring.profiles.active=dev \
   --agent.broker.fixtures=tests/fixtures \
-  --agent.monitor.enabled=false
+  --agent.monitor.enabled=false \
+  --agent.security.token=any-token-of-at-least-32-characters
 ```
 
 With `agent.broker.fixtures` set, **no `sc` process is ever created** — the recorded
@@ -63,7 +65,7 @@ Thresholds live in `src/main/resources/application.yaml`:
 ```yaml
 agent:
   verdict:
-    sell-profit-pct: 7.0      # up ≥ this % vs avg cost → SELL
+    sell-profit-pct: 5.0      # up ≥ this % vs avg cost → SELL
     buy-dip-pct: -10.0        # down ≤ this % vs avg cost → BUY
     min-abs-gain: 50.0        # ignore a SELL worth less than this (€)
 ```
@@ -81,8 +83,16 @@ See [Configuration](configuration.md) for the full reference and the profile spl
 ## Run it for real
 
 ```bash
-java -jar target/agent-server-0.0.1-SNAPSHOT.jar --spring.profiles.active=prod
+bin/run-prod.sh
 ```
+
+Not `java -jar` directly: the script builds the PATH a supervised process never inherits
+and exports `secret/prod.yaml` into the environment, without which the chat bridge
+authenticates against nothing and reports the agent's own server as unreachable.
+
+Once it works, hand it to a supervisor rather than a terminal — a run tied to a shell
+dies with the shell. See [Scheduling](scheduling.md); on this machine that is already
+done, and the deployed form is in [CLAUDE.md](../CLAUDE.md).
 
 Two lines in the startup log are worth reading rather than skimming:
 
@@ -93,9 +103,8 @@ Two lines in the startup log are worth reading rather than skimming:
   because applying that index is the first operation that actually talks to it.
 
 The monitor then runs itself on the configured interval during market hours. There is no
-scheduler to install: the JVM keeps its own time. If you want it to start at login and
-restart if it dies, see [Scheduling](scheduling.md) — that is what the supervisor
-definition is for, and it is supervision rather than timing.
+scheduler to install: the JVM keeps its own time. The supervisor above only starts the
+process and restarts it if it dies — supervision rather than timing.
 
 ## Set up alerts (optional)
 

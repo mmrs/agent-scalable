@@ -7,11 +7,11 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
-import capital.scalable.agent.reports.model.ReportFindings;
 
 /**
  * Everything one portfolio brief renders from.
@@ -69,7 +69,7 @@ public record PortfolioReport(
 		actionable = List.copyOf(actionable);
 		holdings = List.copyOf(holdings);
 		issues = List.copyOf(issues);
-		watchlist = watchlist == null ? List.of() : List.copyOf(watchlist);
+		watchlist = Objects.isNull(watchlist) ? List.of() : List.copyOf(watchlist);
 	}
 
 	public boolean hasWatchlist() {
@@ -88,19 +88,18 @@ public record PortfolioReport(
 				new ArrayList<>(this.watchlist);
 		ordered.sort(Comparator
 				.comparing((WatchItem item) ->
-						item.dayChangePercent() == null)
-				.thenComparing(item -> item.dayChangePercent() == null ? BigDecimal.ZERO
+						Objects.isNull(item.dayChangePercent()))
+				.thenComparing(item -> Objects.isNull(item.dayChangePercent()) ? BigDecimal.ZERO
 						: item.dayChangePercent()));
 		return List.copyOf(ordered);
 	}
 
-	/** The badge text, exactly as the detector determined it. */
 	/**
 	 * The currency as a sign where one is known, and as its code where it is not — the same rule
 	 * the realized report applies, so the two pages spell money the same way.
 	 */
 	public String currencySign() {
-		return switch (this.currency == null ? "" : this.currency.toUpperCase(Locale.ROOT)) {
+		return switch (Objects.isNull(this.currency) ? "" : this.currency.toUpperCase(Locale.ROOT)) {
 			case "EUR" -> "€";
 			case "USD" -> "$";
 			case "GBP" -> "£";
@@ -108,6 +107,7 @@ public record PortfolioReport(
 		};
 	}
 
+	/** The badge text, exactly as the detector determined it. */
 	public String sessionBadge() {
 		return this.sessionMode.label();
 	}
@@ -120,7 +120,6 @@ public record PortfolioReport(
 		return !this.actionable.isEmpty();
 	}
 
-	/** Whether today's move can be stated at all. */
 	/**
 	 * Whether any holding carries a confirmed next-earnings date.
 	 *
@@ -131,11 +130,12 @@ public record PortfolioReport(
 	public boolean hasUpcomingEarnings() {
 		return this.holdings.stream()
 				.map(holding -> findingsFor(holding.isin()))
-				.anyMatch(found -> found != null && found.nextEarnings() != null);
+				.anyMatch(found -> Objects.nonNull(found) && Objects.nonNull(found.nextEarnings()));
 	}
 
+	/** Whether today's move can be stated at all. */
 	public boolean hasDayChange() {
-		return this.dayChangeAbsolute != null;
+		return Objects.nonNull(this.dayChangeAbsolute);
 	}
 
 	/** "generated 16:17 · 4 CLI calls · 24 holdings" — the same line the previous system printed. */

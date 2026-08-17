@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.MonitorFixturesIT;
+import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.schedule.service.MonitorCycleService;
 import capital.scalable.agent.schedule.service.MonitorScheduleService;
 

@@ -27,14 +27,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Pruning drops the same keys in both systems.
  *
  * <p>This matters more than it looks. D10 rules out a TTL on alert state, so pruning is the only
- * thing that ever removes a key — a divergence here is unbounded growth in one system or premature
- * forgetting in the other, and premature forgetting re-alerts on a position the user already
- * acknowledged.
+ * thing that ever removes a key.
+ *
+ * <p>A divergence here is unbounded growth in one system or premature forgetting in the other, and
+ * premature forgetting re-alerts on a position the user already acknowledged.
  *
  * <p>Both systems refuse to prune from an empty subject list, on the reasoning that a
- * successful-but-empty broker response is more likely a blip than a liquidation. Both also guard
- * the two lists <em>independently</em>, which is the part worth freezing: a single combined guard
- * behaves identically until exactly one list comes back empty, and
+ * successful-but-empty broker response is more likely a blip than a liquidation.
+ *
+ * <p>Both also guard the two lists <em>independently</em>, the part worth freezing: a single
+ * combined guard behaves identically until exactly one list comes back empty, and
  * {@code empty-holdings-still-prunes-watch} is the only case that separates them.
  *
  * <p>Regenerate with {@code python3 tests/parity.py --freeze}.

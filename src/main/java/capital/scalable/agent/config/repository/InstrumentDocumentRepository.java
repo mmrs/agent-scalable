@@ -7,8 +7,8 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 /**
  * The {@code instruments} collection, as Spring Data exposes it.
  *
- * <p>Reached through {@link InstrumentRepository} rather than injected directly: this bean exists only
- * when a database does, and the agent must start and answer without one.
+ * <p>Reached through {@link InstrumentRepository} rather than injected directly: the port is what a
+ * test can double. MongoDB is required — there is no mode without it.
  */
 public interface InstrumentDocumentRepository extends MongoRepository<InstrumentEntity, String> {
 }

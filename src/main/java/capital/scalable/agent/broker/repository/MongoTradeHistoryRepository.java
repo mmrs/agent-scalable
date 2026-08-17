@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.bson.types.Decimal128;
@@ -12,6 +13,8 @@ import org.bson.types.Decimal128;
 import capital.scalable.agent.broker.entity.CachedTradeEntity;
 import capital.scalable.agent.broker.model.ObservedTrade;
 import capital.scalable.agent.engine.model.Trade;
+
+import org.springframework.stereotype.Repository;
 
 /**
  * Settled transactions in MongoDB, one document each.
@@ -24,6 +27,7 @@ import capital.scalable.agent.engine.model.Trade;
  * {@code status} and {@code cancelled} travel with it, so the filter can reject it on read, and
  * keeping the row beats deleting the evidence that it existed.
  */
+@Repository
 public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 
 	private final TradeHistoryDocumentRepository documents;
@@ -40,6 +44,13 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 	@Override
 	public List<ObservedTrade> cachedBefore(LocalDateTime cutoff) {
 		return this.documents.findByExecutedAtLessThanOrderByExecutedAtAscIdAsc(cutoff).stream()
+				.map(MongoTradeHistoryRepository::toObserved)
+				.toList();
+	}
+
+	@Override
+	public List<ObservedTrade> all() {
+		return this.documents.findAllByOrderByExecutedAtAscIdAsc().stream()
 				.map(MongoTradeHistoryRepository::toObserved)
 				.toList();
 	}
@@ -80,10 +91,10 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 	}
 
 	private static Decimal128 decimal(BigDecimal value) {
-		return value == null ? null : new Decimal128(value);
+		return Objects.isNull(value) ? null : new Decimal128(value);
 	}
 
 	private static BigDecimal big(Decimal128 value) {
-		return value == null ? null : value.bigDecimalValue();
+		return Objects.isNull(value) ? null : value.bigDecimalValue();
 	}
 }

@@ -29,13 +29,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Coverage was implemented twice — once in each language — so the market-hours arithmetic is
  * duplicated rather than shared. Duplicated logic is where a cutover silently changes an answer:
- * the port would still be "passing its tests" while reporting a different outage than the agent it
- * replaced.
+ * the port would "pass its tests" while reporting a different outage than the agent it replaced.
  *
  * <p>The frozen cases are chosen for the awkward edges rather than the obvious ones. An inclusive
  * close means a gap opening at 10:00 costs 59 cycles and not 60 — a detail neither implementation
  * announces, and exactly the kind of off-by-one that survives a hundred passing unit tests.
- * Regenerate with {@code python3 tests/parity.py --freeze}.
+ *
+ * <p>Regenerate with {@code python3 tests/parity.py --freeze}.
  */
 class CoverageParityTest {
 

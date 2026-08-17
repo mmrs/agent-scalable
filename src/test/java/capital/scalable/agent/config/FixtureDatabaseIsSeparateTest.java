@@ -14,9 +14,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The fixture guard, in a context that actually booted.
  *
  * <p>{@code FixtureRunsDoNotPersistTest} drives the post-processor with a {@code MockEnvironment},
- * which proves the string logic and nothing about the wiring. If the processor silently stopped
- * being applied, no test would fail — a fixture run would simply start writing to the live
- * database name, which inside a throwaway container looks exactly like success.
+ * which proves the string logic and nothing about the wiring.
+ *
+ * <p>If the processor silently stopped being applied, no test would fail — a fixture run would
+ * simply start writing to the live database name, which inside a throwaway container looks exactly
+ * like success.
  *
  * <p>So this asserts the property where it matters: the database this context resolved is the
  * suffixed one, and every subclass of {@code BaseIT} is a fixture run.

@@ -24,36 +24,38 @@ import capital.scalable.agent.config.repository.InstrumentRepository;
 import capital.scalable.agent.config.service.InstrumentTableService;
 import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.engine.service.RealertGateService;
-import capital.scalable.agent.engine.service.RealizedLedger;
+import capital.scalable.agent.engine.service.RealizedLedgerService;
 import capital.scalable.agent.engine.service.StatePrunerService;
-import capital.scalable.agent.engine.service.VerdictEngine;
+import capital.scalable.agent.engine.service.VerdictEngineService;
 import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.market.client.LogoCache;
 import capital.scalable.agent.mcp.ReportTools;
-import capital.scalable.agent.platform.DesktopNotifier;
 import capital.scalable.agent.platform.Platform;
-import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.platform.service.DesktopNotifierService;
+import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.reports.repository.AlertJournalDocumentRepository;
 import capital.scalable.agent.reports.repository.AlertJournalRepository;
 import capital.scalable.agent.reports.repository.MongoAlertJournalRepository;
 import capital.scalable.agent.reports.service.AlertArchiveService;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportRendererService;
-import capital.scalable.agent.schedule.service.AlertJournalService;
-import capital.scalable.agent.schedule.service.BackgroundStatusService;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
 import capital.scalable.agent.schedule.repository.CycleStateRepository;
 import capital.scalable.agent.schedule.repository.ExtremeStateRepository;
+import capital.scalable.agent.schedule.service.AlertJournalService;
+import capital.scalable.agent.schedule.service.BackgroundStatusService;
 import capital.scalable.agent.schedule.service.EarningsDigestService;
 import capital.scalable.agent.schedule.service.EarningsScheduleService;
 import capital.scalable.agent.schedule.service.MarketHoursService;
 import capital.scalable.agent.schedule.service.MonitorCycleService;
 import capital.scalable.agent.schedule.service.MonitorScheduleService;
 import capital.scalable.agent.schedule.service.RateLimitBreakerService;
-import capital.scalable.agent.usage.UsageRecorder;
+import capital.scalable.agent.schedule.service.TradeHistorySyncScheduleService;
+import capital.scalable.agent.usage.model.UsageKind;
 import capital.scalable.agent.usage.repository.MongoUsageEventRepository;
 import capital.scalable.agent.usage.repository.UsageEventDocumentRepository;
+import capital.scalable.agent.usage.service.UsageRecorderService;
 
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectProvider;
@@ -74,31 +76,26 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class ScheduleConfiguration {
 
 	@Bean
-	Clock clock() {
-		return Clock.systemDefaultZone();
-	}
-
-	@Bean
 	Platform platform() {
 		return Platform.current();
 	}
 
 	@Bean
 	TelegramClient telegramClient(ChatProperties chat,
-			UsageRecorder usage) {
+			UsageRecorderService usage) {
 		// One client for both directions. Outbound alerts and inbound questions share a token, so
 		// binding them to different property names would let the two halves disagree about which
 		// bot they are.
 		TelegramClient client = new TelegramClient(chat.token(), chat.pollTimeout(),
 				chat.replyTimeout(), chat.sendRetries(), chat.sendRetryBackoff());
-		client.recordUsageWith(method -> usage.record(UsageRecorder.Kind.HTTP, method, "telegram"));
+		client.recordUsageWith(method -> usage.record(UsageKind.HTTP, method, "telegram"));
 		return client;
 	}
 
 	@Bean
 	AlertDeliveryService alertDelivery(TelegramClient telegram,
 			ChatProperties chat,
-			AlertsProperties alerts, DesktopNotifier desktop,
+			AlertsProperties alerts, DesktopNotifierService desktop,
 			@Value("${agent.currency:EUR}") String currency, ScClient client) {
 		// The client knows whether this run reads fixtures; delivery inherits that so fixture
 		// data can never reach a real chat, however the rest of the wiring is configured.
@@ -121,9 +118,12 @@ public class ScheduleConfiguration {
 	@ConditionalOnProperty(name = "agent.monitor.enabled", havingValue = "true",
 			matchIfMissing = true)
 	MonitorScheduleService monitorSchedule(MonitorCycleService cycle, PortfolioService portfolio,
-			AlertDeliveryService delivery, Clock clock,
+			AlertDeliveryService delivery, Clock clock, ZoneId localZone,
 			AlertJournalRepository journal, AgentProperties properties) {
-		MonitorScheduleService schedule = new MonitorScheduleService(cycle, portfolio, delivery, clock,
+		// Zoned, because the journal stamps a civil date on every entry. Everything else here reads
+		// instants, which a zone cannot change.
+		MonitorScheduleService schedule = new MonitorScheduleService(cycle, portfolio, delivery,
+				clock.withZone(localZone),
 				new RateLimitBreakerService(properties.monitor().rateLimitCoolOff(), clock));
 		// A fixture run reaches its own database, so fixture-derived alerts cannot land in the
 		// live journal — the separation the output directory used to provide.
@@ -149,13 +149,16 @@ public class ScheduleConfiguration {
 	/**
 	 * Durable, always.
 	 *
-	 * <p>{@code UsageRecorder.inMemory} still exists for tests, and this used to fall back to it
+	 * <p>{@code UsageRecorderService.inMemory} still exists for tests, and this used to fall back to it
 	 * when no database was configured — a tally that silently meant "since the last restart".
 	 */
 	@Bean
-	UsageRecorder usageRecorder(Clock clock, UsageEventDocumentRepository documents) {
+	UsageRecorderService usageRecorder(Clock clock, ZoneId localZone,
+			UsageEventDocumentRepository documents) {
+		// Zoned: the recorder buckets by civil day, and UsageTools reads those buckets back with the
+		// same zone. A UTC bucket would roll the day over mid-evening here.
 		// One place knows how to wire both directions.
-		return MongoUsageEventRepository.recorderFor(documents, clock);
+		return MongoUsageEventRepository.recorderFor(documents, clock.withZone(localZone));
 	}
 
 	/**
@@ -163,33 +166,34 @@ public class ScheduleConfiguration {
 	 * a complete implementation sat unused. Null when disabled — ReportTools renders logo-less.
 	 */
 	@Bean
-	@ConditionalOnProperty(name = "agent.report.logos-enabled", havingValue = "true",
+	@ConditionalOnProperty(name = "agent.reports.logos-enabled", havingValue = "true",
 			matchIfMissing = true)
 	LogoCache logoCache(
-			@Value("${agent.report.logo-cache-dir:data/logos}") Path directory,
-			@Value("${agent.report.logo-url-template:https://assets.parqet.com/logos/isin/{isin}}")
-			String urlTemplate,
-			@Value("${agent.report.logo-max-bytes:262144}") long maxBytes,
-			@Value("${agent.report.logo-timeout:6s}") Duration timeout) {
+			@Value("${agent.reports.logo-cache-dir}") Path directory,
+			@Value("${agent.reports.logo-url-template}") String urlTemplate,
+			@Value("${agent.reports.logo-max-bytes}") long maxBytes,
+			@Value("${agent.reports.logo-timeout}") Duration timeout) {
 		return new LogoCache(directory, urlTemplate, maxBytes, timeout);
 	}
 
 	@Bean
 	ReportTools reportTools(PortfolioService portfolio, ReportRendererService renderer,
-			ReportArchiveService archive, Clock clock, ScClient client, TradeNormaliserService trades,
-			RealizedLedger ledger, ObjectProvider<LogoCache> logos,
+			ReportArchiveService archive, Clock clock, ZoneId localZone, ScClient client,
+			TradeNormaliserService trades,
+			RealizedLedgerService ledger, ObjectProvider<LogoCache> logos,
 			ObjectProvider<AlertDeliveryService> delivery) {
-		return new ReportTools(portfolio, renderer, archive, clock, client, trades, ledger,
-				logos.getIfAvailable(), delivery.getIfAvailable());
+		// Zoned: every use of the clock in here is the date and time stamped on a rendered report.
+		return new ReportTools(portfolio, renderer, archive, clock.withZone(localZone), client, trades,
+				ledger, logos.getIfAvailable(), delivery.getIfAvailable());
 	}
 
 	@Bean
 	FinanceClient financeClient(@Value("${agent.market.api-key:}") String apiKey,
 			@Value("${agent.market.timeout:10s}") Duration timeout,
 			@Value("${agent.market.min-request-interval:1100ms}") Duration minInterval,
-			UsageRecorder usage) {
+			UsageRecorderService usage) {
 		FinanceClient client = new FinanceClient(apiKey, timeout, minInterval);
-		client.recordUsageWith(name -> usage.record(UsageRecorder.Kind.HTTP, name, "market"));
+		client.recordUsageWith(name -> usage.record(UsageKind.HTTP, name, "market"));
 		return client;
 	}
 
@@ -240,9 +244,11 @@ public class ScheduleConfiguration {
 			TelegramClient telegram, FinanceClient finance,
 			ObjectProvider<EarningsScheduleService> earningsSchedule,
 			ReportArchiveService reports,
-			@Value("${agent.monitor.enabled:true}") boolean monitorEnabled) {
+			@Value("${agent.monitor.enabled:true}") boolean monitorEnabled,
+			TradeNormaliserService trades,
+			@Value("${agent.broker.history-sync-interval}") Duration historySyncInterval) {
 		return new BackgroundStatusService(supervisor, chatPoller, telegram, finance,
-				earningsSchedule, reports.root(), monitorEnabled);
+				earningsSchedule, reports.root(), monitorEnabled, trades, historySyncInterval);
 	}
 
 }

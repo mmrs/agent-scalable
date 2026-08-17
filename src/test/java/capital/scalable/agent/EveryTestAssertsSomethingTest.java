@@ -18,11 +18,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * A test that checks nothing passes, and reads as coverage it does not provide.
  *
- * <p>This is not hypothetical here. Writing this suite produced at least four: an alert-hermeticity
- * test whose probe channel declared kinds that could never match the alert it sent, a concurrency
- * test with a counter nothing incremented, a JSON-shape test guarded by a condition that was never
- * true, and a permission test masked by a second guard reached first. Each was found by accident.
- * Once is bad luck; four times is a category, and a category deserves a check rather than vigilance.
+ * <p>Not hypothetical here: writing this suite produced at least four.
+ *
+ * <p>An alert-hermeticity test whose probe channel declared kinds that could never match the alert
+ * it sent, a concurrency test with a counter nothing incremented, a JSON-shape test guarded by a
+ * never-true condition, and a permission test masked by a second guard reached first.
+ *
+ * <p>Each was found by accident. Once is bad luck; four times is a category, and a category
+ * deserves a check rather than vigilance.
  *
  * <p>The recognised forms are deliberately broad — AssertJ, JUnit, Mockito verification, MockMvc
  * expectations and ArchUnit rule checks all count — because the failure being caught is a test that
@@ -103,9 +106,10 @@ class EveryTestAssertsSomethingTest {
 	void everyTestClassIsExecuted() throws IOException {
 		// The sibling failure to a test that checks nothing: a test class that never runs. Surefire
 		// collects by name, so a class holding @Test methods under a name it does not match
-		// contributes zero while looking like coverage in the source tree. An abstract base is
-		// exempt — RepositoryContract is the intended shape, seven tests inherited by both the
-		// in-memory and the Mongo implementation.
+		// contributes zero while looking like coverage in the source tree.
+		//
+		// An abstract base is exempt — RepositoryContract is the intended shape, eleven tests
+		// inherited by the Mongo implementation.
 		List<String> unreachable = new ArrayList<>();
 		try (Stream<Path> files = Files.walk(TESTS)) {
 			for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {

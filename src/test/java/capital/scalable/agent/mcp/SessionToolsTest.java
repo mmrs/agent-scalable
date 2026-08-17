@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.broker.service.SessionTerminatorService;
-import capital.scalable.agent.usage.UsageRecorder;
+import capital.scalable.agent.usage.service.UsageRecorderService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -18,14 +18,18 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>{@link SessionTools} has always claimed this class pinned the behaviour. It did not exist —
  * found by calling the running server's {@code tools/list}, seeing logout on the advertised
- * surface, and going to read the test that was said to constrain it. The refusal was implemented
- * correctly the whole time; nothing would have noticed if it stopped being.
+ * surface, and going to read the test that was said to constrain it.
+ *
+ * <p>The refusal was implemented correctly the whole time; nothing would have noticed if it
+ * stopped being.
  *
  * <p>It matters more here than on the other tools. Everything else this server exposes is
- * read-only, so the worst a wrong call does is waste a broker request. This one ends a session the
- * user must re-establish by hand, and the project's rules permit it only on an explicit request —
- * never as cleanup, never after an error, never on the agent's own initiative. A model deciding a
- * logout "seemed tidy" is precisely the case the flag exists to stop.
+ * read-only, so the worst a wrong call does is waste a broker request; this one ends a session the
+ * user must re-establish by hand.
+ *
+ * <p>The project's rules permit it only on an explicit request — never as cleanup, never after an
+ * error, never on the agent's own initiative. A model deciding a logout "seemed tidy" is precisely
+ * the case the flag exists to stop.
  */
 class SessionToolsTest {
 
@@ -36,7 +40,7 @@ class SessionToolsTest {
 
 		CountingTerminator() {
 			super("sc", Duration.ofSeconds(1),
-					UsageRecorder.inMemory(Clock.systemUTC()));
+					UsageRecorderService.inMemory(Clock.systemUTC()));
 		}
 
 		@Override
@@ -86,7 +90,7 @@ class SessionToolsTest {
 
 	/** A terminator whose exit code and output the test dictates. */
 	private static SessionTools toolsReporting(String output, int exitCode) {
-		return new SessionTools(null, new SessionModeDetectorService(), new SessionTerminatorService("sc", Duration.ofSeconds(1), UsageRecorder.inMemory(Clock.systemUTC())) {
+		return new SessionTools(null, new SessionModeDetectorService(), new SessionTerminatorService("sc", Duration.ofSeconds(1), UsageRecorderService.inMemory(Clock.systemUTC())) {
 			@Override
 			public Outcome logout() {
 				return new Outcome(output, exitCode);

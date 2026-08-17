@@ -89,7 +89,7 @@ secret/{dev,prod}.yaml        ← variable values only, git-ignored
 tests/fixtures/               ← recorded broker envelopes; no real data
 tests/baselines/              ← frozen outputs the port is held to
 output/                       ← generated HTML reports (git-ignored)
-data/                         ← logo cache, daily server logs, audit fallback (git-ignored)
+data/                         ← logo cache, daily server logs (git-ignored)
 ```
 
 Java 25 and Maven, both via the wrapper — no global install. The `sc` CLI is the only

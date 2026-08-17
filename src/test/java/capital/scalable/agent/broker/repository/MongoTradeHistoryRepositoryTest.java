@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -17,14 +18,13 @@ import capital.scalable.agent.broker.model.ObservedTrade;
 import capital.scalable.agent.engine.model.Trade;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The trade cache against a real database, where identity and order are decided.
  *
- * <p>The in-memory double cannot cover either: it holds objects in a map, so a shared document id
- * and an unstable sort are faults only the store can have. It had both — 25 sales vanished from a
- * 700-sale ledger, and 9 more reported unmatched.
+ * <p>The retired in-memory double could cover neither: it held objects in a map, so a shared
+ * document id and an unstable sort were faults only the store could have. It had both — 25 sales
+ * vanished from a 700-sale ledger, and 9 more reported unmatched.
  */
 @DisplayName("the trade history cache in MongoDB")
 class MongoTradeHistoryRepositoryTest {
@@ -44,22 +44,19 @@ class MongoTradeHistoryRepositoryTest {
 	@BeforeAll
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
-		if (mongo != null) {
-			history = new MongoTradeHistoryRepository(
-					mongo.repository(TradeHistoryDocumentRepository.class));
-		}
+		history = new MongoTradeHistoryRepository(
+				mongo.repository(TradeHistoryDocumentRepository.class));
 	}
 
 	@AfterAll
 	static void cleanUp() {
-		if (mongo != null) {
+		if (Objects.nonNull(mongo)) {
 			mongo.close();
 		}
 	}
 
 	@BeforeEach
 	void requireDatabase() {
-		assumeTrue(mongo != null, "no Docker — skipping");
 		mongo.dropDatabase();
 	}
 
@@ -87,8 +84,8 @@ class MongoTradeHistoryRepositoryTest {
 	@Test
 	@DisplayName("re-writing the same transaction replaces it rather than adding a second")
 	void reWritingATransactionReplacesIt() {
-		// The other half: the window is re-fetched on every build, so without id-keyed writes each
-		// one would add another copy and inflate the realized total.
+		// The other half: the window is re-fetched on every sync tick, so without id-keyed writes
+		// each one would add another copy and inflate the realized total.
 		List<ObservedTrade> same = List.of(observed("tx-1", DAY, "10:00:00", "US1", "1000"));
 
 		history.cache(same, WRITTEN);
@@ -127,6 +124,19 @@ class MongoTradeHistoryRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("all() carries no cutoff, unlike cachedBefore — the live window included")
+	void allIgnoresTheCutoff() {
+		// What a report reads now that a sync, not the report, does the fetching: everything the
+		// sync has ever written, live window included, ordered the same way cachedBefore is.
+		history.cache(List.of(
+				observed("tx-after", "2026-08-12", "00:00:00", "BBB", "200"),
+				observed("tx-before", DAY, "23:59:59", "AAA", "100")), WRITTEN);
+
+		assertThat(history.all())
+				.extracting(row -> row.trade().isin()).containsExactly("AAA", "BBB");
+	}
+
+	@Test
 	@DisplayName("the broker's status, cancellation and timestamp survive")
 	void brokerFieldsRoundTrip() {
 		// Stored so a cached row says why it was kept, rather than only that it was.
@@ -156,9 +166,20 @@ class MongoTradeHistoryRepositoryTest {
 	@DisplayName("an empty collection reports empty, which forces a full page-through")
 	void emptyIsReported() {
 		assertThat(history.isEmpty()).isTrue();
+		assertThat(history.oldestWrite()).isEmpty();
 
 		history.cache(List.of(observed("tx-1", DAY, "10:00:00", "US1", "100")), WRITTEN);
 
 		assertThat(history.isEmpty()).isFalse();
+	}
+
+	@Test
+	@DisplayName("the oldest write is what the age-out is judged by")
+	void oldestWriteIsTheEarliestRow() {
+		history.cache(List.of(observed("tx-1", DAY, "10:00:00", "US1", "100")), WRITTEN);
+		history.cache(List.of(observed("tx-2", DAY, "11:00:00", "US2", "200")),
+				WRITTEN.plusSeconds(3600));
+
+		assertThat(history.oldestWrite()).contains(WRITTEN);
 	}
 }

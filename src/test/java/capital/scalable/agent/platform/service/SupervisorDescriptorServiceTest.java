@@ -1,6 +1,8 @@
-package capital.scalable.agent.platform;
+package capital.scalable.agent.platform.service;
 
 import java.util.List;
+
+import capital.scalable.agent.platform.Platform;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,14 +16,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The only platform-specific material in the application. It is declarative on purpose: a
  * supervisor that schedules anything would be a second implementation of the monitor.
  */
-class SupervisorDescriptorTest {
+class SupervisorDescriptorServiceTest {
 
-	private static final SupervisorDescriptor.Definition DEFINITION =
-			new SupervisorDescriptor.Definition("capital.scalable.agent",
+	private static final SupervisorDescriptorService.Definition DEFINITION =
+			new SupervisorDescriptorService.Definition("capital.scalable.agent",
 					"/opt/homebrew/bin/java", "/srv/agent/agent-server.jar", "/srv/agent",
 					List.of("/opt/homebrew/bin", "/usr/bin", "/bin"));
 
-	private final SupervisorDescriptor descriptor = new SupervisorDescriptor();
+	private final SupervisorDescriptorService descriptor = new SupervisorDescriptorService();
 
 	@ParameterizedTest
 	@EnumSource(Platform.class)
@@ -85,29 +87,12 @@ class SupervisorDescriptorTest {
 				.contains("-jar").contains("Start it yourself");
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = { "Mac OS X", "Darwin", "Linux", "Windows 11", "SunOS" })
-	@DisplayName("platform detection covers the names actually reported")
-	void detectionWorks(String osName) {
-		assertThat(Platform.of(osName)).isNotNull();
-	}
-
 	@Test
-	@DisplayName("detection maps each family correctly")
-	void detectionIsCorrect() {
-		assertThat(Platform.of("Mac OS X")).isEqualTo(Platform.MACOS);
-		assertThat(Platform.of("Linux")).isEqualTo(Platform.LINUX);
-		assertThat(Platform.of("SunOS")).isEqualTo(Platform.UNKNOWN);
-	}
-
-	@Test
-	@DisplayName("an unsupported host degrades to UNKNOWN rather than to a broken supervisor")
-	void windowsIsUnknown() {
-		// The server runs on macOS and Linux only. Windows used to be its own constant with a
-		// service renderer; it is UNKNOWN now, which is the honest answer — the descriptor tells
-		// the reader how to start it by hand instead of writing a file nobody installs.
-		assertThat(Platform.of("Windows 11")).isEqualTo(Platform.UNKNOWN);
-		assertThat(this.descriptor.render(Platform.of("Windows 11"), DEFINITION))
+	@DisplayName("an unsupported host degrades to a hand-start note, not a broken supervisor")
+	void unknownPlatformExplainsItself() {
+		// Windows lands in UNKNOWN (PlatformTest pins that). The descriptor tells the reader how
+		// to start it by hand rather than writing a supervisor file nobody installs.
+		assertThat(this.descriptor.render(Platform.UNKNOWN, DEFINITION))
 				.contains("Start it yourself");
 	}
 

@@ -3,6 +3,7 @@ package capital.scalable.agent.schedule.service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 
 /**
  * Stops the schedule for a while once the broker has refused for rate limiting.
@@ -24,7 +25,7 @@ public class RateLimitBreakerService {
 	private volatile Instant openUntil;
 
 	public RateLimitBreakerService(Duration coolOff, Clock clock) {
-		this.coolOff = coolOff == null ? Duration.ZERO : coolOff;
+		this.coolOff = Objects.isNull(coolOff) ? Duration.ZERO : coolOff;
 		this.clock = clock;
 	}
 
@@ -40,7 +41,7 @@ public class RateLimitBreakerService {
 
 	public boolean isOpen() {
 		Instant until = this.openUntil;
-		if (until == null) {
+		if (Objects.isNull(until)) {
 			return false;
 		}
 		if (!this.clock.instant().isBefore(until)) {
@@ -53,7 +54,7 @@ public class RateLimitBreakerService {
 	/** Whole seconds remaining, for the skip reason a person reads. */
 	public long secondsRemaining() {
 		Instant until = this.openUntil;
-		return until == null ? 0
+		return Objects.isNull(until) ? 0
 				: Math.max(0, Duration.between(this.clock.instant(), until).toSeconds());
 	}
 }

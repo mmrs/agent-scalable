@@ -16,8 +16,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Checked by starting a context rather than by reading the annotation: {@code @Profile} on the
  * wrong bean of the pair, or a listener registered outside the profile, both leave the annotation
- * present and the message sending. The suite boots this application dozens of times per run, and
- * every one of those would reach the real chat.
+ * present and the message sending.
+ *
+ * <p>The suite boots this application dozens of times per run, and every one of those would reach
+ * the real chat.
  */
 @DisplayName("the start-up notice outside prod")
 class StartupNoticeIsProdOnlyTest extends BaseIT {

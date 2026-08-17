@@ -1,6 +1,7 @@
 package capital.scalable.agent.engine.model;
 
 import java.math.BigDecimal;
+import java.util.Objects;
 
 /**
  * What to do about one holding, and the arithmetic behind it.
@@ -58,6 +59,6 @@ public record Verdict(
 
 	/** True when the holding had no quote and so was reported rather than judged. */
 	public boolean evaluated() {
-		return this.profitLossPercent != null;
+		return Objects.nonNull(this.profitLossPercent);
 	}
 }

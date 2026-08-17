@@ -96,19 +96,37 @@ agent:
     timeout: "30s"
     # How long a session-mode answer is reused before asking again.
     session-mode-ttl: "5m"
-    # Completed trading days are cached, so the P&L stops re-paging four years of history
-    # per build — 23 broker calls cold against 6 warm. Zero switches it off entirely.
+    # Retry around a broker read. The multiplier makes the wait grow between attempts,
+    # so a rate-limited window is backed off rather than hammered.
+    retry-attempts: 3
+    retry-backoff: "2s"
+    retry-multiplier: 4
+    # Completed trade history is cached, so a warm sync tick asks only for the refetch
+    # window instead of re-paging four years of it. Zero switches caching off entirely.
     #
-    # Bounds one thing only: an OLD trade corrected long after the fact. Recent days are
-    # re-read every time regardless — see history-refetch-days.
-    history-cache: "6h"
-    # How many days stay the broker's. A trade settles after it executes and its status
-    # decides whether the ledger counts it, so a day can still change after it ends —
-    # freezing at yesterday would seal a late settlement out of the cache.
+    # Bounds one thing only, now that every sync persists what it fetches: an OLD trade
+    # cancelled or corrected after it was already cached, which nothing else would notice —
+    # recent history is upserted on every sync regardless, live and permanently, and no
+    # longer depends on this to ever be saved at all. See history-refetch-window.
+    history-cache: "60d"
+    # How far back stays the broker's on every sync. A trade settles after it executes and
+    # its status decides whether the ledger counts it, so it can still change after this
+    # window closes — a sliding cut from "now", not a calendar boundary, so what is asked
+    # for stays a constant size through the day instead of growing toward midnight.
     #
-    # These days are re-fetched on every build, which the `fromTime` filter makes cheap:
-    # the broker returns the window rather than the agent paging back to find it.
-    history-refetch-days: 2
+    # Re-asked on every sync, which the `fromTime` filter makes cheap: the broker returns
+    # the window rather than the agent paging back to find it.
+    #
+    # Wide on purpose. A record can reach the feed later than the event it is stamped with,
+    # and this window slides on that stamp, not on when the record appeared — so anything
+    # arriving more than a window late is never seen again by a warm tick. A buy on
+    # 17.08.2026 surfaced backdated hours later and was lost exactly that way.
+    history-refetch-window: "12h"
+    # How often the sync alone talks to the broker — see TradeHistorySyncScheduleService. The
+    # report never does; it only reads what the last sync wrote. This is therefore the entire
+    # answer to "how soon does a report reflect a trade I just made" — tighten it for that,
+    # not by touching the report path.
+    history-sync-interval: "10m"
     # Set to a directory of recorded envelopes and no `sc` process is ever
     # created. Empty means live.
     fixtures: ""
@@ -132,14 +150,13 @@ agent:
   # (samples, reports, health notices) are not routed by this: something the
   # user asked for is not something to filter.
   alerts:
-    desktop-kinds: [BUY]
+    desktop-kinds: [BUY, SELL]
     telegram-kinds: [SELL, BUY, WATCH, EARNINGS]
 
   notifications:
-    # Off, matching the retired system's explicit `[alerts.macos] enabled = false`. The
-    # cutover silently flipped this on — a behaviour change nobody chose. The channel
-    # itself stays wired: flipping this back on is one line, and a machine relying on
-    # desktop banners as its only channel should do so deliberately.
+    # On, deliberately, since 16.08.2026: the laptop is the machine the user watches, and
+    # the two kinds that ask for a decision are worth interrupting for. Which kinds those
+    # are is `alerts.desktop-kinds` above, not here — this switch is the whole channel.
     enabled: true
     timeout: "5s"
     # terminal-notifier over osascript when it is installed. This is not cosmetic:
@@ -205,7 +222,7 @@ agent:
     # pullbacks. Global only — the re-alert gates have no per-instrument form.
     sell-realert-up-pct: 1.0
     sell-realert-down-pct: 0.8
-    buy-realert-up-pct: 1.5
+    buy-realert-up-pct: 2.0
     buy-realert-down-pct: 3.0
 
   # How often a cycle runs, and how long its snapshots are kept.
@@ -289,6 +306,9 @@ agent:
     answer-timeout: "10m"
     reply-timeout: "10s"
     error-backoff: "5s"
+    # The ceiling the backoff grows to while the bridge keeps failing, so a Telegram
+    # outage is not retried every five seconds for its whole duration.
+    max-error-backoff: "5m"
     # Report uploads only, and only for failures that say nothing about the request
     # — a 5xx or a rate limit. Telegram answered a 49KB file with Gateway Timeout on
     # 13.08.2026 and the report was lost, because nothing below the model retried.
@@ -370,8 +390,8 @@ agent:
     # Global only: there is no per-instrument watch band. set_instrument_override
     # writes muted, sellProfitPct, buyDipPct and financeSymbol and nothing else, so
     # narrowing one name means the global value or a mute.
-    up-percent: 5.0
-    down-percent: 3.0
+    up-percent: 3.0
+    down-percent: 5.0
 
   # The exchange's own window, carried explicitly so a travelling laptop
   # does not change when the market appears to open.
@@ -406,6 +426,14 @@ agent:
     # globs for, so it's the one place to change it
     pnl-filename: "yyyyMMdd' - Realized P&L.html'"
     market-filename: "yyyyMMdd' - Daily Stock Report.html'"
+    # Company logos in the briefs. The ISIN is sent to the CDN once per instrument
+    # and the image cached in logo-cache-dir; false renders logo-less and sends
+    # nothing — the trade docs/privacy.md §4 describes.
+    logos-enabled: true
+    logo-cache-dir: "data/logos"
+    logo-url-template: "https://assets.parqet.com/logos/isin/{isin}"
+    logo-max-bytes: 262144
+    logo-timeout: "6s"
     # Day change in the brief, for watched names AND for the portfolio total.
     # Neither the watchlist nor the holdings response carries a previous close —
     # both give a current price and nothing about yesterday — so the figure costs

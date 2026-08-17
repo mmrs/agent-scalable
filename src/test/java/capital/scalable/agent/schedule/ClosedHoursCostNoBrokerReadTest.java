@@ -8,7 +8,11 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Objects;
 
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -19,31 +23,73 @@ import capital.scalable.agent.config.VerdictProperties;
 import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.engine.service.RealertGateService;
 import capital.scalable.agent.engine.service.StatePrunerService;
-import capital.scalable.agent.engine.service.VerdictEngine;
+import capital.scalable.agent.engine.service.VerdictEngineService;
 import capital.scalable.agent.engine.service.WatchBandService;
-import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.service.AlertJournalService;
-import capital.scalable.agent.schedule.repository.InMemoryAlertStateRepository;
-import capital.scalable.agent.schedule.repository.InMemoryCycleStateRepository;
-import capital.scalable.agent.schedule.repository.InMemoryExtremeStateRepository;
+import capital.scalable.agent.MongoTestSupport;
+import capital.scalable.agent.schedule.repository.AlertStateDocumentRepository;
+import capital.scalable.agent.schedule.repository.ExtremeStateRepository;
+import capital.scalable.agent.schedule.repository.CycleStateRepository;
+import capital.scalable.agent.schedule.repository.AlertStateRepository;
+import capital.scalable.agent.schedule.repository.CycleStateDocumentRepository;
+import capital.scalable.agent.schedule.repository.ExtremeStateDocumentRepository;
+import capital.scalable.agent.schedule.repository.MongoAlertStateRepository;
+import capital.scalable.agent.schedule.repository.MongoCycleStateRepository;
+import capital.scalable.agent.schedule.repository.MongoExtremeStateRepository;
 import capital.scalable.agent.schedule.service.MarketHoursService;
 import capital.scalable.agent.schedule.service.MonitorCycleService;
 import capital.scalable.agent.schedule.service.MonitorScheduleService;
 import capital.scalable.agent.schedule.service.RateLimitBreakerService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * A cycle that will skip must not read the broker first.
  *
  * <p>The snapshot is four broker reads and a Secure Enclave signature. Taken before the
- * market-hours check, it ran every minute of a closed weekend against a real account — and a
- * locked screen during any of those minutes became a failure alarm on the user's phone, because
- * the enclave refuses to sign for a locked session. That alarm fired for real on 2026-08-09,
- * a Sunday evening.
+ * market-hours check, it ran every minute of a closed weekend against a real account.
+ *
+ * <p>A locked screen during any of those minutes became a failure alarm on the user's phone,
+ * because the enclave refuses to sign for a locked session. That alarm fired for real on the
+ * Sunday evening of 2026-08-09.
  */
 class ClosedHoursCostNoBrokerReadTest {
+	private static final String DATABASE = "agent_closed_hours_test";
+
+	private static MongoTestSupport.Handle mongo;
+
+	private static AlertStateRepository alertState;
+
+	private static CycleStateRepository cycleState;
+
+	private static ExtremeStateRepository extremeState;
+
+	@BeforeAll
+	static void connect() {
+		mongo = MongoTestSupport.connectTo(DATABASE);
+		alertState = new MongoAlertStateRepository(
+				mongo.repository(AlertStateDocumentRepository.class));
+		cycleState = new MongoCycleStateRepository(
+				mongo.repository(CycleStateDocumentRepository.class));
+		extremeState = new MongoExtremeStateRepository(
+				mongo.repository(ExtremeStateDocumentRepository.class));
+	}
+
+	@AfterAll
+	static void cleanUp() {
+		if (Objects.nonNull(mongo)) {
+			mongo.close();
+		}
+	}
+
+	@BeforeEach
+	void requireDatabase() {
+		mongo.dropDatabase();
+	}
+
 
 	private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
@@ -87,13 +133,13 @@ class ClosedHoursCostNoBrokerReadTest {
 	}
 
 	private static MonitorScheduleService scheduleAt(ZonedDateTime now) {
-		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES), new VerdictEngine(),
+		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES), new VerdictEngineService(),
 				new RealertGateService(),
 				new WatchBandService(),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
-				new AlertJournalService(new InMemoryAlertStateRepository()),
-				new InMemoryCycleStateRepository(), new InMemoryExtremeStateRepository(),
+				new AlertJournalService(alertState),
+				cycleState, extremeState,
 				PROPERTIES, InstrumentSettings.of());
 		Clock clock = Clock.fixed(now.toInstant(), BERLIN);
 		// An untripped breaker, so this test still measures only the market-hours check.
@@ -127,7 +173,7 @@ class ClosedHoursCostNoBrokerReadTest {
 		// The same schedule, forced: the snapshot must be attempted, which the untouchable
 		// portfolio reports as its AssertionError. Catching it here proves the read happened
 		// without wiring a whole fixture broker.
-		org.assertj.core.api.Assertions.assertThatThrownBy(() -> scheduleAt(
+		assertThatThrownBy(() -> scheduleAt(
 				ZonedDateTime.of(2026, 8, 9, 22, 44, 0, 0, BERLIN)).runOnce(true))
 				.isInstanceOf(AssertionError.class)
 				.hasMessageContaining("broker was read");

@@ -3,6 +3,7 @@ package capital.scalable.agent.broker.client;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 
 /**
@@ -29,7 +30,7 @@ final class FixtureNames {
 		// filename no fixture was ever recorded under.
 		for (Map.Entry<String, Object> flag : new TreeMap<>(flags).entrySet()) {
 			Object value = flag.getValue();
-			if (value == null || value instanceof Boolean) {
+			if (Objects.isNull(value) || value instanceof Boolean) {
 				continue;
 			}
 			specific.append('-').append(flag.getKey().replace('_', '-')).append('-').append(value);

@@ -9,14 +9,13 @@ import lombok.RequiredArgsConstructor;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
-import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.schedule.service.MonitoringCoverageService;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
-import org.springframework.util.StringUtils;
-
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 /**
  * The portfolio, as data.

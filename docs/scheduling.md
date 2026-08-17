@@ -28,6 +28,25 @@ midnight and never for slots from before the process started. A once-per-slot gu
 keeps sixty ticks inside a minute from becoming sixty cards. See
 [Earnings](earnings.md).
 
+### Trade history sync
+
+**The third schedule**, and the smallest: `TradeHistorySyncScheduleService` ticks
+every `agent.broker.history-sync-interval` and does one thing — call the same
+cache-aware fetch a report used to call itself, so the trade history cache stays warm
+whether or not anyone has asked for a P&L report lately.
+
+`build_pnl_report` no longer talks to the broker at all; it only reads what this sync
+last wrote. That split exists because the fetch used to run inline inside the report
+request, which meant a report nobody had asked for in a while could silently miss a
+trade that aged out of the live window between two requests — see
+[Configuration](configuration.md#broker-market-notifications) for what the window and
+cache settings mean now that they answer to this schedule instead.
+
+A tick that fails logs a warning and returns rather than throwing, for the same reason
+the monitor's cycle does: a scheduled task that throws is never rescheduled, which
+would end syncing entirely with nothing but that one log line to show it happened. The
+next tick simply tries again.
+
 ---
 
 ## What the operating system is still for
@@ -45,7 +64,7 @@ jobs on macOS and the previous system used it for the other one.
 A `StartInterval` creeping into the supervisor definition would spawn a second server
 every minute, each monitoring the same account. A test asserts it is absent.
 
-`SupervisorDescriptor` renders the definition for the platform it is on — a launchd
+`SupervisorDescriptorService` renders the definition for the platform it is on — a launchd
 agent on macOS, a systemd unit on Linux. Those are the two the server runs on; any
 other host gets instructions to start it by hand rather than a supervisor file. One
 seam, and the values are escaped for each: XML entities for the plist,
@@ -55,7 +74,7 @@ fatal in an unescaped plist.
 **The application never touches the supervisor.** Nothing in it runs `launchctl` or
 `systemctl`, writes into `~/Library/LaunchAgents`, or checks what is loaded; the server
 behaves identically whether launchd, systemd or a terminal started it.
-`SupervisorDescriptor` only renders the text — no command emits the file, so installing
+`SupervisorDescriptorService` only renders the text — no command emits the file, so installing
 supervision means writing the definition out yourself and loading it, the operator's own
 deliberate action. The commands below assume that file is already in place.
 
@@ -76,11 +95,17 @@ starts and immediately dies.
 ### Linux
 
 ```bash
-systemctl --user enable --now agent-server
-journalctl --user -u agent-server -f
+systemctl --user enable --now agent-scalable
+journalctl --user -u agent-scalable -f
 ```
 
 `Restart=always`, `RestartSec=10`, and the working directory set explicitly.
+
+The deployed unit runs `bin/run-prod.sh` rather than the `java -jar` line
+`SupervisorDescriptorService` renders, because that script already owns PATH and reads
+`secret/prod.yaml` — see [Deploying](../CLAUDE.md). The descriptor stays the generic
+form for a host that has neither. `loginctl enable-linger` is set, so the unit starts
+at boot rather than at login; without it nothing monitors until somebody logs in.
 
 ---
 
@@ -127,10 +152,10 @@ everything else kept answering.
   current the figures are. It is computed from the stored last-cycle timestamp, so it is
   answerable *while* the monitor is down.
 - **`get_background_status`** reports the monitor, the earnings digest, report output, the
-  chat poller and market data, each with whether it is configured and why it is in that
-  state, so "off" is never ambiguous.
+  chat poller, market data and the trade-history sync, each with whether it is configured
+  and why it is in that state, so "off" is never ambiguous.
 - **A deployment announces itself to the chat, on the prod profile only.** One message when
-  the application is ready, covering the same five components the tool reports and reading
+  the application is ready, covering the same components the tool reports and reading
   the same `BackgroundStatusService` — so which components are working is decided in one
   place and the two cannot disagree about it.
 

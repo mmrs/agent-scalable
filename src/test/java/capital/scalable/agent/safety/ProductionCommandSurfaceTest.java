@@ -19,9 +19,11 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  *
  * <p>Every other guard test constructs its own {@link CommandGuard} with hand-copied lists, so an
  * edit to the production lists in {@code PortfolioConfiguration} — say, a write command added to
- * the allow list — would leave all of them green. The reflective tool-surface tests catch a new
- * MCP tool; nothing else catches a widened broker command surface. This class autowires the real
- * bean and asserts against it, so the lists themselves are what a change has to get past.
+ * the allow list — would leave all of them green.
+ *
+ * <p>The reflective tool-surface tests catch a new MCP tool; nothing else catches a widened broker
+ * command surface. This class autowires the real bean and asserts against it, so the lists
+ * themselves are what a change has to get past.
  */
 class ProductionCommandSurfaceTest extends BaseIT {
 

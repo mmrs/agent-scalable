@@ -5,15 +5,15 @@ enabling or disabling one channel has no effect on the other, and a new channel 
 be added without touching the monitor loop.
 
 Each channel has its own `kinds` list so you can control which alert kinds it
-receives. macOS might carry everything; Telegram might take SELL only.
+receives. The desktop might carry everything; Telegram might take SELL only.
 
 There are four kinds, produced by two different bots:
 
 | Kind | Subject | Fires when | Produced by |
 |---|---|---|---|
-| `sell` | a holding | P&L clears `verdict.sell_profit_pct` | monitor |
-| `buy` | a holding | P&L falls past `verdict.buy_dip_pct` | monitor |
-| `watch` | a watchlist name | its reading moves past `[monitor.watch]`'s band | monitor |
+| `sell` | a holding | P&L clears `agent.verdict.sell-profit-pct` | monitor |
+| `buy` | a holding | P&L falls past `agent.verdict.buy-dip-pct` | monitor |
+| `watch` | a watchlist name | its reading moves past `agent.watch`'s band | monitor |
 | `earnings` | either | the name reports today | calendar |
 
 `sell`, `buy` and `watch` share one card layout — price, current reading, a
@@ -25,11 +25,11 @@ it last had something to say at), and skips the redundant "change since"
 line a holding card carries below it (see
 [Configuration](configuration.md#monitor)).
 
-Any of the three also carries a 🔺/🔻 marker right after the price on line 1, when
-`[monitor.extremes]` is on and that price is a new high/low since tracking began —
-not a true all-time figure, see [Configuration](configuration.md#monitor). It never
-fires an alert on its own; it only decorates a `sell`/`buy`/`watch` alert that was
-already going out.
+Any of the three also carries a 🔺/🔻 marker right after the price on line 1 when
+that price is a new high/low since tracking began — not a true all-time figure, see
+[Configuration](configuration.md#monitor). Extreme tracking always runs and has no
+switch. The marker never fires an alert on its own; it only decorates a
+`sell`/`buy`/`watch` alert that was already going out.
 
 ---
 
@@ -37,11 +37,16 @@ already going out.
 
 Enabled by default. No setup required.
 
-```toml
-[alerts.macos]
-enabled = true
-kinds   = ["sell", "buy"]
-sound   = "default"           # "" = silent; try "Ping", "Glass", "Hero"
+```yaml
+alerts:
+  desktop-kinds: [BUY, SELL]
+
+notifications:
+  enabled: true
+  timeout: "5s"
+  prefer-terminal-notifier: true
+  sender: "com.apple.Terminal"
+  sound: "default"            # "" = silent; try "Ping", "Glass", "Hero"
 ```
 
 Banners are delivered via `terminal-notifier` if it is installed, otherwise via
@@ -54,8 +59,38 @@ Install `terminal-notifier` with Homebrew if you want clickable banners:
 brew install terminal-notifier
 ```
 
-The `prefer_terminal_notifier` flag in the desktop notifier must be `true` (the default)
+`agent.notifications.prefer-terminal-notifier` must be `true` (the default)
 for this to take effect.
+
+---
+
+## Linux banners
+
+Delivered via `notify-send` (libnotify). The platform is read from the JVM's
+`os.name`: macOS and Linux each get their notifier; anything else — Windows
+included — gets no banner and no error, because an agent that cannot pop a
+banner must still monitor.
+
+The desktop notifier's switches are shared across platforms: `enabled = false`
+turns every banner into a no-op, and each delivery attempt is bounded by the
+notifier's timeout — a hung `notify-send` is force-killed and that banner is
+dropped, not retried.
+
+The invocation is a plain `notify-send -- <title> <body>`, with the title and
+body passed as arguments, never through a shell. The macOS options do not carry
+over: `sound`, the sender attribution and `prefer-terminal-notifier` are
+macOS-only, and there is no banner grouping, so a re-alert on the same
+instrument stacks a new banner rather than replacing its predecessor.
+
+`notify-send` is looked up the same way as `terminal-notifier` on macOS: the
+Homebrew directories first — `/home/linuxbrew/.linuxbrew/bin` included, since a
+supervised service inherits no login shell's PATH — then the service's own
+PATH. A missing binary fails quietly: the attempt returns false and the monitor
+cycle continues. Install it from your distribution's repositories:
+
+```bash
+sudo apt install libnotify-bin
+```
 
 ---
 
@@ -76,7 +111,7 @@ For that reason, the Telegram text is strictly redacted:
 - ❌ Share counts — never sent
 - ❌ Average cost or current price — never sent
 
-The full picture (amounts, quantities) is available in the macOS banner, which never
+The full picture (amounts, quantities) is available in the desktop banner, which never
 leaves your device.
 
 ### Setup
@@ -124,8 +159,8 @@ The agent does not use a time-based cooldown. Instead, it re-alerts when the
 reading has moved far enough since the last delivered alert, with a separate
 threshold per direction. "up" means the reading rose (a SELL gaining more, a BUY
 recovering out of its dip); "down" means it fell (a SELL slipping back, a BUY
-dipping deeper). SELL uses `sell_realert_up_pct` / `sell_realert_down_pct`; BUY uses
-`buy_realert_up_pct` / `buy_realert_down_pct`.
+dipping deeper). SELL uses `sell-realert-up-pct` / `sell-realert-down-pct`; BUY uses
+`buy-realert-up-pct` / `buy-realert-down-pct` (under `agent.verdict`).
 
 This means:
 - A holding sitting flat never re-alerts regardless of how long it has been there.
@@ -144,7 +179,7 @@ Each channel independently controls which alert kinds it receives, under
 
 ```yaml
 alerts:
-  desktop-kinds: [BUY]                          # banners: BUY only
+  desktop-kinds: [BUY, SELL]                    # banners: both decision kinds
   telegram-kinds: [SELL, BUY, WATCH, EARNINGS]  # the phone gets everything
 ```
 

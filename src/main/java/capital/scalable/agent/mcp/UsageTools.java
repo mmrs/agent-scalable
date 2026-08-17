@@ -2,8 +2,13 @@ package capital.scalable.agent.mcp;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Objects;
 
-import capital.scalable.agent.usage.UsageRecorder;
+import capital.scalable.agent.usage.model.UsageKind;
+import capital.scalable.agent.usage.model.UsageSpend;
+import capital.scalable.agent.usage.model.UsageTotals;
+import capital.scalable.agent.usage.service.UsageRecorderService;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.stereotype.Service;
@@ -18,13 +23,14 @@ import org.springframework.stereotype.Service;
 @Service
 public class UsageTools {
 
-	private final UsageRecorder recorder;
+	private final UsageRecorderService recorder;
 
+	/** Zoned to {@code localZone} on the way in: "today" has to mean the same day the recorder bucketed. */
 	private final Clock clock;
 
-	public UsageTools(UsageRecorder recorder, Clock clock) {
+	public UsageTools(UsageRecorderService recorder, Clock clock, ZoneId localZone) {
 		this.recorder = recorder;
-		this.clock = clock;
+		this.clock = clock.withZone(localZone);
 	}
 
 	/**
@@ -52,11 +58,11 @@ public class UsageTools {
 					+ "the first and last day it covers. Bounded by the usage journal's retention "
 					+ "window, so it is the total since firstDay rather than since installation.")
 	public UsageAllTime getUsageTotal() {
-		UsageRecorder.Totals totals = this.recorder.totals();
-		UsageRecorder.Spend spend = totals.spend();
+		UsageTotals totals = this.recorder.totals();
+		UsageSpend spend = totals.spend();
 		return new UsageAllTime(
-				totals.firstDay() == null ? "" : totals.firstDay().toString(),
-				totals.lastDay() == null ? "" : totals.lastDay().toString(),
+				Objects.isNull(totals.firstDay()) ? "" : totals.firstDay().toString(),
+				Objects.isNull(totals.lastDay()) ? "" : totals.lastDay().toString(),
 				totals.cliCalls(), totals.apiCalls(), totals.httpCalls(), totals.total(),
 				spend.tokensIn(), spend.tokensOut(), spend.cacheReadTokens(),
 				spend.cacheWriteTokens(), spend.costUsd());
@@ -67,11 +73,11 @@ public class UsageTools {
 					+ "plus what the model calls consumed in tokens and dollars.")
 	public UsageToday getUsageToday() {
 		LocalDate today = LocalDate.now(this.clock);
-		UsageRecorder.Spend spend = this.recorder.spendFor(today);
+		UsageSpend spend = this.recorder.spendFor(today);
 		return new UsageToday(today.toString(),
-				this.recorder.countFor(today, UsageRecorder.Kind.CLI),
-				this.recorder.countFor(today, UsageRecorder.Kind.API),
-				this.recorder.countFor(today, UsageRecorder.Kind.HTTP),
+				this.recorder.countFor(today, UsageKind.CLI),
+				this.recorder.countFor(today, UsageKind.API),
+				this.recorder.countFor(today, UsageKind.HTTP),
 				this.recorder.totalFor(today),
 				spend.tokensIn(), spend.tokensOut(), spend.cacheReadTokens(),
 				spend.cacheWriteTokens(), spend.costUsd());

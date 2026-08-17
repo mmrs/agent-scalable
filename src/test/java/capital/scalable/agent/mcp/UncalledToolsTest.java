@@ -17,13 +17,17 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Found by listing every {@code @McpTool} and asking which method any test actually invokes:
  * eleven of thirteen were exercised, and these two were advertised to hosts while their behaviour
- * was checked nowhere. Being enumerated by the safety and feature-surface scans is not the same as
- * being called — those establish that a tool exists and that it is not named after a forbidden verb.
+ * was checked nowhere.
  *
- * <p>{@code run_monitor_cycle} is the manual trigger for a cycle, so a host can ask for one outside
- * the schedule. {@code build_market_report} needs live research and cannot run on fixtures, which
- * makes "it refuses" the only behaviour worth pinning — a tool that fails obscurely instead of
- * saying why is a tool a host will retry.
+ * <p>Being enumerated by the safety and feature-surface scans is not the same as being called —
+ * those establish that a tool exists and that it is not named after a forbidden verb.
+ *
+ * <p>{@code run_monitor_cycle} is the manual trigger for a cycle, so a host can ask for one
+ * outside the schedule.
+ *
+ * <p>{@code build_market_report} needs live research and cannot run on fixtures, which makes "it
+ * refuses" the only behaviour worth pinning — a tool that fails obscurely instead of saying why
+ * is a tool a host will retry.
  */
 class UncalledToolsTest extends MonitorFixturesIT {
 
@@ -61,9 +65,10 @@ class UncalledToolsTest extends MonitorFixturesIT {
 	@DisplayName("the market report renders from host-supplied research, with no broker of its own")
 	void marketReportRendersWhatTheHostGivesIt() {
 		// Not a refusal, which is what this test first asserted. Per D9 the split is research to
-		// the host and rendering to the server, so this tool needs no live session — the Python
-		// original shelled out to a model and this one does not, and that difference is exactly
-		// the kind a port silently loses.
+		// the host and rendering to the server, so this tool needs no live session.
+		//
+		// The Python original shelled out to a model and this one does not, and that difference is
+		// exactly the kind a port silently loses.
 		ReportTools.BuiltMarket built = this.reports.buildMarketReport(
 				List.of(), List.of(), List.of(), List.of(), "quiet session", List.of(), null);
 

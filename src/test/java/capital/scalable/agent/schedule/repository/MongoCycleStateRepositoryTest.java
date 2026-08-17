@@ -2,6 +2,7 @@ package capital.scalable.agent.schedule.repository;
 
 import java.time.Instant;
 import java.util.Date;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.bson.Document;
@@ -14,15 +15,16 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.MongoTestSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The cycle clock against a real database.
  *
- * <p>The conversion to Spring Data must not change what is on disk — a document written by the
+ * <p>The conversion to Spring Data must not change what is on disk: a document written by the
  * hand-rolled implementation has to read back unchanged, or an upgrade reports a monitoring gap
- * that never happened — and must keep the increment server-side, or two overlapping cycles lose
- * one another's count.
+ * that never happened.
+ *
+ * <p>It must also keep the increment server-side, or two overlapping cycles lose one another's
+ * count.
  */
 @DisplayName("the cycle clock in MongoDB")
 class MongoCycleStateRepositoryTest {
@@ -36,21 +38,18 @@ class MongoCycleStateRepositoryTest {
 	@BeforeAll
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
-		if (mongo != null) {
-			cycles = new MongoCycleStateRepository(mongo.repository(CycleStateDocumentRepository.class));
-		}
+		cycles = new MongoCycleStateRepository(mongo.repository(CycleStateDocumentRepository.class));
 	}
 
 	@AfterAll
 	static void cleanUp() {
-		if (mongo != null) {
+		if (Objects.nonNull(mongo)) {
 			mongo.close();
 		}
 	}
 
 	@BeforeEach
 	void requireDatabase() {
-		assumeTrue(mongo != null, "no Docker — skipping");
 		mongo.dropDatabase();
 	}
 

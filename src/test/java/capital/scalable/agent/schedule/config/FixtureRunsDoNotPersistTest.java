@@ -14,8 +14,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Recorded state from fixtures is indistinguishable from real state once written. The cycle
  * clock is the worse of the two: stamping it with the current time erases the evidence of a real
- * outage, which is the one thing the coverage check exists to report. Found by testing the Python
- * agent for the same defect, where a single {@code --offline monitor --force} reset the clock.
+ * outage, which is the one thing the coverage check exists to report.
+ *
+ * <p>Found by testing the Python agent for the same defect, where a single
+ * {@code --offline monitor --force} reset the clock.
  *
  * <p>The separation used to be in-memory repositories. Those are gone — the agent requires a
  * database — so it is now a database of its own, and this is where that is held.

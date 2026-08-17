@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.data.annotation.CreatedDate;
@@ -141,7 +142,7 @@ public record InstrumentEntity(
 
 	/** Expired rows stop applying rather than being deleted, so the history survives them. */
 	public boolean isActive(Instant now) {
-		return this.expiresAt == null || this.expiresAt.isAfter(now);
+		return Objects.isNull(this.expiresAt) || this.expiresAt.isAfter(now);
 	}
 
 	/**
@@ -160,7 +161,7 @@ public record InstrumentEntity(
 			// No default branch: the switch is exhaustive over Field, so adding a fifth settable
 			// field will not compile until it is handled here.
 			switch (Field.of(change.field())) {
-				case MUTED -> nextMuted = change.to() == null ? null : Boolean.valueOf(change.to());
+				case MUTED -> nextMuted = Objects.isNull(change.to()) ? null : Boolean.valueOf(change.to());
 				case FINANCE_SYMBOL -> nextSymbol = change.to();
 				case VERDICT_SELL_PROFIT_PCT -> nextSell = decimal(change.to());
 				case VERDICT_BUY_DIP_PCT -> nextBuy = decimal(change.to());
@@ -176,7 +177,7 @@ public record InstrumentEntity(
 
 		return new InstrumentEntity(this.isin, this.name, nextSymbol, nextMuted, this.note, nextSell,
 				nextBuy, this.createdAt, this.createdBy,
-				this.createdReason == null && !changes.isEmpty() ? changes.get(0).reason()
+				Objects.isNull(this.createdReason) && !changes.isEmpty() ? changes.get(0).reason()
 						: this.createdReason,
 				this.updatedAt,
 				changes.isEmpty() ? this.updatedBy : changes.get(changes.size() - 1).by(),

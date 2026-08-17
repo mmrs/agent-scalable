@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,14 +19,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Alerts read exactly as they do today, character for character.
  *
  * <p>The baselines are frozen from the retiring implementation's own formatter
- * (`tests/baselines/alerts/telegram_text.json`, written by `tests/freeze_alert_text.py`), so this
- * is not two implementations agreeing on my description of the format — it is the port agreeing
- * with the thing the user actually receives on their phone several times a day.
+ * (`tests/baselines/alerts/telegram_text.json`, written by `tests/freeze_alert_text.py`).
+ *
+ * <p>So this is not two implementations agreeing on my description of the format — it is the port
+ * agreeing with the thing the user actually receives on their phone several times a day.
  *
  * <p>Every case exercises a branch that was easy to get wrong: a first alert with no prior reading,
- * an alert with one, a watchlist move whose "previous" is a price rather than a percentage, a
- * non-euro currency, a name long enough to be truncated, a holding with no ticker and no price, and
- * the running-high and running-low decorations.
+ * an alert with one, a watchlist move whose "previous" is a price rather than a percentage.
+ *
+ * <p>Also a non-euro currency, a name long enough to be truncated, a holding with no ticker and no
+ * price, and the running-high and running-low decorations.
  */
 class AlertTextParityTest {
 
@@ -55,17 +58,17 @@ class AlertTextParityTest {
 
 	private static BigDecimal number(JsonNode node, String field) {
 		JsonNode value = node.get(field);
-		return value == null || value.isNull() ? null : new BigDecimal(value.asString());
+		return Objects.isNull(value) || value.isNull() ? null : new BigDecimal(value.asString());
 	}
 
 	private static String string(JsonNode node, String field) {
 		JsonNode value = node.get(field);
-		return value == null || value.isNull() ? null : value.asString();
+		return Objects.isNull(value) || value.isNull() ? null : value.asString();
 	}
 
 	private static boolean flag(JsonNode node, String field) {
 		JsonNode value = node.get(field);
-		return value != null && !value.isNull() && value.asBoolean();
+		return Objects.nonNull(value) && !value.isNull() && value.asBoolean();
 	}
 
 	private static String emojiFor(String kind) {

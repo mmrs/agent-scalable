@@ -19,7 +19,7 @@ import capital.scalable.agent.chat.service.ChatAuthorisationService;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBandService;
-import capital.scalable.agent.platform.DesktopNotifier;
+import capital.scalable.agent.platform.service.DesktopNotifierService;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.service.BackgroundStatusService;
@@ -30,10 +30,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The second inventory: what the agent says when nobody asked.
  *
- * <p>{@code FeatureSurfaceTest} enumerates capabilities the user invokes, and every entry there is a
- * tool with a name. Pushed messages have no tool to assert on, so they were absent from it entirely
- * — the word "alert" did not appear — and that absence is why every difference between the two
- * systems' alerts was found by reading code rather than by the test whose job it was.
+ * <p>{@code FeatureSurfaceTest} enumerates capabilities the user invokes, and every entry there is
+ * a tool with a name.
+ *
+ * <p>Pushed messages have no tool to assert on, so they were absent from it entirely — the word
+ * "alert" did not appear — and that absence is why every difference between the two systems'
+ * alerts was found by reading code rather than by the test whose job it was.
  *
  * <p>A message that arrives unbidden deserves more scrutiny than one that was asked for, not less:
  * it reaches a lock screen, it is the only part of the agent that acts without an audience, and it
@@ -118,8 +120,8 @@ class PushedMessageSurfaceTest {
 	}
 
 	/** UNKNOWN has no notifier command, so the desktop channel is inert in these tests. */
-	private static DesktopNotifier silentNotifier() {
-		return new DesktopNotifier(
+	private static DesktopNotifierService silentNotifier() {
+		return new DesktopNotifierService(
 				Platform.UNKNOWN,
 				Duration.ofSeconds(1));
 	}
@@ -179,14 +181,15 @@ class PushedMessageSurfaceTest {
 	void theLocalChannelIsDeliberatelyDifferent() {
 		// The asymmetry is the design, so it is asserted rather than left to be rediscovered.
 		// Telegram crosses a third party and is redacted; the banner is drawn on the user's own
-		// screen and withholds nothing. A later refactor that "unifies" the two texts would either
-		// leak amounts to a relay or hide them from the person the alert is for — and both would
-		// pass every other test in this file.
+		// screen and withholds nothing.
+		//
+		// A later refactor that "unifies" the two texts would either leak amounts to a relay or hide
+		// them from the person the alert is for — and both would pass every other test in this file.
 		List<String> banners = new ArrayList<>();
 		Recording telegram = new Recording();
 		AlertDeliveryService delivery = new AlertDeliveryService(telegram, new ChatAuthorisationService(CHAT),
 				new AlertTextService(), CHAT, "EUR",
-				new DesktopNotifier(
+				new DesktopNotifierService(
 						Platform.UNKNOWN,
 						Duration.ofSeconds(1)) {
 					@Override
@@ -214,7 +217,7 @@ class PushedMessageSurfaceTest {
 		List<String> banners = new ArrayList<>();
 		AlertDeliveryService delivery = new AlertDeliveryService(new Recording(), new ChatAuthorisationService(""),
 				new AlertTextService(), "", "EUR",
-				new DesktopNotifier(
+				new DesktopNotifierService(
 						Platform.UNKNOWN,
 						Duration.ofSeconds(1)) {
 					@Override

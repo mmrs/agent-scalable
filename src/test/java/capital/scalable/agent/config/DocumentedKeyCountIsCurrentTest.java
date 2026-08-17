@@ -91,8 +91,9 @@ class DocumentedKeyCountIsCurrentTest {
 	void documentedToolCountMatches() throws IOException {
 		// The same rot as the key count, and it had already happened: the doc said ten while
 		// thirteen were advertised, because ten is the number that carry over a CLI subcommand and
-		// three answer questions the CLI never had. A specific number is believed precisely because
-		// it is specific.
+		// three answer questions the CLI never had.
+		//
+		// A specific number is believed precisely because it is specific.
 		long declared = Files.walk(Path.of("src/main/java/capital/scalable/agent/mcp"))
 				.filter(p -> p.toString().endsWith(".java"))
 				.flatMap(p -> {

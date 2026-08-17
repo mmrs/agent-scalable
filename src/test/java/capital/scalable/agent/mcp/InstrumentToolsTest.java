@@ -6,12 +6,18 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.Objects;
 
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.config.entity.InstrumentEntity;
-import capital.scalable.agent.config.repository.InMemoryInstrumentRepository;
+import capital.scalable.agent.MongoTestSupport;
+import capital.scalable.agent.config.repository.InstrumentDocumentRepository;
+import capital.scalable.agent.config.repository.MongoInstrumentRepository;
 import capital.scalable.agent.config.repository.InstrumentRepository;
 import capital.scalable.agent.config.service.InstrumentTableService;
 
@@ -26,13 +32,38 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * success, and that a change nobody explained cannot be made at all.
  */
 class InstrumentToolsTest {
+	private static final String DATABASE = "agent_instrument_tools_test";
+
+	private static MongoTestSupport.Handle mongo;
+
+	private static InstrumentRepository store;
+
+	@BeforeAll
+	static void connect() {
+		mongo = MongoTestSupport.connectTo(DATABASE);
+		store = new MongoInstrumentRepository(
+				mongo.repository(InstrumentDocumentRepository.class));
+	}
+
+	@AfterAll
+	static void cleanUp() {
+		if (Objects.nonNull(mongo)) {
+			mongo.close();
+		}
+	}
+
+	@BeforeEach
+	void requireDatabase() {
+		mongo.dropDatabase();
+	}
+
 
 	private static final Clock CLOCK =
 			Clock.fixed(Instant.parse("2026-08-11T09:00:00Z"), ZoneOffset.UTC);
 
 	private static final String APPLE = "US0378331005";
 
-	private final InstrumentRepository instruments = new InMemoryInstrumentRepository(CLOCK);
+	private final InstrumentRepository instruments = store;
 
 	private final InstrumentTableService table =
 			new InstrumentTableService(this.instruments, CLOCK, Duration.ofMinutes(30));

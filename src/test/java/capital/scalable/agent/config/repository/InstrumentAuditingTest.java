@@ -16,9 +16,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code createdAt} and {@code updatedAt} are actually filled in.
  *
  * <p>Written because they were not. Boot does not enable Mongo auditing by default, so when the
- * {@code AuditorAware} was removed the {@code @EnableMongoAuditing} that came with it went too, and the
- * annotations on the entity became decoration — null forever, which reads exactly like a row nothing has
- * written to yet.
+ * {@code AuditorAware} was removed the {@code @EnableMongoAuditing} that came with it went too.
+ *
+ * <p>The annotations on the entity became decoration — null forever, which reads exactly like a row
+ * nothing has written to yet.
  *
  * <p>In a real context on purpose. {@code MongoInstrumentRepositoryTest} builds its repository from
  * {@code new MongoRepositoryFactory(template)}, which registers no entity callbacks, so it cannot see
@@ -61,18 +62,14 @@ class InstrumentAuditingTest extends MongoBackedIT {
 	}
 
 	@Test
-	@DisplayName("the stored path and the in-memory one agree that both stamps are set")
-	void bothImplementationsStamp() {
-		// They set these by different mechanisms — a callback here, by hand there — so this is the one
-		// place the two can silently disagree.
+	@DisplayName("a discovered row gets both stamps")
+	void discoveredRowIsStamped() {
+		// The half of a two-implementation comparison that survives the in-memory double's
+		// retirement: the callback is the only stamping mechanism left, so it must fire here.
 		InstrumentEntity stored = this.documents.insert(InstrumentEntity.discovered("US1"));
-		InstrumentEntity memory = new InMemoryInstrumentRepository(
-				java.time.Clock.systemUTC()).apply("US1", List.of(change("muted", "true")), null);
 
 		assertThat(stored.createdAt()).isNotNull();
-		assertThat(memory.createdAt()).isNotNull();
 		assertThat(stored.updatedAt()).isNotNull();
-		assertThat(memory.updatedAt()).isNotNull();
 	}
 
 	private static InstrumentEntity.Change change(String field, String to) {

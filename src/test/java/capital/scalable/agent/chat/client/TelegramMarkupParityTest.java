@@ -19,16 +19,18 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A chat reply is formatted exactly as it is today, character for character.
  *
  * <p>The baselines come from the retiring implementation's own formatter
- * ({@code tests/baselines/chat/format.json}, written by {@code tests/freeze_chat_format.py}), so
- * this is not two implementations agreeing with my reading of the rules — it is the port agreeing
- * with what the user's phone actually renders.
+ * ({@code tests/baselines/chat/format.json}, written by {@code tests/freeze_chat_format.py}).
  *
- * <p>Worth stating because it is not obvious from either source: some of the frozen outputs are
- * outcomes nobody would design. A blockquote survives {@code toHtml} untouched, because the quote
- * rule runs after escaping and by then the {@code >} is {@code &gt;}. A link whose URL contains a
- * space is not a link. These are frozen deliberately. Fixing them is a change to what the user
- * sees, which is a separate decision from porting, and a port that "improves" them silently makes
- * the two systems disagree during the overlap.
+ * <p>So this is not two implementations agreeing with my reading of the rules — it is the port
+ * agreeing with what the user's phone actually renders.
+ *
+ * <p>Not obvious from either source: some frozen outputs are outcomes nobody would design. A
+ * blockquote survives {@code toHtml} untouched, because the quote rule runs after escaping and by
+ * then the {@code >} is {@code &gt;}. A link whose URL contains a space is not a link.
+ *
+ * <p>They are frozen deliberately. Fixing them changes what the user sees, a separate decision
+ * from porting, and a port that "improves" them silently makes the two systems disagree during
+ * the overlap.
  */
 class TelegramMarkupParityTest {
 

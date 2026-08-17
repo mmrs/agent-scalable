@@ -13,7 +13,7 @@ import tools.jackson.databind.ObjectMapper;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.NormaliserService;
 import capital.scalable.agent.engine.model.Holding;
-import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.reports.model.ReportFindings;
 import capital.scalable.agent.reports.model.PortfolioReport;
 
@@ -25,9 +25,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>No previous close has been recorded on this account since 31 July: of 818 snapshots, the 28
  * that carry a value all fall on 30 or 31 July, so the day-change row currently reads as a dash in
  * both systems.
- * That makes the null path the normal one and the interesting one: summing over holdings that lack
- * the field and calling the result zero would print a confident "0.00% today" every single day,
- * which is a fabricated figure rather than a missing one.
+ *
+ * <p>That makes the null path the normal one and the interesting one: summing over holdings that
+ * lack the field and calling the result zero would print a confident "0.00% today" every single
+ * day — a fabricated figure rather than a missing one.
  */
 class DayChangeTest {
 

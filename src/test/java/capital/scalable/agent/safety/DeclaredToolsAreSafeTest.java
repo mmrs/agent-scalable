@@ -18,16 +18,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Every tool this codebase declares is safe, whether or not it is wired.
  *
- * <p>{@code SafetyPerimeterTest} enumerates tools from the running application context, which means
- * it only ever sees what that test's configuration happens to register. Two surfaces already differ
- * for exactly this reason — {@code run_monitor_cycle} appears in the feature-surface test and not in
- * the safety one, because the monitor is disabled there. A tool declared behind any condition the
- * test does not satisfy is therefore never checked at all.
+ * <p>{@code SafetyPerimeterTest} enumerates tools from the running application context, so it only
+ * ever sees what that test's configuration happens to register.
  *
- * <p>Demonstrated rather than assumed: a class declaring {@code @McpTool} and registered as no bean
- * was added, and the perimeter test passed without ever seeing it. This scan reads the source, so
- * the question it answers is "what does this codebase declare" rather than "what did this test
- * manage to start".
+ * <p>Two surfaces already differ for exactly this reason — {@code run_monitor_cycle} appears in
+ * the feature-surface test and not in the safety one, because the monitor is disabled there.
+ *
+ * <p>A tool declared behind any condition the test does not satisfy is therefore never checked at
+ * all.
+ *
+ * <p>Demonstrated rather than assumed: a class declaring {@code @McpTool} and registered as no
+ * bean was added, and the perimeter test passed without ever seeing it.
+ *
+ * <p>This scan reads the source, so the question it answers is "what does this codebase declare"
+ * rather than "what did this test manage to start".
  *
  * <p>The context scan is still the more faithful one — it catches a tool registered by a mechanism
  * no regex would find. These are complements: one asks what runs, the other asks what exists.

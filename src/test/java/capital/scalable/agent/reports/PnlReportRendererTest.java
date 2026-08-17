@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.engine.service.RealizedLedger;
+import capital.scalable.agent.engine.service.RealizedLedgerService;
 import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.reports.service.ReportRendererService;
 
@@ -27,15 +27,15 @@ class PnlReportRendererTest extends BaseIT {
 	@Autowired
 	private ReportRendererService renderer;
 
-	private static RealizedLedger.Sale sale(String isin, String name, String day,
+	private static RealizedLedgerService.Sale sale(String isin, String name, String day,
 			String proceeds, String cost) {
-		return new RealizedLedger.Sale(LocalDate.parse(day), isin, name, new BigDecimal("10"),
+		return new RealizedLedgerService.Sale(LocalDate.parse(day), isin, name, new BigDecimal("10"),
 				new BigDecimal(proceeds), new BigDecimal(cost));
 	}
 
-	private static PnlReport report(List<RealizedLedger.Sale> sales,
-			List<RealizedLedger.Unmatched> unmatched) {
-		BigDecimal total = sales.stream().map(RealizedLedger.Sale::gain)
+	private static PnlReport report(List<RealizedLedgerService.Sale> sales,
+			List<RealizedLedgerService.Unmatched> unmatched) {
+		BigDecimal total = sales.stream().map(RealizedLedgerService.Sale::gain)
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
 		return new PnlReport(LocalDate.of(2026, 8, 9), "EUR", SessionMode.READ_ONLY, "MONITOR",
 				sales, unmatched, total);
@@ -65,7 +65,7 @@ class PnlReportRendererTest extends BaseIT {
 		// A total that quietly excludes sales with no cost basis reads as complete when it is not.
 		String html = this.renderer.render(report(
 				List.of(sale("A", "Alpha", "2026-03-10", "1200", "1000")),
-				List.of(new RealizedLedger.Unmatched(LocalDate.parse("2026-07-30"), "B",
+				List.of(new RealizedLedgerService.Unmatched(LocalDate.parse("2026-07-30"), "B",
 						"Never Bought PLC", new BigDecimal("25")))));
 
 		assertThat(html).contains("had no matching purchase");

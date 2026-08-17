@@ -23,8 +23,10 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 /**
  * The migration path against a real database: {@code M001} resolves {@link UsageEventEntity}'s
  * annotations — including the TTL window read from configuration through the placeholder — and
- * applies them. A full context is booted because that resolution needs the property environment;
- * a hand-built {@code MongoTemplate} would silently skip the placeholder and pass wrongly.
+ * applies them.
+ *
+ * <p>A full context is booted because that resolution needs the property environment; a
+ * hand-built {@code MongoTemplate} would silently skip the placeholder and pass wrongly.
  *
  * <p>{@code mongock.enabled} is false under test, so the runner itself does not fire here; the
  * migration is exercised directly, which also proves a migration is an ordinary object with no
@@ -128,17 +130,9 @@ class SchemaChangelogTest extends MongoBackedIT {
 				.doesNotThrowAnyException();
 	}
 
-	@Test
-	@DisplayName("no entity declares a TTL on durable state")
-	void noTtlOnDurableState() {
-		new M001UsageEventsIndexes(this.mongo).changeSet();
-
-		for (String collection : List.of("alert_state", "cycle_state", "extreme_state")) {
-			for (Document index : indexes(collection)) {
-				assertThat(index.containsKey("expireAfterSeconds"))
-						.as("%s must never expire (design D10)", collection)
-						.isFalse();
-			}
-		}
-	}
+	// The durable-state TTL guard lives in NoTtlOnDurableStateTest, not here. A copy at this
+	// point passed vacuously: this class drops the database and runs M001 alone, so alert_state,
+	// cycle_state and extreme_state do not exist and listIndexes returns nothing to assert on.
+	//
+	// That test writes the state first and carries its own proof it can fail (§9).
 }

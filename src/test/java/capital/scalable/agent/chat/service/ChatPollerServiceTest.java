@@ -8,9 +8,13 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -21,14 +25,18 @@ import capital.scalable.agent.chat.exception.BackendException;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
 import capital.scalable.agent.chat.entity.ChatAuditEntity;
 import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
-import capital.scalable.agent.chat.repository.InMemoryChatOffsetRepository;
+import capital.scalable.agent.MongoTestSupport;
+import capital.scalable.agent.chat.repository.ChatOffsetDocumentRepository;
+import capital.scalable.agent.chat.repository.MongoChatOffsetRepository;
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
-import capital.scalable.agent.schedule.repository.InMemoryAlertStateRepository;
-import capital.scalable.agent.schedule.repository.InMemoryCycleStateRepository;
-import capital.scalable.agent.schedule.repository.InMemoryExtremeStateRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * What the chat bridge does with a question, and what it refuses to do with one.
@@ -36,9 +44,38 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>The properties under test are the ones whose failure is silent: an unauthorised chat that gets
  * answered, a question answered twice because the offset rewound, a batch that stalls forever
  * because one update was malformed, and a reply lost entirely because its markup was refused.
- * None of these announces itself — each looks like the bot working, or like the bot being quiet.
+ *
+ * <p>None of these announces itself — each looks like the bot working, or like the bot being quiet.
  */
 class ChatPollerServiceTest {
+	private static final String DATABASE = "agent_chat_poller_test";
+
+	private static MongoTestSupport.Handle mongo;
+
+	private static ChatOffsetRepository offsets;
+
+	@BeforeAll
+	static void connect() {
+		mongo = MongoTestSupport.connectTo(DATABASE);
+		offsets = new MongoChatOffsetRepository(
+				mongo.repository(ChatOffsetDocumentRepository.class));
+	}
+
+	@AfterAll
+	static void cleanUp() {
+		if (Objects.nonNull(mongo)) {
+			mongo.close();
+		}
+	}
+
+	@BeforeEach
+	void requireDatabase() {
+		mongo.dropDatabase();
+		// Seeded to zero: the retired in-memory double never read empty, and an empty store sends
+		// the poller down the backlog-resync path these tests are not about.
+		offsets.write(0);
+	}
+
 
 	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-08-09T10:00:00Z"),
 			ZoneOffset.UTC);
@@ -99,7 +136,8 @@ class ChatPollerServiceTest {
 		return new ChatProperties(true, "claude", "claude-haiku-4-5-20251001", true,
 				html ? "html" : "plain", true, Duration.ofMinutes(5), expiry, false,
 				Duration.ofDays(30), Duration.ofSeconds(1),
-				Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1), 0, Duration.ZERO,
+				Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1),
+				Duration.ofMinutes(5), 0, Duration.ZERO,
 				"test-token", ALLOWED,
 				new ChatProperties.ClaudeProperties("claude", List.of()));
 	}
@@ -139,7 +177,7 @@ class ChatPollerServiceTest {
 		};
 
 		new ChatPollerService(properties(false, Duration.ZERO), telegram,
-				new ChatAuthorisationService(ALLOWED), slow, new InMemoryChatOffsetRepository(), audit,
+				new ChatAuthorisationService(ALLOWED), slow, offsets, audit,
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK)
 				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
@@ -165,7 +203,7 @@ class ChatPollerServiceTest {
 
 		new ChatPollerService(properties(false, Duration.ZERO), telegram,
 				new ChatAuthorisationService(ALLOWED), answering("All quiet."),
-				new InMemoryChatOffsetRepository(), audit,
+				offsets, audit,
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK)
 				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
@@ -188,7 +226,7 @@ class ChatPollerServiceTest {
 			asked.incrementAndGet();
 			return new AnswerBackendService.Answer("secret", AnswerBackendService.Usage.NONE);
 		};
-		ChatPollerService poller = poller(telegram, backend, new InMemoryChatOffsetRepository(),
+		ChatPollerService poller = poller(telegram, backend, offsets,
 				properties(true, Duration.ZERO));
 
 		boolean delivered = poller.handle(new TelegramClient.Update(1, "9999", "how am I doing?"));
@@ -203,7 +241,7 @@ class ChatPollerServiceTest {
 	void replyCarriesTheHeader() {
 		RecordingTelegram telegram = new RecordingTelegram();
 		ChatPollerService poller = poller(telegram, answering("All quiet."),
-				new InMemoryChatOffsetRepository(), properties(true, Duration.ZERO));
+				offsets, properties(true, Duration.ZERO));
 
 		poller.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
 
@@ -221,7 +259,7 @@ class ChatPollerServiceTest {
 		RecordingTelegram telegram = new RecordingTelegram();
 		ChatProperties properties = properties(true, Duration.ZERO);
 		ChatPollerService poller = new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED),
-				answering("All quiet."), new InMemoryChatOffsetRepository(), silentAudit(),
+				answering("All quiet."), offsets, silentAudit(),
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> {
 					throw new IllegalStateException("broker unreachable");
@@ -239,7 +277,7 @@ class ChatPollerServiceTest {
 		AnswerBackendService broken = question -> {
 			throw new BackendException("the model took longer than 120s");
 		};
-		ChatPollerService poller = poller(telegram, broken, new InMemoryChatOffsetRepository(),
+		ChatPollerService poller = poller(telegram, broken, offsets,
 				properties(true, Duration.ZERO));
 
 		assertThat(poller.handle(new TelegramClient.Update(1, ALLOWED, "status?"))).isTrue();
@@ -254,7 +292,7 @@ class ChatPollerServiceTest {
 		telegram.failFirstSendWith = new TelegramClient.TelegramException(
 				"sendMessage failed: can't parse entities", 400);
 		ChatPollerService poller = poller(telegram, answering("**SELL** Alphabet"),
-				new InMemoryChatOffsetRepository(), properties(true, Duration.ZERO));
+				offsets, properties(true, Duration.ZERO));
 
 		assertThat(poller.handle(new TelegramClient.Update(1, ALLOWED, "status?"))).isTrue();
 		assertThat(telegram.parseModes).containsExactly("");
@@ -269,7 +307,7 @@ class ChatPollerServiceTest {
 				.partialSend("sendMessage failed: can't parse entities", 400, List.of(7L),
 						"the unsent rest");
 		ChatPollerService poller = poller(telegram, answering("first half\nthe unsent rest"),
-				new InMemoryChatOffsetRepository(), properties(true, Duration.ZERO));
+				offsets, properties(true, Duration.ZERO));
 
 		poller.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
 
@@ -293,7 +331,7 @@ class ChatPollerServiceTest {
 			}
 			return new AnswerBackendService.Answer("fine", AnswerBackendService.Usage.NONE);
 		};
-		ChatPollerService poller = poller(telegram, explodingOnce, new InMemoryChatOffsetRepository(),
+		ChatPollerService poller = poller(telegram, explodingOnce, offsets,
 				properties(true, Duration.ZERO));
 
 		long next = poller.pollOnce(0);
@@ -310,17 +348,10 @@ class ChatPollerServiceTest {
 				new TelegramClient.Update(500, ALLOWED, "old"),
 				new TelegramClient.Update(501, ALLOWED, "older"));
 		List<Long> written = new ArrayList<>();
-		ChatOffsetRepository unreadable = new ChatOffsetRepository() {
-			@Override
-			public Optional<Long> read() {
-				return Optional.empty();
-			}
-
-			@Override
-			public void write(long offset) {
-				written.add(offset);
-			}
-		};
+		ChatOffsetRepository unreadable = mock(ChatOffsetRepository.class);
+		when(unreadable.read()).thenReturn(Optional.empty());
+		doAnswer(invocation -> written.add(invocation.getArgument(0)))
+				.when(unreadable).write(anyLong());
 		AtomicInteger asked = new AtomicInteger();
 		AnswerBackendService counting = question -> {
 			asked.incrementAndGet();
@@ -340,7 +371,6 @@ class ChatPollerServiceTest {
 	void offsetIsPersisted() {
 		RecordingTelegram telegram = new RecordingTelegram();
 		telegram.queued = List.of(new TelegramClient.Update(77, ALLOWED, "hello"));
-		ChatOffsetRepository offsets = new InMemoryChatOffsetRepository();
 
 		poller(telegram, answering("hi"), offsets, properties(true, Duration.ZERO)).runCycle();
 
@@ -356,24 +386,12 @@ class ChatPollerServiceTest {
 		RecordingTelegram telegram = new RecordingTelegram();
 		telegram.queued = List.of(new TelegramClient.Update(77, ALLOWED, "hello"));
 		List<Long> written = new ArrayList<>();
-		ChatOffsetRepository blipping = new ChatOffsetRepository() {
-			boolean failNextWrite = true;
-
-			@Override
-			public Optional<Long> read() {
-				return Optional.of(0L);
-			}
-
-			@Override
-			public void write(long offset) {
-				if (this.failNextWrite) {
-					this.failNextWrite = false;
-					throw new StoreUnavailableException(
-							"store blip", new RuntimeException());
-				}
-				written.add(offset);
-			}
-		};
+		ChatOffsetRepository blipping = mock(ChatOffsetRepository.class);
+		when(blipping.read()).thenReturn(Optional.of(0L));
+		// Consecutive stubbing is the whole double: the first write blips, the retry lands.
+		doThrow(new StoreUnavailableException("store blip", new RuntimeException()))
+				.doAnswer(invocation -> written.add(invocation.getArgument(0)))
+				.when(blipping).write(anyLong());
 		AtomicInteger asked = new AtomicInteger();
 		AnswerBackendService counting = question -> {
 			asked.incrementAndGet();
@@ -401,7 +419,7 @@ class ChatPollerServiceTest {
 		ChatProperties properties = properties(true, Duration.ofHours(2));
 		ReplyExpiryService expiry = new ReplyExpiryService(telegram, Duration.ofHours(2), clock);
 		ChatPollerService poller = new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED),
-				answering("All quiet."), new InMemoryChatOffsetRepository(), silentAudit(), expiry,
+				answering("All quiet."), offsets, silentAudit(), expiry,
 				() -> SessionMode.READ_ONLY, false, clock);
 
 		poller.handle(new TelegramClient.Update(1, ALLOWED, "status?"));

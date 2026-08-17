@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Objects;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -40,7 +41,7 @@ public class BearerTokenFilter extends OncePerRequestFilter {
 
 	private boolean presented(HttpServletRequest request) {
 		String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-		if (header == null || !header.startsWith(PREFIX)) {
+		if (Objects.isNull(header) || !header.startsWith(PREFIX)) {
 			return false;
 		}
 		byte[] offered = header.substring(PREFIX.length()).getBytes(StandardCharsets.UTF_8);

@@ -1,6 +1,7 @@
 package capital.scalable.agent.chat.repository;
 
 import java.util.Date;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.bson.Document;
@@ -13,15 +14,15 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.MongoTestSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The stored offset against a real database.
  *
  * <p>The conversion to Spring Data must not change what is on disk: a document written by the
  * previous hand-rolled implementation — no {@code _class}, a plain {@code offset} and
- * {@code savedAt} — has to read back exactly as one written today, or an upgrade replays the
- * Telegram backlog once.
+ * {@code savedAt} — has to read back exactly as one written today.
+ *
+ * <p>Otherwise an upgrade replays the Telegram backlog once.
  */
 @DisplayName("the chat offset in MongoDB")
 class MongoChatOffsetRepositoryTest {
@@ -35,21 +36,18 @@ class MongoChatOffsetRepositoryTest {
 	@BeforeAll
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
-		if (mongo != null) {
-			offsets = new MongoChatOffsetRepository(mongo.repository(ChatOffsetDocumentRepository.class));
-		}
+		offsets = new MongoChatOffsetRepository(mongo.repository(ChatOffsetDocumentRepository.class));
 	}
 
 	@AfterAll
 	static void cleanUp() {
-		if (mongo != null) {
+		if (Objects.nonNull(mongo)) {
 			mongo.close();
 		}
 	}
 
 	@BeforeEach
 	void requireDatabase() {
-		assumeTrue(mongo != null, "no Docker — skipping");
 		mongo.dropDatabase();
 	}
 

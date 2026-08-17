@@ -14,9 +14,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.config.ChatProperties;
-import capital.scalable.agent.usage.UsageRecorder;
+import capital.scalable.agent.usage.model.UsageKind;
+import capital.scalable.agent.usage.model.UsageSpend;
+import capital.scalable.agent.usage.service.UsageRecorderService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.data.Offset.offset;
 
 /**
  * How the headless model is invoked.
@@ -37,13 +40,13 @@ class ClaudeBackendServiceTest {
 				Duration.ofMinutes(5), Duration.ZERO, false,
 				Duration.ofDays(30),
 				Duration.ofSeconds(30), Duration.ofMinutes(2), Duration.ofSeconds(10),
-				Duration.ofSeconds(5), 0, Duration.ZERO, "token", "4242",
+				Duration.ofSeconds(5), Duration.ofMinutes(5), 0, Duration.ZERO, "token", "4242",
 				new ChatProperties.ClaudeProperties(command, extraArgs));
 	}
 
 	private static ClaudeBackendService backend(ChatProperties properties) {
 		return new ClaudeBackendService(properties, Path.of("."),
-				UsageRecorder.inMemory(Clock.systemUTC()));
+				UsageRecorderService.inMemory(Clock.systemUTC()));
 	}
 
 	@Test
@@ -113,7 +116,7 @@ class ClaudeBackendServiceTest {
 		// this test failed on real spend that was recorded perfectly well.
 		Clock clock = Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"),
 				ZoneOffset.UTC);
-		UsageRecorder recorder = UsageRecorder.inMemory(clock);
+		UsageRecorderService recorder = UsageRecorderService.inMemory(clock);
 
 		AnswerBackendService.Answer answer = new ClaudeBackendService(
 				properties(true, List.of(), fake.toString()), Path.of("."), recorder)
@@ -121,12 +124,12 @@ class ClaudeBackendServiceTest {
 
 		assertThat(answer.text()).isEqualTo("fine, thanks");
 
-		UsageRecorder.Spend spend = recorder.spendFor(LocalDate.now(clock));
+		UsageSpend spend = recorder.spendFor(LocalDate.now(clock));
 		assertThat(spend.tokensIn()).isEqualTo(9_600);
 		assertThat(spend.tokensOut()).isEqualTo(2_540);
 		assertThat(spend.cacheReadTokens()).isEqualTo(1_200);
 		assertThat(spend.cacheWriteTokens()).isEqualTo(300);
-		assertThat(spend.costUsd()).isEqualTo(0.0125, org.assertj.core.data.Offset.offset(1e-9));
+		assertThat(spend.costUsd()).isEqualTo(0.0125, offset(1e-9));
 	}
 
 	@Test
@@ -135,12 +138,12 @@ class ClaudeBackendServiceTest {
 		Path fake = fakeClaude("{\"result\":\"fine, thanks\"}");
 		Clock clock = Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"),
 				ZoneOffset.UTC);
-		UsageRecorder recorder = UsageRecorder.inMemory(clock);
+		UsageRecorderService recorder = UsageRecorderService.inMemory(clock);
 
 		new ClaudeBackendService(properties(true, List.of(), fake.toString()), Path.of("."), recorder)
 				.answer("how am I doing?");
 
-		assertThat(recorder.countFor(LocalDate.now(clock), UsageRecorder.Kind.API))
+		assertThat(recorder.countFor(LocalDate.now(clock), UsageKind.API))
 				.isEqualTo(1);
 		assertThat(recorder.spendFor(LocalDate.now(clock)).isEmpty()).isTrue();
 	}

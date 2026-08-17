@@ -1,7 +1,7 @@
 # Standing instructions
 
-Plain language, yours to edit. The daily-brief skill reads this file every run and
-honours it.
+Plain language, yours to edit. The portfolio skill reads this file every run and
+honours it; `/instruct` routes changes into it.
 
 **What belongs here:** emphasis, framing, what to highlight, what context to research,
 what to remind you about.

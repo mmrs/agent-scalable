@@ -22,9 +22,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * drop a feature.
  *
  * <p>The spec enumerates the capabilities the previous system had. This maps them to what the
- * server advertises and fails when one is unaccounted for. Crucially it fails with the missing
- * names printed, so an incomplete surface is a list to work through rather than a number to argue
- * about — and so "we forgot the earnings check" cannot be discovered after cutover.
+ * server advertises and fails when one is unaccounted for.
+ *
+ * <p>Crucially it fails with the missing names printed, so an incomplete surface is a list to work
+ * through rather than a number to argue about — and so "we forgot the earnings check" cannot be
+ * discovered after cutover.
  */
 class FeatureSurfaceTest extends MonitorFixturesIT {
 

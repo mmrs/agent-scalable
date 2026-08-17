@@ -106,7 +106,7 @@ public class SessionModeDetectorService {
 		}
 
 		JsonNode scopes = at(payload, SCOPE_PATHS);
-		if (scopes != null && scopes.isArray() && !scopes.isEmpty()) {
+		if (Objects.nonNull(scopes) && scopes.isArray() && !scopes.isEmpty()) {
 			boolean writable = false;
 			for (JsonNode scope : scopes) {
 				String value = lower(scope.asText());
@@ -128,7 +128,7 @@ public class SessionModeDetectorService {
 				}
 				node = node.get(segment);
 			}
-			if (node != null && !node.isNull()) {
+			if (Objects.nonNull(node) && !node.isNull()) {
 				return node;
 			}
 		}
@@ -161,10 +161,10 @@ public class SessionModeDetectorService {
 
 	private static String text(JsonNode root, String... paths) {
 		JsonNode node = at(root, List.of(paths));
-		return (node == null || node.isObject() || node.isArray()) ? "" : node.asText();
+		return (Objects.isNull(node) || node.isObject() || node.isArray()) ? "" : node.asText();
 	}
 
 	private static String lower(String value) {
-		return value == null ? "" : value.toLowerCase(Locale.ROOT);
+		return Objects.isNull(value) ? "" : value.toLowerCase(Locale.ROOT);
 	}
 }

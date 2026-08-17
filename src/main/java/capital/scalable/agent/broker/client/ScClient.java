@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
@@ -70,8 +71,11 @@ public class ScClient {
 	}
 
 	public boolean isOffline() {
-		return this.fixtures != null;
+		return Objects.nonNull(this.fixtures);
 	}
+
+	private final AtomicLong invocations =
+			new AtomicLong();
 
 	/**
 	 * How many reads this client has issued.
@@ -80,9 +84,6 @@ public class ScClient {
 	 * caller cannot forget to report itself. A brief states the number of calls it took to build, and a
 	 * tally each caller kept for itself would drift the moment one moved.
 	 */
-	private final AtomicLong invocations =
-			new AtomicLong();
-
 	public long invocationCount() {
 		return this.invocations.get();
 	}
@@ -99,7 +100,7 @@ public class ScClient {
 
 		// Retried here rather than inside execute(), so a fixture read — which cannot fail
 		// transiently — is not needlessly wrapped.
-		return this.fixtures != null ? readFixture(command, flags)
+		return Objects.nonNull(this.fixtures) ? readFixture(command, flags)
 				: this.retries.execute(() -> execute(line));
 	}
 

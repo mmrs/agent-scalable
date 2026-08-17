@@ -10,7 +10,6 @@ import capital.scalable.agent.broker.service.SessionTerminatorService;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
-
 import org.springframework.stereotype.Service;
 
 /**

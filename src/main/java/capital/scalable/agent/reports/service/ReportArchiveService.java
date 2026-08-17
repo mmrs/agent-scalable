@@ -41,6 +41,9 @@ public class ReportArchiveService {
 
 	private final Path root;
 
+	/** The shared civil zone, so the index stamps entries in the zone their reports were built in. */
+	private final ZoneId zone;
+
 	/** Where reports are written — the alert journal lives beside them so both redirect together. */
 	public Path root() {
 		return this.root;
@@ -60,8 +63,8 @@ public class ReportArchiveService {
 	@Autowired
 	public ReportArchiveService(AgentProperties properties,
 			@org.springframework.beans.factory.annotation.Value("${agent.broker.fixtures:}")
-			String fixtures) {
-		this(properties, rootFor(properties.reports().outputDir(), !fixtures.isBlank()));
+			String fixtures, ZoneId localZone) {
+		this(properties, rootFor(properties.reports().outputDir(), !fixtures.isBlank()), localZone);
 	}
 
 	/**
@@ -96,9 +99,10 @@ public class ReportArchiveService {
 	/** Null until set: the reports are written whether or not a journal exists. */
 	private AlertJournalRepository journal;
 
-	ReportArchiveService(AgentProperties properties, Path root) {
+	ReportArchiveService(AgentProperties properties, Path root, ZoneId zone) {
 		this.properties = properties.reports();
 		this.root = root;
+		this.zone = zone;
 	}
 
 	public String filenameFor(Kind kind, LocalDate date) {
@@ -117,7 +121,7 @@ public class ReportArchiveService {
 		// Here rather than at each caller. Three tools write reports, and an index refreshed by
 		// convention is one a fourth writer forgets — which shows up as a report that exists and
 		// is unreachable from the page the user has bookmarked.
-		new ArchiveIndexService(this, ZoneId.systemDefault(), this.journal).refresh();
+		new ArchiveIndexService(this, this.zone, this.journal).refresh();
 		return target;
 	}
 

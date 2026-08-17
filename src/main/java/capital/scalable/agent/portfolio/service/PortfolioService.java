@@ -1,4 +1,4 @@
-package capital.scalable.agent.portfolio;
+package capital.scalable.agent.portfolio.service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -20,7 +20,7 @@ import capital.scalable.agent.engine.model.Decimals;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
-import capital.scalable.agent.engine.service.VerdictEngine;
+import capital.scalable.agent.engine.service.VerdictEngineService;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -68,10 +68,11 @@ public class PortfolioService {
 		public BigDecimal unrealisedPercent() {
 			BigDecimal absolute = unrealisedAbsolute();
 			BigDecimal cost = this.holdings.stream()
-					.filter(holding -> holding.averageCost() != null && holding.quantity() != null)
+					.filter(holding -> Objects.nonNull(holding.averageCost())
+							&& Objects.nonNull(holding.quantity()))
 					.map(holding -> holding.averageCost().multiply(holding.quantity()))
 					.reduce(BigDecimal.ZERO, BigDecimal::add);
-			if (absolute == null || cost.compareTo(BigDecimal.ZERO) == 0) {
+			if (Objects.isNull(absolute) || cost.compareTo(BigDecimal.ZERO) == 0) {
 				return null;
 			}
 			return absolute.divide(cost, Decimals.MATH)
@@ -88,7 +89,7 @@ public class PortfolioService {
 		 */
 		public BigDecimal dayChangeAbsolute() {
 			List<Holding> movers = this.holdings.stream()
-					.filter(holding -> holding.dayChangeAbsolute() != null)
+					.filter(holding -> Objects.nonNull(holding.dayChangeAbsolute()))
 					.toList();
 			return movers.isEmpty() ? null : movers.stream()
 					.map(Holding::dayChangeAbsolute)
@@ -102,7 +103,8 @@ public class PortfolioService {
 				return null;
 			}
 			BigDecimal opening = this.holdings.stream()
-					.filter(holding -> holding.previousClose() != null && holding.quantity() != null)
+					.filter(holding -> Objects.nonNull(holding.previousClose())
+							&& Objects.nonNull(holding.quantity()))
 					.map(holding -> holding.previousClose().multiply(holding.quantity()))
 					.reduce(BigDecimal.ZERO, BigDecimal::add);
 			if (opening.compareTo(BigDecimal.ZERO) == 0) {
@@ -133,7 +135,7 @@ public class PortfolioService {
 		}
 
 		public Optional<Verdict> find(String query) {
-			String needle = query == null ? "" : query.strip().toUpperCase(Locale.ROOT);
+			String needle = Objects.isNull(query) ? "" : query.strip().toUpperCase(Locale.ROOT);
 			if (needle.isEmpty()) {
 				return Optional.empty();
 			}
@@ -149,7 +151,7 @@ public class PortfolioService {
 		}
 
 		private static String upper(String value) {
-			return value == null ? "" : value.toUpperCase(Locale.ROOT);
+			return Objects.isNull(value) ? "" : value.toUpperCase(Locale.ROOT);
 		}
 	}
 
@@ -157,7 +159,7 @@ public class PortfolioService {
 
 	private final NormaliserService normaliser;
 
-	private final VerdictEngine engine;
+	private final VerdictEngineService engine;
 
 	private final SessionModeDetectorService modes;
 
@@ -168,7 +170,7 @@ public class PortfolioService {
 	private final String currency;
 
 	// Written out rather than generated: Lombok cannot put @Value on a parameter it creates.
-	public PortfolioService(ScClient client, NormaliserService normaliser, VerdictEngine engine,
+	public PortfolioService(ScClient client, NormaliserService normaliser, VerdictEngineService engine,
 			SessionModeDetectorService modes, AgentProperties properties, InstrumentSettings instruments,
 			@Value("${agent.currency:EUR}") String currency) {
 		this.client = client;
@@ -258,7 +260,7 @@ public class PortfolioService {
 			}
 			node = node.get(segment);
 		}
-		if (node == null || node.isNull() || !node.isNumber()) {
+		if (Objects.isNull(node) || node.isNull() || !node.isNumber()) {
 			return null;
 		}
 		return new BigDecimal(node.asText());

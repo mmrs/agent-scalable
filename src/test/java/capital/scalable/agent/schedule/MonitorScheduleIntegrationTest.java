@@ -33,8 +33,8 @@ class MonitorScheduleIntegrationTest extends MonitorFixturesIT {
 	@Test
 	@DisplayName("a forced cycle runs end to end without a broker, a store or a chat")
 	void forcedCycleRuns() {
-		// Fixtures for the broker, in-memory repositories for the store, an unconfigured Telegram
-		// client — the cycle must still complete rather than depending on all three.
+		// Fixtures for the broker, a throwaway test database for the store, an unconfigured
+		// Telegram client — the cycle must still complete without any live dependency.
 		MonitorCycleService.Outcome outcome = this.schedule.runOnce(true);
 
 		assertThat(outcome.ran()).isTrue();

@@ -45,8 +45,9 @@ Each holding gets one verdict from its blended average cost:
   `min-abs-gain` — the result carries "past your sell level, but the gain is too small",
   and that suppression must be relayed, not dropped
 
-Thresholds live in the `agent:` section of `server/src/main/resources/application.yaml`; an instrument can carry its
-own override there, and a mute silences one entirely.
+Global thresholds live in the `agent:` section of `src/main/resources/application.yaml`;
+per-instrument overrides and mutes are rows in the `instruments` MongoDB collection,
+written through the `set_instrument_override` tool.
 
 ## Rules
 

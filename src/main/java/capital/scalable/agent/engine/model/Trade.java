@@ -2,6 +2,7 @@ package capital.scalable.agent.engine.model;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Objects;
 
 /**
  * One executed trade from the broker's history.
@@ -30,7 +31,7 @@ public record Trade(
 	 * the execution price and not the all-in cost per share.
 	 */
 	public BigDecimal pricePerShare() {
-		if (this.quantity == null || this.quantity.compareTo(BigDecimal.ZERO) == 0) {
+		if (Objects.isNull(this.quantity) || this.quantity.compareTo(BigDecimal.ZERO) == 0) {
 			return null;
 		}
 		return this.amount.abs().divide(this.quantity, Decimals.MATH);

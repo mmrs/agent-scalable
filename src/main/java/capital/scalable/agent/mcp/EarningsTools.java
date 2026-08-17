@@ -3,8 +3,10 @@ package capital.scalable.agent.mcp;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
 
@@ -13,14 +15,13 @@ import capital.scalable.agent.config.EarningsProperties;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.market.exception.MarketDataException;
-import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.schedule.service.EarningsDigestService;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
-import org.springframework.util.StringUtils;
-
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 /**
  * Which of the instruments you follow report earnings on a given day.
@@ -43,6 +44,8 @@ public class EarningsTools {
 
 	private final Clock clock;
 
+	private final ZoneId localZone;
+
 	private final InstrumentSettings instruments;
 
 	private final EarningsDigestService digest;
@@ -51,6 +54,11 @@ public class EarningsTools {
 
 	/** Bound separately from AgentProperties, and read here for the one flag: watchlist coverage. */
 	private final EarningsProperties earnings;
+
+	/** The user's today, not UTC's — a company reports on a civil date, and so does the digest. */
+	private LocalDate today() {
+		return LocalDate.now(this.clock.withZone(this.localZone));
+	}
 
 	/**
 	 * @param reported false means scheduled but not yet out
@@ -83,7 +91,7 @@ public class EarningsTools {
 					List.of());
 		}
 
-		LocalDate today = LocalDate.now(this.clock);
+		LocalDate today = today();
 		List<LocalDate> days = Boolean.TRUE.equals(includeTomorrow)
 				? List.of(today, today.plusDays(1))
 				: List.of(today);
@@ -148,10 +156,10 @@ public class EarningsTools {
 
 		// Normalised rather than trusted: anything that is not "tomorrow" evaluates today, so a
 		// misspelling delivers the conservative answer instead of silently checking the wrong day.
-		String when = "tomorrow".equalsIgnoreCase(horizon == null ? "" : horizon.strip())
+		String when = "tomorrow".equalsIgnoreCase(Objects.isNull(horizon) ? "" : horizon.strip())
 				? "tomorrow" : "today";
 
-		EarningsDigestService.Pass pass = this.digest.runOn(LocalDate.now(this.clock), when);
+		EarningsDigestService.Pass pass = this.digest.runOn(today(), when);
 		// An empty pass still sends, matching the schedule: asking for the digest and getting no
 		// message back is the same ambiguity as a silent slot.
 		AlertDeliveryService.Result result = pass.hits().isEmpty()
@@ -162,6 +170,6 @@ public class EarningsTools {
 	}
 
 	private static String text(BigDecimal value) {
-		return value == null ? null : value.toPlainString();
+		return Objects.isNull(value) ? null : value.toPlainString();
 	}
 }

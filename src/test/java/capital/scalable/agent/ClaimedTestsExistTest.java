@@ -18,15 +18,18 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A comment that names the test constraining it must name one that exists.
  *
  * <p>{@code SessionTools} documented that {@code SessionToolsTest} pinned its logout confirmation.
- * No such file existed. The refusal was implemented correctly, so nothing was broken — but the only
- * tool on this server with a side effect was the only one whose behaviour nothing checked, and the
- * comment was what made that invisible. A reader had no reason to look.
+ * No such file existed.
  *
- * <p>The failure is not the missing test. It is a claim about the system that no mechanism
- * enforced, which is the same shape as every other defect this port has produced: a component built
- * and not wired, a check that could not fail, a guard that never saw the case it was written for.
- * Prose asserting a guarantee is the weakest form any of them takes, because it reads exactly like
- * the strongest.
+ * <p>The refusal was implemented correctly, so nothing was broken — but the only tool on this
+ * server with a side effect was the only one whose behaviour nothing checked, and the comment was
+ * what made that invisible. A reader had no reason to look.
+ *
+ * <p>The failure is not the missing test. It is a claim no mechanism enforced — the same shape as
+ * every other defect this port has produced: a component built and not wired, a check that could
+ * not fail, a guard that never saw its case.
+ *
+ * <p>Prose asserting a guarantee is the weakest form any of them takes, because it reads exactly
+ * like the strongest.
  */
 class ClaimedTestsExistTest {
 

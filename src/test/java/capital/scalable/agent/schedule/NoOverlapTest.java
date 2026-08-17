@@ -80,6 +80,7 @@ class NoOverlapTest {
 		// Written first as the opposite claim, and it failed: a 4-thread pool did not overlap
 		// either. The guarantee is not pool size but scheduleAtFixedRate's own contract — an
 		// execution that overruns its period delays the next one rather than running beside it.
+		//
 		// That is stronger than D1 originally stated, and it holds however the pool is sized.
 		ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskSchedulerBuilder()
 				.poolSize(4)
@@ -121,14 +122,15 @@ class NoOverlapTest {
 	void manualTriggerIsSerialisedWithTheSchedule() throws Exception {
 		// The gap the two cases above do not cover. `run_monitor_cycle` reaches `runOnce` directly
 		// from an MCP host, so the scheduler's serial guarantee — which covers a task against
-		// itself — says nothing about a second caller. The journal is read-modify-persist: two
-		// overlapping cycles both read the same starting state and the second commit discards the
-		// first, so every holding the lost cycle alerted on alerts again next time.
+		// itself — says nothing about a second caller.
+		//
+		// The journal is read-modify-persist: two overlapping cycles both read the same starting
+		// state and the second commit discards the first, so every holding the lost cycle alerted
+		// on alerts again next time.
 		//
 		// Asserted structurally rather than by racing threads. `runOnce` needs real collaborators
-		// to reach the body at all, and a timing test that cannot observe the critical section is
-		// a test that passes whether or not the lock exists — which is what the first attempt at
-		// this was.
+		// to reach the body at all, and a timing test that cannot observe the critical section
+		// passes whether or not the lock exists — which is what the first attempt at this was.
 		assertThat(Modifier.isSynchronized(
 				MonitorScheduleService.class.getMethod("runOnce", boolean.class).getModifiers()))
 				.as("runOnce is reachable from the MCP tool as well as the scheduler")

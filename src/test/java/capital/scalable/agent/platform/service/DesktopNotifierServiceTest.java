@@ -1,4 +1,4 @@
-package capital.scalable.agent.platform;
+package capital.scalable.agent.platform.service;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -9,16 +9,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import capital.scalable.agent.platform.Platform;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
  * Instrument names come from the broker, so they are untrusted text that ends up in a command.
  */
-class DesktopNotifierTest {
+class DesktopNotifierServiceTest {
 
-	private static DesktopNotifier on(Platform platform) {
-		return new DesktopNotifier(platform, Duration.ofSeconds(2));
+	private static DesktopNotifierService on(Platform platform) {
+		return new DesktopNotifierService(platform, Duration.ofSeconds(2));
 	}
 
 	@Test
@@ -34,8 +36,8 @@ class DesktopNotifierTest {
 	 * arguments, and no banner. This test used to call the real notifier, which popped an actual
 	 * notification reading {@code rm -rf /} on the developer's screen on every run of the suite.
 	 */
-	private static DesktopNotifier harmless(Platform platform) {
-		return new DesktopNotifier(platform, Duration.ofSeconds(2)) {
+	private static DesktopNotifierService harmless(Platform platform) {
+		return new DesktopNotifierService(platform, Duration.ofSeconds(2)) {
 			@Override
 			List<String> argvFor(String title, String body, String group) {
 				List<String> real = super.argvFor(title, body, group);
@@ -60,7 +62,7 @@ class DesktopNotifierTest {
 	@Test
 	@DisplayName("a missing binary is a false, never an exception")
 	void missingBinaryIsQuiet() {
-		DesktopNotifier notifier = new DesktopNotifier(Platform.MACOS, Duration.ofSeconds(2)) {
+		DesktopNotifierService notifier = new DesktopNotifierService(Platform.MACOS, Duration.ofSeconds(2)) {
 			@Override
 			List<String> argvFor(String title, String body, String group) {
 				return List.of("/nonexistent-notifier-binary", title, body);
@@ -75,7 +77,7 @@ class DesktopNotifierTest {
 	void disabledLaunchesNothing() {
 		// The test profile's off switch. Telegram is silenced by a blank token; this channel had
 		// no equivalent, which is how the suite alerted on a developer's screen.
-		DesktopNotifier notifier = new DesktopNotifier(Platform.MACOS, Duration.ofSeconds(2),
+		DesktopNotifierService notifier = new DesktopNotifierService(Platform.MACOS, Duration.ofSeconds(2),
 				false, true, "com.apple.Terminal", "Ping") {
 			@Override
 			List<String> argvFor(String title, String body, String group) {
@@ -92,7 +94,7 @@ class DesktopNotifierTest {
 		// The bug this pins: osascript attributes the banner to Script Editor, so it carries that
 		// icon and a click opens it. The retired system used terminal-notifier with -sender for
 		// exactly this reason, and the port dropped it.
-		DesktopNotifier notifier = new DesktopNotifier(Platform.MACOS, Duration.ofSeconds(2),
+		DesktopNotifierService notifier = new DesktopNotifierService(Platform.MACOS, Duration.ofSeconds(2),
 				true, true, "com.apple.Terminal", "Ping");
 
 		List<String> argv = notifier.argvFor("💰 SELL · Apple (AAPL)", "body", "sc-agent.sell.AAPL");
@@ -109,7 +111,7 @@ class DesktopNotifierTest {
 	@Test
 	@DisplayName("without the preference it stays on osascript, sound and all")
 	void osascriptFallbackCarriesTheSound() {
-		List<String> argv = new DesktopNotifier(Platform.MACOS, Duration.ofSeconds(2),
+		List<String> argv = new DesktopNotifierService(Platform.MACOS, Duration.ofSeconds(2),
 				true, false, "com.apple.Terminal", "Ping").argvFor("Alert", "body", "group");
 
 		assertThat(argv.get(0)).isEqualTo("osascript");
@@ -148,14 +150,14 @@ class DesktopNotifierTest {
 	@DisplayName("a backslash is escaped before the quote, not after")
 	void backslashIsEscapedFirst() {
 		// Escaping in the wrong order turns \" into \\" and re-opens the literal.
-		assertThat(DesktopNotifier.quoteForAppleScript("a\\b")).isEqualTo("\"a\\\\b\"");
-		assertThat(DesktopNotifier.quoteForAppleScript("a\"b")).isEqualTo("\"a\\\"b\"");
-		assertThat(DesktopNotifier.quoteForAppleScript("a\\\"b")).isEqualTo("\"a\\\\\\\"b\"");
+		assertThat(DesktopNotifierService.quoteForAppleScript("a\\b")).isEqualTo("\"a\\\\b\"");
+		assertThat(DesktopNotifierService.quoteForAppleScript("a\"b")).isEqualTo("\"a\\\"b\"");
+		assertThat(DesktopNotifierService.quoteForAppleScript("a\\\"b")).isEqualTo("\"a\\\\\\\"b\"");
 	}
 
 	@Test
 	@DisplayName("null text does not produce the word null")
 	void nullIsEmpty() {
-		assertThat(DesktopNotifier.quoteForAppleScript(null)).isEqualTo("\"\"");
+		assertThat(DesktopNotifierService.quoteForAppleScript(null)).isEqualTo("\"\"");
 	}
 }

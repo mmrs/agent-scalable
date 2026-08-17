@@ -4,7 +4,11 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -14,9 +18,14 @@ import capital.scalable.agent.engine.model.AlertState;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
-import capital.scalable.agent.schedule.repository.InMemoryAlertStateRepository;
+import capital.scalable.agent.MongoTestSupport;
+import capital.scalable.agent.schedule.repository.AlertStateDocumentRepository;
+import capital.scalable.agent.schedule.repository.MongoAlertStateRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
@@ -24,6 +33,31 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  * gets muted, and a muted agent is worse than a stopped one because it looks fine.
  */
 class AlertJournalServiceTest {
+	private static final String DATABASE = "agent_alert_journal_test";
+
+	private static MongoTestSupport.Handle mongo;
+
+	private static AlertStateRepository alertState;
+
+	@BeforeAll
+	static void connect() {
+		mongo = MongoTestSupport.connectTo(DATABASE);
+		alertState = new MongoAlertStateRepository(
+				mongo.repository(AlertStateDocumentRepository.class));
+	}
+
+	@AfterAll
+	static void cleanUp() {
+		if (Objects.nonNull(mongo)) {
+			mongo.close();
+		}
+	}
+
+	@BeforeEach
+	void requireDatabase() {
+		mongo.dropDatabase();
+	}
+
 
 	private static Verdict verdict() {
 		return new Verdict("US0378331005", "Test Co", "TST", Action.SELL, false,
@@ -83,17 +117,11 @@ class AlertJournalServiceTest {
 	@DisplayName("state is persisted before anything is delivered")
 	void persistenceHappensFirst() {
 		List<String> order = new ArrayList<>();
-		AlertStateRepository recording = new AlertStateRepository() {
-			@Override
-			public AlertState load() {
-				return AlertState.of(Map.of());
-			}
-
-			@Override
-			public void save(AlertState state) {
-				order.add("saved");
-			}
-		};
+		AlertStateRepository recording = mock(AlertStateRepository.class);
+		doAnswer(invocation -> {
+			order.add("saved");
+			return null;
+		}).when(recording).save(any());
 
 		new AlertJournalService(recording).commit(AlertState.of(Map.of()), List.of(verdict()),
 				List.of(verdict()), emitted -> order.add("delivered"));
@@ -104,7 +132,7 @@ class AlertJournalServiceTest {
 	@Test
 	@DisplayName("a healthy store delivers exactly what was recorded")
 	void healthyStoreDelivers() {
-		AlertStateRepository repository = new InMemoryAlertStateRepository();
+		AlertStateRepository repository = alertState;
 		AlertJournalService journal = new AlertJournalService(repository);
 		List<Verdict> delivered = new ArrayList<>();
 
@@ -123,7 +151,7 @@ class AlertJournalServiceTest {
 		// Telegram being down should not cause the same alert tomorrow. The record stands; the
 		// message is lost. That trade-off is deliberate — a missed alert is recoverable by
 		// looking at the report, a repeating one trains the user to ignore alerts.
-		AlertStateRepository repository = new InMemoryAlertStateRepository();
+		AlertStateRepository repository = alertState;
 		AlertJournalService journal = new AlertJournalService(repository);
 
 		AlertState state = journal.begin();

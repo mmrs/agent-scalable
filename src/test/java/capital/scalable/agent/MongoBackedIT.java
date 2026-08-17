@@ -14,13 +14,17 @@ import org.springframework.test.context.DynamicPropertySource;
  *
  * <p>Deliberately not a {@link BaseIT}: that base excludes Mongo auto-configuration precisely so
  * most contexts never touch a database, and un-excluding it from a subclass would race two
- * property mechanisms against each other. This is the opposite family — persistence on, broker
- * off — and it shares {@code BaseIT}'s container rather than its context.
+ * property mechanisms against each other.
+ *
+ * <p>This is the opposite family — persistence on, broker off — and it shares {@code BaseIT}'s
+ * container rather than its context.
  *
  * <p>Three classes each pointed the same container at a private throwaway database, and each
- * private name was a private property set, which is a full application boot per class. One shared
- * database plus a wipe before every test buys the same isolation for one boot: what a test needs
- * is a database with nothing of anyone else's in it, not a database nobody else has ever named.
+ * private name was a private property set, which is a full application boot per class.
+ *
+ * <p>One shared database plus a wipe before every test buys the same isolation for one boot: what
+ * a test needs is a database with nothing of anyone else's in it, not a database nobody else has
+ * ever named.
  *
  * <p>Failed, not skipped, when Docker is absent — same posture as {@code BaseIT}, same reason.
  */

@@ -4,12 +4,18 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.config.entity.InstrumentEntity;
-import capital.scalable.agent.config.repository.InMemoryInstrumentRepository;
+import capital.scalable.agent.MongoTestSupport;
+import capital.scalable.agent.config.repository.InstrumentDocumentRepository;
+import capital.scalable.agent.config.repository.MongoInstrumentRepository;
 import capital.scalable.agent.config.repository.InstrumentRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -20,6 +26,31 @@ import static org.assertj.core.api.Assertions.assertThat;
  * then that seeding never overwrites a row somebody has since changed.
  */
 class M002SeedInstrumentsTest {
+	private static final String DATABASE = "agent_seed_instruments_test";
+
+	private static MongoTestSupport.Handle mongo;
+
+	private static InstrumentRepository store;
+
+	@BeforeAll
+	static void connect() {
+		mongo = MongoTestSupport.connectTo(DATABASE);
+		store = new MongoInstrumentRepository(
+				mongo.repository(InstrumentDocumentRepository.class));
+	}
+
+	@AfterAll
+	static void cleanUp() {
+		if (Objects.nonNull(mongo)) {
+			mongo.close();
+		}
+	}
+
+	@BeforeEach
+	void requireDatabase() {
+		mongo.dropDatabase();
+	}
+
 
 	private static final Clock CLOCK =
 			Clock.fixed(Instant.parse("2026-08-11T09:00:00Z"), ZoneOffset.UTC);
@@ -63,7 +94,7 @@ class M002SeedInstrumentsTest {
 	@Test
 	@DisplayName("seeding twice leaves a changed row alone")
 	void seedingNeverOverwrites() {
-		InstrumentRepository instruments = new InMemoryInstrumentRepository(CLOCK);
+		InstrumentRepository instruments = store;
 		M002SeedInstruments.seedInto(instruments);
 		instruments.apply("US02079K3059", List.of(new InstrumentEntity.Change(
 				Instant.parse("2026-08-11T09:00:00Z"), "instruct", "stop telling me about this one",

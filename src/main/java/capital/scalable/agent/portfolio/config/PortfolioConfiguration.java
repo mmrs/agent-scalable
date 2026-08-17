@@ -10,7 +10,9 @@ import capital.scalable.agent.broker.client.RetryPolicy;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.CachedSessionModeService;
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
-import capital.scalable.agent.usage.UsageRecorder;
+import capital.scalable.agent.config.FixtureRun;
+import capital.scalable.agent.usage.model.UsageKind;
+import capital.scalable.agent.usage.service.UsageRecorderService;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -51,7 +53,7 @@ public class PortfolioConfiguration {
 	 */
 	@Bean
 	SessionModeDetectorService sessionModeDetector(
-			@Value("${agent.broker.session-mode-ttl:5m}") Duration ttl,
+			@Value("${agent.broker.session-mode-ttl}") Duration ttl,
 			Clock clock) {
 		return new CachedSessionModeService(new SessionModeDetectorService(), ttl, clock);
 	}
@@ -61,17 +63,20 @@ public class PortfolioConfiguration {
 	 */
 	@Bean
 	ScClient scClient(CommandGuard guard,
-			@Value("${agent.broker.executable:sc}") String executable,
-			@Value("${agent.broker.timeout:30s}") Duration timeout,
+			@Value("${agent.broker.executable}") String executable,
+			@Value("${agent.broker.timeout}") Duration timeout,
 			@Value("${agent.broker.fixtures:}") String fixtures,
-			UsageRecorder usage) {
-		ScClient client = fixtures.isBlank()
-				? ScClient.live(executable, guard, timeout)
-				: ScClient.offline(guard, Path.of(fixtures));
+			@Value("${agent.broker.retry-attempts}") int retryAttempts,
+			@Value("${agent.broker.retry-backoff}") Duration retryBackoff,
+			@Value("${agent.broker.retry-multiplier}") int retryMultiplier,
+			UsageRecorderService usage) {
+		ScClient client = FixtureRun.isFixtureRun(fixtures)
+				? ScClient.offline(guard, Path.of(fixtures))
+				: ScClient.live(executable, guard, timeout);
 		// Counted where the call happens, not at each call site.
-		client.retryWith(new RetryPolicy(3, Duration.ofSeconds(2), 4));
+		client.retryWith(new RetryPolicy(retryAttempts, retryBackoff, retryMultiplier));
 		client.recordUsageWith((command, offline) -> usage.record(
-				UsageRecorder.Kind.CLI, command,
+				UsageKind.CLI, command,
 				Boolean.TRUE.equals(offline) ? "fixture" : "live"));
 		return client;
 	}

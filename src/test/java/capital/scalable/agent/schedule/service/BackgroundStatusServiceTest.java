@@ -1,6 +1,7 @@
 package capital.scalable.agent.schedule.service;
 
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 
@@ -8,6 +9,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import capital.scalable.agent.broker.repository.TradeHistoryRepository;
+import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
@@ -18,6 +21,8 @@ import capital.scalable.agent.schedule.service.EarningsScheduleService;
 import org.springframework.beans.factory.ObjectProvider;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * What the status reading is allowed to claim.
@@ -30,41 +35,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BackgroundStatusServiceTest {
 
 	/** An ObjectProvider over one value, or none. */
+	@SuppressWarnings("unchecked")
 	private static <T> ObjectProvider<T> provider(T value) {
-		return new ObjectProvider<>() {
-			@Override
-			public T getObject() {
-				return value;
-			}
-
-			@Override
-			public T getIfAvailable() {
-				return value;
-			}
-		};
+		ObjectProvider<T> provider = mock(ObjectProvider.class);
+		when(provider.getIfAvailable()).thenReturn(value);
+		return provider;
 	}
 
 	private static TelegramClient telegram(boolean configured) {
-		return new TelegramClient("token", Duration.ofSeconds(1)) {
-			@Override
-			public boolean isConfigured() {
-				return configured;
-			}
-		};
+		TelegramClient client = mock(TelegramClient.class);
+		when(client.isConfigured()).thenReturn(configured);
+		return client;
 	}
 
 	private static ChatBridgeStatusService poller(boolean usable, String reason) {
-		return new ChatBridgeStatusService() {
-			@Override
-			public boolean isUsable() {
-				return usable;
-			}
-
-			@Override
-			public String unusableReason() {
-				return reason;
-			}
-		};
+		ChatBridgeStatusService poller = mock(ChatBridgeStatusService.class);
+		when(poller.isUsable()).thenReturn(usable);
+		when(poller.unusableReason()).thenReturn(reason);
+		return poller;
 	}
 
 	private static BackgroundStatusService service(Path reports, ChatBridgeStatusService chat,
@@ -80,11 +68,23 @@ class BackgroundStatusServiceTest {
 			PollerSupervisorService supervisor, boolean hasKey, EarningsScheduleService earnings) {
 		return new BackgroundStatusService(provider(supervisor), provider(chat), telegram(true),
 				new FinanceClient(hasKey ? "key" : "", Duration.ofSeconds(1), Duration.ZERO),
-				provider(earnings), reports, true);
+				provider(earnings), reports, true, cachingTrades(), Duration.ofHours(1));
 	}
 
 	private static EarningsScheduleService scheduled() {
-		return new EarningsScheduleService(null, null, null, null, null);
+		// Presence is all that is read — the schedule bean exists or it does not.
+		return mock(EarningsScheduleService.class);
+	}
+
+	/**
+	 * A normaliser with caching switched on — what every test not about trade-history wants.
+	 * The repository is a bare mock: caching() asks only whether one was wired, never calls it.
+	 */
+	private static TradeNormaliserService cachingTrades() {
+		TradeNormaliserService trades = new TradeNormaliserService();
+		trades.cacheHistoryWith(mock(TradeHistoryRepository.class),
+				Duration.ofDays(60), Duration.ofHours(12), Clock.systemUTC());
+		return trades;
 	}
 
 	private static Component named(List<Component> components, String name) {
@@ -168,5 +168,54 @@ class BackgroundStatusServiceTest {
 	void earningsDisabledIsADifferentAnswer(@TempDir Path reports) {
 		assertThat(named(service(reports, poller(true, ""), null, true).components(), "earnings")
 				.detail()).contains("disabled by configuration");
+	}
+
+	@Test
+	@DisplayName("trade-history syncing names its own interval")
+	void tradeHistorySyncingReportsItsInterval(@TempDir Path reports) {
+		Component tradeHistory = named(service(reports, poller(true, ""), null, true).components(),
+				"trade-history");
+
+		assertThat(tradeHistory.isOperational()).isTrue();
+		assertThat(tradeHistory.detail()).isEqualTo("ticks every 1h to keep the trade cache warm");
+	}
+
+	@Test
+	@DisplayName("trade-history caching off is a real mode, not a failure to hide")
+	void tradeHistoryCachingOffIsNotAFailure(@TempDir Path reports) {
+		// Never cacheHistoryWith(...): exactly what history-cache: 0 leaves the normaliser as.
+		TradeNormaliserService uncached = new TradeNormaliserService();
+		BackgroundStatusService service = new BackgroundStatusService(provider(null),
+				provider(poller(true, "")), telegram(true),
+				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
+				reports, true, uncached, Duration.ofHours(1));
+
+		Component tradeHistory = named(service.components(), "trade-history");
+		assertThat(tradeHistory.isOperational()).isFalse();
+		assertThat(tradeHistory.detail()).contains("history-cache is 0");
+	}
+
+	@Test
+	@DisplayName("the interval reads in the unit it was configured in, not raw ISO-8601")
+	void intervalIsHumanised(@TempDir Path reports) {
+		// "PT1H" is correct and unreadable; every value here started as a config string like "1h"
+		// or "90m", so the detail a person reads should look like that, not like Duration#toString.
+		assertThat(intervalDetail(reports, Duration.ofDays(2))).isEqualTo("2d");
+		assertThat(intervalDetail(reports, Duration.ofHours(12))).isEqualTo("12h");
+		assertThat(intervalDetail(reports, Duration.ofMinutes(5))).isEqualTo("5m");
+		// Not a whole day, hour or minute: the fallback stays exact rather than rounding a real
+		// interval into a wrong one.
+		assertThat(intervalDetail(reports, Duration.ofMinutes(90))).isEqualTo("90m");
+		assertThat(intervalDetail(reports, Duration.ofSeconds(30))).isEqualTo("30s");
+	}
+
+	private static String intervalDetail(Path reports, Duration interval) {
+		BackgroundStatusService service = new BackgroundStatusService(provider(null),
+				provider(poller(true, "")), telegram(true),
+				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
+				reports, true, cachingTrades(), interval);
+
+		String detail = named(service.components(), "trade-history").detail();
+		return detail.substring("ticks every ".length(), detail.indexOf(" to keep"));
 	}
 }

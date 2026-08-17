@@ -1,4 +1,4 @@
-package capital.scalable.agent.platform;
+package capital.scalable.agent.platform.service;
 
 import java.io.File;
 import java.io.IOException;
@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+
+import capital.scalable.agent.platform.Platform;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,7 +29,7 @@ import org.springframework.util.StringUtils;
  * stack.
  */
 @Service
-public class DesktopNotifier {
+public class DesktopNotifierService {
 
 	/** Where a supervised service must look, since it inherits no login shell's PATH. */
 	private static final List<String> LOOKUP = List.of(
@@ -45,7 +47,7 @@ public class DesktopNotifier {
 
 	private final String sound;
 
-	public DesktopNotifier(Platform platform, Duration timeout) {
+	public DesktopNotifierService(Platform platform, Duration timeout) {
 		this(platform, timeout, true, false, "", "");
 	}
 
@@ -55,7 +57,7 @@ public class DesktopNotifier {
 	 *     equivalent, so the suite popped a real banner on the developer's own screen every run.
 	 */
 	@Autowired
-	public DesktopNotifier(Platform platform,
+	public DesktopNotifierService(Platform platform,
 			@Value("${agent.notifications.timeout}") Duration timeout,
 			@Value("${agent.notifications.enabled}") boolean enabled,
 			@Value("${agent.notifications.prefer-terminal-notifier}") boolean preferTerminalNotifier,
@@ -65,8 +67,8 @@ public class DesktopNotifier {
 		this.timeout = timeout;
 		this.enabled = enabled;
 		this.preferTerminalNotifier = preferTerminalNotifier;
-		this.sender = sender == null ? "" : sender.strip();
-		this.sound = sound == null ? "" : sound.strip();
+		this.sender = Objects.isNull(sender) ? "" : sender.strip();
+		this.sound = Objects.isNull(sound) ? "" : sound.strip();
 	}
 
 	public boolean notify(String title, String body) {
@@ -113,13 +115,19 @@ public class DesktopNotifier {
 	List<String> argvFor(String title, String body, String group) {
 		return switch (this.platform) {
 			case MACOS -> macOsArgv(title, body, group);
-			case LINUX -> List.of("notify-send", "--", title, body);
+			case LINUX -> linuxArgv(title, body);
 			case UNKNOWN -> List.of();
 		};
 	}
 
+	private static List<String> linuxArgv(String title, String body) {
+		// The bare name keeps the process launcher's own PATH resolution as a last resort.
+		String notifier = Objects.requireNonNullElse(findBinary("notify-send"), "notify-send");
+		return List.of(notifier, "--", title, body);
+	}
+
 	private List<String> macOsArgv(String title, String body, String group) {
-		String notifier = this.preferTerminalNotifier ? terminalNotifier() : null;
+		String notifier = this.preferTerminalNotifier ? findBinary("terminal-notifier") : null;
 		if (Objects.isNull(notifier)) {
 			// Fallback: attributed to Script Editor and not clickable, but it is always present.
 			String script = "display notification %s with title %s"
@@ -131,10 +139,10 @@ public class DesktopNotifier {
 		}
 		List<String> argv = new ArrayList<>(
 				List.of(notifier, "-title", title, "-message", body));
-		if (!group.isBlank()) {
+		if (StringUtils.hasText(group)) {
 			argv.addAll(List.of("-group", group));
 		}
-		if (!this.sender.isEmpty()) {
+		if (StringUtils.hasText(this.sender)) {
 			argv.addAll(List.of("-sender", this.sender));
 		}
 		if (!this.sound.isEmpty()) {
@@ -144,7 +152,7 @@ public class DesktopNotifier {
 	}
 
 	/** The binary's path, or null when it is not installed. */
-	private static String terminalNotifier() {
+	private static String findBinary(String name) {
 		List<String> directories = new ArrayList<>(LOOKUP);
 		String path = System.getenv("PATH");
 		if (Objects.nonNull(path)) {
@@ -154,7 +162,7 @@ public class DesktopNotifier {
 			if (!StringUtils.hasText(directory)) {
 				continue;
 			}
-			Path candidate = Path.of(directory, "terminal-notifier");
+			Path candidate = Path.of(directory, name);
 			if (Files.isExecutable(candidate)) {
 				return candidate.toString();
 			}
@@ -167,7 +175,7 @@ public class DesktopNotifier {
 	 * end the literal and turn the rest of the name into script.
 	 */
 	static String quoteForAppleScript(String value) {
-		String escaped = (value == null ? "" : value)
+		String escaped = (Objects.isNull(value) ? "" : value)
 				.replace("\\", "\\\\")
 				.replace("\"", "\\\"");
 		return '"' + escaped + '"';

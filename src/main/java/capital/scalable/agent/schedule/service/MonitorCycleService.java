@@ -22,10 +22,9 @@ import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.engine.service.RealertGateService;
 import capital.scalable.agent.engine.service.StatePrunerService;
-import capital.scalable.agent.engine.service.VerdictEngine;
+import capital.scalable.agent.engine.service.VerdictEngineService;
 import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.schedule.model.Announcement;
-import capital.scalable.agent.schedule.service.AlertJournalService;
 import capital.scalable.agent.schedule.repository.CycleStateRepository;
 import capital.scalable.agent.schedule.repository.ExtremeStateRepository;
 
@@ -61,7 +60,7 @@ public class MonitorCycleService {
 
 	private final MarketHoursService marketHours;
 
-	private final VerdictEngine engine;
+	private final VerdictEngineService engine;
 
 	private final RealertGateService gate;
 

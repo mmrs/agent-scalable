@@ -102,12 +102,12 @@ Every value below lives under `agent:` in `application.yaml`.
 
 ```yaml
 verdict:
-  sell-profit-pct: 7.0        # up ≥ this % vs avg cost → SELL
+  sell-profit-pct: 5.0        # up ≥ this % vs avg cost → SELL
   buy-dip-pct: -10.0          # down ≤ this % vs avg cost → BUY
   min-abs-gain: 50.0          # ignore a SELL worth less than this
-  sell-realert-up-pct: 0.7
-  sell-realert-down-pct: 0.5
-  buy-realert-up-pct: 1.5
+  sell-realert-up-pct: 1.0
+  sell-realert-down-pct: 0.8
+  buy-realert-up-pct: 2.0
   buy-realert-down-pct: 3.0
 ```
 
@@ -139,8 +139,8 @@ The cost is broker read volume, which is the large majority of everything the ag
 ```yaml
 watch:
   enabled: true
-  up-percent: 5.0
-  down-percent: 3.0
+  up-percent: 3.0
+  down-percent: 5.0
 ```
 
 A watched name has no cost basis, so the only thing sayable about it is that it moved.
@@ -151,7 +151,7 @@ where you first saw it.
 
 ```yaml
 alerts:
-  desktop-kinds: [BUY]
+  desktop-kinds: [BUY, SELL]
   telegram-kinds: [SELL, BUY, WATCH, EARNINGS]
 ```
 
@@ -199,8 +199,7 @@ chat:
 The full question and the full answer, in the `chat_audit` collection — the fullest text the
 agent stores, and a record of what was asked about a real account. Declared on `ChatAuditEntity`
 and applied by migration `M005`, on the same window as the usage journal so a question and what
-it cost fall out of the database together. `audit-file` is only the fallback used when the
-database cannot be reached.
+it cost fall out of the database together.
 
 Alert state, the cycle clock and the lot ledger deliberately have **no** TTL. Expiring
 those corrupts behaviour rather than reclaiming space — re-firing alerts you have seen,
@@ -213,7 +212,7 @@ ever added.
 reports:
   output-dir: "output"
   max-news-per-instrument: 2
-  watchlist-day-change: false
+  watchlist-day-change: true
 ```
 
 `output-dir` is relative to the working directory, so **start the server from the
@@ -225,13 +224,13 @@ did the research. The previous system had the same setting with only a skill ins
 behind it, so the number in configuration and the number in the brief were unrelated.
 
 `watchlist-day-change` decides whether the brief carries a day change — for watched names
-and for the portfolio total alike. It is off by default because neither broker response
-carries a previous close: `broker holdings` and `broker watchlist` both return a current
-price and nothing about yesterday, so the figure has to be recovered from a quote, one
-call per name. On this account that is roughly ninety extra reads and twenty seconds,
-which the brief's own dateline then reports. Off, the watchlist column is omitted rather
-than rendered as a column of dashes, and the portfolio day change reads `—` with a
-tooltip saying why.
+and for the portfolio total alike. It is on by default, and it has a cost: neither broker
+response carries a previous close — `broker holdings` and `broker watchlist` both return a
+current price and nothing about yesterday — so the figure has to be recovered from a
+quote, one call per name. On this account that is roughly ninety extra reads and twenty
+seconds, which the brief's own dateline then reports. Turned off, the watchlist column is
+omitted rather than rendered as a column of dashes, and the portfolio day change reads `—`
+with a tooltip saying why.
 
 ### `chat`
 
@@ -239,17 +238,17 @@ tooltip saying why.
 chat:
   enabled: true
   backend: "claude"
-  model: "claude-haiku-4-5-20251001"
-  redact: true
-  expire-replies-after: "2h"
+  model: "claude-sonnet-5"
+  redact: false
+  expire-replies-after: "0s"
   audit: true
-  audit-file: "data/bot-audit.jsonl"
 ```
 
 `redact` omits euro amounts and share counts from replies, the way alerts are redacted —
 a reply arrives on a lock screen.
 
-`expire-replies-after` deletes the bot's **own** replies after that long. Three limits,
+`expire-replies-after` deletes the bot's **own** replies after that long; `0s` — the
+default — keeps every reply. Three limits,
 all real: your question stays (Telegram lets a bot delete only its own messages), timing
 is approximate (the sweep runs once per poll), and the full exchange remains in the audit
 log while that is on.
@@ -272,19 +271,36 @@ broker:
   executable: "sc"
   timeout: "30s"
   session-mode-ttl: "5m"
-  history-cache: "6h"
-  history-refetch-days: 2
+  history-cache: "60d"
+  history-refetch-window: "12h"
+  history-sync-interval: "10m"
   fixtures: ""
 ```
 
 `fixtures` set to a directory means **no `sc` process is ever created**. That is the
 offline mode.
 
-`history-cache` and `history-refetch-days` bound the trade-history cache the P&L is
-built from: completed trading days are cached, the last `history-refetch-days` calendar
-days are re-read from the broker on every build (a same-day amount can be restated at
-settlement), and the whole cache is rebuilt once its oldest row passes `history-cache` —
-so a correction to an old trade is picked up within that window. Zero disables caching.
+Trade history has its own schedule, separate from the monitor and the earnings digest —
+see [Scheduling](scheduling.md#trade-history-sync). With caching on, `build_pnl_report`
+only ever reads what that sync last wrote; it never calls the broker itself. Three
+settings bound it:
+
+- `history-refetch-window` is re-asked on every sync tick, sliding from "now" rather
+  than anchored to a calendar day — a trade inside it can still settle or be corrected
+  between two ticks, so it is never trusted to the cache until it ages out of this.
+  It slides on the timestamp the broker stamps a record with, not on when the record
+  reached the feed, so a record that appears backdated by longer than this window is
+  never picked up by a warm tick at all — only by the `history-cache` rebuild. That is
+  why it is hours wide rather than minutes.
+- `history-sync-interval` is how often that tick runs, which is the entire answer to
+  "how soon does a report reflect a trade I just made" — tighten this, not the report.
+- `history-cache` is the age at which the whole cache is rebuilt from scratch, for the
+  one thing a sliding window cannot catch: an OLD trade cancelled or corrected long
+  after it was already cached.
+
+Zero disables caching entirely — the sync then has nothing to do and ticks as a no-op,
+and `build_pnl_report` goes back to paging the full history itself on every call, which
+is the one case where it does still talk to the broker directly.
 
 ```yaml
 market:
@@ -299,7 +315,7 @@ tail of the pass hits the provider's per-minute cap and those reporters silently
 vanish from the digest.
 
 ```yaml
-report:
+reports:
   logos-enabled: true
   logo-url-template: "https://assets.parqet.com/logos/isin/{isin}"
   logo-cache-dir: "data/logos"

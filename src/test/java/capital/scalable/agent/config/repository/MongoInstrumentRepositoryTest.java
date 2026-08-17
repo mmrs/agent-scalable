@@ -2,6 +2,7 @@ package capital.scalable.agent.config.repository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -14,15 +15,16 @@ import capital.scalable.agent.config.entity.InstrumentEntity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The stored implementation against a real database.
  *
- * <p>The in-memory contract test pins the semantics; this pins that Mongo delivers them. They are not
- * the same claim: insert-is-not-upsert lives in a duplicate-key failure and the version check lives in
- * a {@code @Version} field the driver compares — two server behaviours a hand-written map cannot
- * demonstrate.
+ * <p>{@code InstrumentRepositoryContractTest} pins the port's semantics; this pins the server
+ * behaviours beneath them.
+ *
+ * <p>They are not the same claim: insert-is-not-upsert lives in a duplicate-key failure and the
+ * version check lives in a {@code @Version} field the driver compares — two behaviours only the
+ * real store can demonstrate.
  *
  * <p>The repository is built from the real Spring Data factory rather than hand-implemented, because
  * what is under test includes what the framework does with the entity's annotations.
@@ -39,21 +41,18 @@ class MongoInstrumentRepositoryTest {
 	@BeforeAll
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
-		if (mongo != null) {
-			instruments = new MongoInstrumentRepository(mongo.repository(InstrumentDocumentRepository.class));
-		}
+		instruments = new MongoInstrumentRepository(mongo.repository(InstrumentDocumentRepository.class));
 	}
 
 	@AfterAll
 	static void cleanUp() {
-		if (mongo != null) {
+		if (Objects.nonNull(mongo)) {
 			mongo.close();
 		}
 	}
 
 	@BeforeEach
 	void requireDatabase() {
-		assumeTrue(mongo != null, "no Docker — skipping");
 		mongo.dropDatabase();
 	}
 

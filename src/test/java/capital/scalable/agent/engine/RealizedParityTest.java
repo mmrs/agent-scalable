@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -17,8 +18,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import capital.scalable.agent.engine.model.Trade;
-import capital.scalable.agent.engine.service.RealizedLedger.Report;
-import capital.scalable.agent.engine.service.RealizedLedger;
+import capital.scalable.agent.engine.service.RealizedLedgerService.Report;
+import capital.scalable.agent.engine.service.RealizedLedgerService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -38,7 +39,7 @@ class RealizedParityTest {
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 
-	private final RealizedLedger ledger = new RealizedLedger();
+	private final RealizedLedgerService ledger = new RealizedLedgerService();
 
 	static Stream<Path> baselines() throws IOException {
 		assertThat(BASELINES).as("frozen realized baselines are missing").isDirectory();
@@ -51,11 +52,11 @@ class RealizedParityTest {
 
 	private static BigDecimal decimal(JsonNode node, String field) {
 		JsonNode value = node.get(field);
-		return (value == null || value.isNull()) ? null : new BigDecimal(value.asText());
+		return (Objects.isNull(value) || value.isNull()) ? null : new BigDecimal(value.asText());
 	}
 
 	private static void assertClose(BigDecimal expected, BigDecimal actual, String what) {
-		if (expected == null || actual == null) {
+		if (Objects.isNull(expected) || Objects.isNull(actual)) {
 			assertThat(actual).as(what).isEqualTo(expected);
 			return;
 		}
@@ -96,7 +97,7 @@ class RealizedParityTest {
 
 		for (int i = 0; i < expectedSales.size(); i++) {
 			JsonNode expected = expectedSales.get(i);
-			RealizedLedger.Sale actual = report.sales().get(i);
+			RealizedLedgerService.Sale actual = report.sales().get(i);
 			String where = scenario + " / sale " + i + " (" + expected.get("isin").asText() + ")";
 
 			assertThat(actual.isin()).as("%s: isin", where).isEqualTo(expected.get("isin").asText());

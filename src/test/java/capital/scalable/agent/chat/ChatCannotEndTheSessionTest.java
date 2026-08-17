@@ -19,9 +19,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Written after a session was lost with no way to tell how. The tools passed to the headless
  * model were allowed by the bare {@code mcp__scalable} prefix, which pre-approves every tool this
- * server advertises — {@code end_broker_session} included. That left "never log out on your own"
- * resting on the model's own judgement plus a {@code confirmed} flag the same model sets, for the
- * one action whose cost is access the user has to re-establish in person.
+ * server advertises — {@code end_broker_session} included.
+ *
+ * <p>That left "never log out on your own" resting on the model's own judgement plus a
+ * {@code confirmed} flag the same model sets, for the one action whose cost is access the user has
+ * to re-establish in person.
  *
  * <p>The prefix is the specific thing guarded against, not just the tool name. Re-adding
  * {@code mcp__scalable} would restore the hole while every listed name still looked correct, which
@@ -56,6 +58,7 @@ class ChatCannotEndTheSessionTest extends BaseIT {
 	void theRealFileIsTheOneGuarded() throws Exception {
 		// The property above could be satisfied by a test profile while the shipped file still
 		// carried the prefix — and the shipped file is the one that runs.
+		//
 		// Quoted, so the check reads list entries rather than the prose above them — the comment
 		// explaining why the tool is absent names it, and must not itself trip this.
 		String shipped = Files.readString(Path.of("src/main/resources/application.yaml"));

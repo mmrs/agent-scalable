@@ -35,12 +35,18 @@ tools (`mcp__scalable__*`). Do not compute a percentage in your head, restate on
 have not read from a tool's output, or fill a gap with a plausible value. If data is
 missing, say so.
 
-**4. Never change safety settings.** `.claude/settings.json`, this file, the command
-guard lists in `PortfolioConfiguration`, and the chat tool allow-list in
-`application.yaml` (`agent.chat.claude.extra-args`) are off-limits to routine edits —
-including via `/instruct`. Only the user changes them, by hand, deliberately. The
-safety tests that pin them (`safety/`, `ChatCannotEndTheSessionTest`,
-`ProductionCommandSurfaceTest`) are part of the setting.
+**4. Never change safety settings.** `.claude/settings.json`, the command guard lists in
+`PortfolioConfiguration`, and the chat tool allow-list in `application.yaml`
+(`agent.chat.claude.extra-args`) are off-limits to routine edits — including via
+`/instruct`. Only the user changes them, by hand, deliberately. The safety tests that
+pin them (`safety/`, `ChatCannotEndTheSessionTest`, `ProductionCommandSurfaceTest`) are
+part of the setting.
+
+This file is not on that list. Edit it — and do, whenever something learned about
+running this system belongs where the next session will read it rather than in a note
+it may never see. The one exception is this section: rules 1 to 4 are the user's alone.
+Propose a change to them and stop; never apply one. A monitor that can rewrite its own
+limits is not a monitor.
 
 ## How it is put together
 
@@ -62,9 +68,11 @@ digest and the Telegram chat bridge running in-process.
 - `broker/client/ScClient` — the only place that shells out to `sc`. Allow-listed
   read commands only; `trade` and `login` are rejected by `CommandGuard` before a
   subprocess exists.
-- `engine/VerdictEngine` — pure, deterministic rule engine. Same inputs, same verdicts.
-- `engine/RealizedLedger` — FIFO ledger over the full trade history, pairing each sale
-  against the oldest still-open buys, so realized P/L names the purchase it refers to.
+- `engine/service/VerdictEngineService` — pure, deterministic rule engine. Same inputs,
+  same verdicts.
+- `engine/service/RealizedLedgerService` — FIFO ledger over the full trade history,
+  pairing each sale against the oldest still-open buys, so realized P/L names the
+  purchase it refers to.
 - `<domain>/repository/` — Spring Data document repositories over `snake_case`
   collections. MongoDB is required: there are no in-memory fallbacks, and a missing
   collection ends the launch naming the bean. A fixture run writes to a
@@ -84,10 +92,59 @@ Before claiming anything works:
 ```
 
 No broker session is required, but a running Docker daemon is: the database-backed tests
-start MongoDB in a container and fail rather than skip without one. Run the server itself
-with `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` — the profile is required,
-since a launch that names none resolves no `MONGO_URI` and stops at startup — or the
-packaged jar with the prod profile.
+start MongoDB in a container and fail rather than skip without one. Run a *development*
+server with `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` — the profile is
+required, since a launch that names none resolves no `MONGO_URI` and stops at startup.
+
+### One clock, and it is UTC
+
+Time comes from the `Clock` bean in `config/TimeConfiguration` and nowhere else. It is
+UTC, so a `LocalDateTime` taken from it is UTC wall time — the same thing the broker's
+timestamps and the cached `executedAt` are, which is what lets the three be compared.
+Civil dates a person reads (report stamps, the usage day, "today's" earnings) take the
+`localZone` bean instead, which is `agent.market-hours.zone`.
+
+This is not tidiness. A system-zone clock made `now() - window` land an offset away from
+the window configured: on 17.08.2026 a 3h refetch window reached back one hour in CEST,
+and a buy that reached the feed late was never cached. `TimeConfigurationTest` pins it —
+no production class may build its own clock, reach for the machine's zone, or call a
+zero-argument `now()` — and `TradeHistoryFetchTest.refetchWindowIgnoresTheClocksZone`
+pins the window itself against a non-UTC clock.
+
+## Deploying
+
+The real account runs as a systemd **user** unit, never from a terminal. "Deploy",
+"redeploy" and "restart the server" all mean one command — preceded by `./mvnw test`
+whenever code changed:
+
+```bash
+systemctl --user restart agent-scalable
+```
+
+`agent-scalable.service` wraps `bin/run-prod.sh`, which stays the authority on PATH and
+secrets. `Linger=yes` for this user, so it starts **at boot**, with no login needed —
+which is also why the start limit is generous: at boot the network is routinely not up
+for the first half-minute, and a launch that cannot reach Atlas counts as failed.
+
+Never start production any other way. Both of these have caused outages:
+
+- `nohup bash bin/run-prod.sh &` from a tool call ties the JVM to the calling session,
+  so it dies with whatever started it — including the editor.
+- `systemd-run --user --unit=agent-scalable` squats the name with a transient unit, and
+  `enable` then fails with *"is transient or generated"*. Clear it with `stop` then
+  `reset-failed`.
+
+A deploy is finished when all three are true — check, do not assume: the unit is
+`active (running)`; the log shows `profile is active: "prod"`, `Registered tools: 18`,
+`Chat bridge up`, `Instrument table ready`; and `claude mcp list` reports `scalable` and
+`MongoDB` connected.
+
+`AGENT_TOKEN` holds the **bare** token, as `secret/prod.yaml` stores it — `.mcp.json`
+supplies the word `Bearer` itself. A value carrying its own prefix expands to
+`Bearer Bearer …` and 401s, which reads like a wrong token rather than a wrong shape.
+
+Start the server *before* the editor. An MCP client that fails to connect does not
+retry, so `mcp__scalable__*` is silently missing for that entire session.
 
 ## Reporting to the user
 
@@ -97,6 +154,8 @@ packaged jar with the prod profile.
 - Say when a signal is suppressed and why. A muted rule must never read as a rule that
   simply did not trigger.
 - Every brief and alert states the CLI session mode and the agent mode. Never omit it,
-  and never assert READ-ONLY without having checked.
+  and never assert READ-ONLY without having checked. Chat replies are deliberately
+  exempt — `agent.chat.header` turns that block off, and the artifacts they deliver
+  carry the mode themselves. Do not "restore" it.
 - These are mechanical threshold rules, not investment advice, and not alpha. Do not
   editorialise them into confidence.

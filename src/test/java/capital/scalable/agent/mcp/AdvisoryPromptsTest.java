@@ -13,9 +13,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The research instruction is served, and says the thing that matters.
  *
  * <p>The server advertises a prompts capability and defined none, so a host had no way to learn what
- * `build_market_report` needs before it is called. The tool takes indices, stories and earnings as
- * parameters — a host that has not been told to search will pass whatever it remembers, and a brief
- * built from training knowledge is indistinguishable from a correct one.
+ * `build_market_report` needs before it is called.
+ *
+ * <p>The tool takes indices, stories and earnings as parameters — a host that has not been told to
+ * search will pass whatever it remembers, and a brief built from training knowledge is
+ * indistinguishable from a correct one.
  */
 class AdvisoryPromptsTest extends BaseIT {
 

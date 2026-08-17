@@ -38,7 +38,7 @@ public final class LocalAlertTextService {
 
 	/** "sc-agent.sell.AAPL" — stable for one instrument so a re-alert updates in place. */
 	private static String group(String kind, String ticker, String name) {
-		String identity = (blank(ticker) ? (name == null ? "" : name) : ticker)
+		String identity = (blank(ticker) ? (Objects.isNull(name) ? "" : name) : ticker)
 				.replaceAll("[^A-Za-z0-9]", "");
 		if (identity.length() > 24) {
 			identity = identity.substring(0, 24);
@@ -63,7 +63,7 @@ public final class LocalAlertTextService {
 			case SELL -> "Holding in profit";
 			default -> verdict.action().name().toLowerCase(Locale.ROOT);
 		};
-		String reading = verdict.profitLossPercent() == null ? ""
+		String reading = Objects.isNull(verdict.profitLossPercent()) ? ""
 				: signedPercent(verdict.profitLossPercent()) + "%";
 		String move = movePhrase(verdict.profitLossPercent(), previousPercent);
 		String lead = noun + " — " + reading + (move.isEmpty() ? "" : "  " + move);
@@ -92,11 +92,11 @@ public final class LocalAlertTextService {
 		String status = hit.reported() ? "✅" : "⏳";
 		String verb = hit.reported() ? "Reported" : "Reports";
 		String when = hit.horizon() + (hit.estimatedDate() ? " (estimated date)" : "");
-		String move = hit.changePercent() == null ? "last-close move unavailable"
+		String move = Objects.isNull(hit.changePercent()) ? "last-close move unavailable"
 				: signedPercent(hit.changePercent()) + "% last close";
 
 		StringBuilder body = new StringBuilder(status + " " + verb + " " + when + ". " + move + ".");
-		if (hit.price() != null && hit.previousPrice() != null) {
+		if (Objects.nonNull(hit.price()) && Objects.nonNull(hit.previousPrice())) {
 			String currency = blank(hit.currency()) ? "" : hit.currency() + " ";
 			body.append('\n').append(currency).append(money(hit.price())).append(" now, ")
 					.append(currency).append(money(hit.previousPrice())).append(" (")
@@ -104,7 +104,7 @@ public final class LocalAlertTextService {
 		}
 		if (Objects.nonNull(hit.epsEstimate())) {
 			body.append("\nEPS estimate ").append(twoDecimals(hit.epsEstimate()));
-			if (hit.reported() && hit.epsActual() != null) {
+			if (hit.reported() && Objects.nonNull(hit.epsActual())) {
 				body.append(", actual ").append(twoDecimals(hit.epsActual()));
 			}
 		}
@@ -140,7 +140,7 @@ public final class LocalAlertTextService {
 	 * percentage of anything.
 	 */
 	static String movePhrase(BigDecimal nowPercent, BigDecimal previousPercent) {
-		if (nowPercent == null || previousPercent == null) {
+		if (Objects.isNull(nowPercent) || Objects.isNull(previousPercent)) {
 			return "";
 		}
 		BigDecimal delta = nowPercent.subtract(previousPercent);

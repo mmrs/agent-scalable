@@ -27,9 +27,8 @@ import capital.scalable.agent.broker.model.ObservedTrade;
 import capital.scalable.agent.broker.repository.TradeHistoryRepository;
 import capital.scalable.agent.engine.model.Trade;
 
-import org.springframework.util.StringUtils;
-
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 /**
  * Turns the broker's transaction history into the trades the FIFO ledger consumes.
@@ -81,55 +80,63 @@ public class TradeNormaliserService {
 	/** A hard stop, not a tunable: no real history reaches it, a cursor loop would. */
 	private static final int MAX_PAGES = 500;
 
+	/** A sanity floor against zero or negative, not a policy — a window that small is a choice. */
+	private static final Duration MIN_REFETCH_WINDOW = Duration.ofMinutes(1);
+
 	public List<Trade> normalise(JsonNode raw) {
 		List<ObservedTrade> trades = extract(raw);
 		return sorted(trades);
 	}
 
-	/**
-	 * The full history, followed cursor by cursor.
-	 *
-	 * <p>One page is not the history: the FIFO ledger pairs each sale against the <em>oldest</em> still-open
-	 * buys, which is what a single page cuts off — the sale then reports unmatched, or matches a newer lot
-	 * and names the wrong purchase. Offline stops at one page; a fixture records one envelope per command.
-	 */
 	/** Optional: absent in tests that only normalise, and switched off for fixture runs. */
 	private TradeHistoryRepository history;
 
 	private Duration historyMaxAge = Duration.ZERO;
 
-	/** How many days back stay the broker's, because settlement can still change them. */
-	private int historyRefetchDays = 1;
-
-	private Clock clock = Clock.systemUTC();
+	/** How far back stays the broker's on every sync, because settlement can still change it. */
+	private Duration historyRefetchWindow = MIN_REFETCH_WINDOW;
 
 	/**
-	 * Keeps completed days instead of re-reading them.
+	 * Never defaulted here: production takes the shared UTC bean through {@link #cacheHistoryWith},
+	 * and a clock built in this class would be a second one to keep in step with it.
+	 *
+	 * <p>Null until that call, which is safe because {@link #fetch} returns on the null history
+	 * first — the two are set together and neither is read without the other.
+	 */
+	private Clock clock;
+
+	/**
+	 * Keeps completed history instead of re-reading it.
 	 *
 	 * <p>Optional in the way {@code MonitorScheduleService}'s journal is: unset, {@link #fetch} pages
 	 * the whole history exactly as before, which is what the normalising tests want.
 	 */
-	public void cacheHistoryWith(TradeHistoryRepository history, Duration maxAge, int refetchDays,
-			Clock clock) {
+	public void cacheHistoryWith(TradeHistoryRepository history, Duration maxAge,
+			Duration refetchWindow, Clock clock) {
 		this.history = history;
 		this.historyMaxAge = maxAge;
-		this.historyRefetchDays = Math.max(1, refetchDays);
+		this.historyRefetchWindow = refetchWindow.compareTo(MIN_REFETCH_WINDOW) < 0
+				? MIN_REFETCH_WINDOW : refetchWindow;
 		this.clock = clock;
 	}
 
 	/**
-	 * The full history, from the cache where a day has finished and from the broker where it has not.
+	 * The full history, from the cache where a window has closed and from the broker where it
+	 * has not.
 	 *
-	 * <p>A completed day cannot change, so re-reading four years of it on every P&amp;L report is pure
-	 * cost — and that report is the most expensive thing here precisely because it pages all of it.
-	 * <b>Today is always re-fetched</b>: a day still in progress can gain trades after we looked.
+	 * <p>A closed window cannot change, so re-reading four years of it on every sync tick is pure
+	 * cost — paging is the most expensive thing here precisely because it walks all of it.
 	 *
-	 * <p>That day boundary is also why the number of new trades does not matter. Paging stops on
-	 * reaching a cached day rather than after a fixed page, so a hundred trades arriving between two
-	 * reports costs the pages they occupy and nothing more.
+	 * <p>{@code history-refetch-window} is always re-asked, sliding with the clock rather than
+	 * anchored to a date — a trade still inside it can settle or change between two ticks.
 	 *
-	 * <p>Fixture runs bypass it: a fixture is one recorded envelope per command, and trades derived
-	 * from one must never outlive the run.
+	 * <p>The number of new trades does not matter either way. Paging stops on reaching a cached
+	 * page rather than after a fixed count, so a hundred trades arriving between two ticks costs
+	 * the pages they occupy and nothing more.
+	 *
+	 * <p>Fixture runs bypass it: a fixture is one recorded envelope per command, and trades
+	 * derived from one must never outlive the run. A report no longer calls this at all — see
+	 * {@link #cached}, which is what it reads.
 	 */
 	public List<Trade> fetch(ScClient client) {
 		if (Objects.isNull(this.history) || client.isOffline()) {
@@ -138,23 +145,39 @@ public class TradeNormaliserService {
 
 		Instant now = this.clock.instant();
 		if (agedOut(now)) {
-			// Not for new trades — today covers those. For an old trade corrected or cancelled after
-			// the fact, which the day boundary alone would never notice.
+			// Not for new trades — the refetch window covers those. For an old trade corrected or
+			// cancelled after the fact, which that window alone would never notice.
 			this.history.clear();
 		}
 
 		// A settlement window, not "yesterday": a trade settles after it executes and its status
-		// decides whether the ledger counts it, so a day can still change after it ends. Midnight
-		// that many days back is the cut — an instant, which is also what the broker filters on.
-		LocalDateTime cutoff = LocalDate.now(this.clock)
-				.minusDays(this.historyRefetchDays).atStartOfDay();
+		// decides whether the ledger counts it, so it can still change after the window closes.
+		//
+		// This far back from right now is the cut — a sliding instant, which is also what the
+		// broker filters on, so what is asked for stays a constant size through the day.
+		//
+		// Off the instant, in UTC wall time — the same kind of thing as the broker's timestamps and
+		// the cached executedAt, so all three compare.
+		//
+		// Read as LocalDateTime.now(clock) instead, the cut carried the clock's zone and came out an
+		// offset away from the window configured: three hours asked the broker for one, and a trade
+		// that reached the feed late was never cached.
+		//
+		// The clock bean is UTC, so this says the same thing twice on purpose. A window this class
+		// cannot get wrong is worth more than one that is only right while its wiring is.
+		LocalDateTime cutoff =
+				LocalDateTime.ofInstant(now, ZoneOffset.UTC).minus(this.historyRefetchWindow);
 		boolean cold = this.history.isEmpty();
 		List<ObservedTrade> fetched = fetchSince(client, cold ? null : cutoff);
 
-		// Only what is behind the cut is kept. Anything inside the window is re-read next time, so
-		// a late settlement lands in the cache rather than being sealed out of it.
-		this.history.cache(fetched.stream()
-				.filter(observed -> observed.at().isBefore(cutoff)).toList(), now);
+		// Every observed trade is kept, not only what is already behind the cut — a warm tick's
+		// own fetch never asks for anything earlier, so the old filter here meant nothing it
+		// fetched ever got saved.
+		//
+		// cache() upserts by the broker's own transaction id, so writing the live window on every
+		// tick is safe: a trade is saved the moment it is first observed settled, not whenever a
+		// cold rebuild next happens to catch it.
+		this.history.cache(fetched, now);
 
 		if (cold) {
 			return sorted(fetched);
@@ -164,8 +187,28 @@ public class TradeNormaliserService {
 		List<ObservedTrade> all = new ArrayList<>(this.history.cachedBefore(cutoff));
 		fetched.stream().filter(observed -> !observed.at().isBefore(cutoff)).forEach(all::add);
 		// One sort for both sides, on the broker's own timestamp — the same order a full page-through
-		// produces, which is what makes a warm build answerable to a cold one.
+		// produces, which is what makes a warm tick answerable to a cold one.
 		return sorted(all);
+	}
+
+	/**
+	 * What is already known, with no broker call — a report reads this, a scheduled sync is what
+	 * calls {@link #fetch} to keep it current.
+	 *
+	 * <p>Offline still goes through {@link #fetch}: a fixture is one recorded envelope, not a
+	 * network call worth decoupling from the report that reads it, and caching is not wired up
+	 * there in the first place.
+	 */
+	public List<Trade> cached(ScClient client) {
+		if (Objects.isNull(this.history) || client.isOffline()) {
+			return fetch(client);
+		}
+		return sorted(this.history.all());
+	}
+
+	/** Whether trade history is being cached at all — false when {@code history-cache} is zero. */
+	public boolean caching() {
+		return Objects.nonNull(this.history);
 	}
 
 	private boolean agedOut(Instant now) {
@@ -197,6 +240,13 @@ public class TradeNormaliserService {
 		}, client.isOffline());
 	}
 
+	/**
+	 * The full history, followed cursor by cursor.
+	 *
+	 * <p>One page is not the history: the FIFO ledger pairs each sale against the <em>oldest</em> still-open
+	 * buys, which is what a single page cuts off — the sale then reports unmatched, or matches a newer lot
+	 * and names the wrong purchase. Offline stops at one page; a fixture records one envelope per command.
+	 */
 	List<Trade> fetchPages(Function<Map<String, Object>, JsonNode> source, boolean offline) {
 		return sorted(observedPages(source, offline));
 	}
@@ -231,7 +281,7 @@ public class TradeNormaliserService {
 			//
 			// Nothing else ends this loop early. Stopping on reaching data already held needs the
 			// feed to be ordered, and it is not: that assumption cost 8 of 700 sales.
-			if (next == null || next.equals(cursor) || empty || offline) {
+			if (Objects.isNull(next) || next.equals(cursor) || empty || offline) {
 				break;
 			}
 			cursor = next;
@@ -259,8 +309,8 @@ public class TradeNormaliserService {
 			BigDecimal amount = decimal(record, AMOUNT);
 			String isin = text(record, ISIN);
 
-			if (when == null || quantity == null || amount == null || isin == null
-					|| quantity.compareTo(BigDecimal.ZERO) == 0) {
+			if (Objects.isNull(when) || Objects.isNull(quantity) || Objects.isNull(amount)
+					|| Objects.isNull(isin) || quantity.compareTo(BigDecimal.ZERO) == 0) {
 				continue;
 			}
 
@@ -309,12 +359,12 @@ public class TradeNormaliserService {
 	private static String cursorOf(JsonNode raw) {
 		// Strings only: a `next: true` flag or a numeric page count is not a cursor, and passing
 		// its rendering back as `--cursor true` would at best fail the call and at worst loop.
-		JsonNode node = raw == null ? null : first(raw, CURSOR);
-		if (node == null || !node.isString()) {
+		JsonNode node = Objects.isNull(raw) ? null : first(raw, CURSOR);
+		if (Objects.isNull(node) || !node.isString()) {
 			return null;
 		}
 		String cursor = node.asString();
-		return cursor.isBlank() ? null : cursor;
+		return StringUtils.hasText(cursor) ? cursor : null;
 	}
 
 	private static Trade.Kind kindOf(String side) {
@@ -353,12 +403,12 @@ public class TradeNormaliserService {
 		}
 		for (String container : List.of("items", "transactions", "results", "data")) {
 			JsonNode node = raw.get(container);
-			if (node != null && node.isArray()) {
+			if (Objects.nonNull(node) && node.isArray()) {
 				return node;
 			}
 		}
 		JsonNode result = raw.get("result");
-		return result == null ? List.of() : items(result);
+		return Objects.isNull(result) ? List.of() : items(result);
 	}
 
 	private static JsonNode at(JsonNode record, String path) {
@@ -369,7 +419,7 @@ public class TradeNormaliserService {
 			}
 			node = node.get(segment);
 		}
-		return (node == null || node.isNull()) ? null : node;
+		return (Objects.isNull(node) || node.isNull()) ? null : node;
 	}
 
 	private static JsonNode first(JsonNode record, String[] paths) {
@@ -384,17 +434,17 @@ public class TradeNormaliserService {
 
 	private static String text(JsonNode record, String[] paths) {
 		JsonNode node = first(record, paths);
-		return (node == null || node.isObject() || node.isArray()) ? null : node.asText();
+		return (Objects.isNull(node) || node.isObject() || node.isArray()) ? null : node.asText();
 	}
 
 	private static String textOr(JsonNode record, String[] paths, String fallback) {
 		String value = text(record, paths);
-		return value == null ? fallback : value;
+		return Objects.isNull(value) ? fallback : value;
 	}
 
 	private static BigDecimal decimal(JsonNode record, String[] paths) {
 		JsonNode node = first(record, paths);
-		if (node == null || node.isObject() || node.isArray()) {
+		if (Objects.isNull(node) || node.isObject() || node.isArray()) {
 			return null;
 		}
 		try {
@@ -407,10 +457,10 @@ public class TradeNormaliserService {
 
 	private static boolean isTrue(JsonNode record, String... paths) {
 		JsonNode node = first(record, paths);
-		return node != null && node.isBoolean() && node.asBoolean();
+		return Objects.nonNull(node) && node.isBoolean() && node.asBoolean();
 	}
 
 	private static String lower(String value) {
-		return value == null ? "" : value.toLowerCase(Locale.ROOT);
+		return Objects.isNull(value) ? "" : value.toLowerCase(Locale.ROOT);
 	}
 }

@@ -3,6 +3,7 @@ package capital.scalable.agent.reports.model;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 
 import org.springframework.util.StringUtils;
@@ -56,7 +57,7 @@ public record MarketReport(
 	 * than faked when no time was supplied.
 	 */
 	public String dateline() {
-		String when = this.generatedAt == null ? "market snapshot"
+		String when = Objects.isNull(this.generatedAt) ? "market snapshot"
 				: "generated %02d:%02d".formatted(this.generatedAt.getHour(),
 						this.generatedAt.getMinute());
 		// Sources rather than broker calls, because this report makes none: every figure in it was
@@ -71,7 +72,7 @@ public record MarketReport(
 	}
 
 	private static <T> List<T> safe(List<T> value) {
-		return value == null ? List.of() : List.copyOf(value);
+		return Objects.isNull(value) ? List.of() : List.copyOf(value);
 	}
 
 	/**

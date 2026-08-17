@@ -26,13 +26,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>This was outside parity entirely. The verdict scenarios call `evaluate` directly, so
  * `prev_pct` is null in every frozen case and the gate never runs — four configured thresholds and
- * the whole question of alert spam versus silence, compared nowhere. It is the same gap that hid
- * the minimum-gain floor, one subsystem larger.
+ * the whole question of alert spam versus silence, compared nowhere.
+ *
+ * <p>It is the same gap that hid the minimum-gain floor, one subsystem larger.
  *
  * <p>The frozen readings sit on each threshold as well as either side, because the gate compares a
- * <em>difference</em> of two percentages. A difference lands off-exact more readily than a single
- * ratio: 10.7 minus 10.0 is 0.7000000000000011 in IEEE-754 and exactly 0.7 in decimal, so the two
- * implementations reach the same verdict by visibly different arithmetic.
+ * <em>difference</em> of two percentages.
+ *
+ * <p>A difference lands off-exact more readily than a single ratio: 10.7 minus 10.0 is
+ * 0.7000000000000011 in IEEE-754 and exactly 0.7 in decimal, so the two implementations reach the
+ * same verdict by visibly different arithmetic.
  *
  * <p>Regenerate with {@code python3 tests/parity.py --freeze}.
  */

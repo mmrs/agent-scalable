@@ -1,6 +1,7 @@
 package capital.scalable.agent.engine.model;
 
 import java.math.BigDecimal;
+import java.util.Objects;
 
 /**
  * An instrument being watched but not held.
@@ -30,7 +31,7 @@ public record WatchItem(
 
 	/** The day's move, or null when there is nothing to measure it against. */
 	public BigDecimal dayChangePercent() {
-		if (this.price == null || this.previousClose == null
+		if (Objects.isNull(this.price) || Objects.isNull(this.previousClose)
 				|| this.previousClose.compareTo(BigDecimal.ZERO) <= 0) {
 			return null;
 		}

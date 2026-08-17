@@ -25,8 +25,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>The cycle announces verdicts and watchlist moves through two separate consumers. Journalling
  * from inside each produced two `## HH:MM` headings for a single cycle, which reads back as two
- * events at the same minute — precisely the confusion the journal exists to prevent, since its
- * other job is making a burst legible as one cycle rather than a market move.
+ * events at the same minute.
+ *
+ * <p>Precisely the confusion the journal exists to prevent, since its other job is making a burst
+ * legible as one cycle rather than a market move.
  */
 class JournalWritesOneSectionPerCycleTest {
 

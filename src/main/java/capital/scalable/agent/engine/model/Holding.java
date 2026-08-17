@@ -53,7 +53,7 @@ public record Holding(
 	 * move, which is a claim; null says nothing was reported, which is the truth.
 	 */
 	public BigDecimal dayChangePercent() {
-		if (this.price == null || this.previousClose == null
+		if (Objects.isNull(this.price) || Objects.isNull(this.previousClose)
 				|| this.previousClose.compareTo(BigDecimal.ZERO) <= 0) {
 			return null;
 		}
@@ -64,7 +64,8 @@ public record Holding(
 
 	/** The day's move in currency across the whole position, or null when it is unknown. */
 	public BigDecimal dayChangeAbsolute() {
-		if (this.price == null || this.previousClose == null || this.quantity == null) {
+		if (Objects.isNull(this.price) || Objects.isNull(this.previousClose)
+				|| Objects.isNull(this.quantity)) {
 			return null;
 		}
 		return this.price.subtract(this.previousClose).multiply(this.quantity);
@@ -84,12 +85,14 @@ public record Holding(
 		if (Objects.nonNull(this.reportedValue)) {
 			return this.reportedValue;
 		}
-		return (this.price == null || this.quantity == null) ? null : this.quantity.multiply(this.price);
+		return (Objects.isNull(this.price) || Objects.isNull(this.quantity))
+				? null : this.quantity.multiply(this.price);
 	}
 
 	/** Profit or loss in currency, or null when there is no cost basis or no quote. */
 	public BigDecimal unrealizedAbsolute() {
-		if (this.price == null || this.averageCost == null || this.quantity == null) {
+		if (Objects.isNull(this.price) || Objects.isNull(this.averageCost)
+				|| Objects.isNull(this.quantity)) {
 			return null;
 		}
 		return this.price.subtract(this.averageCost).multiply(this.quantity);
@@ -102,7 +105,7 @@ public record Holding(
 	 * no meaningful percentage return, and reporting one would be an invented number.
 	 */
 	public BigDecimal unrealizedPercent() {
-		if (this.price == null || this.averageCost == null
+		if (Objects.isNull(this.price) || Objects.isNull(this.averageCost)
 				|| this.averageCost.compareTo(BigDecimal.ZERO) == 0) {
 			return null;
 		}
@@ -113,7 +116,7 @@ public record Holding(
 
 	/** The price at which the given percentage move against cost would be reached. */
 	public BigDecimal priceAtPercent(BigDecimal percent) {
-		if (this.averageCost == null || this.averageCost.compareTo(BigDecimal.ZERO) == 0) {
+		if (Objects.isNull(this.averageCost) || this.averageCost.compareTo(BigDecimal.ZERO) == 0) {
 			return null;
 		}
 		return this.averageCost

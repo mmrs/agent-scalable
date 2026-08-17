@@ -32,15 +32,16 @@ keychain credential.
 | Generated HTML reports | `output/` (git-ignored) | No |
 | Alert journal — full readings | MongoDB (`alert_journal`) | **Yes**, when the database is hosted — kept 365 days, then deleted by TTL |
 | Chat transcript — full Q&A | MongoDB (`chat_audit`) | **Yes**, when the database is hosted — kept 90 days, then deleted by TTL |
+| Trade history — settled transactions, with prices and amounts | MongoDB (`trade_history`) | **Yes**, when the database is hosted — no TTL; the ledger needs the full history |
 | Logo cache | `data/logos/` (git-ignored) | Images stay local; the **ISIN** goes out once per instrument to fetch them — see §4 |
 | Credentials | `secret/{dev,prod}.yaml` (git-ignored) | No |
 
 Nothing in `data/`, `output/` or `secret/` is committed. `.gitignore` enforces it, and a
 build-failing test keeps credential shapes out of every tracked configuration file.
 
-### Why six of those rows leave the machine
+### Why seven of those rows leave the machine
 
-Six rows above go to a hosted database, deliberately and with the owner's agreement, for
+Seven rows above go to a hosted database, deliberately and with the owner's agreement, for
 two reasons. The everyday one is that this state must **survive a restart**: the
 server is redeployed, and alert state that lived in the process would mean every
 open position announcing itself again on the next boot — a burst of alerts caused by
@@ -54,10 +55,13 @@ losing what it already said.
 | Cycle clock | MongoDB Atlas | What "monitoring is current" is measured against. |
 | Usage tallies | MongoDB Atlas | Counts of outbound calls per day. |
 | Telegram queue position | MongoDB Atlas | A single integer: how far the bot has read. Losing it replays a day of questions. |
+| Alert journal — full readings | MongoDB Atlas | What explains an alert months later. Kept 365 days, then deleted by TTL. |
+| Chat transcript — full Q&A | MongoDB Atlas | The record of what was asked and answered. Kept 90 days, then deleted by TTL. |
+| Trade history — settled transactions | MongoDB Atlas | What the FIFO ledger pairs a sale against. Kept indefinitely: a purchase from four years ago still names a realized gain today. |
 
 **What that means in plain terms.** Atlas will hold **per-instrument profit-and-loss
-readings keyed by ISIN** — enough to reconstruct roughly what is held and how it has
-moved. It is a managed database with authentication and TLS, reached over a
+readings keyed by ISIN, and the settled trade history behind them** — enough to
+reconstruct what is held, what it cost, and how it has moved. It is a managed database with authentication and TLS, reached over a
 credentialed connection string, and the agent is the only client. That is a real
 change from "nothing leaves the machine", and it is the price of the portability.
 
@@ -67,12 +71,10 @@ change from "nothing leaves the machine", and it is the price of the portability
   in this project ever reads it.
 - **Holdings snapshots and rendered reports.** Local files. Nothing needs them
   elsewhere.
-- **The chat audit log** — the full text of every question asked and every answer
-  given. This is the one worth stating out loud, because a reader who learns that
-  alert state is now hosted will reasonably assume the transcript is too. It is
-  not. Everything else moved for portability; a record of what was asked about a
-  real brokerage account has no portability argument behind it, so it stays in
-  `data/bot-audit.jsonl` on the machine that answered.
+The chat transcript is **not** on that list. The full text of every question and
+answer lives in the hosted `chat_audit` collection, expiring after 90 days — the
+fullest text the agent stores, and worth stating out loud because it is the
+easiest row to assume stayed local.
 
 **This supersedes design decision D10**, which committed to local-only deployment.
 D10 was right for a single machine and wrong for two; the trade was made with the
@@ -84,10 +86,6 @@ consequence above understood, not overlooked.
 > reader would have trusted. This table once named `data/holdings_*.json`, `data/lots.json`
 > and `data/emitted_*.json` — none had existed for some time, and there is no lot-ledger file
 > at all, since realized P/L is recomputed from broker transactions on every run.
->
-> A leftover you may want to remove by hand: `data/state.json` holds 19 per-ISIN readings
-> written on 2026-08-05 under the state file's former name. Nothing reads it, and it survived
-> the migration because nothing knew to clean it.
 
 ## What leaves your machine
 
@@ -110,10 +108,9 @@ any figure that reveals the size of your position.
 When the bot answers a question, the reply travels the same path:
 your machine → `api.telegram.org` → your Telegram client.
 
-With `chat.redact = true` (the default) the reply is redacted the same way as
-alerts — percentages, names, actions, market prices only. Set
-`chat.redact = false` to include full figures if you trust your Telegram chat's
-privacy.
+With `chat.redact: true` the reply is redacted the same way as
+alerts — percentages, names, actions, market prices only. The default is
+`false`, which includes full figures.
 
 ### 3. Bot questions → Claude API (Anthropic)
 
@@ -135,13 +132,15 @@ still contains real figures regardless of that flag.
 ### 4. Logo fetches → a third-party CDN
 
 `LogoCache` fetches company logo images from the CDN named in
-`[report] logo_url_template` — currently `https://assets.parqet.com/logos/isin/{isin}`.
+`agent.reports.logo-url-template` — currently `https://assets.parqet.com/logos/isin/{isin}`.
+Both it and the `agent.reports.logos-enabled` switch live in `application.yaml` with the
+other report settings.
 
 **The ISIN is what is sent**, one request per instrument the first time it appears in a
 report. An ISIN identifies a specific security, so each request tells that CDN one thing
 you hold. Logos are cached in `data/logos/` afterwards and not re-fetched until the cache
 is cleared, which means the disclosure happens once per instrument rather than per report
-— but it does happen. Set `logo_url_template` to an empty value to stop it entirely; the
+— but it does happen. Set `agent.reports.logos-enabled: false` to stop it entirely; the
 briefs render without logos.
 
 *(Corrected 2026-08-09: this section previously named Clearbit and said only a ticker
@@ -161,8 +160,6 @@ own terms of service and privacy policy.
 - Your broker credentials (held in the OS keychain by `sc`)
 - Position sizes, cost basis, and P/L amounts — unless the Telegram bot is
   enabled and `chat.redact = false`
-- The bot audit log — stored locally only, never uploaded. `data/bot_audit.log`
-  today, `data/bot-audit.jsonl` after the migration; local in both.
 - Generated HTML reports (`output/`) — local only
 - Holdings snapshots — local only, in both systems
 

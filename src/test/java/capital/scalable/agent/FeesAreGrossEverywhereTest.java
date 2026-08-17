@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * difference — and it is stated in four kinds of place: the record's Javadoc, the ledger, the MCP
  * tool text the user reads, and a test name.
  *
- * <p>Correcting it in one of them is what happened before: {@code RealizedLedger} was fixed and
+ * <p>Correcting it in one of them is what happened before: {@code RealizedLedgerService} was fixed and
  * records that the old claim "reached a user as fact", while {@code Trade} and a test kept saying
  * the opposite until 15.08.2026. This fails the build on the second copy instead.
  */
@@ -81,7 +81,7 @@ class FeesAreGrossEverywhereTest {
 
 		assertThat(scanFor(FEES_ARE_INSIDE))
 				.as("§10: `amount` is quantity times price, with fees arriving as separate cash "
-						+ "rows. A source saying otherwise contradicts RealizedLedger and reaches "
+						+ "rows. A source saying otherwise contradicts RealizedLedgerService and reaches "
 						+ "the user as fact.")
 				.isEmpty();
 	}

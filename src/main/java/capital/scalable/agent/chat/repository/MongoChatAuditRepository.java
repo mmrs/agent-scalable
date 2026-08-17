@@ -1,8 +1,8 @@
 package capital.scalable.agent.chat.repository;
 
-import capital.scalable.agent.chat.entity.ChatAuditEntity;
-
 import lombok.RequiredArgsConstructor;
+
+import capital.scalable.agent.chat.entity.ChatAuditEntity;
 
 /**
  * The chat transcript, in MongoDB.

@@ -9,9 +9,9 @@ import capital.scalable.agent.config.entity.InstrumentEntity;
 /**
  * Reading and changing the instrument table.
  *
- * <p>A port rather than {@link InstrumentDocumentRepository} itself, for two reasons: the agent
- * supports running with no database at all, and {@code MongoRepository} is a twenty-method interface
- * no hand-written double can implement. The cases worth pinning are an unreadable store and a stale one.
+ * <p>A port rather than {@link InstrumentDocumentRepository} itself for one reason: {@code MongoRepository}
+ * is a twenty-method interface no hand-written double can implement. The cases worth pinning are an
+ * unreadable store and a stale one.
  *
  * <p>There is no {@code save} taking a whole document: a caller that could replace a row could replace
  * its history with it, and the point of keeping the history beside the values is that they are written

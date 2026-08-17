@@ -52,15 +52,15 @@ public class EnvelopeReader {
 					+ "envelope (exit " + exitCode + ").", ex);
 		}
 
-		if (envelope == null || !envelope.isObject()) {
+		if (Objects.isNull(envelope) || !envelope.isObject()) {
 			throw new BrokerException("`sc " + command + "` returned no envelope (exit "
 					+ exitCode + ").");
 		}
 
 		JsonNode ok = envelope.get("ok");
-		if (ok != null && ok.isBoolean() && ok.asBoolean()) {
+		if (Objects.nonNull(ok) && ok.isBoolean() && ok.asBoolean()) {
 			JsonNode data = envelope.get("data");
-			return data == null ? MAPPER.createObjectNode() : data;
+			return Objects.isNull(data) ? MAPPER.createObjectNode() : data;
 		}
 
 		throw classify(command, envelope, exitCode);
@@ -91,6 +91,6 @@ public class EnvelopeReader {
 			return "";
 		}
 		JsonNode value = node.get(field);
-		return (value == null || value.isNull()) ? "" : value.asText();
+		return (Objects.isNull(value) || value.isNull()) ? "" : value.asText();
 	}
 }

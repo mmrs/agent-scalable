@@ -48,9 +48,9 @@ The agent section is deliberately **not** a full conversion of the TOML. The TOM
 names (`agent.broker.*`, `agent.security.*`). A key that looks live and is ignored is worse than
 no key.
 
-`agent.chat.*` is bound separately, by `ChatProperties` — **17 chat keys**, plus the bot token and
-the chat id, which are credentials and carry no default. It is counted apart from the 22 on
-purpose: those 22 were what the retired generator had to reproduce, while the chat settings were
+`agent.chat.*` is bound separately, by `ChatProperties` — **18 chat keys**, plus the bot token and
+the chat id, which are credentials and carry no default. It is counted apart from the 26 on
+purpose: those 26 were what the retired generator had to reproduce, while the chat settings were
 CLI-side and never passed through it. The tool allow-list differs from the TOML it came from in
 three ways, each deliberate:
 
@@ -135,9 +135,10 @@ rounds, so derived money is compared within a tolerance, never bit-for-bit.
 **No cron, no pidfile, no lockfile.** `@Scheduled` runs the monitor in-process.
 `scheduleAtFixedRate` guarantees a task never runs beside itself whatever the pool size — which is
 what retires `monitor.lock`. Two *different* schedules can still overlap, so anything they share
-needs its own protection. There are two: the monitor, and the earnings digest that pushes a card
-per reporter at the configured times. The digest keeps no state and writes none, which is why it
-needs nothing beyond its own once-per-slot guard.
+needs its own protection. There are three: the monitor, the earnings digest that pushes a card
+per reporter at the configured times, and the trade-history sync (see
+[Scheduling](scheduling.md#trade-history-sync)). The digest keeps no state and writes none,
+which is why it needs nothing beyond its own once-per-slot guard.
 
 **The server tells its host how to research.** `build_market_report` takes indices, stories and
 earnings as parameters — the server renders and cannot search. The `daily_market_brief` MCP prompt
@@ -151,7 +152,7 @@ nothing downstream can catch.
 sent. A save failure means nothing is sent, so the next run sends once rather than twice; the
 reverse ordering turns one failed write into the same alerts every cycle until the store recovers.
 
-**Retention is a TTL index** on snapshots and usage events only — never on alert state, cycle state
+**Retention is a TTL index** on usage events, the alert journal and the chat audit only — never on alert state, cycle state
 or the lot ledger, where expiry would re-fire sent alerts, erase the missed-cycle timestamp, or
 destroy FIFO cost basis. `NoTtlOnDurableStateTest` fails the build if one is ever added.
 
@@ -167,7 +168,7 @@ credential from the OS keyring — so a container has neither, and a second mach
 approval emailed to Scalable. Task 1.1 verified `sc` can reach the keychain from a **LaunchAgent**
 (not a LaunchDaemon, which runs outside the user session).
 
-`SupervisorDescriptor` generates launchd and systemd definitions from one definition — the
+`SupervisorDescriptorService` generates launchd and systemd definitions from one definition — the
 server runs on macOS and Linux only, and any other host renders instructions to start it by
 hand. Each sets an explicit absolute `PATH`, because a supervisor never sees a login shell's.
 It only renders the text — installing and loading the file is the operator's own action, never the

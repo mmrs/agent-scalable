@@ -26,14 +26,14 @@ import org.springframework.stereotype.Service;
  * gets that right. Only that case — derived money still rounds at {@code DECIMAL128} and needs tolerance.
  */
 @Service
-public class VerdictEngine {
+public class VerdictEngineService {
 
 	private static final Comparator<Verdict> MOST_CONSEQUENTIAL_FIRST =
 			Comparator.<Verdict, Integer>comparing(verdict -> switch (verdict.action()) {
 				case SELL -> 0;
 				case BUY -> 1;
 				case HOLD -> 2;
-			}).thenComparing(VerdictEngine::magnitude, Comparator.reverseOrder());
+			}).thenComparing(VerdictEngineService::magnitude, Comparator.reverseOrder());
 
 	/** Judge one holding against the thresholds that apply to it. */
 	public Verdict evaluate(Holding holding, VerdictProperties thresholds, boolean muted, String note) {
@@ -96,14 +96,14 @@ public class VerdictEngine {
 	 * missing would be a different rule than the one configured.
 	 */
 	private static boolean clearsFloor(BigDecimal profitAbsolute, BigDecimal minimum) {
-		if (minimum == null || profitAbsolute == null) {
+		if (Objects.isNull(minimum) || Objects.isNull(profitAbsolute)) {
 			return true;
 		}
 		return profitAbsolute.abs().compareTo(minimum) >= 0;
 	}
 
 	private static BigDecimal magnitude(Verdict verdict) {
-		return verdict.profitLossAbsolute() == null ? BigDecimal.ZERO
+		return Objects.isNull(verdict.profitLossAbsolute()) ? BigDecimal.ZERO
 				: verdict.profitLossAbsolute().abs();
 	}
 }

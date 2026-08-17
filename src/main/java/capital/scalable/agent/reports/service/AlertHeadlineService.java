@@ -3,6 +3,7 @@ package capital.scalable.agent.reports.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
+import java.util.Objects;
 
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
@@ -23,7 +24,7 @@ public final class AlertHeadlineService {
 	}
 
 	public static String of(Verdict verdict, String currency) {
-		if (verdict.profitLossPercent() == null || verdict.profitLossAbsolute() == null) {
+		if (Objects.isNull(verdict.profitLossPercent()) || Objects.isNull(verdict.profitLossAbsolute())) {
 			return quantity(verdict.quantity()) + " shares at " + currency + " "
 					+ money(verdict.price()) + " — no cost basis reported.";
 		}
@@ -32,7 +33,7 @@ public final class AlertHeadlineService {
 		String base = quantity(verdict.quantity())
 				+ (isOne(verdict.quantity()) ? " share" : " shares")
 				+ ", bought around " + currency + " "
-				+ money(verdict.averageCost() == null ? BigDecimal.ZERO : verdict.averageCost())
+				+ money(Objects.isNull(verdict.averageCost()) ? BigDecimal.ZERO : verdict.averageCost())
 				+ " — now " + currency + " " + money(verdict.price()) + ", "
 				+ (gain ? "up " : "down ") + percent(verdict.profitLossPercent().abs())
 				+ "% (" + signedMoney(verdict.profitLossAbsolute()) + " " + currency + ").";
@@ -48,12 +49,12 @@ public final class AlertHeadlineService {
 	}
 
 	private static boolean isOne(BigDecimal quantity) {
-		return quantity != null && quantity.compareTo(BigDecimal.ONE) == 0;
+		return Objects.nonNull(quantity) && quantity.compareTo(BigDecimal.ONE) == 0;
 	}
 
 	/** Python's {@code %g}: no trailing zeros, no decimal point when whole. */
 	private static String quantity(BigDecimal value) {
-		return value == null ? "0" : value.stripTrailingZeros().toPlainString();
+		return Objects.isNull(value) ? "0" : value.stripTrailingZeros().toPlainString();
 	}
 
 	private static String money(BigDecimal value) {

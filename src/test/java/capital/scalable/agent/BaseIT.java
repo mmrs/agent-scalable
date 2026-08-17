@@ -17,21 +17,22 @@ import org.springframework.test.context.DynamicPropertySource;
 /**
  * The base every test that needs a Spring context extends.
  *
- * <p>Twenty-two tests were each declaring the same four properties by hand, and the duplication was
- * not merely untidy — it is how the dangerous setting spread. Four of them carry
- * {@code agent.monitor.enabled=true}, three only because they want the schedule *bean* to exist,
- * and each inherited a live one-minute timer over fixture holdings as a side effect nobody chose.
- * On 2026-08-09 those timers delivered seven real Telegram alerts to a real phone.
+ * <p>Twenty-two tests each declared the same four properties by hand, which is how the dangerous
+ * setting spread: four carry {@code agent.monitor.enabled=true}, three only because they want the
+ * schedule *bean*, and each inherited a live one-minute timer over fixture holdings.
+ *
+ * <p>On 2026-08-09 those timers delivered seven real Telegram alerts to a real phone.
  *
  * <p>What this class fixes is the default. A new context test now starts safe without its author
  * knowing why any of it matters, and a test that genuinely needs a running monitor has to say so
  * explicitly, which makes it visible in review.
  *
- * <p><b>Deliberately not here:</b> the credentials. Those are neutralised in
- * {@code src/test/resources/application-test.yaml}, which is the default profile for anything on
- * the test classpath because {@code application.properties} there overrides
- * {@code spring.profiles.default}. That covers an IDE run as well, which a base class cannot —
- * a test that forgets to extend this one is still unable to reach a real account.
+ * <p><b>Deliberately not here:</b> the credentials. They are neutralised in
+ * {@code src/test/resources/application-test.yaml}, the test classpath's default profile because
+ * {@code application.properties} there overrides {@code spring.profiles.default}.
+ *
+ * <p>That covers an IDE run too, which a base class cannot: forgetting to extend this one still
+ * reaches no account.
  *
  * <p>Context caching keys on the merged configuration, so every subclass that adds nothing shares
  * one context. A subclass that overrides a property gets its own, which is the cost of needing
@@ -82,15 +83,14 @@ public abstract class BaseIT {
 	 * how {@code neverRanIsNotCurrent} began failing on a cycle another test had stamped.
 	 *
 	 * <p>Three are left alone, and neither exclusion is free. {@code instruments} and the mongock
-	 * collections carry migration state the context resolved at startup — but discovery writes
-	 * there too ({@code PortfolioService} records every ISIN it sees), so those rows accumulate
-	 * across the run. That is tolerable only because the fixtures are fixed: the same reads
-	 * discover the same instruments in any order. A test asserting a count would not be safe.
+	 * collections carry migration state resolved at startup, but discovery writes there too
+	 * ({@code PortfolioService} records every ISIN it sees), so rows accumulate across the run.
 	 *
-	 * <p>{@code usage_events} is subtler: {@code UsageRecorder} keeps an in-process counter beside
+	 * <p>Tolerable only because the fixtures are fixed; a test asserting a count would not be safe.
+	 *
+	 * <p>{@code usage_events} is subtler: {@code UsageRecorderService} keeps an in-process counter beside
 	 * the durable tally and prefers the durable one whenever it is non-empty, so emptying only the
-	 * durable half makes the count fall mid-test — which is how {@code UsageIsRecordedTest} started
-	 * failing.
+	 * durable half makes the count fall mid-test — how {@code UsageIsRecordedTest} started failing.
 	 */
 	@BeforeEach
 	void startFromCleanState() {
@@ -106,21 +106,23 @@ public abstract class BaseIT {
 	 *
 	 * <p>Here rather than in each test because the lifecycle is the thing worth owning in one
 	 * place: a container per class costs more than the tests do, and six copies of "start it, and
-	 * remember to stop it" is five chances to forget. Testcontainers' own reaper stops it, so
-	 * nothing has to.
+	 * remember to stop it" is five chances to forget.
+	 *
+	 * <p>Testcontainers' own reaper stops it, so nothing has to.
 	 *
 	 * <p>It replaces a hard-coded {@code 127.0.0.1:27017} and a probe in front of every database
-	 * test. Two things were wrong with that. The guarantees most worth having — that alert state
-	 * survives a restart, that the migration changelog applies, that a TTL is never put on durable
-	 * state — ran only where a database happened to be up, and reported success everywhere else
-	 * without testing anything. And the probe was not uniform: a test that merely booted the
-	 * context handed the driver an unreachable address instead, and the driver retries every
-	 * thirty seconds rather than failing, so the suite hung with no indication of why.
+	 * test. The guarantees worth having — alert state surviving a restart, the changelog applying,
+	 * no TTL on durable state — ran only where a database was up, and passed elsewhere untested.
 	 *
-	 * <p>Required, not optional: a database-backed test that cannot reach a container fails. It
-	 * used to skip and fall back to {@code 127.0.0.1:27017}, which meant the durability guarantees
-	 * went unverified on any machine without Docker while the build stayed green — and, worse, that
-	 * a developer's own local MongoDB could answer instead of the pinned container.
+	 * <p>The probe was not uniform either: a test that merely booted the context handed the driver
+	 * an unreachable address, and the driver retries every thirty seconds rather than failing, so
+	 * the suite hung with no indication of why.
+	 *
+	 * <p>Required, not optional: a database-backed test that cannot reach a container fails.
+	 *
+	 * <p>It used to skip and fall back to {@code 127.0.0.1:27017}, which meant the durability
+	 * guarantees went unverified on any machine without Docker while the build stayed green — and,
+	 * worse, that a developer's own local MongoDB could answer instead of the pinned container.
 	 */
 	private static MongoDBContainer mongo;
 
@@ -128,9 +130,10 @@ public abstract class BaseIT {
 
 	/**
 	 * Started on first request rather than at class load, so a run of only the engine and safety
-	 * suites — neither of which boots a context — pays nothing for Docker. Every context test now
-	 * asks, through the property above, and for all of them a container that will not start is the
-	 * test result rather than a skip.
+	 * suites — neither of which boots a context — pays nothing for Docker.
+	 *
+	 * <p>Every context test now asks, through the property above, and for all of them a container
+	 * that will not start is the test result rather than a skip.
 	 */
 	private static synchronized MongoDBContainer startMongo() {
 		if (mongo != null) {

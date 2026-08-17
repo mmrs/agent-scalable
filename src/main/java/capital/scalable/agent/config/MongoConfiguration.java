@@ -31,7 +31,7 @@ import org.springframework.data.mongodb.config.AbstractMongoClientConfiguration;
  */
 @Configuration
 @ConditionalOnExpression("!'${spring.mongodb.uri:}'.isEmpty()")
-public class MongoConfig extends AbstractMongoClientConfiguration {
+public class MongoConfiguration extends AbstractMongoClientConfiguration {
 
 	@Value("${spring.mongodb.uri}")
 	private String mongoUri;

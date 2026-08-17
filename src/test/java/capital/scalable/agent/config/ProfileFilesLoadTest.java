@@ -24,8 +24,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>{@code application-prod.yaml} is loaded by nothing until the day it matters. Every test in
  * this suite runs on the default profile, so a stray tab or a mis-indented key there would sit
- * undetected until the first prod launch — which is cutover, on the machine that is meant to start
- * monitoring a real account, at the moment when a stack trace is least welcome.
+ * undetected until the first prod launch.
+ *
+ * <p>That is cutover, on the machine that is meant to start monitoring a real account, at the
+ * moment when a stack trace is least welcome.
  *
  * <p>Parsed with Spring's own loader rather than a YAML library, because the question is not
  * whether the file is valid YAML but whether Spring reads the properties out of it that the guards
@@ -76,9 +78,11 @@ class ProfileFilesLoadTest {
 	void trackedProfilesCarryNoCredentials() throws IOException {
 		// The split this configuration exists to make: application.yaml declares each secret as
 		// ${VARIABLE}, the tracked profile supplies only what is not a credential, and the
-		// gitignored secrets file supplies the rest. A localhost URI has no password, so it is
-		// visible on purpose; a bearer token in a tracked file would be committed and packaged
-		// into the jar, which is the failure this asserts cannot happen quietly.
+		// gitignored secrets file supplies the rest.
+		//
+		// A localhost URI has no password, so it is visible on purpose; a bearer token in a tracked
+		// file would be committed and packaged into the jar — the failure this asserts cannot
+		// happen quietly.
 		PropertySource<?> dev = load("application-dev.yaml");
 
 		assertThat(dev.getProperty("MONGO_URI").toString())
@@ -149,9 +153,10 @@ class ProfileFilesLoadTest {
 		PropertySource<?> base = load("application.yaml");
 
 		// It once pinned 127.0.0.1/agent, which made a forgotten profile write silently to a third
-		// database, present on neither side and therefore invisible. It may name the database —
-		// that is not a credential and not a host — but the connection itself must stay a
-		// reference that a profile or a secret resolves.
+		// database, present on neither side and therefore invisible.
+		//
+		// It may name the database — that is not a credential and not a host — but the connection
+		// itself must stay a reference that a profile or a secret resolves.
 		assertThat(base.getProperty("spring.mongodb.uri").toString())
 				.as("the base file must not pin a concrete host")
 				.startsWith("${MONGO_URI");

@@ -7,15 +7,13 @@ import java.nio.file.Path;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Stream;
+
+import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.reports.entity.AlertJournalEntity;
 import capital.scalable.agent.reports.repository.AlertJournalRepository;
-
-import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.util.StringUtils;
 

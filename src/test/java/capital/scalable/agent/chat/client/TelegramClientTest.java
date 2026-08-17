@@ -23,9 +23,10 @@ class TelegramClientTest {
 
 	/**
 	 * A closed local port. Requests fail immediately and deterministically, with no network and
-	 * nothing sent to Telegram — the suite used to call the real API on every run and depend on
-	 * those calls failing, which is slow, offline-fragile, and traffic a third party never asked
-	 * for.
+	 * nothing sent to Telegram.
+	 *
+	 * <p>The suite used to call the real API on every run and depend on those calls failing, which
+	 * is slow, offline-fragile, and traffic a third party never asked for.
 	 */
 	private static final String NOWHERE = "http://127.0.0.1:1/bot";
 
@@ -39,7 +40,7 @@ class TelegramClientTest {
 		return writer.toString();
 	}
 
-	@org.junit.jupiter.api.Test
+	@Test
 	@DisplayName("only the long poll outlives the server-side wait; replies use their own timeout")
 	void replyTimeoutGovernsEverythingButThePoll() {
 		// One timeout for both was how `agent.chat.reply-timeout` became a bound key nothing

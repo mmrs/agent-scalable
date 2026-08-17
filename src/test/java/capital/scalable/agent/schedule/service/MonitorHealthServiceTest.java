@@ -12,9 +12,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The alarm announces transitions, not states.
  *
  * <p>Written against the arithmetic that makes the naive version useless: a dead session fails
- * every cycle, so one message per failure is roughly 1,440 a day. Volume is not a cosmetic problem
- * here — it teaches the reader to dismiss the alert, and the next one to arrive is a real price
- * crossing.
+ * every cycle, so one message per failure is roughly 1,440 a day.
+ *
+ * <p>Volume is not a cosmetic problem here — it teaches the reader to dismiss the alert, and the
+ * next one to arrive is a real price crossing.
  */
 class MonitorHealthServiceTest {
 

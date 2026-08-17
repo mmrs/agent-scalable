@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,9 +23,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Baselines are frozen from `signals._headline` itself by `tests/freeze_headlines.py`, so this
  * compares against the sentence the user has been reading for months rather than against my
- * description of it. Every case is a branch of that function: a gain, a loss, the singular "1
- * share", and a holding with no cost basis, which must say so rather than print a percentage it
- * cannot compute.
+ * description of it.
+ *
+ * <p>Every case is a branch of that function: a gain, a loss, the singular "1 share", and a holding
+ * with no cost basis, which must say so rather than print a percentage it cannot compute.
  */
 class AlertHeadlineParityTest {
 
@@ -53,7 +55,7 @@ class AlertHeadlineParityTest {
 
 	private static BigDecimal num(JsonNode node, String field) {
 		JsonNode value = node.get(field);
-		return value == null || value.isNull() ? null : new BigDecimal(value.asString());
+		return Objects.isNull(value) || value.isNull() ? null : new BigDecimal(value.asString());
 	}
 
 	@ParameterizedTest(name = "{0}")

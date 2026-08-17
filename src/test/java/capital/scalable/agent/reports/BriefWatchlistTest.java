@@ -21,8 +21,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>The port had dropped the section entirely — not a layout difference but a capability
  * disappearing, since a watched name exists precisely because the user asked to be told about it.
- * Nothing would have reported its absence: the parity baselines cover verdicts, not what a brief
- * renders, and the capability inventory counts tools.
+ *
+ * <p>Nothing would have reported its absence: the parity baselines cover verdicts, not what a
+ * brief renders, and the capability inventory counts tools.
  */
 class BriefWatchlistTest {
 

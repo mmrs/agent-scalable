@@ -16,10 +16,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Splitting a long HTML reply into messages Telegram will each accept.
  *
- * <p>The failure this prevents is not cosmetic. Telegram parses every message on its own and
- * rejects one whose markup is unbalanced, so a {@code <b>} cut in half does not arrive looking
- * wrong — the second half of the answer never arrives at all, and the log says the send failed for
- * a reason that reads like a network problem.
+ * <p>The failure this prevents is not cosmetic.
+ *
+ * <p>Telegram parses every message on its own and rejects one whose markup is unbalanced, so a
+ * {@code <b>} cut in half does not arrive looking wrong — the second half of the answer never
+ * arrives at all, and the log says the send failed for a reason that reads like a network problem.
  */
 class TelegramHtmlChunkingTest {
 

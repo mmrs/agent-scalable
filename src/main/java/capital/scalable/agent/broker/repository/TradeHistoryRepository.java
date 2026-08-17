@@ -26,6 +26,12 @@ public interface TradeHistoryRepository {
 	List<ObservedTrade> cachedBefore(LocalDateTime cutoff);
 
 	/**
+	 * Every cached trade, with no cutoff — what a report reads when a sync job, not the report
+	 * itself, is what talks to the broker.
+	 */
+	List<ObservedTrade> all();
+
+	/**
 	 * Stores these trades.
 	 *
 	 * <p>Keyed by the broker's transaction id, so re-writing one replaces it rather than adding a

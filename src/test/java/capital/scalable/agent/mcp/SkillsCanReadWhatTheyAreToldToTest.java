@@ -19,10 +19,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A skill that reads a field must be reading a field that exists.
  *
  * <p>Written after finding that two staged skills instruct the model to take the {@code watchlist}
- * from {@code get_portfolio_status}, which did not return one. Nothing would have reported it: the
- * skill activates on cutover day, the model would find no such field, and the answer that came back
- * would cover only the holdings — complete-looking, and quietly missing every instrument the user
- * asked to be told about.
+ * from {@code get_portfolio_status}, which did not return one.
+ *
+ * <p>Nothing would have reported it: the skill activates on cutover day, the model finds no such
+ * field, and the answer covers only the holdings — complete-looking, and quietly missing every
+ * instrument the user asked to be told about.
  *
  * <p>The check is deliberately blunt. It reads the tool names and result fields the skill drafts
  * name in backticks and requires each to exist in the server, rather than trying to model what the
@@ -71,6 +72,7 @@ class SkillsCanReadWhatTheyAreToldToTest {
 	void everyNamedToolExists() throws IOException {
 		String declared = allSources(MCP);
 		List<String> missing = new ArrayList<>();
+		int examined = 0;
 
 		for (Path skill : skills()) {
 			Matcher named = Pattern.compile("`([a-z][a-z_]{3,})`").matcher(Files.readString(skill));
@@ -79,12 +81,18 @@ class SkillsCanReadWhatTheyAreToldToTest {
 				if (!candidate.contains("_") || NOT_AN_API.contains(candidate)) {
 					continue;   // a single word is prose; only snake_case names a tool or a field
 				}
-				if (!declared.contains("\"" + candidate + "\"") && !declared.contains(candidate)) {
+				examined++;
+				// The quoted form only. A bare occurrence matches any identifier or comment word
+				// in the mcp sources, which passed names the server does not actually advertise.
+				if (!declared.contains("\"" + candidate + "\"")) {
 					missing.add(skill.getParent().getFileName() + ": " + candidate);
 				}
 			}
 		}
 
+		assertThat(examined)
+				.as("the sweep matched no snake_case name — the regex has stopped reaching the skills")
+				.isGreaterThan(5);
 		assertThat(missing)
 				.as("a staged skill names something the server does not have:%n  %s",
 						String.join("%n  ", missing))
@@ -97,11 +105,12 @@ class SkillsCanReadWhatTheyAreToldToTest {
 		// Named explicitly rather than left to the sweep above, because this is the one that was
 		// wrong: `watchlist` is a plain word and the sweep reads it as prose either way.
 		//
-		// Checked by reflection rather than by searching the source. The first version of this
-		// asserted the source contained "List<WatchedInstrument> watchlist" — which still passes
-		// after renaming the component to `watchlistX`, because the old text is a prefix of the
-		// new one. A substring check on source manufactures reassurance; the record's own shape
-		// cannot be satisfied by a coincidence.
+		// Checked by reflection rather than by searching the source. The first version asserted
+		// the source contained "List<WatchedInstrument> watchlist" — which still passes after
+		// renaming the component to `watchlistX`, since the old text is a prefix of the new one.
+		//
+		// A substring check on source manufactures reassurance; the record's own shape cannot be
+		// satisfied by a coincidence.
 		assertThat(PortfolioTools.PortfolioStatus.class.getRecordComponents())
 				.as("get_portfolio_status must return a component named exactly 'watchlist'")
 				.anySatisfy(component -> {

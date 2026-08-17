@@ -13,7 +13,7 @@ import capital.scalable.agent.chat.client.TelegramMarkup;
 import capital.scalable.agent.config.AlertKind;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBandService;
-import capital.scalable.agent.platform.DesktopNotifier;
+import capital.scalable.agent.platform.service.DesktopNotifierService;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.model.EarningsHit;
 
@@ -82,7 +82,7 @@ public class AlertDeliveryService {
 
 	private final String currency;
 
-	private final DesktopNotifier desktop;
+	private final DesktopNotifierService desktop;
 
 	private final boolean offline;
 
@@ -90,13 +90,13 @@ public class AlertDeliveryService {
 
 	public AlertDeliveryService(TelegramClient telegram, ChatAuthorisationService authorisation, AlertTextService text,
 			String chatId, String currency,
-			DesktopNotifier desktop) {
+			DesktopNotifierService desktop) {
 		this(telegram, authorisation, text, chatId, currency, desktop, false, Routing.all());
 	}
 
 	public AlertDeliveryService(TelegramClient telegram, ChatAuthorisationService authorisation, AlertTextService text,
 			String chatId, String currency,
-			DesktopNotifier desktop, boolean offline) {
+			DesktopNotifierService desktop, boolean offline) {
 		this(telegram, authorisation, text, chatId, currency, desktop, offline, Routing.all());
 	}
 
@@ -107,7 +107,7 @@ public class AlertDeliveryService {
 	 */
 	public AlertDeliveryService(TelegramClient telegram, ChatAuthorisationService authorisation, AlertTextService text,
 			String chatId, String currency,
-			DesktopNotifier desktop, boolean offline,
+			DesktopNotifierService desktop, boolean offline,
 			Routing routing) {
 		this.telegram = telegram;
 		this.authorisation = authorisation;

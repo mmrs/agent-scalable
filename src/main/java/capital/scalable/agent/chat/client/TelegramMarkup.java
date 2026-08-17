@@ -3,6 +3,7 @@ package capital.scalable.agent.chat.client;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
@@ -182,7 +183,7 @@ public final class TelegramMarkup {
 	 * reply that nothing in the configuration says.
 	 */
 	public static String modelLabel(String model) {
-		String raw = model == null ? "" : model.strip();
+		String raw = Objects.isNull(model) ? "" : model.strip();
 		if (raw.isEmpty()) {
 			return "unknown";
 		}

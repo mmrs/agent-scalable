@@ -4,9 +4,10 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
-import com.mongodb.client.MongoClient;
-import com.mongodb.client.MongoClients;
+import com.mongodb.client.model.IndexOptions;
 import org.bson.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -14,14 +15,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.MongoTestSupport;
 import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
 import capital.scalable.agent.schedule.entity.AlertStateEntity;
 import capital.scalable.agent.schedule.entity.ExtremeStateEntity;
 import capital.scalable.agent.schedule.entity.CycleStateEntity;
-
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,8 +44,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("no TTL on state that must never expire")
 class NoTtlOnDurableStateTest {
 
-	private static final String URI = capital.scalable.agent.BaseIT.mongoConnectionString();
-
 	private static final String DATABASE = "agent_ttl_guard_test";
 
 	/** Collections whose contents are load-bearing forever. */
@@ -57,41 +54,36 @@ class NoTtlOnDurableStateTest {
 			ExtremeStateEntity.COLLECTION,
 			"lot_ledger");
 
-	private static MongoClient client;
-
-	private static MongoTemplate template;
+	private static MongoTestSupport.Handle mongo;
 
 	@BeforeAll
 	static void connect() {
-		client = MongoClients.create(URI + "/?serverSelectionTimeoutMS=1500");
-		template = new MongoTemplate(client, DATABASE);
-		template.getCollectionNames();
+		mongo = MongoTestSupport.connectTo(DATABASE);
 	}
 
 	@AfterAll
 	static void cleanUp() {
-		if (client != null) {
-			client.getDatabase(DATABASE).drop();
-			client.close();
+		if (Objects.nonNull(mongo)) {
+			mongo.close();
 		}
 	}
 
 	@BeforeEach
 	void startClean() {
-		template.getDb().drop();
+		mongo.dropDatabase();
 	}
 
 	@Test
 	@DisplayName("writing state creates no expiring index on it")
 	void noExpiryIndexIsCreated() {
-		new MongoAlertStateRepository(new MongoRepositoryFactory(template)
-				.getRepository(AlertStateDocumentRepository.class))
-				.save(AlertState.of(Map.of(new AlertKey("ISIN", AlertKey.Kind.SELL), new BigDecimal("12.5"))));
-		new MongoCycleStateRepository(new MongoRepositoryFactory(template)
-				.getRepository(CycleStateDocumentRepository.class)).recordCompleted(Instant.now());
+		new MongoAlertStateRepository(mongo.repository(AlertStateDocumentRepository.class))
+				.save(AlertState.of(
+						Map.of(new AlertKey("ISIN", AlertKey.Kind.SELL), new BigDecimal("12.5"))));
+		new MongoCycleStateRepository(mongo.repository(CycleStateDocumentRepository.class))
+				.recordCompleted(Instant.now());
 
 		for (String collection : MUST_NOT_EXPIRE) {
-			for (Document index : template.getCollection(collection).listIndexes()) {
+			for (Document index : mongo.template().getCollection(collection).listIndexes()) {
 				assertThat(index.containsKey("expireAfterSeconds"))
 						.as("%s carries a TTL index (%s) — expiring it corrupts agent behaviour, "
 								+ "not just storage", collection, index.get("name"))
@@ -105,13 +97,12 @@ class NoTtlOnDurableStateTest {
 	void guardDetectsATtl() {
 		// Without this, the test above passes on an empty database and proves nothing.
 		String collection = AlertStateEntity.COLLECTION;
-		template.getCollection(collection).insertOne(new Document("_id", "probe"));
-		template.getCollection(collection).createIndex(new Document("createdAt", 1),
-				new com.mongodb.client.model.IndexOptions().expireAfter(60L,
-						java.util.concurrent.TimeUnit.SECONDS));
+		mongo.template().getCollection(collection).insertOne(new Document("_id", "probe"));
+		mongo.template().getCollection(collection).createIndex(new Document("createdAt", 1),
+				new IndexOptions().expireAfter(60L, TimeUnit.SECONDS));
 
 		boolean sawTtl = false;
-		for (Document index : template.getCollection(collection).listIndexes()) {
+		for (Document index : mongo.template().getCollection(collection).listIndexes()) {
 			sawTtl |= index.containsKey("expireAfterSeconds");
 		}
 		assertThat(sawTtl).as("listIndexes did not report a TTL that was just created").isTrue();

@@ -1,4 +1,4 @@
-package capital.scalable.agent.platform;
+package capital.scalable.agent.platform.service;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -8,6 +8,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import javax.xml.parsers.DocumentBuilderFactory;
+
+import capital.scalable.agent.platform.Platform;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,16 +23,18 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The supervisor definition is one the operating system will actually accept.
  *
  * <p>Its failure mode is the worst-timed one available: a malformed plist is not rejected when it
- * is written, only when {@code launchctl} is asked to load it — which happens once, on cutover day,
- * on a machine that is meant to start monitoring a real account. Every other test here asserts the
- * text contains the keys it should, which a file with an unbalanced tag also does.
+ * is written, only when {@code launchctl} is asked to load it — which happens once, on cutover
+ * day, on a machine that is meant to start monitoring a real account.
+ *
+ * <p>Every other test here asserts the text contains the keys it should, which a file with an
+ * unbalanced tag also does.
  *
  * <p>So this parses it. The XML check runs everywhere; {@code plutil} is macOS's own verdict and
  * runs only there, which is the only platform whose answer matters for this cutover.
  */
-class SupervisorDescriptorIsValidTest {
+class SupervisorDescriptorServiceIsValidTest {
 
-	private static final SupervisorDescriptor DESCRIPTOR = new SupervisorDescriptor();
+	private static final SupervisorDescriptorService DESCRIPTOR = new SupervisorDescriptorService();
 
 	/**
 	 * Values chosen to break a naive template.
@@ -39,8 +43,8 @@ class SupervisorDescriptorIsValidTest {
 	 * they are interpolated rather than escaped — and a working directory is user-supplied, so
 	 * this is the realistic case rather than an exotic one.
 	 */
-	private static SupervisorDescriptor.Definition awkward() {
-		return new SupervisorDescriptor.Definition(
+	private static SupervisorDescriptorService.Definition awkward() {
+		return new SupervisorDescriptorService.Definition(
 				"capital.scalable.agent",
 				"/opt/homebrew/opt/openjdk@25/bin/java",
 				"/Users/someone/R&D <work>/agent-server.jar",
@@ -48,8 +52,8 @@ class SupervisorDescriptorIsValidTest {
 				List.of("/opt/homebrew/bin", "/usr/bin", "/bin"));
 	}
 
-	private static SupervisorDescriptor.Definition ordinary() {
-		return new SupervisorDescriptor.Definition(
+	private static SupervisorDescriptorService.Definition ordinary() {
+		return new SupervisorDescriptorService.Definition(
 				"capital.scalable.agent",
 				"/opt/homebrew/opt/openjdk@25/bin/java",
 				"/Users/someone/agent/server/target/agent-server.jar",
@@ -101,7 +105,7 @@ class SupervisorDescriptorIsValidTest {
 		// The same defect as the plist's, in a different notation: % introduces a specifier in a
 		// unit file, so an unescaped one is silently rewritten into something else rather than
 		// rejected. Doubling it is the documented escape.
-		SupervisorDescriptor.Definition percent = new SupervisorDescriptor.Definition(
+		SupervisorDescriptorService.Definition percent = new SupervisorDescriptorService.Definition(
 				"capital.scalable.agent", "/usr/bin/java", "/srv/100%25/agent.jar",
 				"/srv/100%25", List.of("/usr/bin"));
 

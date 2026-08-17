@@ -42,8 +42,9 @@ The finance API needs a ticker symbol, and identifies instruments differently th
 Scalable does — in fact `sc broker holdings`/`watchlist` don't return a ticker
 field at all, so **every** instrument the bot checks needs a symbol mapping. The
 mappings live in the `instruments` MongoDB collection (seeded by migration 002
-from `db/instruments.json`, edited per name through the `set_instrument_override`
-tool), and since 14.08.2026 they largely maintain themselves: when a snapshot
+from its own inline list — a migration's data is frozen — and edited per name
+through the `set_instrument_override` tool), and since 14.08.2026 they largely
+maintain themselves: when a snapshot
 first sees an ISIN the table does not cover, discovery asks Finnhub's ISIN search
 for the symbol — an exact identity lookup, never a name guess — and stores the
 row already mapped. A startup backfill does the same once for names recorded
@@ -97,7 +98,7 @@ for held instruments only and sends nothing.
 ## Horizon: today vs. tomorrow
 
 Which calendar day a run evaluates is decided by the clock, not by which of the
-configured `times` fired it: a run at or after `earnings.tomorrow_from` evaluates
+configured `times` fired it: a run at or after `agent.earnings.tomorrow-from` evaluates
 **tomorrow's** earnings calendar; a run before it evaluates **today's**. Keeping
 the two independent means the boundary stays correct however the times are later
 edited.

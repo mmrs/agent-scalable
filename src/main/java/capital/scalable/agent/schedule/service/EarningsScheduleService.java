@@ -108,17 +108,17 @@ public class EarningsScheduleService {
 			}
 			// On the first tick only the current minute counts — a slot from before the process
 			// existed is not a miss, it is history.
-			boolean reachable = previous == null
+			boolean reachable = Objects.isNull(previous)
 					? time.withSecond(0).withNano(0).equals(minute)
 					: slot.isAfter(previous);
-			if (reachable && (due == null || slot.isAfter(due))) {
+			if (reachable && (Objects.isNull(due) || slot.isAfter(due))) {
 				due = slot;
 			}
 		}
 		if (Objects.isNull(due)) {
 			return false;
 		}
-		if (this.lastFired != null && this.lastFired.isEqual(due)) {
+		if (Objects.nonNull(this.lastFired) && this.lastFired.isEqual(due)) {
 			return false;
 		}
 		this.lastFired = due;

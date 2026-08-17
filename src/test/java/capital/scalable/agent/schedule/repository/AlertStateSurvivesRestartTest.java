@@ -1,20 +1,17 @@
 package capital.scalable.agent.schedule.repository;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
-import com.mongodb.client.MongoClient;
-import com.mongodb.client.MongoClients;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.MongoTestSupport;
 import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
-
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -29,37 +26,35 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("alert state survives a restart")
 class AlertStateSurvivesRestartTest {
 
-	private static final String URI = capital.scalable.agent.BaseIT.mongoConnectionString();
-
 	private static final String DATABASE = "agent_restart_survival_test";
 
-	private static MongoClient client;
-
-	@BeforeAll
-	static void connect() {
-		client = MongoClients.create(URI + "/?serverSelectionTimeoutMS=1500");
-		new MongoTemplate(client, DATABASE).getCollectionNames();
-	}
+	/** One handle per simulated process, all closed at the end. */
+	private static final List<MongoTestSupport.Handle> PROCESSES = new ArrayList<>();
 
 	@AfterAll
 	static void cleanUp() {
-		if (client != null) {
-			client.getDatabase(DATABASE).drop();
-			client.close();
-		}
+		PROCESSES.forEach(MongoTestSupport.Handle::close);
+		PROCESSES.clear();
 	}
 
-	/** A repository over its own template, as a fresh process would have. */
+	/** A repository over its own client and template, as a fresh process would have. */
 	private static AlertStateRepository freshProcess() {
-		return new MongoAlertStateRepository(new MongoRepositoryFactory(
-				new MongoTemplate(client, DATABASE))
-				.getRepository(AlertStateDocumentRepository.class));
+		MongoTestSupport.Handle handle = MongoTestSupport.connectTo(DATABASE);
+		PROCESSES.add(handle);
+		return new MongoAlertStateRepository(
+				handle.repository(AlertStateDocumentRepository.class));
+	}
+
+	private static void startFromEmpty() {
+		MongoTestSupport.Handle handle = MongoTestSupport.connectTo(DATABASE);
+		PROCESSES.add(handle);
+		handle.dropDatabase();
 	}
 
 	@Test
 	@DisplayName("what one process recorded, the next one reads")
 	void survivesAcrossProcesses() {
-		client.getDatabase(DATABASE).drop();
+		startFromEmpty();
 
 		AlertStateRepository first = freshProcess();
 		AlertState state = first.load();
@@ -79,7 +74,7 @@ class AlertStateSurvivesRestartTest {
 	@Test
 	@DisplayName("a restart does not resurrect a reading that was pruned")
 	void prunedStaysPruned() {
-		client.getDatabase(DATABASE).drop();
+		startFromEmpty();
 
 		AlertStateRepository first = freshProcess();
 		first.save(AlertState.of(Map.of(
@@ -96,7 +91,7 @@ class AlertStateSurvivesRestartTest {
 	@Test
 	@DisplayName("an empty state is stored as empty, not as absent")
 	void emptyIsDistinctFromUnwritten() {
-		client.getDatabase(DATABASE).drop();
+		startFromEmpty();
 
 		AlertStateRepository repository = freshProcess();
 		repository.save(AlertState.of(Map.of()));

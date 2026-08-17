@@ -24,8 +24,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>The tool takes a <em>kind</em> and never a path. That is the whole security argument: a chat
  * answer is written by a model reading untrusted text, and a path parameter would make "upload
- * this file to Telegram" reachable from anything that model could be talked into. These cases pin
- * the resolution to the archive.
+ * this file to Telegram" reachable from anything that model could be talked into.
+ *
+ * <p>These cases pin the resolution to the archive.
  */
 class SendReportToChatTest extends BaseIT {
 

@@ -39,12 +39,12 @@ public class RealertGateService {
 	 */
 	public Outcome apply(List<Verdict> verdicts, AlertState state, VerdictProperties thresholds,
 			Boolean seed) {
-		boolean seeding = (seed == null) ? state.isFresh() : seed;
+		boolean seeding = (Objects.isNull(seed)) ? state.isFresh() : seed;
 		List<Verdict> emitted = new ArrayList<>();
 
 		for (Verdict verdict : verdicts) {
 			// An unpriced holding has no reading to compare, and a muted one is never raised.
-			if (!verdict.actionable() || verdict.profitLossPercent() == null) {
+			if (!verdict.actionable() || Objects.isNull(verdict.profitLossPercent())) {
 				continue;
 			}
 			AlertKey key = AlertKey.of(verdict);

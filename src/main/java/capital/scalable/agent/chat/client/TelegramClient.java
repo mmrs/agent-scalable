@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import org.springframework.util.StringUtils;
 
@@ -56,6 +57,15 @@ public class TelegramClient {
 
 	private final HttpClient http;
 
+	/**
+	 * Client-side slack over the server-side long poll, so the wait itself never reads as a failure.
+	 * Protocol margin rather than a tunable: it tracks {@code getUpdates}, not a user preference.
+	 */
+	private static final Duration POLL_MARGIN = Duration.ofSeconds(15);
+
+	/** The same slack on the connect, which is established before the poll begins. */
+	private static final Duration CONNECT_MARGIN = Duration.ofSeconds(10);
+
 	private final Duration longPoll;
 
 	private final Duration reply;
@@ -67,7 +77,7 @@ public class TelegramClient {
 	private Consumer<String> usage = name -> { };
 
 	public TelegramClient(String token, Duration longPoll) {
-		this(token, longPoll, longPoll.plusSeconds(15), BASE);
+		this(token, longPoll, longPoll.plus(POLL_MARGIN), BASE);
 	}
 
 	public TelegramClient(String token, Duration longPoll, Duration reply) {
@@ -80,7 +90,7 @@ public class TelegramClient {
 	}
 
 	TelegramClient(String token, Duration longPoll, String base) {
-		this(token, longPoll, longPoll.plusSeconds(15), base);
+		this(token, longPoll, longPoll.plus(POLL_MARGIN), base);
 	}
 
 	/** No retries unless asked for: a caller that has not chosen a policy gets the old behaviour. */
@@ -91,14 +101,14 @@ public class TelegramClient {
 	TelegramClient(String token, Duration longPoll, Duration reply, String base, int sendRetries,
 			Duration retryBackoff) {
 		this.base = base;
-		this.token = token == null ? "" : token.strip();
+		this.token = Objects.isNull(token) ? "" : token.strip();
 		this.longPoll = longPoll;
 		this.reply = reply;
 		this.sendRetries = Math.max(0, sendRetries);
-		this.retryBackoff = retryBackoff == null ? Duration.ZERO : retryBackoff;
+		this.retryBackoff = Objects.isNull(retryBackoff) ? Duration.ZERO : retryBackoff;
 		this.http = HttpClient.newBuilder()
 				// Outlive the server-side long poll, or every wait reads as a failure.
-				.connectTimeout(longPoll.plusSeconds(10))
+				.connectTimeout(longPoll.plus(CONNECT_MARGIN))
 				.build();
 	}
 
@@ -118,7 +128,7 @@ public class TelegramClient {
 	 */
 	Duration timeoutFor(String method) {
 		if ("getUpdates".equals(method)) {
-			return this.longPoll.plusSeconds(15);
+			return this.longPoll.plus(POLL_MARGIN);
 		}
 		return "sendDocument".equals(method) ? UPLOAD_TIMEOUT : this.reply;
 	}
@@ -159,7 +169,7 @@ public class TelegramClient {
 				: chunk(text, MAX_MESSAGE_LENGTH);
 		List<Long> ids = new ArrayList<>();
 		for (int index = 0; index < parts.size(); index++) {
-			tools.jackson.databind.node.ObjectNode body = MAPPER.createObjectNode()
+			ObjectNode body = MAPPER.createObjectNode()
 					.put("chat_id", chatId)
 					.put("text", parts.get(index))
 					.put("disable_web_page_preview", true);
@@ -168,8 +178,8 @@ public class TelegramClient {
 			}
 			try {
 				JsonNode result = call("sendMessage", body.toString());
-				JsonNode id = result == null ? null : result.get("message_id");
-				if (id != null && id.isIntegralNumber()) {
+				JsonNode id = Objects.isNull(result) ? null : result.get("message_id");
+				if (Objects.nonNull(id) && id.isIntegralNumber()) {
 					ids.add(id.asLong());
 				}
 			}
@@ -202,7 +212,7 @@ public class TelegramClient {
 	 * figure into two that both look plausible.
 	 */
 	static List<String> chunk(String text, int limit) {
-		String remaining = text == null ? "" : text;
+		String remaining = Objects.isNull(text) ? "" : text;
 		if (remaining.length() <= limit) {
 			return List.of(remaining);
 		}
@@ -238,7 +248,7 @@ public class TelegramClient {
 	 * formatting glitch — the message is rejected outright and the user never receives the second half.
 	 */
 	static List<String> chunkHtml(String text, int limit) {
-		String remaining = text == null ? "" : text;
+		String remaining = Objects.isNull(text) ? "" : text;
 		if (remaining.length() <= limit) {
 			return List.of(remaining);
 		}
@@ -339,7 +349,7 @@ public class TelegramClient {
 	 * @param offset the first update to receive; everything below it is acknowledged
 	 */
 	public List<Update> getUpdates(long offset) {
-		tools.jackson.databind.node.ObjectNode request = MAPPER.createObjectNode()
+		ObjectNode request = MAPPER.createObjectNode()
 				.put("offset", offset)
 				.put("timeout", this.longPoll.toSeconds());
 		// Only messages. Edits, joins and reactions are updates too, and each one that arrives
@@ -349,7 +359,7 @@ public class TelegramClient {
 		JsonNode result = call("getUpdates", request.toString());
 
 		List<Update> updates = new ArrayList<>();
-		if (result != null && result.isArray()) {
+		if (Objects.nonNull(result) && result.isArray()) {
 			for (JsonNode node : result) {
 				JsonNode message = node.get("message");
 				if (Objects.isNull(message)) {
@@ -358,7 +368,7 @@ public class TelegramClient {
 				JsonNode chat = message.get("chat");
 				updates.add(new Update(
 						node.get("update_id").asLong(),
-						chat == null ? null : text(chat.get("id")),
+						Objects.isNull(chat) ? null : text(chat.get("id")),
 						text(message.get("text"))));
 			}
 		}
@@ -508,7 +518,7 @@ public class TelegramClient {
 	}
 
 	private static String text(JsonNode node) {
-		return (node == null || node.isNull()) ? null : node.asText();
+		return (Objects.isNull(node) || node.isNull()) ? null : node.asText();
 	}
 
 	/** A Telegram call that failed. Messages never carry the token. */
@@ -563,7 +573,7 @@ public class TelegramClient {
 		 */
 		public boolean isTransient() {
 			if (this.errorCode == 0) {
-				return getCause() instanceof java.io.IOException;
+				return getCause() instanceof IOException;
 			}
 			return this.errorCode == 429 || (this.errorCode >= 500 && this.errorCode < 600);
 		}

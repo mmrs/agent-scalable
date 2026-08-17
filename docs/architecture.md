@@ -31,7 +31,7 @@ fixture run is separated by writing to a `-fixtures` database of its own, applie
 every launch by `config/FixtureDatabaseEnvironmentPostProcessor` so the safety rule
 cannot drift between domains. The root-level
 `migration` package follows one strategy: `@EnableMongock`, a
-`ConnectionDriver` from `MongockConfig`, an explicit client from `MongoConfig`, and
+`ConnectionDriver` from `MongockConfiguration`, an explicit client from `MongoConfiguration`, and
 `M00N` change units extending `AbstractCreateIndex<T>`, which applies the indexes an
 entity declares. There is no `dto` layer: records serve the purpose, and inventing
 wrappers for them would be ceremony.
@@ -143,9 +143,14 @@ oldest still-open lots. There is no lot file to drift from reality. Sales with n
 purchase are reported as unmatched and never given an invented basis — a total that quietly
 excluded them would read as complete.
 
+The transactions themselves are cached (`trade_history`, kept warm by a scheduled sync),
+but each row is stored as the broker reported it — status and cancellation included — and
+reduced to a ledger trade on read. What is never stored is a conclusion: the pairing is
+recomputed every time, so a cached row is re-judged rather than trusted.
+
 ### One seam per platform difference
 
-`Platform` and `SupervisorDescriptor` are where "what operating system is this" lives. A
+`Platform` and `SupervisorDescriptorService` are where "what operating system is this" lives. A
 launchd agent and a systemd unit come out of one class, with
 each one's escaping applied — XML entities for the plist, doubled `%` for systemd, because a
 directory named `R&D` is legal on a filesystem and fatal in an unescaped plist.
@@ -158,7 +163,7 @@ directory named `R&D` is legal on a filesystem and fatal in an unescaped plist.
 sc CLI ──▶ ScClient ──▶ NormaliserService ──▶ Holding / WatchItem
                 (guard)                     │
                                             ▼
-                                      VerdictEngine ──▶ Verdict
+                                      VerdictEngineService ──▶ Verdict
                                             │
                     ┌───────────────────────┼───────────────────────┐
                     ▼                       ▼                       ▼
@@ -166,7 +171,7 @@ sc CLI ──▶ ScClient ──▶ NormaliserService ──▶ Holding / WatchI
                     │                  (rendered)            (state, persisted
                     ▼                                         before delivery)
           AlertDeliveryService                                        │
-              ├── DesktopNotifier  full detail, stays local           ▼
+              ├── DesktopNotifierService  full detail, stays local    ▼
               └── TelegramClient   redacted, crosses a relay    alert_journal
 ```
 

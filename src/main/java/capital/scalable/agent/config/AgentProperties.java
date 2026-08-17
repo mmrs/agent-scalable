@@ -8,6 +8,7 @@ import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.util.StringUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -129,12 +130,12 @@ public record AgentProperties(
 
 		/** Thresholds with any per-instrument override applied. */
 		public VerdictProperties applyTo(VerdictProperties base) {
-			if (this.verdictSellProfitPct == null && this.verdictBuyDipPct == null) {
+			if (Objects.isNull(this.verdictSellProfitPct) && Objects.isNull(this.verdictBuyDipPct)) {
 				return base;
 			}
 			return new VerdictProperties(
-					this.verdictSellProfitPct == null ? base.sellProfitPct() : this.verdictSellProfitPct,
-					this.verdictBuyDipPct == null ? base.buyDipPct() : this.verdictBuyDipPct,
+					Objects.isNull(this.verdictSellProfitPct) ? base.sellProfitPct() : this.verdictSellProfitPct,
+					Objects.isNull(this.verdictBuyDipPct) ? base.buyDipPct() : this.verdictBuyDipPct,
 					base.minAbsGain(), base.sellRealertUpPct(), base.sellRealertDownPct(),
 					base.buyRealertUpPct(), base.buyRealertDownPct());
 		}

@@ -1,9 +1,9 @@
 package capital.scalable.agent.market.client;
 
-import java.net.URI;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -57,7 +58,7 @@ public class LogoCache {
 
 	/** The cached logo for an instrument, fetching it once if absent. */
 	public Optional<byte[]> logoFor(String isin) {
-		if (isin == null || !isPlausibleIsin(isin)) {
+		if (Objects.isNull(isin) || !isPlausibleIsin(isin)) {
 			// The ISIN goes into a URL path; anything unexpected is refused rather than encoded.
 			return Optional.empty();
 		}
@@ -99,7 +100,7 @@ public class LogoCache {
 		}
 
 		boolean found() {
-			return this.bytes != null;
+			return Objects.nonNull(this.bytes);
 		}
 
 		static final Attempt ABSENT = new Attempt(null, true);

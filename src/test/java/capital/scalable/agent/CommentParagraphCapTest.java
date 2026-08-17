@@ -11,6 +11,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.util.StringUtils;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -51,11 +53,11 @@ class CommentParagraphCapTest {
 			else if (stripped.startsWith("//")) {
 				body = stripped.substring(2).strip();
 			}
-			if (body == null || body.isEmpty() || body.startsWith("@")) {
+			if (!StringUtils.hasLength(body) || body.startsWith("@")) {
 				flush(offences, file, start, paragraph);
 				paragraph.clear();
 			}
-			if (body != null && !body.isEmpty()) {
+			if (StringUtils.hasLength(body)) {
 				if (paragraph.isEmpty()) {
 					start = i + 1;
 				}
@@ -79,23 +81,47 @@ class CommentParagraphCapTest {
 		offences.add(new Offence(file, start, lines.size(), lines.get(0)));
 	}
 
-	@Test
-	@DisplayName("no production comment paragraph exceeds three lines")
-	void productionParagraphsAreCapped() throws IOException {
-		List<Offence> offences = new ArrayList<>();
+	private static int scanTree(String root, List<Offence> offences) throws IOException {
 		int scanned = 0;
-		try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
+		try (Stream<Path> files = Files.walk(Path.of(root))) {
 			for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
 				offences.addAll(scan(file.toString(), Files.readAllLines(file)));
 				scanned++;
 			}
 		}
+		return scanned;
+	}
+
+	@Test
+	@DisplayName("no production comment paragraph exceeds three lines")
+	void productionParagraphsAreCapped() throws IOException {
+		List<Offence> offences = new ArrayList<>();
+		int scanned = scanTree("src/main/java", offences);
 
 		assertThat(scanned).as("no production sources scanned — did the tree move?")
 				.isGreaterThan(100);
 		assertThat(offences)
 				.as("§6: a paragraph over three lines is split or shortened, never left. A class "
 						+ "with two reasons gets two paragraphs — a blank comment line is the split.")
+				.isEmpty();
+	}
+
+	/**
+	 * §6 is a rule about comments, not about production comments.
+	 *
+	 * <p>This tree went unscanned until 17.08.2026 and had accumulated 112 over-cap paragraphs
+	 * while main had none — the cap held exactly where it was enforced and nowhere else.
+	 */
+	@Test
+	@DisplayName("no test comment paragraph exceeds three lines either")
+	void testParagraphsAreCapped() throws IOException {
+		List<Offence> offences = new ArrayList<>();
+		int scanned = scanTree("src/test/java", offences);
+
+		assertThat(scanned).as("no test sources scanned — did the tree move?")
+				.isGreaterThan(100);
+		assertThat(offences)
+				.as("§6 applies here too: split the paragraph or shorten it, never leave it.")
 				.isEmpty();
 	}
 

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.engine.service.RealizedLedger;
+import capital.scalable.agent.engine.service.RealizedLedgerService;
 import capital.scalable.agent.reports.model.PnlReport;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,16 +23,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class PnlPeriodsTest {
 
-	private static RealizedLedger.Sale sale(String when, String isin, String name,
+	private static RealizedLedgerService.Sale sale(String when, String isin, String name,
 			String proceeds, String cost) {
-		return new RealizedLedger.Sale(LocalDate.parse(when), isin, name, new BigDecimal("1"),
+		return new RealizedLedgerService.Sale(LocalDate.parse(when), isin, name, new BigDecimal("1"),
 				new BigDecimal(proceeds), new BigDecimal(cost));
 	}
 
-	private static PnlReport reportOf(RealizedLedger.Sale... sales) {
+	private static PnlReport reportOf(RealizedLedgerService.Sale... sales) {
 		return PnlReport.from(LocalDate.of(2026, 8, 9), LocalTime.of(7, 30),
 				SessionMode.READ_ONLY, "MONITOR",
-				new RealizedLedger.Report(List.of(sales), List.of(), "EUR"), 0);
+				new RealizedLedgerService.Report(List.of(sales), List.of(), "EUR"), 0);
 	}
 
 	@Test

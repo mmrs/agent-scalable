@@ -14,6 +14,7 @@ import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
 import capital.scalable.agent.schedule.entity.AlertStateEntity;
 
+import org.springframework.stereotype.Repository;
 import org.springframework.util.CollectionUtils;
 
 /**
@@ -23,6 +24,7 @@ import org.springframework.util.CollectionUtils;
  * wholesale, which is the set-not-log semantics this state needs, and the entity's {@link Decimal128}
  * field keeps the load strict — a wrong-typed value fails it, and the journal refuses the cycle.
  */
+@Repository
 public class MongoAlertStateRepository implements AlertStateRepository {
 
 	private final AlertStateDocumentRepository documents;

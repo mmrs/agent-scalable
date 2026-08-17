@@ -3,6 +3,7 @@ package capital.scalable.agent.engine.service;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Function;
 
 import capital.scalable.agent.engine.model.AlertKey;
@@ -59,18 +60,18 @@ public class WatchBandService {
 	 */
 	public Outcome evaluate(List<WatchItem> watchlist, AlertState state,
 			Function<String, Band> bandFor, Boolean seed) {
-		boolean seeding = (seed == null) ? state.isFresh() : seed;
+		boolean seeding = (Objects.isNull(seed)) ? state.isFresh() : seed;
 		List<Move> moves = new ArrayList<>();
 
 		for (WatchItem item : watchlist) {
 			Band band = bandFor.apply(item.isin());
-			if (band == null || item.staleQuote() || !positive(item.price())) {
+			if (Objects.isNull(band) || item.staleQuote() || !positive(item.price())) {
 				continue;
 			}
 			// Distinct from any verdict's key, so a held-and-watched name keeps separate memories.
 			AlertKey key = AlertKey.watchAnchor(item.isin());
 			BigDecimal anchor = state.last(key).orElse(null);
-			if (anchor == null || !positive(anchor)) {
+			if (Objects.isNull(anchor) || !positive(anchor)) {
 				state.record(key, item.price());   // first sighting — silent
 				continue;
 			}
@@ -96,6 +97,6 @@ public class WatchBandService {
 	}
 
 	private static boolean positive(BigDecimal value) {
-		return value != null && value.compareTo(BigDecimal.ZERO) > 0;
+		return Objects.nonNull(value) && value.compareTo(BigDecimal.ZERO) > 0;
 	}
 }

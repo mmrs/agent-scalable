@@ -23,9 +23,9 @@ import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
-import capital.scalable.agent.engine.service.RealizedLedger;
+import capital.scalable.agent.engine.service.RealizedLedgerService;
 import capital.scalable.agent.market.client.LogoCache;
-import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.reports.model.ReportFindings;
 import capital.scalable.agent.reports.model.MarketReport;
 import capital.scalable.agent.reports.model.PnlReport;
@@ -44,6 +44,10 @@ import org.springframework.util.StringUtils;
  * <p>The caller supplies research and nothing else. Every figure comes from the engine, and the
  * template is neither supplied nor reachable — so a report cannot contain a number the caller
  * chose, and cannot be restyled into something that looks official but is not (design D9).
+ *
+ * <p>Hand-wired in {@code ScheduleConfiguration} rather than annotated (§7): the logo cache and
+ * alert delivery are optional beans resolved through {@code ObjectProvider}, and the clock arrives
+ * already zoned, since every use of it here stamps a civil date on a rendered report.
  */
 public class ReportTools {
 
@@ -59,7 +63,7 @@ public class ReportTools {
 
 	private final TradeNormaliserService trades;
 
-	private final RealizedLedger ledger;
+	private final RealizedLedgerService ledger;
 
 	private final LogoCache logos;
 
@@ -67,7 +71,7 @@ public class ReportTools {
 	private final AlertDeliveryService delivery;
 
 	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
-			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedger ledger) {
+			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedgerService ledger) {
 		this(portfolio, renderer, archive, clock, client, trades, ledger, null);
 	}
 
@@ -77,13 +81,13 @@ public class ReportTools {
 	 *     offline means none happen
 	 */
 	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
-			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedger ledger,
+			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedgerService ledger,
 			LogoCache logos) {
 		this(portfolio, renderer, archive, clock, client, trades, ledger, logos, null);
 	}
 
 	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
-			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedger ledger,
+			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedgerService ledger,
 			LogoCache logos,
 			AlertDeliveryService delivery) {
 		this.portfolio = portfolio;
@@ -115,7 +119,7 @@ public class ReportTools {
 		ReportArchiveService.Kind chosen;
 		try {
 			chosen = ReportArchiveService.Kind.valueOf(
-					(kind == null ? "" : kind.strip()).toUpperCase(Locale.ROOT));
+					(Objects.isNull(kind) ? "" : kind.strip()).toUpperCase(Locale.ROOT));
 		}
 		catch (IllegalArgumentException ex) {
 			return new SentReport(kind, null, 0, 0,
@@ -173,9 +177,9 @@ public class ReportTools {
 			List<Holding> holdings) {
 		List<Holding> out = new ArrayList<>();
 		for (var held : holdings) {
-			BigDecimal close = held.previousClose() == null ? quoteClose(held.isin(),
+			BigDecimal close = Objects.isNull(held.previousClose()) ? quoteClose(held.isin(),
 					held.price()) : held.previousClose();
-			out.add(close == null ? held : new Holding(
+			out.add(Objects.isNull(close) ? held : new Holding(
 					held.isin(), held.name(), held.ticker(), held.quantity(), held.price(),
 					held.averageCost(), held.currency(), close, held.reportedValue()));
 		}
@@ -206,7 +210,7 @@ public class ReportTools {
 		for (var item : watchlist) {
 			// One unquotable name must not cost the whole table.
 			BigDecimal close = quoteClose(item.isin(), item.price());
-			out.add(close == null ? item : new WatchItem(
+			out.add(Objects.isNull(close) ? item : new WatchItem(
 					item.isin(), item.name(), item.ticker(), item.price(), item.currency(),
 					item.staleQuote(), close));
 		}
@@ -223,7 +227,7 @@ public class ReportTools {
 	private Map<String, String> logosFor(
 			List<Verdict> holdings,
 			List<WatchItem> watchlist) {
-		if (this.logos == null || this.client.isOffline()) {
+		if (Objects.isNull(this.logos) || this.client.isOffline()) {
 			return Map.of();
 		}
 		Map<String, String> out = new HashMap<>();
@@ -244,7 +248,7 @@ public class ReportTools {
 	 * left without a logo.
 	 */
 	private Map<String, String> logosFor(PnlReport pnl) {
-		if (this.logos == null || this.client.isOffline()) {
+		if (Objects.isNull(this.logos) || this.client.isOffline()) {
 			return Map.of();
 		}
 		Map<String, String> out = new HashMap<>();
@@ -272,13 +276,13 @@ public class ReportTools {
 					+ "amounts. Sales with no matching purchase are reported separately and "
 					+ "excluded from the total, never given an invented cost basis.")
 	public BuiltPnl buildPnlReport() {
-		// Measured across both the snapshot and the history walk. The trade history is paged, so
-		// this report's cost is not a constant — it grows with the account — and the dateline is
-		// where that is visible.
+		// Reads only: a scheduled sync, not this report, is what talks to the broker for trade
+		// history now — see TradeNormaliserService#cached. The snapshot is still live; positions
+		// and prices are not what the sync keeps warm.
 		long before = this.client.invocationCount();
 		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
-		RealizedLedger.Report report = this.ledger.compute(
-				this.trades.fetch(this.client), snapshot.currency());
+		RealizedLedgerService.Report report = this.ledger.compute(
+				this.trades.cached(this.client), snapshot.currency());
 		long spent = this.client.invocationCount() - before;
 
 		LocalDate today = LocalDate.now(this.clock);
@@ -451,10 +455,10 @@ public class ReportTools {
 		}
 		Map<String, ReportFindings.InstrumentFindings> byIsin = new LinkedHashMap<>();
 		for (Research entry : research) {
-			if (entry == null || entry.isin() == null) {
+			if (Objects.isNull(entry) || Objects.isNull(entry.isin())) {
 				continue;
 			}
-			List<ReportFindings.NewsItem> news = entry.news() == null ? List.of()
+			List<ReportFindings.NewsItem> news = Objects.isNull(entry.news()) ? List.of()
 					: entry.news().stream()
 							.map(item -> new ReportFindings.NewsItem(item.headline(), item.source(),
 									item.url()))

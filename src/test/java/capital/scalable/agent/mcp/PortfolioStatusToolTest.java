@@ -16,9 +16,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Written after the same gap was closed on the Python side: the rendered coverage warning was
  * pinned by a golden file and the machine-readable field by nothing, so a consumer could have gone
- * on reporting stale prices with no field to tell it otherwise. Here neither half was pinned —
- * {@code PortfolioTools} was never constructed in a test, only enumerated by the safety and
- * feature-surface scans, which check that it exists rather than what it answers.
+ * on reporting stale prices with no field to tell it otherwise.
+ *
+ * <p>Here neither half was pinned — {@code PortfolioTools} was never constructed in a test, only
+ * enumerated by the safety and feature-surface scans, which check that it exists rather than what
+ * it answers.
  *
  * <p>Guarding the human-readable half and not the machine-readable one is the easy asymmetry. For an
  * MCP server there is no human-readable half: every consumer is a program reading these fields.
@@ -46,9 +48,11 @@ class PortfolioStatusToolTest extends BaseIT {
 	@DisplayName("the watched instruments come back alongside the held ones")
 	void statusCarriesTheWatchlist() {
 		// Two staged skills take the instrument set to research from here, and one of them is
-		// explicitly told to use `watchlist`. Returning the field but never filling it would let
-		// them research only holdings and answer as though that were everything — the fixtures
-		// carry watched names precisely so this cannot pass on an empty account.
+		// explicitly told to use `watchlist`.
+		//
+		// Returning the field but never filling it would let them research only holdings and
+		// answer as though that were everything — the fixtures carry watched names precisely so
+		// this cannot pass on an empty account.
 		PortfolioTools.PortfolioStatus status = this.tools.getPortfolioStatus();
 
 		assertThat(status.watchlist()).isNotEmpty();
@@ -66,9 +70,11 @@ class PortfolioStatusToolTest extends BaseIT {
 	@DisplayName("a name the broker gives no ticker for still carries a symbol to research it by")
 	void everyInstrumentCarriesAResearchSymbol() {
 		// The broker returns no ticker for most of this account, while the configuration carries a
-		// symbol for 78 instruments precisely so lookups work. Without surfacing it, a skill told
-		// to "use the ticker" searches on a company name instead — "Palantir Technologies" rather
-		// than PLTR — which is a worse answer that looks like a normal one.
+		// symbol for 78 instruments precisely so lookups work.
+		//
+		// Without surfacing it, a skill told to "use the ticker" searches on a company name
+		// instead — "Palantir Technologies" rather than PLTR — which is a worse answer that looks
+		// like a normal one.
 		PortfolioTools.PortfolioStatus status = this.tools.getPortfolioStatus();
 
 		assertThat(status.verdicts())

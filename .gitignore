@@ -60,3 +60,4 @@ target/
 # so a secrets file there would ship the Atlas password inside the build artifact.
 secret/*.yaml
 !secret/*.yaml.example
+notes/

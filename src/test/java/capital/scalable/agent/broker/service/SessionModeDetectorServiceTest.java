@@ -16,6 +16,7 @@ import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * The badge produced here appears on every artifact the agent writes, so a wrong one is a claim
@@ -134,8 +135,7 @@ class SessionModeDetectorServiceTest {
 			// `whoami` missing from the allow-list is a configuration mistake, not a session
 			// state. Swallowing it into UNKNOWN would leave a permanently amber badge whose real
 			// cause is a typo — so it is allowed to escape.
-			org.assertj.core.api.Assertions
-					.assertThatExceptionOfType(CommandGuard.ForbiddenCommandException.class)
+			assertThatExceptionOfType(CommandGuard.ForbiddenCommandException.class)
 					.isThrownBy(() -> SessionModeDetectorServiceTest.this.detector
 							.detect(offlineWithout("broker holdings")));
 		}

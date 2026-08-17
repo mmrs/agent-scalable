@@ -6,16 +6,16 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.MongoBackedIT;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * When a database is configured, it must actually be used.
+ * The Mongo adapters are the only repository implementations in the context.
  *
- * <p>{@code @ConditionalOnMissingBean} resolves against whatever has been defined so far, so
- * configuration order decides the winner. If the in-memory fallback wins while MongoDB is
- * available, alert state is lost on every restart — and a fresh state re-announces every open
- * position. That failure looks like the agent working enthusiastically rather than like a bug.
+ * <p>The in-memory fallback is retired, so anything else wired here would be a regression:
+ * alert state lost on every restart, and a fresh state re-announcing every open position.
+ * That failure looks like the agent working enthusiastically rather than like a bug.
  */
 class MongoRepositoriesWinTest extends MongoBackedIT {
 
@@ -26,17 +26,17 @@ class MongoRepositoriesWinTest extends MongoBackedIT {
 	private CycleStateRepository cycleState;
 
 	@Test
-	@DisplayName("the persistent repository wins over the in-memory fallback")
+	@DisplayName("the wired repositories are the Mongo adapters")
 	void persistentWins() {
 		assertThat(this.alertState)
-				.as("in-memory won while a database was configured; state would be lost on restart")
+				.as("a non-Mongo repository was wired; state would be lost on restart")
 				.isInstanceOf(MongoAlertStateRepository.class);
 		assertThat(this.cycleState).isInstanceOf(MongoCycleStateRepository.class);
 	}
 
 	@Test
 	@DisplayName("exactly one implementation of each is present")
-	void exactlyOneEach(@Autowired org.springframework.context.ApplicationContext context) {
+	void exactlyOneEach(@Autowired ApplicationContext context) {
 		assertThat(context.getBeansOfType(AlertStateRepository.class)).hasSize(1);
 		assertThat(context.getBeansOfType(CycleStateRepository.class)).hasSize(1);
 	}

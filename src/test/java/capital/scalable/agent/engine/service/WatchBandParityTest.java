@@ -22,9 +22,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The watch band speaks in both systems on the same moves.
  *
  * <p>The two thresholds differ on purpose — 5% up, 3% down in the shipped config, the lower one
- * tightened deliberately. Baselines carried the watchlist as data and never exercised the band, so
- * a port that transposed the pair would have reproduced every frozen case exactly: only a move
- * between three and five percent tells them apart, and no case sat there.
+ * tightened deliberately.
+ *
+ * <p>Baselines carried the watchlist as data and never exercised the band, so a port that
+ * transposed the pair would have reproduced every frozen case exactly: only a move between three
+ * and five percent tells them apart, and no case sat there.
  *
  * <p>Hence {@code down-four-percent} and {@code up-four-percent}: identical magnitude, opposite
  * outcomes. A symmetric test suite cannot distinguish a correct implementation from a swapped one.

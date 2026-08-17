@@ -25,8 +25,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *
  * <p>Every other test builds {@link ScClient#offline}, so {@code execute} — the method that starts a
  * process, reads its output and decides whether the envelope is data or a failure — had never run.
- * An entirely green suite therefore said nothing about whether the client works against a real CLI,
- * which is the only mode it runs in on the machine this monitors.
+ *
+ * <p>An entirely green suite therefore said nothing about whether the client works against a real
+ * CLI, which is the only mode it runs in on the machine this monitors.
  *
  * <p>The executable is a constructor parameter, so a script written to a temp directory exercises
  * the whole path with nothing at stake. The command guard is the real one: a refusal still happens

@@ -18,7 +18,8 @@ import tools.jackson.databind.ObjectMapper;
 
 import capital.scalable.agent.chat.exception.BackendException;
 import capital.scalable.agent.config.ChatProperties;
-import capital.scalable.agent.usage.UsageRecorder;
+import capital.scalable.agent.usage.model.UsageKind;
+import capital.scalable.agent.usage.service.UsageRecorderService;
 
 /**
  * Answers by running Claude Code headless, in this repository.
@@ -56,9 +57,9 @@ public class ClaudeBackendService implements AnswerBackendService {
 			market brief (via the 'market-report' skill), 'portfolio' for the holdings brief (via \
 			'portfolio-report'), and 'pnl' for realized profit and loss (via 'build_pnl_report'). \
 			Check 'list_reports' FIRST. If one of that kind already exists for today, send it with \
-			'send_report' and do not rebuild: a rebuild costs minutes and, for pnl, pages the entire \
-			trade history — the most expensive thing here. Rebuild only when none exists for today, \
-			or when the question asks for a fresh, updated or regenerated one. \
+			'send_report' and do not rebuild: the market and portfolio briefs cost minutes of \
+			research to rebuild. Rebuild only when none exists for today, or when the question asks \
+			for a fresh, updated or regenerated one. \
 			The file is the answer: never paste a report's contents into the reply, and never \
 			offer a text summary in place of the file. Reply with one short line saying it has \
 			been sent, and whether it was today's existing file or a fresh build. Say plainly if a \
@@ -111,7 +112,7 @@ public class ClaudeBackendService implements AnswerBackendService {
 
 	private final Path workingDirectory;
 
-	private final UsageRecorder usage;
+	private final UsageRecorderService usage;
 
 	/** The prompt prepended to the question, with the redaction clause when it applies. */
 	String systemPrompt() {
@@ -193,7 +194,7 @@ public class ClaudeBackendService implements AnswerBackendService {
 			}
 			// The figures travel with the count. Recorded separately they would drift apart, and
 			// the audit log already had them while the day's tally reported calls alone.
-			this.usage.record(UsageRecorder.Kind.API, this.properties.model(), "chat",
+			this.usage.record(UsageKind.API, this.properties.model(), "chat",
 					figuresOf(parsed.usage()));
 			return new Answer(
 					parsed.text().isEmpty() ? "(the model returned nothing)" : parsed.text(),
@@ -246,7 +247,7 @@ public class ClaudeBackendService implements AnswerBackendService {
 	 */
 	private static Map<String, Number> figuresOf(Usage usage) {
 		Map<String, Number> figures = new LinkedHashMap<>();
-		UsageRecorder.FIGURES.forEach(name -> {
+		UsageRecorderService.FIGURES.forEach(name -> {
 			if (usage.fields().get(name) instanceof Number number) {
 				figures.put(name, number);
 			}
@@ -271,11 +272,11 @@ public class ClaudeBackendService implements AnswerBackendService {
 		catch (RuntimeException ex) {
 			return new Parsed(stdout, Usage.NONE);
 		}
-		if (data == null || !data.isObject()) {
+		if (Objects.isNull(data) || !data.isObject()) {
 			return new Parsed(stdout, Usage.NONE);
 		}
 		JsonNode result = data.get("result");
-		if (result == null || !result.isString()) {
+		if (Objects.isNull(result) || !result.isString()) {
 			return new Parsed(stdout, Usage.NONE);
 		}
 		return new Parsed(result.asString().strip(), usageOf(data));
@@ -284,22 +285,22 @@ public class ClaudeBackendService implements AnswerBackendService {
 	private static Usage usageOf(JsonNode data) {
 		Map<String, Object> summary = new LinkedHashMap<>();
 		JsonNode usage = data.get("usage");
-		if (usage != null && usage.isObject()) {
-			copyInt(usage, "input_tokens", summary, UsageRecorder.TOKENS_IN);
-			copyInt(usage, "output_tokens", summary, UsageRecorder.TOKENS_OUT);
-			copyInt(usage, "cache_read_input_tokens", summary, UsageRecorder.CACHE_READ_TOKENS);
+		if (Objects.nonNull(usage) && usage.isObject()) {
+			copyInt(usage, "input_tokens", summary, UsageRecorderService.TOKENS_IN);
+			copyInt(usage, "output_tokens", summary, UsageRecorderService.TOKENS_OUT);
+			copyInt(usage, "cache_read_input_tokens", summary, UsageRecorderService.CACHE_READ_TOKENS);
 			copyInt(usage, "cache_creation_input_tokens", summary,
-					UsageRecorder.CACHE_WRITE_TOKENS);
+					UsageRecorderService.CACHE_WRITE_TOKENS);
 		}
 		JsonNode cost = data.get("total_cost_usd");
-		if (cost != null && cost.isNumber()) {
+		if (Objects.nonNull(cost) && cost.isNumber()) {
 			// Six places: the figure is fractions of a cent per answer, and rounding it to cents
 			// would report a day of real spend as zero.
-			summary.put(UsageRecorder.COST_USD,
+			summary.put(UsageRecorderService.COST_USD,
 					Math.round(cost.asDouble() * 1_000_000d) / 1_000_000d);
 		}
 		JsonNode turns = data.get("num_turns");
-		if (turns != null && turns.isIntegralNumber()) {
+		if (Objects.nonNull(turns) && turns.isIntegralNumber()) {
 			summary.put("modelTurns", turns.asInt());
 		}
 		return summary.isEmpty() ? Usage.NONE : new Usage(summary);
@@ -307,7 +308,7 @@ public class ClaudeBackendService implements AnswerBackendService {
 
 	private static void copyInt(JsonNode source, String from, Map<String, Object> into, String to) {
 		JsonNode value = source.get(from);
-		if (value != null && value.isIntegralNumber()) {
+		if (Objects.nonNull(value) && value.isIntegralNumber()) {
 			into.put(to, value.asLong());
 		}
 	}

@@ -16,12 +16,11 @@ import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.market.exception.MarketDataException;
-import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.schedule.model.EarningsHit;
 
-import org.springframework.util.StringUtils;
-
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 /**
  * One earnings-digest pass: which held and watched instruments report on the day being checked,
@@ -111,7 +110,7 @@ public class EarningsDigestService {
 			// A move below the configured floor is not worth a card. Absent is not below it:
 			// "we do not know how it moved" differs from "it barely moved", and only the second
 			// is noise.
-			if (change != null && change.abs().compareTo(threshold) < 0) {
+			if (Objects.nonNull(change) && change.abs().compareTo(threshold) < 0) {
 				continue;
 			}
 			// No dedup across passes. Each one re-fires on whatever is true right now, which is

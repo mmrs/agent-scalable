@@ -17,11 +17,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * No tracked configuration file carries a credential.
  *
  * <p>The rule exists as prose in three places — `application-prod.yaml`'s header, the
- * `agent.yaml` header, and the gitignore comment — and prose is how it erodes: the day someone
- * adds the Atlas URI to the tracked profile "for convenience", every clone and every built jar
- * carries the password, and git history keeps it after the revert. `secret/{dev,prod}.yaml` and the
- * environment are the two homes; this test is what makes the third one impossible to reach
- * quietly.
+ * `agent.yaml` header, and the gitignore comment — and prose erodes.
+ *
+ * <p>Add the Atlas URI to the tracked profile "for convenience" and every clone and every built
+ * jar carries the password, with git history keeping it after the revert.
+ *
+ * <p>`secret/{dev,prod}.yaml` and the environment are the two homes; this test is what makes the
+ * third one impossible to reach quietly.
  *
  * <p>Patterns are deliberately narrow — URL userinfo (`scheme://user:pass@`) and the Atlas
  * scheme — because a broad "looks random" heuristic would false-positive on ISINs and date

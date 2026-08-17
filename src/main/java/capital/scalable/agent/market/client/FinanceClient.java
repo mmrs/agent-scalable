@@ -1,8 +1,8 @@
 package capital.scalable.agent.market.client;
 
-import java.net.URI;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -104,12 +104,12 @@ public class FinanceClient {
 		}
 	}
 
-	/** Whether market data can be fetched at all. */
 	/** Attach a tally. Optional. */
 	public void recordUsageWith(Consumer<String> usage) {
 		this.usage = usage;
 	}
 
+	/** Whether market data can be fetched at all. */
 	public boolean isAvailable() {
 		return StringUtils.hasText(this.apiKey);
 	}
@@ -121,7 +121,7 @@ public class FinanceClient {
 
 		/** The day's move, or empty when either side of the subtraction is unknown. */
 		public Optional<BigDecimal> changePercent() {
-			if (this.price == null || this.previousClose == null
+			if (Objects.isNull(this.price) || Objects.isNull(this.previousClose)
 					|| this.previousClose.compareTo(BigDecimal.ZERO) == 0) {
 				return Optional.empty();
 			}
@@ -146,13 +146,13 @@ public class FinanceClient {
 	public Optional<Earnings> earnings(String symbol, LocalDate date) {
 		JsonNode body = get("/calendar/earnings?from=" + date + "&to=" + date
 				+ "&symbol=" + encode(symbol), "earnings");
-		JsonNode rows = body == null ? null : body.get("earningsCalendar");
-		if (rows == null || !rows.isArray() || rows.isEmpty()) {
+		JsonNode rows = Objects.isNull(body) ? null : body.get("earningsCalendar");
+		if (Objects.isNull(rows) || !rows.isArray() || rows.isEmpty()) {
 			return Optional.empty();
 		}
 		JsonNode row = rows.get(0);
 		BigDecimal actual = decimal(row, "epsActual");
-		return Optional.of(new Earnings(symbol, date, actual != null,
+		return Optional.of(new Earnings(symbol, date, Objects.nonNull(actual),
 				decimal(row, "epsEstimate"), actual));
 	}
 
@@ -233,8 +233,8 @@ public class FinanceClient {
 	}
 
 	private static BigDecimal decimal(JsonNode node, String field) {
-		JsonNode value = node == null ? null : node.get(field);
-		if (value == null || value.isNull() || !value.isNumber()) {
+		JsonNode value = Objects.isNull(node) ? null : node.get(field);
+		if (Objects.isNull(value) || value.isNull() || !value.isNumber()) {
 			return null;
 		}
 		BigDecimal decimal = new BigDecimal(value.asText());

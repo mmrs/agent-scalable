@@ -18,11 +18,12 @@ import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.broker.service.NormaliserService;
+import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.config.VerdictProperties;
-import capital.scalable.agent.engine.service.VerdictEngine;
+import capital.scalable.agent.engine.service.VerdictEngineService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -32,9 +33,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *
  * <p>`broker overview` and `broker cash-breakdown` supply a headline total and a cash balance, and
  * nothing in the verdict arithmetic depends on either. They were unguarded here, so one flaky
- * endpoint took down the whole snapshot and a cycle produced no verdicts at all because a cosmetic
- * number could not be fetched. The running agent wraps both and degrades, which is the behaviour
- * proven against a real account.
+ * endpoint took down the whole snapshot and a cycle produced no verdicts at all.
+ *
+ * <p>The running agent wraps both and degrades, which is the behaviour proven against a real
+ * account.
  *
  * <p>Holdings and the watchlist are deliberately not tolerated, and the last two cases pin that. A
  * snapshot missing those is not a degraded answer but a wrong one — an empty portfolio reported as
@@ -77,7 +79,7 @@ class DegradedSnapshotTest {
 						new BigDecimal("3")),
 				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, Duration.ofDays(365), false),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
-		return new PortfolioService(client, new NormaliserService(), new VerdictEngine(),
+		return new PortfolioService(client, new NormaliserService(), new VerdictEngineService(),
 				new SessionModeDetectorService(), properties,
 				InstrumentSettings.of(), "EUR");
 	}

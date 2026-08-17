@@ -7,7 +7,7 @@ import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 
 import capital.scalable.agent.chat.service.AlertDeliveryService;
-import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.schedule.service.MonitorCycleService;
 import capital.scalable.agent.schedule.service.MonitorScheduleService;
 
@@ -118,7 +118,7 @@ public class MonitorTools {
 		var result = this.delivery.deliverSample(chosen, previous,
 				"high".equalsIgnoreCase(extreme), "low".equalsIgnoreCase(extreme));
 		return new SampleAlert(chosen.isin(), chosen.name(), chosen.action().name(),
-				chosen.profitLossPercent() == null ? null
+				Objects.isNull(chosen.profitLossPercent()) ? null
 						: chosen.profitLossPercent().setScale(2, RoundingMode.HALF_UP)
 								.toPlainString() + "%",
 				result.sent(), result.failed(), "ok");

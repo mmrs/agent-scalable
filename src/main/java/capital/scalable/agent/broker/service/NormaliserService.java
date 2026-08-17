@@ -78,7 +78,7 @@ public class NormaliserService {
 			String name = text(record, NAME, isin);
 			BigDecimal quantity = decimal(record, QUANTITY);
 
-			if (quantity == null || quantity.compareTo(BigDecimal.ZERO) == 0) {
+			if (Objects.isNull(quantity) || quantity.compareTo(BigDecimal.ZERO) == 0) {
 				continue;   // a fully sold position lingers; there is nothing to say about it
 			}
 
@@ -86,7 +86,7 @@ public class NormaliserService {
 			if (Objects.isNull(price)) {
 				// A valuation without a unit price still yields one.
 				BigDecimal value = decimal(record, VALUE);
-				if (value != null && value.compareTo(BigDecimal.ZERO) != 0) {
+				if (Objects.nonNull(value) && value.compareTo(BigDecimal.ZERO) != 0) {
 					price = value.divide(quantity, Decimals.MATH);
 				}
 			}
@@ -113,11 +113,11 @@ public class NormaliserService {
 	 */
 	private static BigDecimal previousClose(JsonNode record, BigDecimal price) {
 		BigDecimal direct = decimal(record, PREVIOUS_CLOSE);
-		if (direct != null && direct.compareTo(BigDecimal.ZERO) > 0) {
+		if (Objects.nonNull(direct) && direct.compareTo(BigDecimal.ZERO) > 0) {
 			return direct;
 		}
 		BigDecimal percent = decimal(record, DAY_CHANGE_PERCENT);
-		if (percent == null || price == null
+		if (Objects.isNull(percent) || Objects.isNull(price)
 				|| percent.compareTo(new BigDecimal("-100")) <= 0) {
 			return null;
 		}
@@ -133,21 +133,21 @@ public class NormaliserService {
 	 * watch item and a holding compute their day change the same way, from the same field.
 	 */
 	public BigDecimal previousCloseFromQuote(JsonNode raw, BigDecimal price) {
-		if (raw == null || price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
+		if (Objects.isNull(raw) || Objects.isNull(price) || price.compareTo(BigDecimal.ZERO) <= 0) {
 			return null;
 		}
-		JsonNode result = raw.get("result") == null ? raw : raw.get("result");
+		JsonNode result = Objects.isNull(raw.get("result")) ? raw : raw.get("result");
 		JsonNode performances = result.get("quote_performances");
-		if (performances == null || !performances.isArray()) {
+		if (Objects.isNull(performances) || !performances.isArray()) {
 			return null;
 		}
 		for (JsonNode entry : performances) {
 			JsonNode timeframe = entry.get("timeframe");
-			if (timeframe == null || !"INTRADAY".equalsIgnoreCase(timeframe.asString(""))) {
+			if (Objects.isNull(timeframe) || !"INTRADAY".equalsIgnoreCase(timeframe.asString(""))) {
 				continue;
 			}
 			JsonNode performance = entry.get("performance");
-			if (performance == null || performance.isNull()) {
+			if (Objects.isNull(performance) || performance.isNull()) {
 				return null;
 			}
 			BigDecimal factor = BigDecimal.ONE
@@ -187,14 +187,14 @@ public class NormaliserService {
 		}
 		for (String container : ITEM_CONTAINERS) {
 			JsonNode node = raw.get(container);
-			if (node != null && node.isArray()) {
+			if (Objects.nonNull(node) && node.isArray()) {
 				return node;
 			}
-			if (node != null && node.isObject()) {
+			if (Objects.nonNull(node) && node.isObject()) {
 				// One level of nesting: {"result": {"items": [...]}}
 				for (String inner : ITEM_CONTAINERS) {
 					JsonNode nested = node.get(inner);
-					if (nested != null && nested.isArray()) {
+					if (Objects.nonNull(nested) && nested.isArray()) {
 						return nested;
 					}
 				}
@@ -215,7 +215,7 @@ public class NormaliserService {
 			}
 			node = node.get(segment);
 		}
-		return (node == null || node.isNull()) ? null : node;
+		return (Objects.isNull(node) || node.isNull()) ? null : node;
 	}
 
 	private static JsonNode first(JsonNode record, String[] paths) {
@@ -230,7 +230,7 @@ public class NormaliserService {
 
 	private static BigDecimal decimal(JsonNode record, String[] paths) {
 		JsonNode node = first(record, paths);
-		if (node == null || node.isObject() || node.isArray()) {
+		if (Objects.isNull(node) || node.isObject() || node.isArray()) {
 			return null;
 		}
 		try {
@@ -243,16 +243,16 @@ public class NormaliserService {
 
 	private static String text(JsonNode record, String[] paths, String fallback) {
 		String value = textOrNull(record, paths);
-		return value == null ? fallback : value;
+		return Objects.isNull(value) ? fallback : value;
 	}
 
 	private static String textOrNull(JsonNode record, String[] paths) {
 		JsonNode node = first(record, paths);
-		return (node == null || node.isObject() || node.isArray()) ? null : node.asText();
+		return (Objects.isNull(node) || node.isObject() || node.isArray()) ? null : node.asText();
 	}
 
 	private static boolean flag(JsonNode record, String[] paths) {
 		JsonNode node = first(record, paths);
-		return node != null && node.isBoolean() && node.asBoolean();
+		return Objects.nonNull(node) && node.isBoolean() && node.asBoolean();
 	}
 }

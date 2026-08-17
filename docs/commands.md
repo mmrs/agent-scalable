@@ -68,12 +68,18 @@ what it was handed, capped at the configured number of items per instrument.
 ### `build_pnl_report`
 
 Realized profit and loss from a FIFO ledger over your trade history, pairing each sale
-against the oldest still-open lots. By instrument with proceeds and cost, by month and
-by year with a running total, and every individual sale.
+against the oldest still-open lots. By instrument with proceeds and cost, and over time —
+day, week, month or year — with a running total. The per-sale table was dropped: the
+groupings reach a single day, and several hundred rows were most of the file on a phone.
 
 Sales with no matching purchase in the available history are reported as unmatched and
 **never given an invented cost basis** — a total that quietly excluded them would read
 as complete when it is not.
+
+The history it reads is the cache the scheduled sync keeps warm — the build itself never
+pages the broker. How fresh that is, and the settings that bound it, are in
+[Scheduling](scheduling.md#trade-history-sync) and
+[Configuration](configuration.md#broker-market-notifications).
 
 ### `build_market_report`
 

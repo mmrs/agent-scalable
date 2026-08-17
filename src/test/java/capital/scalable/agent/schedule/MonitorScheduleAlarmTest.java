@@ -19,9 +19,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The alarm is only cleared by a cycle that actually ran.
  *
  * <p>The trap this exists for: a skipped cycle returns normally, so the obvious wiring — announce
- * recovery whenever no exception was thrown — clears the alarm on the first weekend tick. A session
- * that died on Friday would be reported as recovered on Saturday morning while still dead, and the
- * user would be told the opposite of the truth.
+ * recovery whenever no exception was thrown — clears the alarm on the first weekend tick.
+ *
+ * <p>A session that died on Friday would be reported as recovered on Saturday morning while still
+ * dead, and the user would be told the opposite of the truth.
  *
  * <p>It is the same mistake as recording a skipped cycle as a completed one, which this port also
  * made: treating "the code got to the end" as "the work happened".

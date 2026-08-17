@@ -36,7 +36,7 @@ public final class EarningsTextService {
 	public static String forHit(EarningsHit hit) {
 		String who = AlertTextService.shortName(hit.name());
 		if (who.isEmpty()) {
-			who = hit.ticker() == null ? "a holding" : hit.ticker();
+			who = Objects.isNull(hit.ticker()) ? "a holding" : hit.ticker();
 		}
 		String tickerPart = !StringUtils.hasText(hit.ticker()) ? ""
 				: " <code>$" + escape(hit.ticker()) + "</code>";
@@ -44,13 +44,13 @@ public final class EarningsTextService {
 		String status = hit.reported() ? "✅" : "⏳";
 		String verb = hit.reported() ? "Reported" : "Reports";
 		String when = hit.horizon() + (hit.estimatedDate() ? " (estimated date)" : "");
-		String move = hit.changePercent() == null ? "last-close move unavailable"
+		String move = Objects.isNull(hit.changePercent()) ? "last-close move unavailable"
 				: "<b>" + signed(hit.changePercent()) + "%</b> last close";
 
 		List<String> lines = new ArrayList<>();
 		lines.add(status + " " + verb + " " + escape(when) + ". " + move + ".");
 
-		if (hit.price() != null && hit.previousPrice() != null) {
+		if (Objects.nonNull(hit.price()) && Objects.nonNull(hit.previousPrice())) {
 			String currency = !StringUtils.hasText(hit.currency()) ? ""
 					: escape(hit.currency()) + " ";
 			lines.add(currency + "<b>" + money(hit.price()) + "</b> now, " + currency
@@ -59,7 +59,7 @@ public final class EarningsTextService {
 		}
 		if (Objects.nonNull(hit.epsEstimate())) {
 			String eps = "EPS estimate <b>" + signedTwo(hit.epsEstimate()) + "</b>";
-			if (hit.reported() && hit.epsActual() != null) {
+			if (hit.reported() && Objects.nonNull(hit.epsActual())) {
 				eps += ", actual <b>" + signedTwo(hit.epsActual()) + "</b>";
 			}
 			lines.add(eps);

@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -18,7 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 import capital.scalable.agent.config.VerdictProperties;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.Verdict;
-import capital.scalable.agent.engine.service.VerdictEngine;
+import capital.scalable.agent.engine.service.VerdictEngineService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -27,9 +28,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the Python one, over the baselines frozen in {@code tests/baselines/}.
  *
  * <p>Those files carry both halves — {@code holdings} are the inputs, {@code verdicts} the
- * expected outputs, and each verdict records the thresholds and mute state that applied to it. So
- * scenarios that vary by configuration (a muted holding, a per-instrument override) are covered
- * without this test knowing anything about how configuration is loaded.
+ * expected outputs, and each verdict records the thresholds and mute state that applied to it.
+ *
+ * <p>So scenarios that vary by configuration (a muted holding, a per-instrument override) are
+ * covered without this test knowing anything about how configuration is loaded.
  *
  * <p>Actions must match exactly. Numbers are compared within a tolerance because the two
  * implementations use different numeric representations on purpose (design D8) — a differing
@@ -45,7 +47,7 @@ class PythonParityTest {
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 
-	private final VerdictEngine engine = new VerdictEngine();
+	private final VerdictEngineService engine = new VerdictEngineService();
 
 	static Stream<Path> baselines() throws IOException {
 		assertThat(BASELINES).as("frozen baselines are missing — run tools/parity freeze")
@@ -59,16 +61,16 @@ class PythonParityTest {
 
 	private static BigDecimal decimal(JsonNode node, String field) {
 		JsonNode value = node.get(field);
-		return (value == null || value.isNull()) ? null : new BigDecimal(value.asText());
+		return (Objects.isNull(value) || value.isNull()) ? null : new BigDecimal(value.asText());
 	}
 
 	private static String text(JsonNode node, String field) {
 		JsonNode value = node.get(field);
-		return (value == null || value.isNull()) ? null : value.asText();
+		return (Objects.isNull(value) || value.isNull()) ? null : value.asText();
 	}
 
 	private static void assertClose(BigDecimal expected, BigDecimal actual, String what) {
-		if (expected == null || actual == null) {
+		if (Objects.isNull(expected) || Objects.isNull(actual)) {
 			assertThat(actual).as("%s: expected %s", what, expected).isEqualTo(expected);
 			return;
 		}
@@ -143,8 +145,10 @@ class PythonParityTest {
 	void unpricedHoldingsAreExcludedNotEvaluated() throws IOException {
 		// The Python engine drops an unpriced holding from both `holdings` and `verdicts`,
 		// reporting it in `issues` instead. Java's NOT_EVALUATED path is defensive only; the
-		// contract the two implementations share is that no verdict is produced at all. Anything
-		// that assembles a document must filter before evaluating, not evaluate and emit nulls.
+		// contract the two implementations share is that no verdict is produced at all.
+		//
+		// Anything that assembles a document must filter before evaluating, not evaluate and emit
+		// nulls.
 		JsonNode unpriced = MAPPER.readTree(Files.readString(BASELINES.resolve("unpriced.json")));
 		assertThat(unpriced.get("issues")).isNotEmpty();
 		for (JsonNode verdict : unpriced.get("verdicts")) {
@@ -166,9 +170,10 @@ class PythonParityTest {
 	private static VerdictProperties thresholdsFrom(JsonNode verdict) {
 		// The baseline records the thresholds that actually applied to this holding, so a
 		// per-instrument override is honoured without loading configuration here.
-		// min_abs is read, not nulled: leaving it out ran the port with no floor at all, so the
-		// one threshold that can turn a SELL into a HOLD was the one never compared. The four
-		// re-alert thresholds stay null because the verdict engine does not consult them.
+		//
+		// min_abs is read, not nulled: leaving it out ran the port with no floor, silencing the
+		// one threshold that can turn a SELL into a HOLD. The four re-alert thresholds stay null
+		// because the verdict engine does not consult them.
 		return new VerdictProperties(
 				decimal(verdict, "sell_pct"), decimal(verdict, "buy_pct"),
 				decimal(verdict, "min_abs"), null, null, null, null);

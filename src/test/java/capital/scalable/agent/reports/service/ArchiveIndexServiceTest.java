@@ -24,9 +24,11 @@ import static org.assertj.core.api.Assertions.assertThatCode;
  * The browsable archive page.
  *
  * <p>Kept alongside {@code list_reports} rather than replaced by it: the tool answers the question
- * as data for the agent, the page answers it for a person with a bookmark. The behaviour worth
- * pinning is that writing a report always refreshes the page — an index maintained by convention
- * is one the next writer forgets, and the symptom is a report that exists and cannot be reached.
+ * as data for the agent, the page answers it for a person with a bookmark.
+ *
+ * <p>The behaviour worth pinning is that writing a report always refreshes the page — an index
+ * maintained by convention is one the next writer forgets, and the symptom is a report that
+ * exists and cannot be reached.
  */
 class ArchiveIndexServiceTest {
 
@@ -39,7 +41,7 @@ class ArchiveIndexServiceTest {
 	private static ReportArchiveService archiveAt(Path root) {
 		AgentProperties properties = new AgentProperties(null, null, null, null,
 				reportProperties(), null);
-		return new ReportArchiveService(properties, root);
+		return new ReportArchiveService(properties, root, ZoneId.of("Europe/Berlin"));
 	}
 
 	@Test

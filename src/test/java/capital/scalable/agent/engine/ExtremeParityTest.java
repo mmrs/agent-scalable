@@ -19,10 +19,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * High and low records are set on the same prices in both systems.
  *
- * <p>Frozen as insurance rather than because a divergence was suspected. Python guards the
- * comparison with a 1e-9 epsilon and the port compares BigDecimal strictly, but the epsilon is
- * strict here rather than generous — it makes a record harder to set, not easier — and broker
- * quotes never differ by less than it, so the two cannot disagree on any real price.
+ * <p>Frozen as insurance rather than because a divergence was suspected.
+ *
+ * <p>Python guards the comparison with a 1e-9 epsilon and the port compares BigDecimal strictly, but
+ * the epsilon is strict here rather than generous — it makes a record harder to set, not easier —
+ * and broker quotes never differ by less than it, so the two cannot disagree on any real price.
  *
  * <p>The silent cases are the ones worth freezing. A first sighting is not a record, and equalling
  * a record is not beating it; both are easy to get wrong in a way that marks every instrument as an

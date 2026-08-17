@@ -46,14 +46,19 @@ this software.
 
 ## Data and privacy
 
-This software runs **entirely on your local machine**. It does not:
+This software runs on your own machine, but it does **not** keep all of its data
+there. It requires a MongoDB database — in production a hosted one (MongoDB Atlas;
+`ProdDatabaseGuard` refuses a localhost URI on the prod profile) — which holds
+per-ISIN profit-and-loss readings, the trade history behind realized P/L, and the
+full chat transcript. See [Privacy](privacy.md) for the complete table of what is
+stored where and for how long. The software does not collect or report usage
+statistics to the authors.
 
-- Transmit portfolio data, holdings, or balances to any remote server
-- Store any data outside your local filesystem (`data/` and `output/` directories)
-- Collect or report usage statistics
+The external communication is:
 
-The only external communication is:
-
+- **MongoDB** (required): alert state, the cycle clock, usage tallies, the alert
+  journal and the chat transcript are written to the configured database — hosted,
+  in production. Your database provider's terms govern that data.
 - **Scalable Capital CLI**: read-only calls to the `sc` binary on your machine, which
   in turn contacts Scalable Capital's API. This communication is governed by
   Scalable Capital's privacy policy and terms of service.
@@ -61,9 +66,13 @@ The only external communication is:
   sent to Telegram's servers. Those messages contain only the company name, action
   (SELL/BUY), and percentage reading — never euro amounts, share counts, or account
   identifiers. Telegram's privacy policy governs that data.
-- **Logo CDN** (optional): if `logos_enabled = true` in ``application.yaml``, logos
-  are fetched by ISIN from `assets.parqet.com` and cached locally. Only ISINs are
-  transmitted — no account data.
+- **Anthropic** (optional): if the chat bot uses the `claude` backend, each question
+  — and the portfolio data the tools return while answering it — is sent to
+  Anthropic's API. See [Privacy](privacy.md).
+- **Logo CDN** (optional): unless `agent.reports.logos-enabled` is set to false — it
+  is a code default, not present in ``application.yaml`` — logos are fetched by ISIN
+  from `assets.parqet.com` and cached locally. Only ISINs are transmitted — no
+  account data.
 
 ---
 

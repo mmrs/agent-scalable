@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,9 +24,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The desktop banner reads exactly as it does today.
  *
  * <p>Frozen from the retiring implementation's own {@code Alert.local_text}
- * ({@code tests/baselines/alerts/local_text.json}). This is the text with nothing withheld — euro
- * amounts, share counts, cost basis — because it is drawn on the user's own screen, so it is the
- * one alert surface where a wrong figure is both visible and consequential.
+ * ({@code tests/baselines/alerts/local_text.json}).
+ *
+ * <p>This is the text with nothing withheld — euro amounts, share counts, cost basis — because it
+ * is drawn on the user's own screen, so it is the one alert surface where a wrong figure is both
+ * visible and consequential.
  *
  * <p>The cases that matter are the ones around the move phrase: a first alert has no prior reading
  * and must say nothing about movement, a re-alert that did not move must say nothing either, and
@@ -103,7 +106,7 @@ class LocalAlertTextParityTest {
 	void verdictBannerMatches(Case scenario) {
 		JsonNode previous = scenario.entry().get("previous_pct");
 		LocalAlertTextService.Banner banner = LocalAlertTextService.forVerdict(verdictFor(scenario.name()), "EUR",
-				previous == null || previous.isNull() ? null : dec(previous.asString()));
+				Objects.isNull(previous) || previous.isNull() ? null : dec(previous.asString()));
 
 		assertThat(banner.title()).as("title for %s", scenario.name())
 				.isEqualTo(scenario.entry().get("title").asString());
@@ -150,13 +153,14 @@ class LocalAlertTextParityTest {
 				null, null, null);
 	}
 
-	@org.junit.jupiter.api.Test
-	@org.junit.jupiter.api.DisplayName("a rounding tie goes half-up, the same way the Telegram card rounds it")
+	@Test
+	@DisplayName("a rounding tie goes half-up, the same way the Telegram card rounds it")
 	void tieRoundsHalfUpLikeTheCard() {
 		// Not in the frozen baselines (none carries a tie), pinned here because the banner used
 		// HALF_EVEN while AlertTextService used HALF_UP — so the desktop banner and the Telegram card
-		// could disagree on the same reading (+12.55 → +12.5 vs +12.6). The declared divergence
-		// from Python is "ties go half-up"; both channels have to mean it.
+		// could disagree on the same reading (+12.55 → +12.5 vs +12.6).
+		//
+		// The declared divergence from Python is "ties go half-up"; both channels have to mean it.
 		LocalAlertTextService.Banner banner = LocalAlertTextService.forVerdict(
 				verdict(Action.SELL, "Alphabet A", "GOOGL", dec("27"), dec("101.86"),
 						dec("89.53"), dec("332.91"), dec("12.55")),

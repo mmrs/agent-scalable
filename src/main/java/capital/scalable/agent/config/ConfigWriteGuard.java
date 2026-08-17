@@ -2,6 +2,7 @@ package capital.scalable.agent.config;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * Decides which settings may be changed through the agent, and which only by hand.
@@ -44,7 +45,7 @@ public class ConfigWriteGuard {
 	 * @throws ProtectedSettingException when the path governs what the agent may do
 	 */
 	public void check(String path) {
-		String normalised = path == null ? "" : path.strip().toLowerCase(Locale.ROOT);
+		String normalised = Objects.isNull(path) ? "" : path.strip().toLowerCase(Locale.ROOT);
 
 		if (normalised.isEmpty()) {
 			throw new ProtectedSettingException("No setting named. Nothing was changed.");

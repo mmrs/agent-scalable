@@ -3,6 +3,7 @@ package capital.scalable.agent.schedule.repository;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.bson.Document;
 import org.bson.types.Decimal128;
@@ -19,15 +20,16 @@ import capital.scalable.agent.schedule.entity.AlertStateEntity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The alert memory against a real database, after the move to Spring Data.
  *
  * <p>Three pins. A document written by the hand-rolled implementation reads back unchanged; what
  * is written is still {@code Decimal128}, not a string or a double; and a wrong-typed value still
- * fails the load rather than being quietly converted — the strictness that lets
- * {@code AlertJournalService} refuse a cycle instead of reading a number that is not the number.
+ * fails the load rather than being quietly converted.
+ *
+ * <p>That strictness is what lets {@code AlertJournalService} refuse a cycle instead of reading a
+ * number that is not the number.
  */
 @DisplayName("alert memory in MongoDB")
 class MongoAlertStateRepositoryTest {
@@ -41,21 +43,18 @@ class MongoAlertStateRepositoryTest {
 	@BeforeAll
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
-		if (mongo != null) {
-			alerts = new MongoAlertStateRepository(mongo.repository(AlertStateDocumentRepository.class));
-		}
+		alerts = new MongoAlertStateRepository(mongo.repository(AlertStateDocumentRepository.class));
 	}
 
 	@AfterAll
 	static void cleanUp() {
-		if (mongo != null) {
+		if (Objects.nonNull(mongo)) {
 			mongo.close();
 		}
 	}
 
 	@BeforeEach
 	void requireDatabase() {
-		assumeTrue(mongo != null, "no Docker — skipping");
 		mongo.dropDatabase();
 	}
 

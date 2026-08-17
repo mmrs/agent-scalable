@@ -8,9 +8,12 @@ import capital.scalable.agent.config.entity.InstrumentEntity;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.stereotype.Repository;
 
 /**
- * The instrument table in MongoDB, so a mute set on one machine is in force on the other.
+ * The instrument table in MongoDB, so a mute set on one machine is in force on the other. A
+ * fixture run reaches its own database, where migration 002 seeds the same rows: the table is
+ * never hand-seeded, so it cannot drift from what the migration says.
  *
  * <p>An adapter: finding, listing, inserting and deleting are Spring Data's. What is written here is
  * only what it has no opinion about.
@@ -19,6 +22,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
  * document — an update skips both. A versioned save fails when the row moved underneath the read below,
  * so a lost update becomes a reported one; and the auditing callback fills the timestamps.
  */
+@Repository
 public class MongoInstrumentRepository implements InstrumentRepository {
 
 	private final InstrumentDocumentRepository documents;
@@ -82,7 +86,7 @@ public class MongoInstrumentRepository implements InstrumentRepository {
 			return this.documents.save(
 					InstrumentEntity.empty(isin, by(changes), reason(changes)).with(changes));
 		}
-		if (expectedVersion != null && !expectedVersion.equals(current.version())) {
+		if (Objects.nonNull(expectedVersion) && !expectedVersion.equals(current.version())) {
 			// Caught here rather than left to the save, so the message can name both versions.
 			throw new ConcurrentEditException(isin, expectedVersion, current.version());
 		}

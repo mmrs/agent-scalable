@@ -107,6 +107,7 @@ class CommandGuardTest {
 		void denialPrefixWinsOverAllowance() {
 			// The discriminating case: `broker trade limit` is allow-listed and NOT itself on the
 			// deny list. Exact-string denial would let it through — only prefix denial refuses it.
+			//
 			// Without this, "deny wins" held only for spellings someone thought to enumerate, and
 			// headDenialCoversVariants above passed for the wrong reason (not-allowed, not denied).
 			CommandGuard careless = new CommandGuard(List.of("broker trade"),

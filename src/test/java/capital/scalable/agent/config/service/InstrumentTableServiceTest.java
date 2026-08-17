@@ -5,17 +5,30 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.config.entity.InstrumentEntity;
-import capital.scalable.agent.config.repository.InMemoryInstrumentRepository;
+import capital.scalable.agent.MongoTestSupport;
+import capital.scalable.agent.config.repository.InstrumentDocumentRepository;
+import capital.scalable.agent.config.repository.MongoInstrumentRepository;
 import capital.scalable.agent.config.repository.InstrumentRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * The table the engine reads.
@@ -25,6 +38,31 @@ import static org.assertj.core.api.Assertions.assertThat;
  * wobbled, and an alert arriving for something the user silenced reads as the mute never having worked.
  */
 class InstrumentTableServiceTest {
+	private static final String DATABASE = "agent_instrument_table_test";
+
+	private static MongoTestSupport.Handle mongo;
+
+	private static InstrumentRepository instruments;
+
+	@BeforeAll
+	static void connect() {
+		mongo = MongoTestSupport.connectTo(DATABASE);
+		instruments = new MongoInstrumentRepository(
+				mongo.repository(InstrumentDocumentRepository.class));
+	}
+
+	@AfterAll
+	static void cleanUp() {
+		if (Objects.nonNull(mongo)) {
+			mongo.close();
+		}
+	}
+
+	@BeforeEach
+	void requireDatabase() {
+		mongo.dropDatabase();
+	}
+
 
 	private static final Clock CLOCK =
 			Clock.fixed(Instant.parse("2026-08-11T09:00:00Z"), ZoneOffset.UTC);
@@ -38,7 +76,7 @@ class InstrumentTableServiceTest {
 	}
 
 	private static InstrumentRepository storeWith(InstrumentEntity... rows) {
-		InstrumentRepository store = new InMemoryInstrumentRepository(CLOCK);
+		InstrumentRepository store = instruments;
 		for (InstrumentEntity row : rows) {
 			store.insertIfAbsent(row);
 		}
@@ -92,13 +130,15 @@ class InstrumentTableServiceTest {
 	@Test
 	@DisplayName("an unreadable store keeps the last good table rather than dropping the mutes")
 	void failureKeepsLastGood() {
-		FailableStore store = new FailableStore();
+		// A spy over the real store: every call is real until the database "goes away" mid-test,
+		// which a container that is up cannot be told to do.
+		InstrumentRepository store = spy(instruments);
 		store.insertIfAbsent(row("US4", "TEL", true, null));
 
 		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
 		assertThat(table.forIsin("US4").isMuted()).isTrue();
 
-		store.failing = true;
+		doThrow(new IllegalStateException("no connection")).when(store).all();
 		table.refresh();
 
 		assertThat(table.forIsin("US4").isMuted())
@@ -262,15 +302,16 @@ class InstrumentTableServiceTest {
 	@Test
 	@DisplayName("a second sighting writes nothing")
 	void discoveryIsIdempotent() {
-		CountingStore store = new CountingStore();
+		// Counted on a spy, so "idempotent" is a measurement rather than an inference — the end
+		// state after one insert and after sixty refused ones looks identical.
+		InstrumentRepository store = spy(instruments);
 		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
 
 		table.observe(List.of("US7960508882"));
 		table.observe(List.of("US7960508882"));
 
-		assertThat(store.inserts)
-				.as("this runs once a minute; a write per cycle would be a write per cycle forever")
-				.isEqualTo(1);
+		verify(store, times(1))
+				.insertIfAbsent(any());
 	}
 
 	@Test
@@ -278,9 +319,10 @@ class InstrumentTableServiceTest {
 	void discoveryFailureIsSwallowed() {
 		// A monitor that stopped judging positions because it could not write a note would be much
 		// the worse failure.
-		FailableStore store = new FailableStore();
+		InstrumentRepository store = spy(instruments);
 		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
-		store.failing = true;
+		doThrow(new IllegalStateException("no connection")).when(store).all();
+		doThrow(new IllegalStateException("no connection")).when(store).insertIfAbsent(any());
 
 		table.observe(List.of("US7960508882"));
 
@@ -292,9 +334,11 @@ class InstrumentTableServiceTest {
 	void emptyTableIsAlwaysStale() {
 		// Proven necessary by running it: the seeding migration applies after this bean is built, so on
 		// a fresh database the constructor's read finds nothing. Waiting out the TTL would mean a window
-		// with no mutes in force and no symbols. The clock here never moves, so the TTL never expires
-		// and only the empty-table check can make this pass.
-		InstrumentRepository store = new InMemoryInstrumentRepository(CLOCK);
+		// with no mutes in force and no symbols.
+		//
+		// The clock here never moves, so the TTL never expires and only the empty-table check can
+		// make this pass.
+		InstrumentRepository store = instruments;
 		InstrumentTableService table =
 				new InstrumentTableService(store, CLOCK, Duration.ofDays(1));
 		assertThat(table.size()).isZero();
@@ -310,103 +354,16 @@ class InstrumentTableServiceTest {
 	void populatedTableRespectsTheWindow() {
 		// The other half: without this the check above would be indistinguishable from having no window
 		// at all, which would mean a database read per holding per cycle.
-		CountingStore store = new CountingStore();
+		InstrumentRepository store = spy(instruments);
 		store.insertIfAbsent(row("US1", "AAPL", null, null));
 		InstrumentTableService table =
 				new InstrumentTableService(store, CLOCK, Duration.ofDays(1));
-		int readsAfterConstruction = store.reads;
+		clearInvocations(store);
 
 		table.forIsin("US1");
 		table.forIsin("US1");
 
-		assertThat(store.reads).isEqualTo(readsAfterConstruction);
+		verify(store, never()).all();
 	}
 
-	/** A store that can be made to fail, standing in for a database that has gone away. */
-	private static final class FailableStore implements InstrumentRepository {
-
-		private final InstrumentRepository delegate = new InMemoryInstrumentRepository(CLOCK);
-
-		private boolean failing;
-
-		@Override
-		public Optional<InstrumentEntity> find(String isin) {
-			return this.delegate.find(isin);
-		}
-
-		@Override
-		public List<InstrumentEntity> all() {
-			if (this.failing) {
-				throw new IllegalStateException("no connection");
-			}
-			return this.delegate.all();
-		}
-
-		@Override
-		public boolean seed(InstrumentEntity shipped) {
-			return this.delegate.seed(shipped);
-		}
-
-		@Override
-		public boolean insertIfAbsent(InstrumentEntity instrument) {
-			if (this.failing) {
-				throw new IllegalStateException("no connection");
-			}
-			return this.delegate.insertIfAbsent(instrument);
-		}
-
-		@Override
-		public InstrumentEntity apply(String isin, List<InstrumentEntity.Change> changes,
-				Long expectedVersion) {
-			return this.delegate.apply(isin, changes, expectedVersion);
-		}
-
-		@Override
-		public void delete(String isin) {
-			this.delegate.delete(isin);
-		}
-	}
-
-	/** Counts inserts, so "discovery is idempotent" is a measurement rather than an inference. */
-	private static final class CountingStore implements InstrumentRepository {
-
-		private final InstrumentRepository delegate = new InMemoryInstrumentRepository(CLOCK);
-
-		private int inserts;
-
-		private int reads;
-
-		@Override
-		public Optional<InstrumentEntity> find(String isin) {
-			return this.delegate.find(isin);
-		}
-
-		@Override
-		public List<InstrumentEntity> all() {
-			this.reads++;
-			return this.delegate.all();
-		}
-
-		@Override
-		public boolean seed(InstrumentEntity shipped) {
-			return this.delegate.seed(shipped);
-		}
-
-		@Override
-		public boolean insertIfAbsent(InstrumentEntity instrument) {
-			this.inserts++;
-			return this.delegate.insertIfAbsent(instrument);
-		}
-
-		@Override
-		public InstrumentEntity apply(String isin, List<InstrumentEntity.Change> changes,
-				Long expectedVersion) {
-			return this.delegate.apply(isin, changes, expectedVersion);
-		}
-
-		@Override
-		public void delete(String isin) {
-			this.delegate.delete(isin);
-		}
-	}
 }

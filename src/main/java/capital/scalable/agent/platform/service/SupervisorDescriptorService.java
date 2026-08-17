@@ -1,6 +1,8 @@
-package capital.scalable.agent.platform;
+package capital.scalable.agent.platform.service;
 
 import java.util.List;
+
+import capital.scalable.agent.platform.Platform;
 
 /**
  * Generates the file that keeps the agent running, for any platform.
@@ -13,7 +15,7 @@ import java.util.List;
  * earlier per-platform split meant launchd never saw the real login-shell PATH" — and a supervisor
  * that inherits a login shell's environment works when tested by hand and fails at boot.
  */
-public class SupervisorDescriptor {
+public class SupervisorDescriptorService {
 
 	/** What the supervisor needs to know. */
 	public record Definition(

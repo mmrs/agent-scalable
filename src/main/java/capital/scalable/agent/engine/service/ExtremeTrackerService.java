@@ -52,7 +52,7 @@ public class ExtremeTrackerService {
 		Map<String, Flags> flags = new LinkedHashMap<>();
 
 		prices.forEach((isin, price) -> {
-			if (price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
+			if (Objects.isNull(price) || price.compareTo(BigDecimal.ZERO) <= 0) {
 				return;   // an absent or nonsensical price sets no record
 			}
 			Extreme existing = updated.get(isin);

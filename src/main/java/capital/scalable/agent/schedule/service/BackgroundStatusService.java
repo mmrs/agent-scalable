@@ -2,11 +2,13 @@ package capital.scalable.agent.schedule.service;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
 
+import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
@@ -55,13 +57,18 @@ public class BackgroundStatusService {
 
 	private final boolean monitorEnabled;
 
+	private final TradeNormaliserService trades;
+
+	private final Duration historySyncInterval;
+
 	public List<Component> components() {
-		boolean earningsScheduled = this.earningsSchedule.getIfAvailable() != null;
+		boolean earningsScheduled = Objects.nonNull(this.earningsSchedule.getIfAvailable());
 		ChatBridgeStatusService poller = this.chatPoller.getIfAvailable();
 		// Usability, not bean presence. The supervisor bean exists whether or not the bridge runs —
 		// deliberately, so a caller can be told it is off — which meant asking "is the bean there"
 		// answered yes on a machine with no token, no chat id, and chat switched off entirely.
-		boolean chatRunning = poller != null && poller.isUsable();
+		boolean chatRunning = Objects.nonNull(poller) && poller.isUsable();
+		boolean caching = this.trades.caching();
 
 		return List.of(
 				new Component("monitor", this.monitorEnabled, true,
@@ -80,7 +87,40 @@ public class BackgroundStatusService {
 								// rejected or rate-limited, and nothing here has called anything —
 								// "an API key is configured" invited the reader to hear "working".
 								? "a key is set; whether it is accepted is not known until a request"
-								: "no API key, so earnings and quotes are unavailable"));
+								: "no API key, so earnings and quotes are unavailable"),
+				new Component("trade-history", true, caching, tradeHistoryDetail(caching)));
+	}
+
+	/**
+	 * A report reads only what this last wrote — see {@code TradeHistorySyncScheduleService}. Off
+	 * is a real, supported mode, not a failure: {@code build_pnl_report} pages the broker itself
+	 * instead, the same as before this schedule existed.
+	 */
+	private String tradeHistoryDetail(boolean caching) {
+		return caching
+				? "ticks every " + humanize(this.historySyncInterval) + " to keep the trade cache warm"
+				: "history-cache is 0; caching is off, so the report pages the full history itself";
+	}
+
+	/**
+	 * "PT1H" read by a person is "how long until this next fires" translated back into a unit they
+	 * did not write — every value here comes from a config string like {@code "1h"} or {@code "5m"}
+	 * to begin with, so this is that spelling, not a new one.
+	 */
+	private static String humanize(Duration duration) {
+		long days = duration.toDays();
+		if (days > 0 && duration.minusDays(days).isZero()) {
+			return days + "d";
+		}
+		long hours = duration.toHours();
+		if (hours > 0 && duration.minusHours(hours).isZero()) {
+			return hours + "h";
+		}
+		long minutes = duration.toMinutes();
+		if (minutes > 0 && duration.minusMinutes(minutes).isZero()) {
+			return minutes + "m";
+		}
+		return duration.toSeconds() + "s";
 	}
 
 	/**
@@ -116,7 +156,7 @@ public class BackgroundStatusService {
 	 */
 	private String chatDetail(ChatBridgeStatusService poller, boolean running) {
 		if (!running) {
-			return poller == null ? "the poller is not wired into this context"
+			return Objects.isNull(poller) ? "the poller is not wired into this context"
 					: poller.unusableReason();
 		}
 		PollerSupervisorService health = this.supervisor.getIfAvailable();

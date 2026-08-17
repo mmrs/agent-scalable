@@ -12,7 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.engine.service.WatchBandService;
-import capital.scalable.agent.portfolio.PortfolioService;
+import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.reports.service.AlertArchiveService;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
 import capital.scalable.agent.schedule.model.Announcement;
@@ -91,17 +91,6 @@ public class MonitorScheduleService {
 		}
 	}
 
-	/**
-	 * One cycle, also used by an explicit manual run.
-	 *
-	 * <p>Synchronised because the scheduler is not the only caller. `run_monitor_cycle` reaches this
-	 * directly from an MCP host, so a manual trigger during a scheduled tick ran two cycles at once — and
-	 * the journal is read-modify-persist, so the lost cycle's alerts all fire again next time.
-	 *
-	 * <p>`scheduleAtFixedRate` already serialises the task against itself, which is what
-	 * {@code NoOverlapTest} covers; that guarantee says nothing about a second caller. The Python
-	 * agent takes an exclusive lock on both of its entry points for the same reason.
-	 */
 	/** Written after delivery, so a journal failure can never cost an alert. */
 	private void writeJournal(List<Announcement> announcements,
 			List<WatchBandService.Move> moves,
@@ -125,6 +114,17 @@ public class MonitorScheduleService {
 				: null;
 	}
 
+	/**
+	 * One cycle, also used by an explicit manual run.
+	 *
+	 * <p>Synchronised because the scheduler is not the only caller. `run_monitor_cycle` reaches this
+	 * directly from an MCP host, so a manual trigger during a scheduled tick ran two cycles at once — and
+	 * the journal is read-modify-persist, so the lost cycle's alerts all fire again next time.
+	 *
+	 * <p>`scheduleAtFixedRate` already serialises the task against itself, which is what
+	 * {@code NoOverlapTest} covers; that guarantee says nothing about a second caller. The Python
+	 * agent takes an exclusive lock on both of its entry points for the same reason.
+	 */
 	public synchronized MonitorCycleService.Outcome runOnce(boolean force) {
 		// Asked before the snapshot, not after. The snapshot reads a real account, so the old order did four
 		// broker reads a minute across a closed weekend — and a locked screen while it did turned into a

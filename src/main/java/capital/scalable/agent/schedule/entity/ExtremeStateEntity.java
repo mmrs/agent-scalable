@@ -2,6 +2,7 @@ package capital.scalable.agent.schedule.entity;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Objects;
 
 import capital.scalable.agent.engine.service.ExtremeTrackerService;
 
@@ -32,13 +33,13 @@ public record ExtremeStateEntity(
 
 	public static ExtremeStateEntity of(String isin, ExtremeTrackerService.Extreme extreme) {
 		return new ExtremeStateEntity(isin,
-				extreme.high() == null ? null : extreme.high().toPlainString(), extreme.whenHigh(),
-				extreme.low() == null ? null : extreme.low().toPlainString(), extreme.whenLow());
+				Objects.isNull(extreme.high()) ? null : extreme.high().toPlainString(), extreme.whenHigh(),
+				Objects.isNull(extreme.low()) ? null : extreme.low().toPlainString(), extreme.whenLow());
 	}
 
 	public ExtremeTrackerService.Extreme toExtreme() {
 		return new ExtremeTrackerService.Extreme(
-				this.high == null ? null : new BigDecimal(this.high), this.whenHigh,
-				this.low == null ? null : new BigDecimal(this.low), this.whenLow);
+				Objects.isNull(this.high) ? null : new BigDecimal(this.high), this.whenHigh,
+				Objects.isNull(this.low) ? null : new BigDecimal(this.low), this.whenLow);
 	}
 }

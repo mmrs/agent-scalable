@@ -7,6 +7,8 @@ import java.util.Map;
 import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.schedule.entity.ExtremeStateEntity;
 
+import org.springframework.stereotype.Repository;
+
 /**
  * Extremes in MongoDB, one document per instrument.
  *
@@ -14,6 +16,7 @@ import capital.scalable.agent.schedule.entity.ExtremeStateEntity;
  * instrument absent from the map is deleted, because one left behind would resurrect on the next load
  * with an extreme nothing maintains — including when the map is empty and the sweep clears all.
  */
+@Repository
 public class MongoExtremeStateRepository implements ExtremeStateRepository {
 
 	private final ExtremeStateDocumentRepository documents;

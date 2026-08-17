@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Map;
+import java.util.Objects;
 
 import org.bson.Document;
 import org.junit.jupiter.api.AfterAll;
@@ -17,15 +18,16 @@ import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.schedule.entity.ExtremeStateEntity;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The extremes against a real database, after the move to Spring Data.
  *
  * <p>Two format pins and one behavioural one. Figures stay strings — a {@code BigDecimal}
- * round-tripped through a double is how a price stops being the price; a document written by the
- * hand-rolled implementation reads back unchanged; and forgetting stays part of saving, or a
- * pruned instrument resurrects on the next load with an extreme nothing maintains.
+ * round-tripped through a double is how a price stops being the price — and a document written by
+ * the hand-rolled implementation reads back unchanged.
+ *
+ * <p>Forgetting stays part of saving, or a pruned instrument resurrects on the next load with an
+ * extreme nothing maintains.
  */
 @DisplayName("extremes in MongoDB")
 class MongoExtremeStateRepositoryTest {
@@ -39,21 +41,18 @@ class MongoExtremeStateRepositoryTest {
 	@BeforeAll
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
-		if (mongo != null) {
-			extremes = new MongoExtremeStateRepository(mongo.repository(ExtremeStateDocumentRepository.class));
-		}
+		extremes = new MongoExtremeStateRepository(mongo.repository(ExtremeStateDocumentRepository.class));
 	}
 
 	@AfterAll
 	static void cleanUp() {
-		if (mongo != null) {
+		if (Objects.nonNull(mongo)) {
 			mongo.close();
 		}
 	}
 
 	@BeforeEach
 	void requireDatabase() {
-		assumeTrue(mongo != null, "no Docker — skipping");
 		mongo.dropDatabase();
 	}
 

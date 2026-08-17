@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -69,6 +70,9 @@ public record ChatProperties(
 		@NotNull(message = "agent.chat.error-backoff is required")
 		Duration errorBackoff,
 
+		@NotNull(message = "agent.chat.max-error-backoff is required")
+		Duration maxErrorBackoff,
+
 		/**
 		 * Extra attempts for a report upload whose failure says nothing about the request.
 		 *
@@ -127,7 +131,7 @@ public record ChatProperties(
 			List<String> extraArgs) {
 
 		public ClaudeProperties {
-			extraArgs = extraArgs == null ? List.of() : List.copyOf(extraArgs);
+			extraArgs = Objects.isNull(extraArgs) ? List.of() : List.copyOf(extraArgs);
 		}
 	}
 }

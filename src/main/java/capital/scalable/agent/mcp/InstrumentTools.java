@@ -17,9 +17,8 @@ import capital.scalable.agent.config.service.InstrumentTableService;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
-import org.springframework.util.StringUtils;
-
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 /**
  * Changing what the agent knows about one instrument: its mute, its thresholds, its market-data

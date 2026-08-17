@@ -2,6 +2,7 @@ package capital.scalable.agent.chat.config;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -12,11 +13,9 @@ import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.exception.BackendException;
 import capital.scalable.agent.chat.repository.ChatAuditDocumentRepository;
 import capital.scalable.agent.chat.repository.ChatAuditRepository;
-import capital.scalable.agent.chat.repository.ChatOffsetDocumentRepository;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
 import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
 import capital.scalable.agent.chat.repository.MongoChatAuditRepository;
-import capital.scalable.agent.chat.repository.MongoChatOffsetRepository;
 import capital.scalable.agent.chat.service.AnswerBackendService;
 import capital.scalable.agent.chat.service.ChatAuditService;
 import capital.scalable.agent.chat.service.ChatAuthorisationService;
@@ -26,7 +25,7 @@ import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.chat.service.ReplyExpiryService;
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.config.FixtureRun;
-import capital.scalable.agent.usage.UsageRecorder;
+import capital.scalable.agent.usage.service.UsageRecorderService;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -50,19 +49,8 @@ import org.springframework.util.StringUtils;
 @Slf4j
 public class ChatConfiguration {
 
-	/**
-	 * The queue position, in the database.
-	 *
-	 * <p>A fixture run reaches its own database rather than a memory of one, so it still cannot
-	 * acknowledge questions nobody answered on the live account.
-	 */
 	@Bean
-	ChatOffsetRepository chatOffsetRepository(ChatOffsetDocumentRepository documents) {
-		return new MongoChatOffsetRepository(documents);
-	}
-
-	@Bean
-	AnswerBackendService answerBackend(ChatProperties properties, UsageRecorder usage) {
+	AnswerBackendService answerBackend(ChatProperties properties, UsageRecorderService usage) {
 		if ("claude".equalsIgnoreCase(properties.backend())) {
 			return new ClaudeBackendService(properties, Path.of("").toAbsolutePath(), usage);
 		}
@@ -76,16 +64,11 @@ public class ChatConfiguration {
 	}
 
 	/**
-	 * Where the transcript goes: the collection, with the file behind it.
+	 * Where the transcript goes: the collection, or a discard on a fixture run.
 	 *
-	 * <p>The file rather than an in-memory list, which would satisfy the interface and lose every
-	 * record at exit — for an audit, the same as not recording.
-	 *
-	 * <p>No disk fallback. One briefly existed, writing to a local file when Atlas could not be
-	 * reached — on an ephemeral filesystem that rescues a record from a database blip and loses it
-	 * to the next restart.
-	 *
-	 * <p>{@code ChatAuditService} catches instead: the record is lost, never the answer.
+	 * <p>No disk fallback. One briefly existed, on an ephemeral filesystem that rescues a record
+	 * from a database blip and loses it to the next restart. {@code ChatAuditService} catches
+	 * instead: the record is lost, never the answer.
 	 */
 	@Bean
 	ChatAuditRepository chatAuditRepository(ChatAuditDocumentRepository documents,
@@ -117,7 +100,7 @@ public class ChatConfiguration {
 			ObjectProvider<SessionModeDetectorService> modes) {
 		ScClient broker = client.getIfAvailable();
 		SessionModeDetectorService detector = modes.getIfAvailable();
-		if (broker == null || detector == null) {
+		if (Objects.isNull(broker) || Objects.isNull(detector)) {
 			return SessionMode.UNKNOWN;
 		}
 		return detector.detect(broker).session();
@@ -132,7 +115,7 @@ public class ChatConfiguration {
 	@Bean
 	PollerSupervisorService pollerSupervisor(ChatProperties properties) {
 		return new PollerSupervisorService(properties.errorBackoff(),
-				properties.errorBackoff().multipliedBy(60));
+				properties.maxErrorBackoff());
 	}
 
 	/**

@@ -3,6 +3,7 @@ package capital.scalable.agent.reports.model;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * What a caller contributes to a report: research the server cannot do for itself.
@@ -41,7 +42,7 @@ public record ReportFindings(Map<String, InstrumentFindings> byIsin) {
 			LocalDate nextEarnings) {
 
 		public InstrumentFindings {
-			news = news == null ? List.of() : List.copyOf(news);
+			news = Objects.isNull(news) ? List.of() : List.copyOf(news);
 		}
 	}
 

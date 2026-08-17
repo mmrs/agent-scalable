@@ -1,5 +1,7 @@
 package capital.scalable.agent.chat.service;
 
+import java.util.Objects;
+
 /**
  * Decides whether a chat may talk to the agent.
  *
@@ -19,7 +21,7 @@ public class ChatAuthorisationService {
 	private final String allowedChatId;
 
 	public ChatAuthorisationService(String allowedChatId) {
-		this.allowedChatId = allowedChatId == null ? "" : allowedChatId.strip();
+		this.allowedChatId = Objects.isNull(allowedChatId) ? "" : allowedChatId.strip();
 	}
 
 	/** False when no chat is configured at all — the bot must not answer anyone by default. */
@@ -28,7 +30,7 @@ public class ChatAuthorisationService {
 	}
 
 	public Decision decide(String chatId) {
-		String candidate = chatId == null ? "" : chatId.strip();
+		String candidate = Objects.isNull(chatId) ? "" : chatId.strip();
 
 		if (!isConfigured()) {
 			// Unconfigured must never mean "allow everyone"; it means the bot is not usable.

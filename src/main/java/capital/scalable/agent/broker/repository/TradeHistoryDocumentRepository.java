@@ -19,4 +19,7 @@ public interface TradeHistoryDocumentRepository
 	/** By the broker's own clock, then id — the order the live path sorts by, so a warm ledger
 	 * sees the sequence a cold one does. */
 	List<CachedTradeEntity> findByExecutedAtLessThanOrderByExecutedAtAscIdAsc(LocalDateTime cutoff);
+
+	/** The same order, with no cutoff — everything a sync job has gathered so far. */
+	List<CachedTradeEntity> findAllByOrderByExecutedAtAscIdAsc();
 }

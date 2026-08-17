@@ -25,6 +25,16 @@ reads awkwardly with the suffix, the class is probably doing two things.
 MCP tool classes (`mcp/*Tools`) are the transport surface, not a layer, and keep their name.
 Configuration classes keep `*Configuration`. Mongock change units keep `M00N<Subject>`.
 
+`security/` keeps its three classes in the package root, and this is the rule rather than an
+oversight. `BearerTokenFilter` extends `OncePerRequestFilter`, where the `*Filter` suffix is
+Spring's contract and not ours to restyle; `LoopbackOnlyGuard` and `ProdDatabaseGuard` run at
+startup and refuse to launch, which is not what any of the three layers above describe.
+
+They do not move to `config/` either — that package is where tunables are bound and validated,
+and a filter is not a tunable. Naming them `*Service` and filing them under `security/service/`
+would say they are ordinary behaviour, which is the one thing they are not: this is the safety
+perimeter, and a reader who has to be told where it lives has already been misled.
+
 ## 2. Data access uses Spring Data, not hand-written queries
 
 A collection gets a `MongoRepository` interface. Find, list, insert, delete and save come from
@@ -39,7 +49,7 @@ The rest of the code depends on a narrow port (`InstrumentRepository`) with a Mo
 behind it. One reason that port exists, and no others count: test doubles, since
 `MongoRepository` is a twenty-method interface no hand-written fake can implement. It used to
 have a second — running with no database — and that mode is gone: MongoDB is required, and the
-in-memory adapters live in test sources now.
+in-memory adapters were retired entirely on 17.08.2026 (§9).
 
 Prefer **saving an entity** over composing an `Update`. An update document skips both the
 `@Version` check and the auditing callback, so an entity carrying those annotations would have
@@ -186,10 +196,15 @@ base classes (`BaseIT`, `MongoBackedIT`) and fixture-driven suites. The suffix c
 semantics — there is no Failsafe phase, everything runs under `./mvnw test`, and Mongo-backed
 tests skip themselves when Docker is absent rather than being segregated by name.
 
-Hand-written fakes over mocking frameworks — the suite has no Mockito usage and should not gain
-any. A fake that can be made to fail on demand (`FailableStore`) is how the failure paths get
-covered. Where a test needs only an object's *presence* — a wiring decision, never a call — a
-JDK `Proxy` answering null is the whole double.
+Real MongoDB over in-memory repository fakes: a repository double belongs in
+`MongoTestSupport`-backed tests, not a map pretending to be the store — identity and ordering
+are decided by the database, and an in-memory copy of them is a second implementation to keep
+honest. The `InMemory*Repository` fakes were all retired on 17.08.2026. Mockito is permitted
+(same decision, retiring the hand-written-fakes-only rule and its `NoMockingFrameworkTest`
+guard) for what a real store cannot express: `spy(realStore)` with `doThrow` for failure
+injection, `verify` for call counting, `mock` for doubles whose *presence* is the whole point.
+Rich behavioural fakes that capture sequences (`RecordingTelegram` and kin) stay hand-written —
+a fake with real behaviour is clearer than a page of stubbing.
 
 Repository tests against a real database go through `MongoTestSupport`: one handle owning the
 connect/drop/close lifecycle, repositories built from the real Spring Data factory because what
@@ -221,7 +236,7 @@ So before writing a claim, search for it; before correcting one, search again an
 A correction applied to one site out of four leaves three that now disagree, and the next reader
 believes whichever they open first. The site that prompted the change is rarely the only one.
 
-This is not hypothetical. `RealizedLedger` states that `amount` is gross of fees and records that
+This is not hypothetical. `RealizedLedgerService` states that `amount` is gross of fees and records that
 the class "once claimed the opposite, and that claim reached a user as fact before the feed
 disproved it" — yet that correction landed there and nowhere else. `Trade.pricePerShare` still
 said fees were inside the amount, and a test was still named `feesIncluded`, until the cleanup of

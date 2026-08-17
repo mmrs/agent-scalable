@@ -2,9 +2,9 @@ package capital.scalable.agent.reports.repository;
 
 import java.util.List;
 
-import capital.scalable.agent.reports.entity.AlertJournalEntity;
-
 import lombok.RequiredArgsConstructor;
+
+import capital.scalable.agent.reports.entity.AlertJournalEntity;
 
 import org.springframework.data.domain.PageRequest;
 

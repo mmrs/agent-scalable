@@ -8,8 +8,12 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -20,15 +24,23 @@ import capital.scalable.agent.config.VerdictProperties;
 import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.engine.service.RealertGateService;
 import capital.scalable.agent.engine.service.StatePrunerService;
-import capital.scalable.agent.engine.service.VerdictEngine;
+import capital.scalable.agent.engine.service.VerdictEngineService;
 import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.schedule.service.AlertJournalService;
 import capital.scalable.agent.schedule.repository.CycleStateRepository;
-import capital.scalable.agent.schedule.repository.InMemoryAlertStateRepository;
-import capital.scalable.agent.schedule.repository.InMemoryCycleStateRepository;
-import capital.scalable.agent.schedule.repository.InMemoryExtremeStateRepository;
+import capital.scalable.agent.MongoTestSupport;
+import capital.scalable.agent.schedule.repository.AlertStateDocumentRepository;
+import capital.scalable.agent.schedule.repository.ExtremeStateRepository;
+import capital.scalable.agent.schedule.repository.AlertStateRepository;
+import capital.scalable.agent.schedule.repository.CycleStateDocumentRepository;
+import capital.scalable.agent.schedule.repository.ExtremeStateDocumentRepository;
+import capital.scalable.agent.schedule.repository.MongoAlertStateRepository;
+import capital.scalable.agent.schedule.repository.MongoCycleStateRepository;
+import capital.scalable.agent.schedule.repository.MongoExtremeStateRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Coverage reporting, written against the outage that motivated it.
@@ -38,6 +50,39 @@ import static org.assertj.core.api.Assertions.assertThat;
  * counted missed cycles ran inside the monitor — and the monitor was not running.
  */
 class MonitoringCoverageServiceTest {
+	private static final String DATABASE = "agent_coverage_test";
+
+	private static MongoTestSupport.Handle mongo;
+
+	private static AlertStateRepository alertState;
+
+	private static CycleStateRepository cycleState;
+
+	private static ExtremeStateRepository extremeState;
+
+	@BeforeAll
+	static void connect() {
+		mongo = MongoTestSupport.connectTo(DATABASE);
+		alertState = new MongoAlertStateRepository(
+				mongo.repository(AlertStateDocumentRepository.class));
+		cycleState = new MongoCycleStateRepository(
+				mongo.repository(CycleStateDocumentRepository.class));
+		extremeState = new MongoExtremeStateRepository(
+				mongo.repository(ExtremeStateDocumentRepository.class));
+	}
+
+	@AfterAll
+	static void cleanUp() {
+		if (Objects.nonNull(mongo)) {
+			mongo.close();
+		}
+	}
+
+	@BeforeEach
+	void requireDatabase() {
+		mongo.dropDatabase();
+	}
+
 
 	private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
@@ -60,21 +105,9 @@ class MonitoringCoverageServiceTest {
 	}
 
 	private static MonitoringCoverageService coverageWith(Optional<Instant> lastCompleted) {
-		CycleStateRepository cycles = new CycleStateRepository() {
-			@Override
-			public Optional<Instant> lastCompleted() {
-				return lastCompleted;
-			}
-
-			@Override
-			public long count() {
-				return lastCompleted.isPresent() ? 1 : 0;
-			}
-
-			@Override
-			public void recordCompleted(Instant when) {
-			}
-		};
+		CycleStateRepository cycles = mock(CycleStateRepository.class);
+		when(cycles.lastCompleted()).thenReturn(lastCompleted);
+		when(cycles.count()).thenReturn(lastCompleted.isPresent() ? 1L : 0L);
 		return new MonitoringCoverageService(cycles, new MarketHoursService(PROPERTIES));
 	}
 
@@ -123,20 +156,20 @@ class MonitoringCoverageServiceTest {
 	@DisplayName("a weekend skip must not erase a weekday outage")
 	void weekendSkipsDoNotEraseAnOutage() {
 		// The exact sequence that happened: dark Wed 10:32 through Fri, machine back Sat 22:03.
-		// Saturday cycles run and skip (market closed). If a skip records a completed cycle, the
-		// stored timestamp moves to Saturday and Thursday and Friday vanish — the outage this
-		// whole class exists to report becomes invisible.
-		CycleStateRepository cycles = new InMemoryCycleStateRepository();
+		// Saturday cycles run and skip (market closed).
+		//
+		// If a skip records a completed cycle, the stored timestamp moves to Saturday and Thursday
+		// and Friday vanish — the outage this whole class exists to report becomes invisible.
+		CycleStateRepository cycles = cycleState;
 		cycles.recordCompleted(at("2026-08-05T10:32:26"));
 		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES),
-				new VerdictEngine(),
+				new VerdictEngineService(),
 				new RealertGateService(),
 				new WatchBandService(),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
-				new AlertJournalService(
-						new InMemoryAlertStateRepository()),
-				cycles, new InMemoryExtremeStateRepository(),
+				new AlertJournalService(alertState),
+				cycles, extremeState,
 				PROPERTIES, InstrumentSettings.of());
 
 		// Saturday evening: the machine is back, the market is shut, cycles tick and skip.

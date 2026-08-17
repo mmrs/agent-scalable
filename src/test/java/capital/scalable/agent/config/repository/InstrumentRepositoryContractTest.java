@@ -1,38 +1,60 @@
 package capital.scalable.agent.config.repository;
 
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.MongoTestSupport;
 import capital.scalable.agent.config.entity.InstrumentEntity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * What the in-memory instrument repository must do.
+ * What the instrument repository must do, against the real store — the in-memory double it once
+ * exercised is retired, so the contract and the mechanisms now live in one place.
  *
- * <p>The semantics, exercised where they are cheap to exercise. {@code MongoInstrumentRepositoryTest}
- * puts the same properties against a real database, because they live in different mechanisms there —
- * a duplicate-key failure, a version the driver compares — and a map cannot demonstrate either. Both
- * are needed; neither is a parameterised run of the other, which is why this is not named as though it
- * covered both.
+ * <p>Four of these guard properties that are easy to lose and silent when lost: an insert that
+ * refuses to overwrite, and a version check that reports a concurrent edit rather than picking a
+ * winner.
  *
- * <p>Four of these guard properties that are easy to lose in the persistent implementation and silent
- * when lost: an insert that refuses to overwrite, a version check that reports a concurrent edit rather
- * than picking a winner, a history that drops its oldest entry rather than growing without bound, and a
- * seed that fills a blank row rather than skipping it.
+ * <p>Also a history that drops its oldest entry rather than growing without bound, and a seed that
+ * fills a blank row rather than skipping it.
  */
 class InstrumentRepositoryContractTest {
 
-	private static final Clock CLOCK =
-			Clock.fixed(Instant.parse("2026-08-11T09:00:00Z"), ZoneOffset.UTC);
+	private static final String DATABASE = "agent_instrument_contract_test";
 
-	private final InstrumentRepository instruments = new InMemoryInstrumentRepository(CLOCK);
+	private static MongoTestSupport.Handle mongo;
+
+	private static InstrumentRepository store;
+
+	private final InstrumentRepository instruments = store;
+
+	@BeforeAll
+	static void connect() {
+		mongo = MongoTestSupport.connectTo(DATABASE);
+		store = new MongoInstrumentRepository(
+				mongo.repository(InstrumentDocumentRepository.class));
+	}
+
+	@AfterAll
+	static void cleanUp() {
+		if (Objects.nonNull(mongo)) {
+			mongo.close();
+		}
+	}
+
+	@BeforeEach
+	void requireDatabase() {
+		mongo.dropDatabase();
+	}
 
 	private static InstrumentEntity.Change change(String field, String from, String to) {
 		return new InstrumentEntity.Change(Instant.parse("2026-08-11T09:00:00Z"), "instruct",

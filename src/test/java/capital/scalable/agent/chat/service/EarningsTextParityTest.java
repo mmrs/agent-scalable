@@ -14,9 +14,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Every expected string here was derived from {@code alerts.Alert._telegram_earnings_text} in
  * the Python system, not from this port's output. That direction matters: a baseline captured from
- * the code under test proves the code agrees with itself. This is a message the user has received
- * several times a day for months, so a port that conveys the same facts in a different shape is a
- * change they did not ask for.
+ * the code under test proves only that the code agrees with itself.
+ *
+ * <p>The user has received this message several times a day for months, so a port that conveys the
+ * same facts in a different shape is a change they did not ask for.
  */
 class EarningsTextParityTest {
 

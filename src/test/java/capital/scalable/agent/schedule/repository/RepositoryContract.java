@@ -16,9 +16,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The behaviour every repository implementation must share.
  *
- * <p>Written once and inherited, so the MongoDB implementations are held to exactly what the
- * in-memory ones do. A store that differs subtly from the one the tests run against would make
- * the whole suite an opinion rather than a check.
+ * <p>Written once and inherited, so each MongoDB adapter is held to one shared definition of
+ * store behaviour. A store that differs subtly from what the rest of the suite assumes would
+ * make that suite an opinion rather than a check.
  */
 public abstract class RepositoryContract {
 

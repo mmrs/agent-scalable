@@ -14,15 +14,17 @@ import org.junit.jupiter.api.Test;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The counterpart to {@code AgentPropertiesTest}.
  *
  * <p>Validation guarantees a configured threshold is present. It cannot see a number written
  * inline in a service, which is how the rule actually gets broken — someone needs a percentage,
- * types {@code 7.0}, and the config file quietly stops being the source of truth. This is the
- * Java counterpart of the Python suite's {@code test_config.py}, which exists for the same
- * reason.
+ * types {@code 7.0}, and the config file quietly stops being the source of truth.
+ *
+ * <p>The Java counterpart of the Python suite's {@code test_config.py}, which exists for the
+ * same reason.
  */
 class ThresholdsAreNeverHardcodedTest {
 
@@ -30,13 +32,6 @@ class ThresholdsAreNeverHardcodedTest {
 			.withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
 			.importPackages("capital.scalable.agent");
 
-	/**
-	 * Names that denote a tunable. Matches the Python suite's approach in
-	 * {@code test_config.py}, which scans for identifiers like {@code threshold} or
-	 * {@code sell_profit} assigned a number rather than banning every constant — that suite's own
-	 * {@code _EPSILON} would otherwise be an offender, and a rule that flags arithmetic constants
-	 * gets suppressed rather than obeyed.
-	 */
 	/**
 	 * A tunable is a number. An enum case such as {@code Toward.GAIN_FROM_SELL} is a name, not a
 	 * value, and flagging it would push the rule towards being suppressed rather than obeyed.
@@ -46,6 +41,11 @@ class ThresholdsAreNeverHardcodedTest {
 			Integer.class.getName(), Long.class.getName(), Double.class.getName(),
 			Float.class.getName(), "int", "long", "double", "float", "short");
 
+	/**
+	 * Names that denote a tunable. Scans for identifiers like {@code threshold} or
+	 * {@code sell_profit} assigned a number rather than banning every constant: a rule that flags
+	 * arithmetic constants gets suppressed rather than obeyed.
+	 */
 	private static final Pattern TUNABLE_NAME = Pattern.compile(
 			"(?i).*(threshold|cooldown|interval|retention|percent|pct|min_?abs|sell_?profit"
 					+ "|buy_?dip|realert|refire|escalate|max_?age|limit|gain|dip).*");
@@ -73,7 +73,7 @@ class ThresholdsAreNeverHardcodedTest {
 	void scanIsNotVacuous() {
 		// Every rule here permits an empty result, so a scan that quietly matched nothing would
 		// retire all of them at once. The Python suite guards its equivalent the same way.
-		org.assertj.core.api.Assertions.assertThat(PRODUCTION_CLASSES)
+		assertThat(PRODUCTION_CLASSES)
 				.as("no production classes imported — did the package move?")
 				.hasSizeGreaterThan(5);
 	}

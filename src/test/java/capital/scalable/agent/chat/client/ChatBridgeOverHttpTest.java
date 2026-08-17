@@ -12,9 +12,12 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,31 +29,60 @@ import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
 import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
-import capital.scalable.agent.chat.repository.InMemoryChatOffsetRepository;
+import capital.scalable.agent.MongoTestSupport;
+import capital.scalable.agent.chat.repository.ChatOffsetDocumentRepository;
+import capital.scalable.agent.chat.repository.MongoChatOffsetRepository;
 import capital.scalable.agent.chat.service.AnswerBackendService;
 import capital.scalable.agent.chat.service.ChatAuditService;
 import capital.scalable.agent.chat.service.ChatAuthorisationService;
 import capital.scalable.agent.chat.service.ChatPollerService;
 import capital.scalable.agent.chat.service.ReplyExpiryService;
 import capital.scalable.agent.config.ChatProperties;
-import capital.scalable.agent.schedule.repository.InMemoryAlertStateRepository;
-import capital.scalable.agent.schedule.repository.InMemoryCycleStateRepository;
-import capital.scalable.agent.schedule.repository.InMemoryExtremeStateRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /**
  * The chat bridge driven over real HTTP, against a stand-in for Telegram.
  *
- * <p>Everything below this is covered by unit tests with the client subclassed away — which means
- * the request bodies, the response parsing, the multi-part send and the error codes have never
- * actually been exercised end to end. This component has never run against the real service, and
- * cutover is the first time it will, so the parts a stubbed client cannot reach are the parts worth
- * proving: that a question arrives as JSON in the shape Telegram expects, that a 409 is recognised
- * from the body rather than the status line, and that the offset that prevents re-answering is
- * persisted from what the wire actually returned.
+ * <p>Everything below this is covered by unit tests with the client subclassed away, so the
+ * request bodies, response parsing, multi-part send and error codes have never run end to end.
+ * This component has never met the real service; cutover is the first time it will.
+ *
+ * <p>So the parts a stubbed client cannot reach are the parts worth proving: that a question
+ * arrives as JSON in the shape Telegram expects, that a 409 is recognised from the body rather
+ * than the status line, and that the offset preventing re-answering is persisted from the wire.
  */
 class ChatBridgeOverHttpTest {
+	private static final String DATABASE = "agent_chat_bridge_test";
+
+	private static MongoTestSupport.Handle mongo;
+
+	private static ChatOffsetRepository offsets;
+
+	@BeforeAll
+	static void connect() {
+		mongo = MongoTestSupport.connectTo(DATABASE);
+		offsets = new MongoChatOffsetRepository(
+				mongo.repository(ChatOffsetDocumentRepository.class));
+	}
+
+	@AfterAll
+	static void cleanUp() {
+		if (Objects.nonNull(mongo)) {
+			mongo.close();
+		}
+	}
+
+	@BeforeEach
+	void requireDatabase() {
+		mongo.dropDatabase();
+		// Seeded to zero: the retired in-memory double never read empty, and an empty store sends
+		// the poller down the backlog-resync path these tests are not about.
+		offsets.write(0);
+	}
+
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -119,7 +151,7 @@ class ChatBridgeOverHttpTest {
 				Duration.ofMinutes(5), Duration.ZERO, false,
 				Duration.ofDays(30),
 				Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1),
-				Duration.ofSeconds(1), 0, Duration.ZERO, TOKEN, CHAT,
+				Duration.ofSeconds(1), Duration.ofMinutes(5), 0, Duration.ZERO, TOKEN, CHAT,
 				new ChatProperties.ClaudeProperties("claude", List.of()));
 	}
 
@@ -150,7 +182,6 @@ class ChatBridgeOverHttpTest {
 	@DisplayName("a question makes the round trip and the answer comes back over the wire")
 	void answersOverHttp() {
 		queueUpdate(500, CHAT, "how am I doing?");
-		ChatOffsetRepository offsets = new InMemoryChatOffsetRepository();
 
 		pollerWith(question -> new AnswerBackendService.Answer("**All quiet.**",
 				AnswerBackendService.Usage.NONE), offsets).runCycle();
@@ -177,7 +208,6 @@ class ChatBridgeOverHttpTest {
 	@DisplayName("the offset actually sent is the stored one, so nothing is answered twice")
 	void offsetIsSentOnTheNextPoll() {
 		queueUpdate(500, CHAT, "first");
-		ChatOffsetRepository offsets = new InMemoryChatOffsetRepository();
 		ChatPollerService poller = pollerWith(
 				question -> new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE), offsets);
 
@@ -199,7 +229,7 @@ class ChatBridgeOverHttpTest {
 
 		pollerWith(question -> {
 			throw new AssertionError("the model must not be asked");
-		}, new InMemoryChatOffsetRepository()).runCycle();
+		}, offsets).runCycle();
 
 		assertThat(of("sendMessage")).as("nothing may go out for an unauthorised chat").isEmpty();
 	}
@@ -212,8 +242,7 @@ class ChatBridgeOverHttpTest {
 		this.updateResponses.add("""
 				{"ok":false,"error_code":409,"description":"Conflict: terminated by other getUpdates request"}""");
 
-		TelegramClient.TelegramException thrown = org.assertj.core.api.Assertions
-				.catchThrowableOfType(TelegramClient.TelegramException.class,
+		TelegramClient.TelegramException thrown = catchThrowableOfType(TelegramClient.TelegramException.class,
 						() -> client().getUpdates(0));
 
 		assertThat(thrown.isPollerConflict()).isTrue();
@@ -228,7 +257,7 @@ class ChatBridgeOverHttpTest {
 				{"ok":false,"error_code":400,"description":"Bad Request: can't parse entities"}""";
 
 		pollerWith(question -> new AnswerBackendService.Answer("**All quiet.**",
-				AnswerBackendService.Usage.NONE), new InMemoryChatOffsetRepository()).runCycle();
+				AnswerBackendService.Usage.NONE), offsets).runCycle();
 
 		List<Received> sends = of("sendMessage");
 		assertThat(sends).as("the HTML attempt and the plain-text retry").hasSize(2);
@@ -248,7 +277,7 @@ class ChatBridgeOverHttpTest {
 				.repeat(200);
 
 		pollerWith(question -> new AnswerBackendService.Answer(longAnswer, AnswerBackendService.Usage.NONE),
-				new InMemoryChatOffsetRepository()).runCycle();
+				offsets).runCycle();
 
 		List<Received> sends = of("sendMessage");
 		assertThat(sends).hasSizeGreaterThan(1);
@@ -265,8 +294,7 @@ class ChatBridgeOverHttpTest {
 		this.updateResponses.add("""
 				{"ok":false,"error_code":401,"description":"Unauthorized"}""");
 
-		assertThat(org.assertj.core.api.Assertions
-				.catchThrowable(() -> client().getUpdates(0)))
+		assertThat(catchThrowable(() -> client().getUpdates(0)))
 				.hasMessageNotContaining(TOKEN)
 				.hasMessageContaining("getUpdates");
 	}
@@ -283,7 +311,7 @@ class ChatBridgeOverHttpTest {
 		ReplyExpiryService expiry = new ReplyExpiryService(telegram, Duration.ofHours(2), clock);
 		ChatPollerService poller = new ChatPollerService(properties(), telegram, new ChatAuthorisationService(CHAT),
 				question -> new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE),
-				new InMemoryChatOffsetRepository(),
+				offsets,
 				new ChatAuditService(new DiscardingChatAuditRepository(), false, "claude", "m", true,
 						clock),
 				expiry, () -> SessionMode.READ_ONLY, false, clock);

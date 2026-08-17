@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.ZoneId;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -42,7 +43,7 @@ class ReportArchiveServiceTest {
 				new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
 				new AgentProperties.ReportProperties(root.toString(), PORTFOLIO, PNL, MARKET, 2, Duration.ofDays(365), false),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
-		return new ReportArchiveService(properties, root);
+		return new ReportArchiveService(properties, root, ZoneId.of("Europe/Berlin"));
 	}
 
 	@Test
@@ -95,8 +96,9 @@ class ReportArchiveServiceTest {
 		assertThat(archive.list(ReportArchiveService.Kind.PNL)).hasSize(1);
 		assertThat(archive.list(ReportArchiveService.Kind.MARKET)).isEmpty();
 		// Two reports and the browsable index, which writing a report regenerates. The index is
-		// the one file in the directory that is not a report, and no kind may claim it: MARKET
-		// being empty above is what proves the filter is matching on the kind's own literal
+		// the one file in the directory that is not a report, and no kind may claim it.
+		//
+		// MARKET being empty above is what proves the filter is matching on the kind's own literal
 		// rather than on "whatever is in here".
 		assertThat(Files.list(root)).hasSize(3);
 		assertThat(root.resolve("index.html")).exists();

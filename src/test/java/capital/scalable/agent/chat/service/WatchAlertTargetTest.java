@@ -14,8 +14,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Written because its absence was invisible: {@code WatchBandService.Move} has carried a
  * {@code thresholdPercent} since it was built, the engine tests assert it, and the formatter
- * dropped it on the floor — so the alert never said what it had crossed. Changing that message
- * broke no test, which is the gap this closes rather than the bug.
+ * dropped it on the floor — so the alert never said what it had crossed.
+ *
+ * <p>Changing that message broke no test, which is the gap this closes rather than the bug.
  */
 class WatchAlertTargetTest {
 

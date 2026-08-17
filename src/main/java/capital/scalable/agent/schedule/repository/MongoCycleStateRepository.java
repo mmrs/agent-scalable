@@ -1,11 +1,13 @@
 package capital.scalable.agent.schedule.repository;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 
 import capital.scalable.agent.schedule.entity.CycleStateEntity;
 
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Repository;
 
 /**
  * When the monitor last completed a cycle, in MongoDB.
@@ -14,6 +16,7 @@ import org.springframework.dao.DuplicateKeyException;
  * {@code $inc} rather than a saved entity because atomicity is the requirement; the insert below runs
  * only for the first cycle ever, and losing its race means the record exists and the update applies.
  */
+@Repository
 public class MongoCycleStateRepository implements CycleStateRepository {
 
 	private final CycleStateDocumentRepository documents;
@@ -31,7 +34,7 @@ public class MongoCycleStateRepository implements CycleStateRepository {
 	@Override
 	public long count() {
 		return this.documents.findById(CycleStateEntity.CURRENT)
-				.map(stored -> stored.count() == null ? 0L : stored.count())
+				.map(stored -> Objects.isNull(stored.count()) ? 0L : stored.count())
 				.orElse(0L);
 	}
 

@@ -1,6 +1,7 @@
 package capital.scalable.agent.broker.client;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -57,7 +58,7 @@ public class CommandGuard {
 	}
 
 	public void check(String command) {
-		String normalised = command == null ? "" : command.strip();
+		String normalised = Objects.isNull(command) ? "" : command.strip();
 		String head = normalised.isEmpty() ? "" : normalised.split("\\s+")[0];
 
 		// Denial first, and independently — an allow-list entry must never override it. Matched by word

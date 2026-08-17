@@ -93,8 +93,10 @@ class McpEndpointTest extends BaseIT {
 	void serverInfoComesFromConfiguration() throws Exception {
 		// Configuration correctness is not configuration effect. `spring.ai.mcp.server.name` and
 		// `.version` exist as keys, but the only way to know they are in force is to ask the server
-		// who it is — the same lesson as the Mongo URI, which was set under a prefix that bound
-		// nothing and reported success all the way to the driver's default database.
+		// who it is.
+		//
+		// Same lesson as the Mongo URI, which was set under a prefix that bound nothing and
+		// reported success all the way to the driver's default database.
 		String body = mvc().perform(post("/mcp")
 						.header("Authorization", "Bearer " + TOKEN)
 						.contentType(MediaType.APPLICATION_JSON)

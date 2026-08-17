@@ -60,8 +60,10 @@ class PnlToolIntegrationTest extends BaseIT {
 
 		// The sections restored under 7.62. A template can render without them and still look
 		// like a report — the failure is a heading that is simply absent, which nothing else here
-		// would notice. The two fixed tables became one table over a chosen grouping, so what is
-		// checked now is that all four groupings and the running total reach the page.
+		// would notice.
+		//
+		// The two fixed tables became one table over a chosen grouping, so what is checked now is
+		// that all four groupings and the running total reach the page.
 		assertThat(html).contains("Over time").contains("Cumulative");
 		assertThat(html).as("every grouping the page offers must carry data into the file")
 				.contains("\"month\"").contains("\"year\"").contains("\"week\"").contains("\"day\"");
@@ -81,8 +83,9 @@ class PnlToolIntegrationTest extends BaseIT {
 
 		// The link carries the filename *escaped*, and that is the assertion. This report is
 		// called "Realized P&L" — the one report kind whose own name contains an ampersand — so
-		// an unescaped href would be malformed HTML for exactly the file most likely to be
-		// clicked. Asserting the raw filename would demand the bug.
+		// an unescaped href would be malformed HTML for the file most likely to be clicked.
+		//
+		// Asserting the raw filename would demand the bug.
 		String escaped = report.getFileName().toString().replace("&", "&amp;");
 		assertThat(Files.readString(index))
 				.contains("href=\"" + escaped + "\"")

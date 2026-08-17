@@ -6,7 +6,9 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.util.StringUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -15,13 +17,17 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Written after it did. The profile files offered two candidate paths for the secrets file, and
  * the suite runs from {@code server/}, where the second one resolved to the real file at the
- * repository root. Two tests began failing because they assert the no-API-key behaviour and had
- * suddenly found a key — which was the visible half.
+ * repository root.
+ *
+ * <p>Two tests began failing because they assert the no-API-key behaviour and had suddenly found a
+ * key — which was the visible half.
  *
  * <p>The invisible half was worse: with a bot token in scope, a Spring context would have started a
- * live Telegram poller. Telegram allows one poller per token, so every {@code ./mvnw test} would
- * have quietly taken the token from whichever machine owns alert delivery, and that machine would
- * have answered nothing while appearing healthy. Nothing in the suite would have reported it.
+ * live Telegram poller.
+ *
+ * <p>Telegram allows one poller per token, so every {@code ./mvnw test} would have quietly taken the
+ * token from whichever machine owns alert delivery, and that machine would have answered nothing
+ * while appearing healthy. Nothing in the suite would have reported it.
  */
 class TestsDoNotReadRealSecretsTest extends BaseIT {
 
@@ -34,7 +40,7 @@ class TestsDoNotReadRealSecretsTest extends BaseIT {
 	@Value("${MONGO_URI:}")
 	private String mongoUri;
 
-	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	@Autowired(required = false)
 	private PollerSupervisorService supervisor;
 
 	@Test
@@ -60,7 +66,7 @@ class TestsDoNotReadRealSecretsTest extends BaseIT {
 		// tracked file because a localhost URI has no password and is not a secret. What must
 		// never be in scope is a cluster a test could write to.
 		assertThat(this.mongoUri).doesNotContain("mongodb+srv://");
-		assertThat(this.mongoUri.isEmpty() || this.mongoUri.contains("localhost"))
+		assertThat(!StringUtils.hasLength(this.mongoUri) || this.mongoUri.contains("localhost"))
 				.as("a test run must not be able to reach anything but a local database, got: %s",
 						this.mongoUri)
 				.isTrue();

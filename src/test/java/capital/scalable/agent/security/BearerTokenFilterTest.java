@@ -1,6 +1,11 @@
 package capital.scalable.agent.security;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -10,9 +15,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 
 /**
  * Every case is a way an unauthenticated caller could have reached the broker.
@@ -23,19 +25,30 @@ class BearerTokenFilterTest {
 
 	private final BearerTokenFilter filter = new BearerTokenFilter(TOKEN);
 
+	/** Records what it was passed: whether the chain ran is the assertion in every case here. */
+	private static final class RecordingChain implements FilterChain {
+
+		private final List<ServletRequest> passed = new ArrayList<>();
+
+		@Override
+		public void doFilter(ServletRequest request, ServletResponse response) {
+			this.passed.add(request);
+		}
+	}
+
 	private MockHttpServletResponse run(String authorization) throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest("POST", "/mcp");
 		if (authorization != null) {
 			request.addHeader(HttpHeaders.AUTHORIZATION, authorization);
 		}
 		MockHttpServletResponse response = new MockHttpServletResponse();
-		FilterChain chain = mock(FilterChain.class);
+		RecordingChain chain = new RecordingChain();
 		this.filter.doFilter(request, response, chain);
 		if (response.getStatus() == 200) {
-			verify(chain).doFilter(request, response);
+			assertThat(chain.passed).containsExactly(request);
 		}
 		else {
-			verify(chain, never()).doFilter(request, response);
+			assertThat(chain.passed).as("a rejected request must never reach the chain").isEmpty();
 		}
 		return response;
 	}

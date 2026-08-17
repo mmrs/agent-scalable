@@ -1,17 +1,18 @@
 package capital.scalable.agent.broker.service;
 
-import java.util.Locale;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.exception.BrokerException;
-import capital.scalable.agent.usage.UsageRecorder;
+import capital.scalable.agent.usage.model.UsageKind;
+import capital.scalable.agent.usage.service.UsageRecorderService;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -38,12 +39,12 @@ public class SessionTerminatorService {
 
 	private final Duration timeout;
 
-	private final UsageRecorder usage;
+	private final UsageRecorderService usage;
 
 	// Written out rather than generated: Lombok cannot put @Value on a parameter it creates, and
 	// these two come from configuration.
 	public SessionTerminatorService(@Value("${agent.broker.executable:sc}") String executable,
-			@Value("${agent.broker.timeout:30s}") Duration timeout, UsageRecorder usage) {
+			@Value("${agent.broker.timeout:30s}") Duration timeout, UsageRecorderService usage) {
 		this.executable = executable;
 		this.timeout = timeout;
 		this.usage = usage;
@@ -76,7 +77,7 @@ public class SessionTerminatorService {
 		// as far as the user is concerned, and a record written only on the happy path would miss
 		// exactly the cases worth investigating.
 		log.warn("Ending the broker session — the user will have to log in again themselves.");
-		this.usage.record(UsageRecorder.Kind.CLI, "logout", "session");
+		this.usage.record(UsageKind.CLI, "logout", "session");
 
 		List<String> argv = List.of(this.executable, "logout");
 		Process process;

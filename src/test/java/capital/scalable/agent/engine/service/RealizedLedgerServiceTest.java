@@ -9,19 +9,20 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.engine.model.Trade;
-import capital.scalable.agent.engine.service.RealizedLedger.Report;
+import capital.scalable.agent.engine.service.RealizedLedgerService.Report;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.data.Offset.offset;
 
 /**
  * FIFO decides which purchase a sale is measured against, so a bug here misstates a tax figure —
  * plausibly, and in a direction nobody notices.
  */
-class RealizedLedgerTest {
+class RealizedLedgerServiceTest {
 
 	private static final String ISIN = "US0378331005";
 
-	private final RealizedLedger ledger = new RealizedLedger();
+	private final RealizedLedgerService ledger = new RealizedLedgerService();
 
 	private static Trade buy(String day, String quantity, String amount) {
 		return new Trade(LocalDate.parse(day), ISIN, "Test Co", Trade.Kind.BUY,
@@ -180,7 +181,7 @@ class RealizedLedgerTest {
 			// Derived money is therefore compared within a tolerance, never bit-for-bit.
 			Report report = compute(buy("2026-01-01", "3", "10"), sell("2026-02-01", "3", "20"));
 			assertThat(report.sales().get(0).gain())
-					.isCloseTo(new BigDecimal("10"), org.assertj.core.data.Offset.offset(
+					.isCloseTo(new BigDecimal("10"), offset(
 							new BigDecimal("0.0000001")));
 		}
 
@@ -200,7 +201,7 @@ class RealizedLedgerTest {
 					buy("2026-01-01", "30", "300"),
 					sell("2026-02-01", "10", "150"),
 					sell("2026-03-01", "10", "150"));
-			assertThat(report.sales()).extracting(RealizedLedger.Sale::when)
+			assertThat(report.sales()).extracting(RealizedLedgerService.Sale::when)
 					.isSorted();
 		}
 	}

@@ -18,7 +18,7 @@ public interface UsageEventDocumentRepository extends MongoRepository<UsageEvent
 	 * The day's figures summed in the database, or null when the day has no events.
 	 *
 	 * <p>The field names are spelled out because an annotation cannot reference
-	 * {@code UsageRecorder.FIGURES}; {@code MongoUsageEventRepositoryTest} pins the two lists
+	 * {@code UsageRecorderService.FIGURES}; {@code MongoUsageEventRepositoryTest} pins the two lists
 	 * against each other so they cannot drift silently.
 	 */
 	@Aggregation(pipeline = {

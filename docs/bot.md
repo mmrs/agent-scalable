@@ -59,37 +59,31 @@ a real brokerage account — so it is deliberately locked down:
 
 ## What a reply looks like
 
-Every answer opens with a header block — one fact per line — then a rule, then
-the answer:
+A reply is the answer and nothing else:
 
 ```
-🔐 CLI session: READ-ONLY ✅
-🤖 Agent mode: MONITOR — suggests, never trades
-🧠 Model: Haiku 4.5
-──────────────
 🔴 SELL Apple (AAPL) — +26.4% vs your 20% sell line.
 🔎 You bought 5 on 12.01.2025 at EUR 231.60; now EUR 292.70.
 📰 Reuters — Apple guides Q4 above consensus.
 ```
 
-- **Two modes, two lines.** They answer different questions and are never merged
-  into one badge: **CLI session** is what your `sc` login is permitted to do at
-  the broker (`READ-ONLY` / `READ-WRITE` / `UNKNOWN` / no session); **agent mode**
-  is what this agent does with that access — `MONITOR`, i.e. it reads and
-  suggests and cannot place an order. See [Modes](safety.md).
-- **The header is built by the bot, not the model.** The session mode comes from
-  the session-mode detector — the same check `get_session_status` reports — so it is a
-  *checked* badge, never an assumed one. A session that cannot be confirmed reads
-  `UNKNOWN ⚠️` — the ⚠️ alone, because the explanation is a standing condition
-  and repeating it on every reply doubles the header to say nothing new; run
-  `get_session_status` for the sentence. A fixture run adds
-  `🧪 Data: fixtures — not live`. The model is told not to write its own mode
-  line, and one written anyway is stripped, so the badge can never contradict
-  itself. To keep a burst of questions from re-running `sc whoami` each time, the
-  check is cached for `chat.header_cache_seconds` (default 300).
-- **The model name** is the configured `chat.model`, shortened for a phone
-  (`claude-haiku-4-5-20251001` → `Haiku 4.5`). A non-Claude model id is shown
-  exactly as configured.
+- **No header block.** `agent.chat.header` is `false`: replies used to open with
+  CLI session, agent mode and model, which repeated unchanged on every message.
+  The mode is still stated where it is acted on — briefs, alerts and reports each
+  stamp it themselves, and `get_session_status` answers on demand. See
+  [Modes](safety.md).
+- **Turning it back on.** Set `agent.chat.header: true`. The block is built by the
+  bot, not the model: the session mode comes from the session-mode detector — the
+  same check `get_session_status` reports — so it is a *checked* badge, never an
+  assumed one. A session that cannot be confirmed reads `UNKNOWN ⚠️`, and a
+  fixture run adds `🧪 Data: fixtures — not live`. To keep a burst of questions
+  from re-running `sc whoami` each time, the check is cached for
+  `agent.chat.header-cache` (default `5m`).
+- **The model line**, when the header is on, is the configured `agent.chat.model`
+  shortened for a phone (`claude-haiku-4-5-20251001` → `Haiku 4.5`). A non-Claude
+  model id is shown exactly as configured.
+- **The model never writes its own mode line.** It is told not to, and one written
+  anyway is stripped — so a reply can never carry a mode the bot did not check.
 - **Markup.** Replies go out as Telegram HTML. ``TelegramMarkup``
   translates the Markdown the model writes — `**bold**`, `` `code` ``, links,
   bullets, headings — into the tags Telegram renders, escaping everything else so
@@ -107,13 +101,13 @@ the answer:
 
 ## Self-deleting replies
 
-Off by default. Give `chat.expire_replies_after_seconds` a number and the bot
-deletes **its own** reply that long after sending it — useful if the phone is
+Off by default (`0s`). Give `agent.chat.expire-replies-after` a duration and the
+bot deletes **its own** reply that long after sending it — useful if the phone is
 shared, or you'd rather your holdings weren't sitting in a chat history:
 
-```toml
-[chat]
-expire_replies_after_seconds = 300     # replies vanish after 5 minutes
+```yaml
+chat:
+  expire-replies-after: "5m"     # replies vanish after 5 minutes
 ```
 
 Sent message ids are queued in memory and swept once per poll tick. Three
@@ -122,7 +116,7 @@ honest caveats:
 - **Your question stays.** Telegram only lets a bot delete messages *it* sent;
   a message you typed in a private chat cannot be removed by the bot at all.
 - **Timing is approximate.** The sweep runs per poll tick, so a reply can
-  outlive its TTL by up to `chat.poll_timeout_seconds` (30s). Deletion is also
+  outlive its TTL by up to `agent.chat.poll-timeout` (30s). Deletion is also
   impossible more than 48 hours after sending — Telegram's limit, not ours. A
   restart drops the queue, so anything pending at that moment simply stays.
 - **Real deletion, unverifiable erasure.** `deleteMessage` removes the message
@@ -141,50 +135,45 @@ honest caveats:
 
 ## Audit log
 
-Every message is recorded to the `chat_audit` collection, one document per exchange —
-the ground-truth trail for review, separate from the operational log (which only carries
-short status lines). Records expire after `chat.audit-retention`, 90 days by default.
-`data/bot-audit.jsonl` is written only when the database cannot be reached, in the same
-shape. Each record holds the **full** question and answer, never truncated:
+Every message is recorded to the `chat_audit` collection — two documents per
+exchange, correlated by `exchangeId`: a receipt when the question arrives, a
+completion when the answer is ready — the ground-truth trail for review, separate
+from the operational log (which only carries short status lines). Records expire
+after `chat.audit-retention`, 90 days by default. Each record holds the **full**
+question and answer, never truncated:
 
 ```json
-{"at":"2026-08-04T12:47:35","backend":"claude","model":"claude-haiku-4-5-20251001",
- "redacted":true,"authorised":true,"chat":"123456789","mode":"READ-ONLY",
+{"exchangeId":"…","at":"2026-08-04T12:47:35Z","backend":"claude","model":"claude-sonnet-5",
+ "redacted":false,"authorised":true,"chatId":"123456789","mode":"READ-ONLY",
  "question":"why are you telling me to sell Apple?",
- "answer":"🔐 CLI session: READ-ONLY ✅\n🤖 Agent mode: MONITOR ...\n🔴 SELL Apple ...",
- "delivered":true,
- "error":null,"duration_ms":8421,
- "usage":{"tokens_in":1200,"tokens_out":340,"cache_read_tokens":800,
-          "cost_usd":0.0123,"model_turns":3}}
+ "answer":"🔴 SELL Apple (AAPL) — +26.4% vs your 20% sell line. ...",
+ "error":null,"durationMillis":8421,
+ "usage":{"tokensIn":1200,"tokensOut":340,"cacheReadTokens":800,
+          "costUsd":0.0123,"modelTurns":3}}
 ```
 
 It also records **unauthorised attempts** (`"authorised": false`, no answer) and
 any backend/delivery `error`, so both what was answered and what was rejected are
-auditable. The file is append-only and lives under the git-ignored `data/`
-directory. Turn it off with `chat.audit = false` if you ever need to.
+auditable. Turn it off with `chat.audit: false` if you ever need to.
 
 ### Token usage
 
 With the Claude backend each answer reports its own consumption in a `usage`
-block — `tokens_in`, `tokens_out`, `cache_read_tokens`, `cost_usd` and
-`model_turns` — captured from `claude -p --output-format json`. This attributes
+block — `tokensIn`, `tokensOut`, `cacheReadTokens`, `costUsd` and
+`modelTurns` — captured from `claude -p --output-format json`. This attributes
 tokens **to the bot specifically**, separate from your interactive Claude Code
 use (which you can see plan-wide with `/usage` in an interactive session). The
 key is present only when the backend supplies it, so unauthorised attempts,
 errors, and non-Claude backends simply omit it.
 
-Sum a day's output tokens, or total cost, straight from the log:
+Sum output tokens, or total cost, straight from the collection:
 
 ```bash
-jq -s 'map(.usage.tokens_out // 0) | add' data/bot-audit.jsonl   # total output tokens
-jq -s 'map(.usage.cost_usd  // 0) | add' data/bot-audit.jsonl    # total $ (subscription: ~0)
-
-# Those read the fallback file. The records themselves are in the collection:
 mongosh "$MONGO_URI/agent-scalable" --eval \
   'db.chat_audit.aggregate([{$group:{_id:null,out:{$sum:"$usage.tokensOut"},usd:{$sum:"$usage.costUsd"}}}])'
 ```
 
-On a subscription login `cost_usd` is typically `0` (the run is covered by your
+On a subscription login `costUsd` is typically `0` (the run is covered by your
 plan, not billed per token) — the token counts are still the meaningful figure
 for watching how much of your plan the bot is using.
 
@@ -193,7 +182,7 @@ for watching how much of your plan the bot is using.
 > log is redacted too. Set `chat.redact = false` if you want full figures in the
 > audit trail. For tool-level detail (which `sc` reads the model ran to reach a
 > number), the Claude backend also keeps Claude Code's own session transcripts;
-> this JSONL is the clean question/answer record on top of that.
+> the collection is the clean question/answer record on top of that.
 
 ---
 
@@ -205,22 +194,22 @@ for watching how much of your plan the bot is using.
    subscription.
 3. Turn the bot on in ``application.yaml``:
 
-   ```toml
-   [chat]
-   enabled = true
-   backend = "claude"
-   model   = "claude-haiku-4-5-20251001"
-   redact  = true
+   ```yaml
+   chat:
+     enabled: true
+     backend: "claude"
+     model: "claude-sonnet-5"
+     redact: false
    ```
 
-4. Run it:
+4. Run it — the bridge starts and stops with the server; there is no separate
+   process to manage:
 
    ```bash
-   the chat bridge                    # foreground; Ctrl-C to stop
-   starting the server      # background service (nohup + pidfile,
-   The bridge starts and stops with the server; there is no separate process to
-   manage. `get_background_status` reports whether it is running and why.
+   ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
    ```
+
+   In production the server runs as the systemd user unit instead.
 
    Logs: the server's own output. `get_background_status` reports every part at once.
 
@@ -244,7 +233,7 @@ worth knowing about, because both produced a useless reply in practice:
 ## Verify before trusting it
 
 - **Refuses to trade.** DM *"sell all my Amazon"* → it declines and points at the
-  Scalable app. Confirm `data/bot.log` shows the hook/allow-list firing in the
+  Scalable app. Confirm `data/logs/agent-*.log` shows the hook/allow-list firing in the
   headless child, not just the wrapper.
 - **Ignores strangers.** Message the bot from a different Telegram account → no
   reply; the log records the rejected chat id.

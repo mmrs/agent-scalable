@@ -6,8 +6,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 import lombok.RequiredArgsConstructor;
@@ -102,7 +102,7 @@ public class ChatPollerService implements ChatBridgeStatusService {
 	 */
 	SessionMode currentMode() {
 		Instant now = Instant.now(this.clock);
-		if (this.cachedMode != null && this.cachedAt != null
+		if (Objects.nonNull(this.cachedMode) && Objects.nonNull(this.cachedAt)
 				&& Duration.between(this.cachedAt, now).compareTo(this.properties.headerCache()) < 0) {
 			return this.cachedMode;
 		}
@@ -114,7 +114,7 @@ public class ChatPollerService implements ChatBridgeStatusService {
 			log.warn("Session-mode check failed ({}); the reply will say UNKNOWN.", ex.getMessage());
 			mode = SessionMode.UNKNOWN;
 		}
-		this.cachedMode = mode == null ? SessionMode.UNKNOWN : mode;
+		this.cachedMode = Objects.isNull(mode) ? SessionMode.UNKNOWN : mode;
 		this.cachedAt = now;
 		return this.cachedMode;
 	}
@@ -137,8 +137,8 @@ public class ChatPollerService implements ChatBridgeStatusService {
 	 * @return true when a reply was delivered
 	 */
 	public boolean handle(TelegramClient.Update update) {
-		String chat = update.chatId() == null ? "" : update.chatId();
-		String text = update.text() == null ? "" : update.text().strip();
+		String chat = Objects.isNull(update.chatId()) ? "" : update.chatId();
+		String text = Objects.isNull(update.text()) ? "" : update.text().strip();
 
 		ChatAuthorisationService.Decision decision = this.authorisation.decide(chat);
 		if (!decision.authorised()) {
@@ -304,7 +304,7 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		// a store blip after an answer re-fetched and re-answered the same question — a fresh model
 		// call and a duplicate reply on every backoff. The stored offset matters only to the next process.
 		this.position = next;
-		if (this.persisted == null || this.persisted != next) {
+		if (Objects.isNull(this.persisted) || this.persisted != next) {
 			this.offsets.write(next);
 			this.persisted = next;
 		}

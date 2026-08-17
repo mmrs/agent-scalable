@@ -3,6 +3,7 @@ package capital.scalable.agent.broker.service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
 import lombok.RequiredArgsConstructor;
@@ -43,7 +44,7 @@ public class CachedSessionModeService extends SessionModeDetectorService {
 		Instant now = this.clock.instant();
 		Cached current = this.cached.get();
 
-		if (current != null && current.takenAt().plus(this.ttl).isAfter(now)) {
+		if (Objects.nonNull(current) && current.takenAt().plus(this.ttl).isAfter(now)) {
 			return current.status();
 		}
 

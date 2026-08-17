@@ -19,6 +19,9 @@ import capital.scalable.agent.reports.repository.RecordingAlertJournalRepository
 import capital.scalable.agent.schedule.model.Announcement;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 /** The journal, which is where the numbers a chat message omits are allowed to live. */
@@ -100,17 +103,8 @@ class AlertArchiveServiceTest {
 	@Test
 	@DisplayName("a store that fails costs a warning, never the cycle")
 	void failureIsContained() {
-		AlertJournalRepository broken = new AlertJournalRepository() {
-			@Override
-			public void append(AlertJournalEntity section) {
-				throw new IllegalStateException("no connection");
-			}
-
-			@Override
-			public List<AlertJournalEntity> recent(int limit) {
-				return List.of();
-			}
-		};
+		AlertJournalRepository broken = mock(AlertJournalRepository.class);
+		doThrow(new IllegalStateException("no connection")).when(broken).append(any());
 
 		// The alert has already been delivered by the time this runs; failing here would only
 		// make the next cycle look overdue.

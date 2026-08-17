@@ -43,9 +43,9 @@ to see the exact numbers being used.
 The verdicts are purely mechanical:
 
 ```
-profit ≥ sell_profit_pct  → SELL
-loss   ≤ buy_dip_pct       → BUY
-otherwise                  → HOLD
+profit ≥ agent.verdict.sell-profit-pct  → SELL
+loss   ≤ agent.verdict.buy-dip-pct      → BUY
+otherwise                               → HOLD
 ```
 
 The agent does not consider:
@@ -82,8 +82,11 @@ The agent uses only the current quote the broker returns at the time of each
 monitor cycle. It does not:
 
 - Store a price history
-- Track intraday highs and lows
 - Know what price the holding opened at today
+
+One derived figure is kept: a running high/low per instrument since tracking
+began, persisted in the `extreme_state` collection and used only for the 🔺/🔻
+marker on alerts — not a true intraday or all-time figure.
 
 Day change figures come directly from the broker's `holdings` response. If the broker
 returns no day change for a holding, the agent reports none — it does not estimate.
@@ -92,7 +95,7 @@ returns no day change for a holding, the agent reports none — it does not esti
 
 ## Market hours are time-based
 
-The monitor skips cycles outside `[market_hours]`. This is a simple clock check in
+The monitor skips cycles outside `agent.market-hours`. This is a simple clock check in
 the Berlin timezone. It does not:
 
 - Know about public holidays (the agent still runs on German public holidays if they
@@ -118,7 +121,7 @@ the Berlin timezone. It does not:
 
 ## No multi-currency support
 
-All monetary values are reported in the single `base_currency` configured in
+All monetary values are reported in the single `agent.currency` configured in
 `application.yaml`. Holdings denominated in a different currency are shown in
 whatever currency the broker returns — no conversion is performed.
 
@@ -127,8 +130,9 @@ whatever currency the broker returns — no conversion is performed.
 ## Windows: the JVM runs, the broker CLI is the constraint
 
 The scheduling objection is gone — the monitor is a `@Scheduled` task inside the JVM, so
-there is no `cron` or POSIX process model to depend on, and `SupervisorDescriptor` emits a
-Windows service definition alongside the launchd and systemd ones.
+there is no `cron` or POSIX process model to depend on. `SupervisorDescriptorService` emits
+launchd on macOS and systemd on Linux; Windows lands in UNKNOWN and gets a
+"no supervisor known" comment, not a service definition.
 
 What remains is the `sc` CLI itself, which has no native Windows build. So the agent runs
 under **WSL** on Windows, and that is a broker constraint rather than an agent one. Native

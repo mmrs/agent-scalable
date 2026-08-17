@@ -10,10 +10,15 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.MongoTestSupport;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.config.VerdictProperties;
@@ -25,25 +30,65 @@ import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.engine.service.RealertGateService;
 import capital.scalable.agent.engine.service.StatePrunerService;
-import capital.scalable.agent.engine.service.VerdictEngine;
+import capital.scalable.agent.engine.service.VerdictEngineService;
 import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.service.AlertJournalService;
+import capital.scalable.agent.schedule.repository.AlertStateDocumentRepository;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
+import capital.scalable.agent.schedule.repository.CycleStateDocumentRepository;
 import capital.scalable.agent.schedule.repository.CycleStateRepository;
+import capital.scalable.agent.schedule.repository.ExtremeStateDocumentRepository;
 import capital.scalable.agent.schedule.repository.ExtremeStateRepository;
-import capital.scalable.agent.schedule.repository.InMemoryAlertStateRepository;
-import capital.scalable.agent.schedule.repository.InMemoryCycleStateRepository;
-import capital.scalable.agent.schedule.repository.InMemoryExtremeStateRepository;
+import capital.scalable.agent.schedule.repository.MongoAlertStateRepository;
+import capital.scalable.agent.schedule.repository.MongoCycleStateRepository;
+import capital.scalable.agent.schedule.repository.MongoExtremeStateRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * The cycle is where every safety property has to hold together rather than individually.
  */
 class MonitorCycleServiceTest {
+
+	private static final String DATABASE = "agent_monitor_cycle_test";
+
+	private static MongoTestSupport.Handle mongo;
+
+	private static AlertStateRepository alertState;
+
+	private static CycleStateRepository cycleState;
+
+	private static ExtremeStateRepository extremeState;
+
+	@BeforeAll
+	static void connect() {
+		mongo = MongoTestSupport.connectTo(DATABASE);
+		alertState = new MongoAlertStateRepository(
+				mongo.repository(AlertStateDocumentRepository.class));
+		cycleState = new MongoCycleStateRepository(
+				mongo.repository(CycleStateDocumentRepository.class));
+		extremeState = new MongoExtremeStateRepository(
+				mongo.repository(ExtremeStateDocumentRepository.class));
+	}
+
+	@AfterAll
+	static void cleanUp() {
+		if (Objects.nonNull(mongo)) {
+			mongo.close();
+		}
+	}
+
+	@BeforeEach
+	void requireDatabase() {
+		mongo.dropDatabase();
+	}
 
 	private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
@@ -81,7 +126,7 @@ class MonitorCycleServiceTest {
 	}
 
 	private static Fixture fixture(AgentProperties properties) {
-		return fixture(properties, new InMemoryExtremeStateRepository());
+		return fixture(properties, extremeState);
 	}
 
 	private static Fixture fixture(AgentProperties properties,
@@ -93,10 +138,10 @@ class MonitorCycleServiceTest {
 	private static Fixture fixture(AgentProperties properties,
 			ExtremeStateRepository extremeState,
 			InstrumentSettings instruments) {
-		AlertStateRepository alerts = new InMemoryAlertStateRepository();
-		CycleStateRepository cycles = new InMemoryCycleStateRepository();
+		AlertStateRepository alerts = alertState;
+		CycleStateRepository cycles = cycleState;
 		List<Verdict> delivered = new ArrayList<>();
-		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(properties), new VerdictEngine(),
+		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(properties), new VerdictEngineService(),
 				new RealertGateService(), new WatchBandService(),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
@@ -106,8 +151,7 @@ class MonitorCycleServiceTest {
 
 	/** The cycle with one instrument's stored settings in force. */
 	private static Fixture fixtureWith(AgentProperties.InstrumentProperties instrument) {
-		return fixture(PROPERTIES, new InMemoryExtremeStateRepository(),
-				InstrumentSettings.of(instrument));
+		return fixture(PROPERTIES, extremeState, InstrumentSettings.of(instrument));
 	}
 
 	@Test
@@ -127,10 +171,11 @@ class MonitorCycleServiceTest {
 	@DisplayName("a skipped cycle is NOT recorded — it monitored nothing")
 	void skippedCycleIsNotRecorded() {
 		// This assertion used to be the opposite, on the theory that recording a skip kept a
-		// closed weekend from later reading as thousands of missed cycles. That was unnecessary
-		// — missedCycles counts market-hour intervals only, so a weekend already contributes
-		// zero — and actively harmful: the recorded skip moved the timestamp coverage measures
-		// from, so the first weekend after a weekday outage erased it.
+		// closed weekend from later reading as thousands of missed cycles.
+		//
+		// Unnecessary — missedCycles counts market-hour intervals only, so a weekend already
+		// contributes zero — and actively harmful: the recorded skip moved the timestamp coverage
+		// measures from, so the first weekend after a weekday outage erased it.
 		Fixture f = fixture();
 		f.cycle().run(berlin("2026-08-08T10:00:00"), List.of(), List.of(), list -> f.delivered().addAll(list.stream().map(Announcement::verdict).toList()), moves -> { }, false);
 
@@ -199,25 +244,18 @@ class MonitorCycleServiceTest {
 	@DisplayName("nothing is delivered when the state cannot be saved")
 	void storeFailureDeliversNothing() {
 		// The cycle must fail loudly rather than announce something it cannot remember saying.
-		AlertStateRepository failing = new AlertStateRepository() {
-			@Override
-			public AlertState load() {
-				return AlertState.of(Map.of(
-						new AlertKey("US0378331005", AlertKey.Kind.SELL), new BigDecimal("5.0")));
-			}
-
-			@Override
-			public void save(AlertState state) {
-				throw new IllegalStateException("connection refused");
-			}
-		};
+		// A mock, not the container: a database that is up cannot be told to fail on cue.
+		AlertStateRepository failing = mock(AlertStateRepository.class);
+		when(failing.load()).thenReturn(AlertState.of(Map.of(
+				new AlertKey("US0378331005", AlertKey.Kind.SELL), new BigDecimal("5.0"))));
+		doThrow(new IllegalStateException("connection refused")).when(failing).save(any());
 		List<Verdict> delivered = new ArrayList<>();
-		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES), new VerdictEngine(),
+		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES), new VerdictEngineService(),
 				new RealertGateService(), new WatchBandService(),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
-				new AlertJournalService(failing), new InMemoryCycleStateRepository(),
-				new InMemoryExtremeStateRepository(), PROPERTIES,
+				new AlertJournalService(failing), cycleState,
+				extremeState, PROPERTIES,
 				InstrumentSettings.of());
 
 		assertThatExceptionOfType(StoreUnavailableException.class).isThrownBy(() ->
@@ -247,13 +285,13 @@ class MonitorCycleServiceTest {
 				new AgentProperties.WatchProperties(enabled, new BigDecimal("5"),
 						new BigDecimal("3")),
 				PROPERTIES.reports(), PROPERTIES.usage());
-		AlertStateRepository alerts = new InMemoryAlertStateRepository();
-		CycleStateRepository cycles = new InMemoryCycleStateRepository();
-		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(properties), new VerdictEngine(),
+		AlertStateRepository alerts = alertState;
+		CycleStateRepository cycles = cycleState;
+		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(properties), new VerdictEngineService(),
 				new RealertGateService(), new WatchBandService(),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
-				new AlertJournalService(alerts), cycles, new InMemoryExtremeStateRepository(),
+				new AlertJournalService(alerts), cycles, extremeState,
 				properties, InstrumentSettings.of());
 		return new Fixture(cycle, new ArrayList<>(), cycles, alerts);
 	}
@@ -322,8 +360,7 @@ class MonitorCycleServiceTest {
 	void extremesSurviveARestart() {
 		// They lived in a field before, so every restart was a quiet amnesia: "highest since
 		// tracking began" restarted at that day's price and the 🔺 flag decorated non-records.
-		ExtremeStateRepository store =
-				new InMemoryExtremeStateRepository();
+		ExtremeStateRepository store = extremeState;
 
 		Fixture first = fixture(PROPERTIES, store);
 		first.cycle().run(berlin("2026-08-10T10:00:00"), List.of(holding("150")), List.of(),

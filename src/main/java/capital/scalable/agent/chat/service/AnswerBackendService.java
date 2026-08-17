@@ -1,6 +1,7 @@
 package capital.scalable.agent.chat.service;
 
 import java.util.Map;
+import java.util.Objects;
 
 import capital.scalable.agent.chat.exception.BackendException;
 
@@ -19,7 +20,7 @@ public interface AnswerBackendService {
 		public static final Usage NONE = new Usage(Map.of());
 
 		public Usage {
-			fields = fields == null ? Map.of() : Map.copyOf(fields);
+			fields = Objects.isNull(fields) ? Map.of() : Map.copyOf(fields);
 		}
 
 		public boolean isEmpty() {

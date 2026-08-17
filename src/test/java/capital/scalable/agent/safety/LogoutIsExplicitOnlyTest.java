@@ -14,7 +14,7 @@ import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.broker.service.SessionTerminatorService;
 import capital.scalable.agent.mcp.SessionTools;
-import capital.scalable.agent.usage.UsageRecorder;
+import capital.scalable.agent.usage.service.UsageRecorderService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -32,7 +32,7 @@ class LogoutIsExplicitOnlyTest {
 
 		private CountingTerminator() {
 			super("sc", Duration.ofSeconds(1),
-					UsageRecorder.inMemory(Clock.systemUTC()));
+					UsageRecorderService.inMemory(Clock.systemUTC()));
 		}
 
 		@Override

@@ -6,11 +6,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Objects;
 
-import capital.scalable.agent.chat.entity.ChatAuditEntity;
-import capital.scalable.agent.chat.repository.ChatAuditRepository;
-
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
+import capital.scalable.agent.chat.entity.ChatAuditEntity;
+import capital.scalable.agent.chat.repository.ChatAuditRepository;
 
 /**
  * The full record of what was asked and what was answered.

@@ -59,7 +59,7 @@ public class AlertTextService {
 		// Signed to the direction that fired. Both bands are configured positive — up 5, down 3 —
 		// so passing the gate through unchanged would print "🎯 +3%" under a fall of three percent
 		// and read as a target the price had moved away from.
-		BigDecimal target = move.thresholdPercent() == null ? null
+		BigDecimal target = Objects.isNull(move.thresholdPercent()) ? null
 				: move.movePercent().signum() >= 0
 						? move.thresholdPercent().abs()
 						: move.thresholdPercent().abs().negate();
@@ -99,7 +99,7 @@ public class AlertTextService {
 			if (Objects.nonNull(previousPrice)) {
 				text.append(" ← ").append(money(previousPrice, currency));
 			}
-			else if (previousPercent != null) {
+			else if (Objects.nonNull(previousPercent)) {
 				text.append(" ← ").append(percent(previousPercent));
 			}
 		}
@@ -108,7 +108,7 @@ public class AlertTextService {
 		// meaningless for a watch move — its percentage already is that move — which is why the whole
 		// line used to be dropped for one. The band says why this arrived now and how far the next is.
 		List<String> third = new ArrayList<>();
-		if (previousPrice == null && previousPercent != null && value != null
+		if (Objects.isNull(previousPrice) && Objects.nonNull(previousPercent) && Objects.nonNull(value)
 				&& value.compareTo(previousPercent) != 0) {
 			BigDecimal delta = value.subtract(previousPercent);
 			third.add((delta.signum() > 0 ? "↑" : "↓")
@@ -171,6 +171,7 @@ public class AlertTextService {
 	}
 
 	private static String escape(String raw) {
-		return raw == null ? "" : raw.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+		return Objects.isNull(raw) ? ""
+				: raw.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 }

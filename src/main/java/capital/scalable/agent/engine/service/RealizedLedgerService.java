@@ -34,7 +34,7 @@ import org.springframework.stereotype.Service;
  * produce a plausible, wrong tax figure.
  */
 @Service
-public class RealizedLedger {
+public class RealizedLedgerService {
 
 	/** One realized event: shares sold, matched to what they cost. */
 	public record Sale(

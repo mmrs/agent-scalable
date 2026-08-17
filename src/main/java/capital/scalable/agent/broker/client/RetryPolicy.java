@@ -1,6 +1,7 @@
 package capital.scalable.agent.broker.client;
 
 import java.time.Duration;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 import capital.scalable.agent.broker.exception.BrokerException;
@@ -62,7 +63,7 @@ public class RetryPolicy {
 				pause(this.backoff);
 			}
 		}
-		throw last == null ? new BrokerException("call failed with no recorded cause") : last;
+		throw Objects.isNull(last) ? new BrokerException("call failed with no recorded cause") : last;
 	}
 
 	/** Longer than an ordinary retry, and longer again with each refusal. */

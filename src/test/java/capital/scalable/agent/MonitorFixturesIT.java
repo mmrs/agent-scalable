@@ -12,11 +12,11 @@ import org.springframework.test.context.TestPropertySource;
 /**
  * The base for tests that need the monitor bean to exist.
  *
- * <p>Four classes wanted {@code agent.monitor.enabled=true} and each declared it inside its own
- * {@code @SpringBootTest} — three of them identically, one with a private report directory on top.
- * Context caching keys on the merged configuration, so that one difference meant a second full
- * application boot for nothing the test cared about. Everything here is shared so that every
- * subclass resolves to a single cached context.
+ * <p>Four classes wanted {@code agent.monitor.enabled=true}, each declared in its own
+ * {@code @SpringBootTest} — three identically, one with a private report directory on top.
+ * Context caching keys on the merged configuration, so one difference cost a full second boot.
+ *
+ * <p>Everything here is shared, so every subclass resolves to one cached context.
  *
  * <p>The timer stays dead either way: the test profile sets a day-long interval, so enabling the
  * bean does not start a schedule inside a suite run. A test that wants a cycle calls

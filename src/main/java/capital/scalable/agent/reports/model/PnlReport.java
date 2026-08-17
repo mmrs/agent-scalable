@@ -1,15 +1,23 @@
 package capital.scalable.agent.reports.model;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.temporal.IsoFields;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.TreeMap;
 
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.engine.service.RealizedLedger;
+import capital.scalable.agent.engine.service.RealizedLedgerService;
 
 /**
  * Realized profit and loss, ready to render.
@@ -23,12 +31,12 @@ import capital.scalable.agent.engine.service.RealizedLedger;
  */
 public record PnlReport(
 		LocalDate date,
-		java.time.LocalTime generatedAt,
+		LocalTime generatedAt,
 		String currency,
 		SessionMode sessionMode,
 		String agentMode,
-		List<RealizedLedger.Sale> sales,
-		List<RealizedLedger.Unmatched> unmatched,
+		List<RealizedLedgerService.Sale> sales,
+		List<RealizedLedgerService.Unmatched> unmatched,
 		BigDecimal total,
 
 		/** Broker reads this report cost, stated so the figure above can be judged. */
@@ -41,13 +49,13 @@ public record PnlReport(
 
 	/** Without a generation time — the dateline then carries the counts and omits the hour. */
 	public PnlReport(LocalDate date, String currency, SessionMode sessionMode, String agentMode,
-			List<RealizedLedger.Sale> sales, List<RealizedLedger.Unmatched> unmatched,
+			List<RealizedLedgerService.Sale> sales, List<RealizedLedgerService.Unmatched> unmatched,
 			BigDecimal total) {
 		this(date, null, currency, sessionMode, agentMode, sales, unmatched, total, 0);
 	}
 
-	public static PnlReport from(LocalDate date, java.time.LocalTime generatedAt,
-			SessionMode sessionMode, String agentMode, RealizedLedger.Report report,
+	public static PnlReport from(LocalDate date, LocalTime generatedAt,
+			SessionMode sessionMode, String agentMode, RealizedLedgerService.Report report,
 			long brokerCalls) {
 		return new PnlReport(date, generatedAt, report.currency(), sessionMode, agentMode,
 				report.sales(), report.unmatched(), report.total(), brokerCalls);
@@ -61,12 +69,12 @@ public record PnlReport(
 	 * understates. Unmatched sales are named for the same reason they are named in the body.
 	 */
 	public String dateline() {
-		String when = this.generatedAt == null ? ""
+		String when = Objects.isNull(this.generatedAt) ? ""
 				: "generated %02d:%02d · ".formatted(this.generatedAt.getHour(),
 						this.generatedAt.getMinute());
-		// The call count belongs here more than anywhere: this report pages the entire trade history, so it
-		// is the most expensive of the three and the only one whose cost grows with the account's age.
-		// Stated for the same reason the brief states its own: a figure whose price is hidden cannot be judged.
+		// Stated for the same reason the brief states its own: a figure whose price is hidden cannot
+		// be judged. Small now that the history comes from the sync's cache rather than a paging of
+		// the whole account — and with caching off the count is the paging, which is the point.
 		String cost = this.brokerCalls <= 0 ? "" : "%d CLI calls · ".formatted(this.brokerCalls);
 		String line = when + cost + "%d sale(s)".formatted(this.sales.size());
 		return this.unmatched.isEmpty() ? line
@@ -93,7 +101,8 @@ public record PnlReport(
 	 * worse than the three letters it replaced.
 	 */
 	public String currencySign() {
-		return switch (this.currency == null ? "" : this.currency.toUpperCase(java.util.Locale.ROOT)) {
+		return switch (Objects.isNull(this.currency) ? ""
+				: this.currency.toUpperCase(Locale.ROOT)) {
 			case "EUR" -> "€";
 			case "USD" -> "$";
 			case "GBP" -> "£";
@@ -115,7 +124,7 @@ public record PnlReport(
 
 	public List<ByInstrument> byInstrument() {
 		Map<String, ByInstrument> totals = new LinkedHashMap<>();
-		for (RealizedLedger.Sale sale : this.sales) {
+		for (RealizedLedgerService.Sale sale : this.sales) {
 			totals.merge(sale.isin(),
 					new ByInstrument(sale.isin(), sale.name(), sale.gain(), sale.quantity(),
 							sale.proceeds(), sale.cost(), 1),
@@ -156,9 +165,9 @@ public record PnlReport(
 	}
 
 	public List<ByYear> byYear() {
-		Map<Integer, BigDecimal> gains = new java.util.TreeMap<>();
-		Map<Integer, BigDecimal> losses = new java.util.TreeMap<>();
-		for (RealizedLedger.Sale sale : this.sales) {
+		Map<Integer, BigDecimal> gains = new TreeMap<>();
+		Map<Integer, BigDecimal> losses = new TreeMap<>();
+		for (RealizedLedgerService.Sale sale : this.sales) {
 			Map<Integer, BigDecimal> side = sale.gain().signum() >= 0 ? gains : losses;
 			side.merge(sale.when().getYear(), sale.gain(), BigDecimal::add);
 		}
@@ -174,7 +183,7 @@ public record PnlReport(
 	}
 
 	/** The report date's own year, present once any sale has landed in it. */
-	public java.util.Optional<ByYear> currentYear() {
+	public Optional<ByYear> currentYear() {
 		return byYear().stream()
 				.filter(year -> year.year() == this.date.getYear())
 				.findFirst();
@@ -196,7 +205,7 @@ public record PnlReport(
 	/** The current year's losing sales by instrument, worst total first. */
 	public List<YearLoss> currentYearLosses() {
 		Map<String, YearLoss> byName = new LinkedHashMap<>();
-		for (RealizedLedger.Sale sale : this.sales) {
+		for (RealizedLedgerService.Sale sale : this.sales) {
 			if (sale.when().getYear() != this.date.getYear() || sale.gain().signum() >= 0) {
 				continue;
 			}
@@ -238,10 +247,10 @@ public record PnlReport(
 	 * from a mail attachment, an archive folder, or a phone with no route back to this server. The
 	 * figures are the same ones the tables render — the page picks a grouping, never a number.
 	 */
-	public java.util.Map<String, List<ByPeriod>> series() {
-		java.util.Map<String, List<ByPeriod>> out = new java.util.LinkedHashMap<>();
+	public Map<String, List<ByPeriod>> series() {
+		Map<String, List<ByPeriod>> out = new LinkedHashMap<>();
 		for (Granularity granularity : Granularity.values()) {
-			out.put(granularity.name().toLowerCase(java.util.Locale.ROOT),
+			out.put(granularity.name().toLowerCase(Locale.ROOT),
 					byPeriod(granularity).stream().map(PnlReport::rounded).toList());
 		}
 		return out;
@@ -258,8 +267,8 @@ public record PnlReport(
 	 */
 	private static ByPeriod rounded(ByPeriod period) {
 		return new ByPeriod(period.key(),
-				period.gain().setScale(2, java.math.RoundingMode.HALF_UP),
-				period.cumulative().setScale(2, java.math.RoundingMode.HALF_UP),
+				period.gain().setScale(2, RoundingMode.HALF_UP),
+				period.cumulative().setScale(2, RoundingMode.HALF_UP),
 				period.sales());
 	}
 
@@ -271,9 +280,9 @@ public record PnlReport(
 	 * that counts backwards and still looks like a running total.
 	 */
 	public List<ByPeriod> byPeriod(Granularity granularity) {
-		Map<String, BigDecimal> gains = new java.util.TreeMap<>();
-		Map<String, Integer> counts = new java.util.TreeMap<>();
-		for (RealizedLedger.Sale sale : this.sales) {
+		Map<String, BigDecimal> gains = new TreeMap<>();
+		Map<String, Integer> counts = new TreeMap<>();
+		for (RealizedLedgerService.Sale sale : this.sales) {
 			String key = keyFor(sale.when(), granularity);
 			gains.merge(key, sale.gain(), BigDecimal::add);
 			counts.merge(key, 1, Integer::sum);
@@ -287,7 +296,7 @@ public record PnlReport(
 					counts.get(entry.getKey())));
 		}
 		List<ByPeriod> out = new ArrayList<>(ascending);
-		java.util.Collections.reverse(out);
+		Collections.reverse(out);
 		return List.copyOf(out);
 	}
 
@@ -301,8 +310,8 @@ public record PnlReport(
 			// that can sit in the adjacent year, and pairing an ISO week number with the calendar
 			// year would file 29 December 2025 under 2025-W01 — a week that runs in 2026.
 			case WEEK -> "%04d-W%02d".formatted(
-					when.get(java.time.temporal.IsoFields.WEEK_BASED_YEAR),
-					when.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR));
+					when.get(IsoFields.WEEK_BASED_YEAR),
+					when.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));
 			case DAY -> when.toString();
 		};
 	}

@@ -16,7 +16,7 @@ import capital.scalable.agent.config.AlertKind;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBandService;
-import capital.scalable.agent.platform.DesktopNotifier;
+import capital.scalable.agent.platform.service.DesktopNotifierService;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.model.EarningsHit;
@@ -86,8 +86,8 @@ class AlertDeliveryServiceTest {
 	 * mock — the tests below are about what reaches Telegram, and a banner popping on the build
 	 * machine would be a side effect of running them.
 	 */
-	static DesktopNotifier silentNotifier() {
-		return new DesktopNotifier(
+	static DesktopNotifierService silentNotifier() {
+		return new DesktopNotifierService(
 				Platform.UNKNOWN,
 				Duration.ofSeconds(1));
 	}
@@ -120,8 +120,9 @@ class AlertDeliveryServiceTest {
 	@DisplayName("an operational notice reaches the configured chat")
 	void operationalNoticeIsDelivered() {
 		// The delivery path for the monitor-down alarm. It was only ever overridden in the alarm
-		// test, so a broken implementation here would have been silent while that test passed —
-		// the alarm would fire into nothing and the symptom is an absence of messages, which is
+		// test, so a broken implementation here would have been silent while that test passed.
+		//
+		// The alarm would fire into nothing and the symptom is an absence of messages, which is
 		// what the alarm exists to distinguish from.
 		RecordingTelegram telegram = new RecordingTelegram(false);
 
@@ -309,7 +310,7 @@ class AlertDeliveryServiceTest {
 	class Routing {
 
 		/** UNKNOWN platform so nothing real pops; records what would have bannered. */
-		final class RecordingNotifier extends DesktopNotifier {
+		final class RecordingNotifier extends DesktopNotifierService {
 
 			private final List<String> banners = new ArrayList<>();
 

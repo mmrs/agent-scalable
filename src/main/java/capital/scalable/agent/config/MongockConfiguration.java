@@ -18,14 +18,14 @@ import org.springframework.context.annotation.Configuration;
 /**
  * Mongock's connection: the runner comes from
  * {@code @EnableMongock} on the application class and the {@code mongock.*} properties; this
- * supplies only the driver, with the same majority concerns as {@link MongoConfig}.
+ * supplies only the driver, with the same majority concerns as {@link MongoConfiguration}.
  *
  * <p>Backs off with the client when no URI is set — a database-less run has nothing to migrate,
  * and {@code mongock.enabled} must then be false (the test profile sets exactly that).
  */
 @Configuration
 @ConditionalOnExpression("!'${spring.mongodb.uri:}'.isEmpty()")
-public class MongockConfig {
+public class MongockConfiguration {
 
 	@Value("${spring.mongodb.database}")
 	private String databaseName;

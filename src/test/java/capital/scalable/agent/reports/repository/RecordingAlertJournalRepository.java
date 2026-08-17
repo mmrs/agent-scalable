@@ -21,6 +21,13 @@ public class RecordingAlertJournalRepository implements AlertJournalRepository {
 		this.sections.add(section);
 	}
 
+	/**
+	 * Enough for a caller that needs sections back; not the definition of the order.
+	 *
+	 * <p>What {@code recent} really promises — newest first, limited by a paged query — is the
+	 * database's, and is pinned in {@code MongoAlertJournalRepositoryTest}. Assert ordering there,
+	 * never against this.
+	 */
 	@Override
 	public List<AlertJournalEntity> recent(int limit) {
 		return this.sections.stream()

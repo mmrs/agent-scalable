@@ -11,9 +11,11 @@ import org.springframework.data.mongodb.repository.support.MongoRepositoryFactor
  * repository from the real Spring Data factory, drop between tests, drop and close at the end.
  *
  * <p>Repositories are built from {@link MongoRepositoryFactory} deliberately — what is under test
- * includes what the framework does with the entity's annotations. Note what that factory does
- * <em>not</em> register: auditing callbacks. A test that needs {@code @LastModifiedDate} filled
- * belongs in a context test such as {@code InstrumentAuditingTest}, not here.
+ * includes what the framework does with the entity's annotations.
+ *
+ * <p>Note what that factory does <em>not</em> register: auditing callbacks. A test that needs
+ * {@code @LastModifiedDate} filled belongs in a context test such as
+ * {@code InstrumentAuditingTest}, not here.
  */
 public final class MongoTestSupport {
 

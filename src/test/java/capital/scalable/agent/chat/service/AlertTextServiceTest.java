@@ -15,11 +15,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A Telegram message lands on a lock screen and passes through a third party. What it omits is
  * the point — and, since the format decision, what it omits no longer depends on a setting.
  *
- * <p>This class previously asserted the opposite for one case: that an unredacted alert carries the
- * euro amount and the share count. The retiring system never sent those in an alert under any
- * configuration, so the port had made an unconditional privacy property into a toggle. The
- * behaviour was changed to match, and this test now pins it in the direction that cannot regress
- * quietly.
+ * <p>This class previously asserted the opposite for one case: that an unredacted alert carries
+ * the euro amount and the share count. The retiring system never sent those in an alert under any
+ * configuration, so the port had made an unconditional privacy property into a toggle.
+ *
+ * <p>The behaviour was changed to match, and this test now pins it in the direction that cannot
+ * regress quietly.
  */
 class AlertTextServiceTest {
 
@@ -56,8 +57,10 @@ class AlertTextServiceTest {
 	void noSettingCanReintroduceAmounts() {
 		// Stated structurally rather than behaviourally. The class took a redaction flag until the
 		// floor became unconditional, after which the field was assigned and never read — a setting
-		// with no effect, which is its own kind of defect. The flag is gone, so this asserts the
-		// absence of the lever rather than one of its positions.
+		// with no effect, which is its own kind of defect.
+		//
+		// The flag is gone, so this asserts the absence of the lever rather than one of its
+		// positions.
 		assertThat(AlertTextService.class.getConstructors())
 				.as("a constructor argument here would be a switch on a privacy floor")
 				.allSatisfy(constructor -> assertThat(constructor.getParameterCount()).isZero());
