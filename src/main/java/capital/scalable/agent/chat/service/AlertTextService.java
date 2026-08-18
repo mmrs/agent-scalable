@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import capital.scalable.agent.engine.model.Action;
+import capital.scalable.agent.engine.model.RunEvidence;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBandService;
 
@@ -41,11 +42,19 @@ public class AlertTextService {
 	private static final String WATCH_EMOJI = "👀";
 
 	/**
+	 * The alert with the streak it fired under, when there is one.
+	 *
 	 * @param previousPercent the reading at the last alert, or null on a first alert — the "←" half
 	 *     of line two, and what the move on line three is measured against
 	 * @param high whether this is a running high, decorating line one
 	 * @param low whether this is a running low
 	 */
+	public String forVerdict(Verdict verdict, String currency, BigDecimal previousPercent,
+			boolean high, boolean low, RunEvidence evidence) {
+		String text = forVerdict(verdict, currency, previousPercent, high, low);
+		return Objects.isNull(evidence) ? text : text + "\n" + evidence.label();
+	}
+
 	public String forVerdict(Verdict verdict, String currency, BigDecimal previousPercent,
 			boolean high, boolean low) {
 		boolean buying = Action.BUY == verdict.action();
@@ -64,8 +73,9 @@ public class AlertTextService {
 						? move.thresholdPercent().abs()
 						: move.thresholdPercent().abs().negate();
 
-		return compose(WATCH_EMOJI, "WATCH", move.name(), move.ticker(), move.price(),
+		String text = compose(WATCH_EMOJI, "WATCH", move.name(), move.ticker(), move.price(),
 				move.currency(), move.movePercent(), null, move.anchor(), target, false, false);
+		return Objects.isNull(move.evidence()) ? text : text + "\n" + move.evidence().label();
 	}
 
 	/** Direct access for the parity baselines, which drive the formatter without an engine. */

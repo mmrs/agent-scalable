@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import capital.scalable.agent.engine.service.RealertLadderService;
+import capital.scalable.agent.TestGates;
 import capital.scalable.agent.config.VerdictProperties;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.AlertKey;
@@ -47,8 +49,7 @@ class RealertParityTest {
 	/** The shipped re-alert thresholds; the gate reads only these four. */
 	private static final VerdictProperties THRESHOLDS = new VerdictProperties(
 			new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
-			new BigDecimal("0.7"), new BigDecimal("0.5"),
-			new BigDecimal("1.5"), new BigDecimal("3.0"));
+			TestGates.realert("0.7", "0.5", "1.5", "3.0"));
 
 	private static Verdict probe(String action, BigDecimal profitPercent) {
 		return new Verdict("NL0010273215", "probe", null, Action.valueOf(action), false,
@@ -76,7 +77,7 @@ class RealertParityTest {
 			AlertState state = AlertState.of(Map.of(
 					AlertKey.of(verdict), new BigDecimal(expected.get("previous").asString())));
 			RealertGateService.Outcome outcome =
-					new RealertGateService().apply(List.of(verdict), state, THRESHOLDS, false);
+					new RealertGateService(new RealertLadderService()).apply(List.of(verdict), state, THRESHOLDS, false);
 
 			assertThat(!outcome.emitted().isEmpty())
 					.as("%s: %s -> %s", name, expected.get("previous").asString(),

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.TestGates;
 import capital.scalable.agent.config.VerdictProperties;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Holding;
@@ -24,8 +25,7 @@ class VerdictEngineServiceTest {
 			new BigDecimal("10.0"),   // sell at +10%
 			new BigDecimal("-10.0"),  // buy at -10%
 			null,                     // no absolute floor unless a test sets one
-			new BigDecimal("0.7"), new BigDecimal("0.5"),
-			new BigDecimal("1.5"), new BigDecimal("3.0"));
+			TestGates.realert("0.7", "0.5", "1.5", "3.0"));
 
 	private final VerdictEngineService engine = new VerdictEngineService();
 
@@ -131,8 +131,7 @@ class VerdictEngineServiceTest {
 		private Verdict withFloor(String price, String floor) {
 			VerdictProperties withMinimum = new VerdictProperties(
 					THRESHOLDS.sellProfitPct(), THRESHOLDS.buyDipPct(), new BigDecimal(floor),
-					THRESHOLDS.sellRealertUpPct(), THRESHOLDS.sellRealertDownPct(),
-					THRESHOLDS.buyRealertUpPct(), THRESHOLDS.buyRealertDownPct());
+					THRESHOLDS.realert());
 			return VerdictEngineServiceTest.this.engine
 					.evaluate(holding(price, "100.00"), withMinimum, false, null);
 		}

@@ -119,10 +119,13 @@ public class InstrumentTableService implements InstrumentSettings {
 		}
 
 		Set<String> known = this.stored.get();
+		Set<String> seen = new HashSet<>();
 		List<String> unknown = new ArrayList<>();
 		for (String isin : isins) {
-			if (StringUtils.hasText(isin) && !known.contains(key(isin))
-					&& !unknown.contains(isin)) {
+			// Both membership tests use the same case-insensitive key. Deduplicating on the raw
+			// string while checking the store on the key let one name arrive twice in a snapshot
+			// under two casings — which the table treats as one instrument and the insert as two.
+			if (StringUtils.hasText(isin) && !known.contains(key(isin)) && seen.add(key(isin))) {
 				unknown.add(isin);
 			}
 		}

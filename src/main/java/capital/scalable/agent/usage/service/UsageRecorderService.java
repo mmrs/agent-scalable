@@ -1,9 +1,5 @@
 package capital.scalable.agent.usage.service;
 
-import capital.scalable.agent.usage.model.UsageEvent;
-import capital.scalable.agent.usage.model.UsageKind;
-import capital.scalable.agent.usage.model.UsageSpend;
-import capital.scalable.agent.usage.model.UsageTotals;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.EnumMap;
@@ -18,6 +14,11 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.ToLongBiFunction;
 
+import capital.scalable.agent.usage.model.UsageEvent;
+import capital.scalable.agent.usage.model.UsageKind;
+import capital.scalable.agent.usage.model.UsageSpend;
+import capital.scalable.agent.usage.model.UsageTotals;
+
 /**
  * Counts outbound calls, and never gets in their way.
  *
@@ -27,6 +28,9 @@ import java.util.function.ToLongBiFunction;
  *
  * <p>Recording is best effort and <b>never throws</b>. Telemetry that can fail a real call is
  * worse than no telemetry: it turns a full disk into a missed alert.
+ *
+ * <p>Hand-wired rather than annotated (§7): the durable sink and the three history hooks are set
+ * after construction, which is what {@code MongoUsageEventRepository.recorderFor} assembles.
  */
 public class UsageRecorderService {
 

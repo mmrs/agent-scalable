@@ -335,7 +335,8 @@ public class AlertDeliveryService {
 		verdicts.stream()
 				.filter(announcement -> this.routing.desktop().contains(kindOf(announcement)))
 				.forEach(announcement -> notifyDesktop(LocalAlertTextService.forVerdict(
-						announcement.verdict(), this.currency, announcement.previousPercent())));
+						announcement.verdict(), this.currency, announcement.previousPercent(),
+						announcement.runEvidence())));
 
 		if (this.offline || !this.telegram.isConfigured()) {
 			return new Result(0, 0);
@@ -354,7 +355,7 @@ public class AlertDeliveryService {
 			try {
 				sendAlert(this.text.forVerdict(announcement.verdict(), this.currency,
 						announcement.previousPercent(), announcement.newHigh(),
-						announcement.newLow()));
+						announcement.newLow(), announcement.runEvidence()));
 				sent++;
 			}
 			catch (RuntimeException ex) {

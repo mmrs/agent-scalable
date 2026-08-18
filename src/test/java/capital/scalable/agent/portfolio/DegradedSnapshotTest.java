@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import capital.scalable.agent.TestGates;
 import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.exception.BrokerException;
@@ -67,16 +68,15 @@ class DegradedSnapshotTest {
 		AgentProperties properties = new AgentProperties(
 				new VerdictProperties(
 						new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
-						new BigDecimal("0.7"), new BigDecimal("0.5"),
-						new BigDecimal("1.5"), new BigDecimal("3.0")),
+						TestGates.realert("0.7", "0.5", "1.5", "3.0")),
 				new AgentProperties.MonitorProperties(Duration.ofMinutes(1), Duration.ofMinutes(15)),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
 						LocalTime.of(7, 30), LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY,
 								DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY,
 								DayOfWeek.FRIDAY)),
-				new AgentProperties.WatchProperties(true, new BigDecimal("5"),
-						new BigDecimal("3")),
+				new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")),
+						List.of(new BigDecimal("3")), TestGates.RETRACE),
 				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, Duration.ofDays(365), false),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 		return new PortfolioService(client, new NormaliserService(), new VerdictEngineService(),

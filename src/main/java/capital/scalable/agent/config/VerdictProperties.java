@@ -1,6 +1,8 @@
 package capital.scalable.agent.config;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import java.math.BigDecimal;
 
 /**
@@ -27,19 +29,27 @@ public record VerdictProperties(
 		@NotNull(message = "verdict.min-abs-gain is required — thresholds are never defaulted in code")
 		BigDecimal minAbsGain,
 
-		/** SELL already alerted: re-alert once the reading has risen this many points. */
-		@NotNull(message = "verdict.sell-realert-up-pct is required — thresholds are never defaulted in code")
-		BigDecimal sellRealertUpPct,
+		/** How an already-alerted holding speaks again — ladders, not scalars. */
+		@Valid @NotNull(message = "verdict.realert is required — re-alert gates are never defaulted in code")
+		RealertProperties realert) {
 
-		/** SELL already alerted: re-alert once the reading has fallen this many points. */
-		@NotNull(message = "verdict.sell-realert-down-pct is required — thresholds are never defaulted in code")
-		BigDecimal sellRealertDownPct,
+	/**
+	 * The re-alert ladders per verdict kind, and the retrace that ends a run.
+	 *
+	 * <p>Movement-based throughout: rungs are selected by consecutive fires, and the run ends by
+	 * reversal, retrace or losing standing — never by elapsed time.
+	 */
+	public record RealertProperties(
 
-		/** BUY already alerted: re-alert once the dip has recovered this many points. */
-		@NotNull(message = "verdict.buy-realert-up-pct is required — thresholds are never defaulted in code")
-		BigDecimal buyRealertUpPct,
+			@Valid @NotNull(message = "verdict.realert.sell is required — re-alert gates are never defaulted in code")
+			LadderProperties sell,
 
-		/** BUY already alerted: re-alert once the dip has deepened this many points. */
-		@NotNull(message = "verdict.buy-realert-down-pct is required — thresholds are never defaulted in code")
-		BigDecimal buyRealertDownPct) {
+			@Valid @NotNull(message = "verdict.realert.buy is required — re-alert gates are never defaulted in code")
+			LadderProperties buy,
+
+			/** A run ends when the reading gives back this percent of its travel. */
+			@NotNull(message = "verdict.realert.run-reset-retrace-pct is required — the retrace is never defaulted in code")
+			@Positive(message = "verdict.realert.run-reset-retrace-pct must be positive")
+			BigDecimal runResetRetracePct) {
+	}
 }

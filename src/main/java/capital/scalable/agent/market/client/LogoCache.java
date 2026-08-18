@@ -57,11 +57,15 @@ public class LogoCache {
 	}
 
 	/** The cached logo for an instrument, fetching it once if absent. */
-	public Optional<byte[]> logoFor(String isin) {
-		if (Objects.isNull(isin) || !isPlausibleIsin(isin)) {
+	public Optional<byte[]> logoFor(String rawIsin) {
+		if (Objects.isNull(rawIsin) || !isPlausibleIsin(rawIsin)) {
 			// The ISIN goes into a URL path; anything unexpected is refused rather than encoded.
 			return Optional.empty();
 		}
+		// The form the check accepted, not the form it arrived in: validating a stripped, upper-cased
+		// copy and resolving the original put that padding into the URI, where a space throws out of
+		// URI.create with nothing on this path to catch it. One spelling also means one cache entry.
+		String isin = canonical(rawIsin);
 		Path cached = this.directory.resolve(isin + ".img");
 		if (Files.isReadable(cached)) {
 			try {
@@ -183,9 +187,14 @@ public class LogoCache {
 		return "image/svg+xml";
 	}
 
+	/** The one spelling used for the cache filename and the request, once the check has passed. */
+	static String canonical(String isin) {
+		return isin.strip().toUpperCase(Locale.ROOT);
+	}
+
 	/** Twelve alphanumerics. Anything else is not an ISIN and does not belong in a URL. */
 	static boolean isPlausibleIsin(String isin) {
-		String candidate = isin.strip().toUpperCase(Locale.ROOT);
+		String candidate = canonical(isin);
 		if (candidate.length() != 12) {
 			return false;
 		}

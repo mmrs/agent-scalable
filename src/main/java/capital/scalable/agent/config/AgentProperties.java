@@ -3,6 +3,7 @@ package capital.scalable.agent.config;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -83,9 +84,17 @@ public record AgentProperties(
 	 */
 	public record WatchProperties(
 			@NotNull(message = "agent.watch.enabled is required") Boolean enabled,
-			@NotNull(message = "agent.watch.up-percent is required") BigDecimal upPercent,
-			@NotNull(message = "agent.watch.down-percent is required")
-			BigDecimal downPercent) {
+
+			@NotEmpty(message = "agent.watch.up is required and must not be empty — gates are never defaulted in code")
+			List<@NotNull @Positive(message = "every agent.watch.up rung must be positive") BigDecimal> up,
+
+			@NotEmpty(message = "agent.watch.down is required and must not be empty — gates are never defaulted in code")
+			List<@NotNull @Positive(message = "every agent.watch.down rung must be positive") BigDecimal> down,
+
+			/** A run ends when the price gives back this percent of its travel. */
+			@NotNull(message = "agent.watch.run-reset-retrace-pct is required — the retrace is never defaulted in code")
+			@Positive(message = "agent.watch.run-reset-retrace-pct must be positive")
+			BigDecimal runResetRetracePct) {
 
 		public boolean isEnabled() {
 			return Boolean.TRUE.equals(this.enabled);
@@ -136,8 +145,7 @@ public record AgentProperties(
 			return new VerdictProperties(
 					Objects.isNull(this.verdictSellProfitPct) ? base.sellProfitPct() : this.verdictSellProfitPct,
 					Objects.isNull(this.verdictBuyDipPct) ? base.buyDipPct() : this.verdictBuyDipPct,
-					base.minAbsGain(), base.sellRealertUpPct(), base.sellRealertDownPct(),
-					base.buyRealertUpPct(), base.buyRealertDownPct());
+					base.minAbsGain(), base.realert());
 		}
 	}
 

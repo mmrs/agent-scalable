@@ -1,6 +1,7 @@
 package capital.scalable.agent.mcp;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import capital.scalable.agent.config.AgentProperties;
 
@@ -32,30 +33,38 @@ public class ThresholdTools {
 					+ "session required.")
 	public Thresholds getThresholds() {
 		var verdict = this.properties.verdict();
+		var realert = verdict.realert();
 		return new Thresholds(
 				verdict.sellProfitPct(),
 				verdict.buyDipPct(),
 				verdict.minAbsGain(),
-				new RealertGates(verdict.sellRealertUpPct(), verdict.sellRealertDownPct()),
-				new RealertGates(verdict.buyRealertUpPct(), verdict.buyRealertDownPct()));
+				new RealertGates(realert.sell().up(), realert.sell().down()),
+				new RealertGates(realert.buy().up(), realert.buy().down()),
+				realert.runResetRetracePct());
 	}
 
 	/**
 	 * @param sellProfitPct up at least this percent against average cost → SELL
 	 * @param buyDipPct down at least this percent against average cost → BUY
 	 * @param minAbsGain a SELL worth less than this is not raised
-	 * @param sell movement needed before an already-alerted SELL is raised again
-	 * @param buy movement needed before an already-alerted BUY is raised again
+	 * @param sell movement needed before an already-alerted SELL is raised again, rung by rung
+	 * @param buy movement needed before an already-alerted BUY is raised again, rung by rung
+	 * @param runResetRetracePct a streak ends when the reading gives back this percent of its travel
 	 */
 	public record Thresholds(
 			BigDecimal sellProfitPct,
 			BigDecimal buyDipPct,
 			BigDecimal minAbsGain,
 			RealertGates sell,
-			RealertGates buy) {
+			RealertGates buy,
+			BigDecimal runResetRetracePct) {
 	}
 
-	/** Re-alerting is movement-based, measured from the last alert fired — never time-based. */
-	public record RealertGates(BigDecimal upPct, BigDecimal downPct) {
+	/**
+	 * Re-alerting is movement-based, measured from the last alert fired — never time-based.
+	 * Each list is a ladder: the rung is the count of consecutive same-direction alerts, and the
+	 * last entry repeats forever.
+	 */
+	public record RealertGates(List<BigDecimal> up, List<BigDecimal> down) {
 	}
 }

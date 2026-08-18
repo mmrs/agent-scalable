@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.TestGates;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.VerdictProperties;
 
@@ -29,13 +30,13 @@ class MarketHoursServiceTest {
 
 	private static MarketHoursService hours() {
 		return new MarketHoursService(new AgentProperties(
-				new VerdictProperties(null, null, null, null, null, null, null),
+				new VerdictProperties(null, null, null, null),
 				new AgentProperties.MonitorProperties(Duration.ofMinutes(1), Duration.ofMinutes(15)),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
 						LocalTime.of(7, 30), LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 								DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),
-				new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
+				new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")), List.of(new BigDecimal("3")), TestGates.RETRACE),
 				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, Duration.ofDays(365), false),
 				new AgentProperties.UsageProperties(Duration.ofDays(90))));
 	}
@@ -111,6 +112,18 @@ class MarketHoursServiceTest {
 			// Ten minutes of one-minute cycles.
 			assertThat(hours().missedCycles(Optional.of(berlin("2026-08-07T10:00:00")),
 					berlin("2026-08-07T10:10:00"))).isEqualTo(9);
+		}
+
+		@Test
+		@DisplayName("completion jitter within half an interval is not a missed cycle")
+		void jitterIsNotMissed() {
+			// The stamp is taken after the broker snapshot, so consecutive cycles sit a few
+			// hundred milliseconds apart from exactly one interval. That is not an outage.
+			assertThat(hours().missedCycles(Optional.of(berlin("2026-08-07T10:00:00")),
+					berlin("2026-08-07T10:01:15"))).isZero();
+			// A genuinely skipped cycle — two intervals gone by — still counts.
+			assertThat(hours().missedCycles(Optional.of(berlin("2026-08-07T10:00:00")),
+					berlin("2026-08-07T10:02:15"))).isEqualTo(1);
 		}
 
 		@Test

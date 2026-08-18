@@ -4,11 +4,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
-import capital.scalable.agent.MongoBackedIT;
-import capital.scalable.agent.chat.entity.ChatAuditEntity;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.MongoBackedIT;
+import capital.scalable.agent.chat.entity.ChatAuditEntity;
 
 import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory;
 

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
 import capital.scalable.agent.engine.model.Holding;
+import capital.scalable.agent.engine.model.Run;
 import capital.scalable.agent.engine.model.WatchItem;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,6 +47,36 @@ class StatePrunerServiceTest {
 				new AlertKey(SOLD, AlertKey.Kind.BUY), new BigDecimal("-11"),
 				AlertKey.watchAnchor(WATCHED), new BigDecimal("100"),
 				AlertKey.watchAnchor(DROPPED), new BigDecimal("50")));
+	}
+
+	@Test
+	@DisplayName("a pruned key takes its streak with it; a live key keeps its own")
+	void runsGoWithTheirKeys() {
+		AlertState state = populated();
+		state.recordRun(new AlertKey(SOLD, AlertKey.Kind.SELL),
+				new Run(Run.Direction.UP, 3, new BigDecimal("5"), new BigDecimal("8")));
+		state.recordRun(new AlertKey(HELD, AlertKey.Kind.SELL),
+				new Run(Run.Direction.UP, 2, new BigDecimal("10"), new BigDecimal("12")));
+
+		this.pruner.prune(state, List.of(holding(HELD)), List.of(watched(WATCHED)));
+
+		assertThat(state.run(new AlertKey(SOLD, AlertKey.Kind.SELL)))
+				.as("a pruned key takes its streak with it").isEmpty();
+		assertThat(state.run(new AlertKey(HELD, AlertKey.Kind.SELL)))
+				.as("a live key keeps its streak").isPresent();
+	}
+
+	@Test
+	@DisplayName("the empty-response guard protects runs exactly as it protects readings")
+	void emptyResponseKeepsRuns() {
+		AlertState state = populated();
+		state.recordRun(new AlertKey(HELD, AlertKey.Kind.SELL),
+				new Run(Run.Direction.UP, 2, new BigDecimal("10"), new BigDecimal("12")));
+
+		this.pruner.prune(state, List.of(), List.of());
+
+		assertThat(state.run(new AlertKey(HELD, AlertKey.Kind.SELL)))
+				.as("a blip must not reset every streak").isPresent();
 	}
 
 	@Test

@@ -214,16 +214,35 @@ agent:
     sell-profit-pct: 5.0
     buy-dip-pct: -10.0
     min-abs-gain: 50.0
-    # Re-alert gate (pure movement, no clock): after a holding alerts at reading V it
+    # Re-alert gates (pure movement, no clock): after a holding alerts at reading V it
     # stays quiet until the reading moves far enough AWAY from V — with a SEPARATE
-    # threshold per direction. "up" = the P&L reading rose (a SELL gaining more, a BUY
+    # ladder per direction. "up" = the P&L reading rose (a SELL gaining more, a BUY
     # recovering out of its dip); "down" = it fell (a SELL slipping back, a BUY dipping
-    # deeper). Set the two directions differently to, say, chase gains but ignore small
-    # pullbacks. Global only — the re-alert gates have no per-instrument form.
-    sell-realert-up-pct: 1.0
-    sell-realert-down-pct: 0.8
-    buy-realert-up-pct: 2.0
-    buy-realert-down-pct: 3.0
+    # deeper). Global only — the re-alert gates have no per-instrument form.
+    #
+    # Each list is a LADDER indexed by the count of consecutive same-direction alerts:
+    # the first continuation faces the first entry, the next the second, and the last
+    # entry repeats forever — so a one-element list is a constant gate, and deepening a
+    # ladder is how a confirmed streak is tracked more closely. A streak ends on a fire
+    # the other way, on losing standing (HOLD, mute), or by the retrace below. Never by
+    # time.
+    #
+    # Tuned against monitor.interval, implicitly: at 1m a climb is several fires and a
+    # ladder engages rung by rung; at 30m the same climb is one big move and one fire.
+    # Retuning the interval means rethinking the ladders.
+    realert:
+      sell:
+        up: [1.0, 0.8, 0.65, 0.5, 0.4]
+        down: [0.8]
+      buy:
+        up: [2.0]
+        down: [3.0, 2.5, 2.0, 1.5, 1.2]
+      # A streak also ends when the reading gives back this percent of its travel —
+      # travel measured from the streak's start to the furthest reading seen since,
+      # sub-gate readings included (the trailing-stop convention). Checked every cycle,
+      # and silent: the streak ending is bookkeeping, not news. Inert while every
+      # ladder above has one rung.
+      run-reset-retrace-pct: 50
 
   # How often a cycle runs, and how long its snapshots are kept.
   monitor:
@@ -383,15 +402,19 @@ agent:
   watch:
     enabled: true
     # Both gate the change from the ANCHOR to the current price, in percent.
-    # After a name alerts at €100, up-percent = 5 speaks again at €105 and
-    # down-percent = 5 at €95 — measured from €100 either way, since that is where
-    # the anchor now sits. Set them differently to chase rallies while ignoring
-    # small pullbacks, or the reverse.
+    # After a name alerts at €100, up = [5] speaks again at €105 and down = [5] at
+    # €95 — measured from €100 either way, since that is where the anchor now sits.
     # Global only: there is no per-instrument watch band. set_instrument_override
     # writes muted, sellProfitPct, buyDipPct and financeSymbol and nothing else, so
     # narrowing one name means the global value or a mute.
-    up-percent: 3.0
-    down-percent: 5.0
+    #
+    # Ladders, exactly as verdict.realert above: rung = consecutive same-direction
+    # moves, last entry repeats, one element = the old constant band. Same coupling
+    # to monitor.interval, same retrace rule — in percent of the PRICE travel here,
+    # since a watched name has no P&L to measure in.
+    up: [3.0, 2.5, 2.0, 1.7]
+    down: [5.0, 4.0, 3.0, 2.5]
+    run-reset-retrace-pct: 50
 
   # The exchange's own window, carried explicitly so a travelling laptop
   # does not change when the market appears to open.

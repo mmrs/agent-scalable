@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.MongoTestSupport;
 import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
+import capital.scalable.agent.engine.model.Run;
 import capital.scalable.agent.schedule.entity.AlertStateEntity;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,6 +57,60 @@ class MongoAlertStateRepositoryTest {
 	@BeforeEach
 	void requireDatabase() {
 		mongo.dropDatabase();
+	}
+
+	@Test
+	@DisplayName("a pre-ladder document loads every reading with no run")
+	void preLadderDocumentHasNoRuns() {
+		mongo.template().getCollection(AlertStateEntity.COLLECTION).insertOne(new Document("_id", "current")
+				.append("readings", List.of(
+						new Document("isin", "US0378331005").append("action", "SELL")
+								.append("value", new Decimal128(new BigDecimal("12.5"))))));
+
+		AlertState restored = alerts.load();
+		assertThat(restored.run(new AlertKey("US0378331005", AlertKey.Kind.SELL)))
+				.as("absent run fields mean no streak, same as a freshly seeded key").isEmpty();
+	}
+
+	@Test
+	@DisplayName("a partially populated run degrades to no run, and the reading survives")
+	void partialRunFieldsMeanNoRun() {
+		// A hand-edited document, or a write torn mid-migration: direction without the rest.
+		mongo.template().getCollection(AlertStateEntity.COLLECTION).insertOne(new Document("_id", "current")
+				.append("readings", List.of(
+						new Document("isin", "US0378331005").append("action", "SELL")
+								.append("value", new Decimal128(new BigDecimal("12.5")))
+								.append("runDirection", "UP"))));
+
+		AlertState restored = alerts.load();
+		assertThat(restored.run(new AlertKey("US0378331005", AlertKey.Kind.SELL)))
+				.as("half a run is no run — never an NPE every cycle").isEmpty();
+		assertThat(restored.readings()).containsEntry(
+				new AlertKey("US0378331005", AlertKey.Kind.SELL), new BigDecimal("12.5"));
+	}
+
+	@Test
+	@DisplayName("a run survives the round trip, and ending it removes its fields from the store")
+	void runRoundTrip() {
+		AlertKey key = new AlertKey("US0378331005", AlertKey.Kind.SELL);
+		AlertState state = AlertState.of(Map.of(key, new BigDecimal("12.5")));
+		state.recordRun(key, new Run(Run.Direction.UP, 3,
+				new BigDecimal("10.1"), new BigDecimal("12.9")));
+		alerts.save(state);
+
+		AlertState restored = alerts.load();
+		assertThat(restored.run(key)).contains(new Run(Run.Direction.UP, 3,
+				new BigDecimal("10.1"), new BigDecimal("12.9")));
+
+		// The revert shape: a save with the run ended must drop the fields wholesale, the way
+		// the pre-ladder build would — not leave stale run fields beside a live reading.
+		restored.recordRun(key, null);
+		alerts.save(restored);
+		Document stored = mongo.template().getCollection(AlertStateEntity.COLLECTION)
+				.find().first();
+		Document reading = stored.getList("readings", Document.class).get(0);
+		assertThat(reading.containsKey("runDirection")).isFalse();
+		assertThat(alerts.load().run(key)).isEmpty();
 	}
 
 	@Test

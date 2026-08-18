@@ -131,6 +131,18 @@ class RetryPolicyTest {
 			assertThat(policy().execute(() -> "ok")).isEqualTo("ok");
 			assertThat(RetryPolicyTest.this.waits).isEmpty();
 		}
+
+		@Test
+		@DisplayName("the last attempt is not followed by a wait nobody benefits from")
+		void exhaustedPolicyDoesNotWaitAgain() {
+			// Three attempts means two gaps. A third wait delays the failure the caller already has.
+			assertThatExceptionOfType(BrokerException.class).isThrownBy(() ->
+					policy().execute(() -> {
+						throw new BrokerException("timed out");
+					}));
+
+			assertThat(RetryPolicyTest.this.waits).hasSize(2);
+		}
 	}
 
 	@Nested

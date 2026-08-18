@@ -24,10 +24,11 @@ class AgentPropertiesTest {
 			"agent.verdict.sell-profit-pct=7.0",
 			"agent.verdict.buy-dip-pct=-10.0",
 			"agent.verdict.min-abs-gain=50.0",
-			"agent.verdict.sell-realert-up-pct=0.7",
-			"agent.verdict.sell-realert-down-pct=0.5",
-			"agent.verdict.buy-realert-up-pct=1.5",
-			"agent.verdict.buy-realert-down-pct=3.0",
+			"agent.verdict.realert.sell.up[0]=0.7",
+			"agent.verdict.realert.sell.down[0]=0.5",
+			"agent.verdict.realert.buy.up[0]=1.5",
+			"agent.verdict.realert.buy.down[0]=3.0",
+			"agent.verdict.realert.run-reset-retrace-pct=40",
 			"agent.monitor.interval=1m",
 			"agent.monitor.rate-limit-cool-off=15m",
 			"agent.usage.retention=90d",
@@ -35,8 +36,9 @@ class AgentPropertiesTest {
 			"agent.reports.journal-retention=365d",
 			"agent.reports.watchlist-day-change=false",
 			"agent.watch.enabled=true",
-			"agent.watch.up-percent=5.0",
-			"agent.watch.down-percent=3.0",
+			"agent.watch.up[0]=5.0",
+			"agent.watch.down[0]=3.0",
+			"agent.watch.run-reset-retrace-pct=40",
 			"agent.market-hours.zone=Europe/Berlin",
 			"agent.market-hours.open=07:30",
 			"agent.market-hours.close=23:00",
@@ -105,6 +107,54 @@ class AgentPropertiesTest {
 					assertThat(context.getBean(AgentProperties.class).verdict().minAbsGain())
 							.isEqualByComparingTo(BigDecimal.ZERO);
 				});
+	}
+
+	@Test
+	@DisplayName("an empty ladder fails startup naming the property")
+	void emptyLadderFails() {
+		// Binding an empty list takes an explicit empty value, not a missing key.
+		this.runner.withPropertyValues(without("agent.verdict.realert.sell.up[0]"))
+				.withPropertyValues("agent.verdict.realert.sell.up=")
+				.run(context -> {
+					assertThat(context).hasFailed();
+					assertThat(context.getStartupFailure())
+							.hasStackTraceContaining("up")
+							.hasStackTraceContaining("must not be empty");
+				});
+	}
+
+	@Test
+	@DisplayName("a zero or negative rung fails startup — an absent gate is not a gate")
+	void nonPositiveRungFails() {
+		for (String bad : new String[] {"0", "-0.5"}) {
+			this.runner.withPropertyValues(without("agent.verdict.realert.buy.down[0]"))
+					.withPropertyValues("agent.verdict.realert.buy.down[0]=" + bad)
+					.run(context -> {
+						assertThat(context).as("rung %s must be refused", bad).hasFailed();
+						assertThat(context.getStartupFailure())
+								.hasStackTraceContaining("must be positive");
+					});
+			this.runner.withPropertyValues(without("agent.watch.down[0]"))
+					.withPropertyValues("agent.watch.down[0]=" + bad)
+					.run(context -> assertThat(context)
+							.as("watch rung %s must be refused", bad).hasFailed());
+		}
+	}
+
+	@Test
+	@DisplayName("a deeper ladder binds in order, and the retrace has no default")
+	void ladderBindsInOrder() {
+		this.runner.withPropertyValues(COMPLETE)
+				.withPropertyValues("agent.verdict.realert.sell.up[1]=0.5",
+						"agent.verdict.realert.sell.up[2]=0.4")
+				.run(context -> {
+					assertThat(context).hasNotFailed();
+					assertThat(context.getBean(AgentProperties.class).verdict().realert()
+							.sell().up()).containsExactly(new BigDecimal("0.7"),
+									new BigDecimal("0.5"), new BigDecimal("0.4"));
+				});
+		this.runner.withPropertyValues(without("agent.verdict.realert.run-reset-retrace-pct"))
+				.run(context -> assertThat(context).hasFailed());
 	}
 
 	@Configuration(proxyBeanMethods = false)

@@ -6,14 +6,14 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
 import capital.scalable.agent.MongoBackedIT;
 import capital.scalable.agent.chat.entity.ChatAuditEntity;
 import capital.scalable.agent.chat.repository.ChatAuditDocumentRepository;
 import capital.scalable.agent.chat.repository.ChatAuditRepository;
 import capital.scalable.agent.chat.repository.MongoChatAuditRepository;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory;
 

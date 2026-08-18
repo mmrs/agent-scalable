@@ -1,9 +1,5 @@
 package capital.scalable.agent.usage.service;
 
-import capital.scalable.agent.usage.model.UsageEvent;
-import capital.scalable.agent.usage.model.UsageKind;
-import capital.scalable.agent.usage.model.UsageSpend;
-import capital.scalable.agent.usage.model.UsageTotals;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -18,6 +14,11 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.usage.model.UsageEvent;
+import capital.scalable.agent.usage.model.UsageKind;
+import capital.scalable.agent.usage.model.UsageSpend;
+import capital.scalable.agent.usage.model.UsageTotals;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;

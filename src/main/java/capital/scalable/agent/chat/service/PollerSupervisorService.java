@@ -91,8 +91,15 @@ public class PollerSupervisorService {
 		if (consecutiveFailures == 0) {
 			return Duration.ZERO;
 		}
-		// Doubling, capped. Capped at 62 shifts to stay inside a long whatever the outage length.
-		long multiplier = 1L << Math.min(consecutiveFailures - 1, 62);
+		// Doubling, capped — and the cap applies to the multiplier, not only to the result. Growing
+		// the Duration first throws rather than saturating: at the configured 5s base the 62nd
+		// consecutive failure exceeds what a Duration can hold.
+		//
+		// The poll loop catches only InterruptedException, so that killed the thread during exactly
+		// the outage this backs off for — a 409 no retry can clear reaches 62 in a few hours.
+		long ceiling = this.baseBackoff.isZero() ? 1L
+				: Math.max(1L, this.maxBackoff.dividedBy(this.baseBackoff));
+		long multiplier = Math.min(1L << Math.min(consecutiveFailures - 1, 62), ceiling);
 		Duration grown = this.baseBackoff.multipliedBy(multiplier);
 		return grown.compareTo(this.maxBackoff) > 0 ? this.maxBackoff : grown;
 	}

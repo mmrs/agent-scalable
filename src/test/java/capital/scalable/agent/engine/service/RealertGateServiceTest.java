@@ -8,6 +8,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.TestGates;
+import capital.scalable.agent.config.LadderProperties;
 import capital.scalable.agent.config.VerdictProperties;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.AlertKey;
@@ -26,12 +28,9 @@ class RealertGateServiceTest {
 
 	private static final VerdictProperties THRESHOLDS = new VerdictProperties(
 			new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
-			new BigDecimal("0.7"),   // sell, moved up
-			new BigDecimal("0.5"),   // sell, moved down
-			new BigDecimal("1.5"),   // buy, recovering
-			new BigDecimal("3.0"));  // buy, deeper dip
+			TestGates.realert("0.7", "0.5", "1.5", "3.0"));
 
-	private final RealertGateService gate = new RealertGateService();
+	private final RealertGateService gate = new RealertGateService(new RealertLadderService());
 
 	private static Verdict verdict(Action action, String profitPercent, boolean muted) {
 		return new Verdict("US0378331005", "Test Co", "TST", action, muted,
@@ -177,6 +176,61 @@ class RealertGateServiceTest {
 
 		private RealertGateService gate() {
 			return RealertGateServiceTest.this.gate;
+		}
+	}
+
+	@Nested
+	@DisplayName("streaks under interruptions")
+	class Streaks {
+
+		/** Two rungs up (1.0 then 0.5), so a wiped run is observable as a widened gate. */
+		private static final VerdictProperties LADDERED = new VerdictProperties(
+				new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
+				new VerdictProperties.RealertProperties(
+						new LadderProperties(
+								List.of(new BigDecimal("1.0"), new BigDecimal("0.5")),
+								List.of(new BigDecimal("1.0"))),
+						new LadderProperties(
+								List.of(new BigDecimal("2.0")),
+								List.of(new BigDecimal("3.0"))),
+						TestGates.RETRACE));
+
+		private AlertState climbTo(String... readings) {
+			AlertState state = AlertState.of(Map.of(
+					new AlertKey("US0378331005", AlertKey.Kind.SELL), new BigDecimal("10.0")));
+			for (String reading : readings) {
+				RealertGateServiceTest.this.gate.apply(List.of(sell(reading)), state,
+						LADDERED, null);
+			}
+			return state;
+		}
+
+		@Test
+		@DisplayName("a quote outage does not wipe the streak")
+		void outageKeepsTheStreak() {
+			AlertState state = climbTo("11.0", "11.5");
+
+			// The outage cycle: no quote, so the engine reports HOLD with nothing measured.
+			RealertGateServiceTest.this.gate.apply(List.of(verdict(Action.HOLD, null, false)),
+					state, LADDERED, null);
+
+			// +0.5 clears the second rung only if the run of two survived the outage.
+			assertThat(RealertGateServiceTest.this.gate.apply(List.of(sell("12.0")), state,
+					LADDERED, null).emitted()).hasSize(1);
+		}
+
+		@Test
+		@DisplayName("a priced HOLD still ends the streak")
+		void holdStillEndsTheStreak() {
+			AlertState state = climbTo("11.0", "11.5");
+
+			// Standing lost on real data: back below the sell line, measured and decided.
+			RealertGateServiceTest.this.gate.apply(List.of(verdict(Action.HOLD, "3.0", false)),
+					state, LADDERED, null);
+
+			// The run is gone, so +0.5 no longer clears the first rung's 1.0.
+			assertThat(RealertGateServiceTest.this.gate.apply(List.of(sell("12.0")), state,
+					LADDERED, null).emitted()).isEmpty();
 		}
 	}
 

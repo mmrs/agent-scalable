@@ -1,11 +1,10 @@
 package capital.scalable.agent;
 
-import org.testcontainers.containers.MongoDBContainer;
-import org.testcontainers.utility.DockerImageName;
-
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.testcontainers.containers.MongoDBContainer;
+import org.testcontainers.utility.DockerImageName;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

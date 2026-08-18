@@ -2,6 +2,7 @@ package capital.scalable.agent.schedule.model;
 
 import java.math.BigDecimal;
 
+import capital.scalable.agent.engine.model.RunEvidence;
 import capital.scalable.agent.engine.model.Verdict;
 
 /**
@@ -14,7 +15,13 @@ import capital.scalable.agent.engine.model.Verdict;
  * @param previousPercent the reading when this instrument last spoke, or null on a first alert
  */
 public record Announcement(Verdict verdict, BigDecimal previousPercent, boolean newHigh,
-		boolean newLow) {
+		boolean newLow, RunEvidence runEvidence) {
+
+	/** Without history — an entry alert or a sample, where no streak exists yet. */
+	public Announcement(Verdict verdict, BigDecimal previousPercent, boolean newHigh,
+			boolean newLow) {
+		this(verdict, previousPercent, newHigh, newLow, null);
+	}
 
 	public static Announcement of(Verdict verdict) {
 		return new Announcement(verdict, null, false, false);

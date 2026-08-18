@@ -4,10 +4,14 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import org.bson.types.Decimal128;
+
+import capital.scalable.agent.engine.model.RunEvidence;
 import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.reports.entity.AlertJournalEntity;
 import capital.scalable.agent.reports.repository.AlertJournalRepository;
@@ -45,13 +49,21 @@ public class AlertArchiveService {
 		try {
 			List<AlertJournalEntity.Entry> entries = new ArrayList<>();
 			for (Announcement announcement : announcements) {
+				RunEvidence evidence = announcement.runEvidence();
 				entries.add(new AlertJournalEntity.Entry(announcement.verdict().action().toString(),
 						announcement.verdict().name(),
-						AlertHeadlineService.of(announcement.verdict(), currency)));
+						AlertHeadlineService.of(announcement.verdict(), currency, evidence),
+						Objects.isNull(evidence) ? null : evidence.count(),
+						Objects.isNull(evidence) ? null : evidence.rung(),
+						Objects.isNull(evidence) ? null : new Decimal128(evidence.gate())));
 			}
 			for (WatchBandService.Move move : moves) {
+				RunEvidence evidence = move.evidence();
 				entries.add(new AlertJournalEntity.Entry("WATCH", move.name(),
-						WatchHeadlineService.of(move, currency)));
+						WatchHeadlineService.withEvidence(move, currency),
+						Objects.isNull(evidence) ? null : evidence.count(),
+						Objects.isNull(evidence) ? null : evidence.rung(),
+						Objects.isNull(evidence) ? null : new Decimal128(evidence.gate())));
 			}
 			this.journal.append(new AlertJournalEntity(null, when.format(DAY), when, sessionMode,
 					currency, gapNote, entries));

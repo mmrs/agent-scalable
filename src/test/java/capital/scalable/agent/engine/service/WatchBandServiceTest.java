@@ -23,9 +23,9 @@ class WatchBandServiceTest {
 	private static final String ISIN = "US88160R1014";
 
 	private static final WatchBandService.Band BAND =
-			new WatchBandService.Band(new BigDecimal("5.0"), new BigDecimal("3.0"));
+			new WatchBandService.Band(List.of(new BigDecimal("5.0")), List.of(new BigDecimal("3.0")), new BigDecimal("40"));
 
-	private final WatchBandService band = new WatchBandService();
+	private final WatchBandService band = new WatchBandService(new RealertLadderService());
 
 	private static WatchItem item(String price, boolean stale) {
 		return new WatchItem(ISIN, "Tesla", "TSLA",

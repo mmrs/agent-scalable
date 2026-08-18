@@ -3,6 +3,7 @@ package capital.scalable.agent.engine.model;
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -18,6 +19,9 @@ import java.util.Optional;
 public class AlertState {
 
 	private final Map<AlertKey, BigDecimal> lastReading = new HashMap<>();
+
+	/** Streaks of same-direction alerts. A key absent here has a reading but no run. */
+	private final Map<AlertKey, Run> runs = new HashMap<>();
 
 	private boolean fresh;
 
@@ -38,6 +42,12 @@ public class AlertState {
 		return state;
 	}
 
+	public static AlertState of(Map<AlertKey, BigDecimal> readings, Map<AlertKey, Run> runs) {
+		AlertState state = of(readings);
+		state.runs.putAll(runs);
+		return state;
+	}
+
 	/** The reading this instrument last alerted at, for this kind. */
 	public Optional<BigDecimal> last(AlertKey key) {
 		return Optional.ofNullable(this.lastReading.get(key));
@@ -47,9 +57,25 @@ public class AlertState {
 		this.lastReading.put(key, reading);
 	}
 
-	/** Forget one reading. Used only by pruning, never as part of a cycle's normal work. */
+	/** The streak this instrument is on, for this kind — empty when there is none. */
+	public Optional<Run> run(AlertKey key) {
+		return Optional.ofNullable(this.runs.get(key));
+	}
+
+	/** Replace the run; null ends it. The reading is untouched either way. */
+	public void recordRun(AlertKey key, Run run) {
+		if (Objects.isNull(run)) {
+			this.runs.remove(key);
+		}
+		else {
+			this.runs.put(key, run);
+		}
+	}
+
+	/** Forget one reading and its run. Used only by pruning, never as part of a cycle's work. */
 	public void forget(AlertKey key) {
 		this.lastReading.remove(key);
+		this.runs.remove(key);
 	}
 
 	public boolean isFresh() {
@@ -62,5 +88,9 @@ public class AlertState {
 
 	public Map<AlertKey, BigDecimal> readings() {
 		return Map.copyOf(this.lastReading);
+	}
+
+	public Map<AlertKey, Run> runs() {
+		return Map.copyOf(this.runs);
 	}
 }

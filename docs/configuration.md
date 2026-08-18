@@ -105,16 +105,29 @@ verdict:
   sell-profit-pct: 5.0        # up ≥ this % vs avg cost → SELL
   buy-dip-pct: -10.0          # down ≤ this % vs avg cost → BUY
   min-abs-gain: 50.0          # ignore a SELL worth less than this
-  sell-realert-up-pct: 1.0
-  sell-realert-down-pct: 0.8
-  buy-realert-up-pct: 2.0
-  buy-realert-down-pct: 3.0
+  realert:
+    sell:
+      up: [1.0]               # each list is a ladder — see below
+      down: [0.8]
+    buy:
+      up: [2.0]
+      down: [3.0]
+    run-reset-retrace-pct: 40
 ```
 
 The re-alert gate is **pure movement, no clock**. After a holding alerts at reading V it
-stays quiet until the reading moves far enough *away* from V — with a separate threshold
+stays quiet until the reading moves far enough *away* from V — with a separate ladder
 per direction, so you can chase gains while ignoring small pullbacks. "Up" means the P&L
 reading rose; "down" means it fell.
+
+Each list is a **ladder** indexed by the streak — the count of consecutive
+same-direction alerts. `up: [1.0, 0.7, 0.5]` asks 1.0 of the first continuation, 0.7 of
+the second, then 0.5 forever: the last entry repeats, so a one-element list is exactly a
+constant gate. The streak ends on a fire the other way, on losing standing (HOLD or
+mute), or when the reading gives back `run-reset-retrace-pct` percent of the streak's
+travel (start to furthest point since, sub-gate readings included) — checked every
+cycle, silently. Never by time. The ladders are tuned against `monitor.interval`:
+retuning one means rethinking the other.
 
 `min-abs-gain` suppresses a small SELL and deliberately does **not** touch a small BUY: a
 €10 gain is noise, a dip worth averaging down into is not.
@@ -139,13 +152,15 @@ The cost is broker read volume, which is the large majority of everything the ag
 ```yaml
 watch:
   enabled: true
-  up-percent: 3.0
-  down-percent: 5.0
+  up: [3.0]
+  down: [5.0]
+  run-reset-retrace-pct: 40
 ```
 
 A watched name has no cost basis, so the only thing sayable about it is that it moved.
-Both values gate the change from the **anchor** — the price it last spoke at — not from
-where you first saw it.
+Both gate the change from the **anchor** — the price it last spoke at — not from
+where you first saw it. The lists are ladders exactly as under `verdict.realert`,
+in percent of the price; the retrace here measures price travel.
 
 ### `alerts` — which kinds reach which channel
 

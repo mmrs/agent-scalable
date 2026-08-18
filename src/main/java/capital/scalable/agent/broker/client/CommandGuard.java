@@ -48,15 +48,15 @@ public class CommandGuard {
 		this.allowed = Set.copyOf(allowed);
 	}
 
-	/**
-	 * @throws SupervisedCommandException when only the user may run it
-	 * @throws ForbiddenCommandException when it is denied or not allowed
-	 */
 	/** Whether the denied entry covers the command: exactly, or as a leading word sequence. */
 	private static boolean covers(String denied, String command) {
 		return command.equals(denied) || command.startsWith(denied + " ");
 	}
 
+	/**
+	 * @throws SupervisedCommandException when only the user may run it
+	 * @throws ForbiddenCommandException when it is denied or not allowed
+	 */
 	public void check(String command) {
 		String normalised = Objects.isNull(command) ? "" : command.strip();
 		String head = normalised.isEmpty() ? "" : normalised.split("\\s+")[0];

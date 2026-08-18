@@ -3,6 +3,7 @@ package capital.scalable.agent.reports.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
+import java.util.Objects;
 
 import capital.scalable.agent.engine.service.WatchBandService;
 
@@ -24,10 +25,18 @@ public final class WatchHeadlineService {
 	}
 
 	/**
+	 * The headline plus the streak, when the move carries one.
+	 *
 	 * @param fallbackCurrency used when the name carries none of its own; the account's currency,
 	 *     never a literal, since labelling a dollar price in euros is a wrong number rather than a
 	 *     cosmetic slip
 	 */
+	public static String withEvidence(WatchBandService.Move move, String fallbackCurrency) {
+		String headline = of(move, fallbackCurrency);
+		return Objects.isNull(move.evidence()) ? headline
+				: headline + " " + move.evidence().label() + ".";
+	}
+
 	public static String of(WatchBandService.Move move, String fallbackCurrency) {
 		String code = !StringUtils.hasText(move.currency())
 				? fallbackCurrency : move.currency();

@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.util.Locale;
 import java.util.Objects;
 
+import capital.scalable.agent.engine.model.RunEvidence;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.reports.service.AlertHeadlineService;
@@ -47,6 +48,15 @@ public final class LocalAlertTextService {
 	}
 
 	private LocalAlertTextService() {
+	}
+
+	/** The banner with the streak the alert fired under appended to its body. */
+	public static Banner forVerdict(Verdict verdict, String currency, BigDecimal previousPercent,
+			RunEvidence evidence) {
+		Banner banner = forVerdict(verdict, currency, previousPercent);
+		return Objects.isNull(evidence) ? banner
+				: new Banner(banner.title(), banner.body() + " " + evidence.label() + ".",
+						banner.group());
 	}
 
 	public static Banner forVerdict(Verdict verdict, String currency, BigDecimal previousPercent) {

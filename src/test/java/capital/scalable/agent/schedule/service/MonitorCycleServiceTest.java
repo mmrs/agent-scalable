@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.TestGates;
 import capital.scalable.agent.MongoTestSupport;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
@@ -29,6 +30,7 @@ import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.engine.service.RealertGateService;
+import capital.scalable.agent.engine.service.RealertLadderService;
 import capital.scalable.agent.engine.service.StatePrunerService;
 import capital.scalable.agent.engine.service.VerdictEngineService;
 import capital.scalable.agent.engine.service.WatchBandService;
@@ -94,8 +96,7 @@ class MonitorCycleServiceTest {
 
 	private static final VerdictProperties THRESHOLDS = new VerdictProperties(
 			new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
-			new BigDecimal("0.7"), new BigDecimal("0.5"),
-			new BigDecimal("1.5"), new BigDecimal("3.0"));
+			TestGates.realert("0.7", "0.5", "1.5", "3.0"));
 
 	private static final AgentProperties PROPERTIES = new AgentProperties(
 			THRESHOLDS,
@@ -104,7 +105,7 @@ class MonitorCycleServiceTest {
 					LocalTime.of(7, 30), LocalTime.of(23, 0),
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 							DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),
-			new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
+			new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")), List.of(new BigDecimal("3")), TestGates.RETRACE),
 				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, Duration.ofDays(365), false),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 
@@ -142,7 +143,7 @@ class MonitorCycleServiceTest {
 		CycleStateRepository cycles = cycleState;
 		List<Verdict> delivered = new ArrayList<>();
 		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(properties), new VerdictEngineService(),
-				new RealertGateService(), new WatchBandService(),
+				new RealertGateService(new RealertLadderService()), new WatchBandService(new RealertLadderService()),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
 				new AlertJournalService(alerts), cycles, extremeState, properties, instruments);
@@ -251,7 +252,7 @@ class MonitorCycleServiceTest {
 		doThrow(new IllegalStateException("connection refused")).when(failing).save(any());
 		List<Verdict> delivered = new ArrayList<>();
 		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES), new VerdictEngineService(),
-				new RealertGateService(), new WatchBandService(),
+				new RealertGateService(new RealertLadderService()), new WatchBandService(new RealertLadderService()),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
 				new AlertJournalService(failing), cycleState,
@@ -280,15 +281,18 @@ class MonitorCycleServiceTest {
 
 	/** The same properties with watching switched off. */
 	private static Fixture fixtureWithWatching(boolean enabled) {
+		return fixtureWithWatch(new AgentProperties.WatchProperties(enabled,
+				List.of(new BigDecimal("5")), List.of(new BigDecimal("3")), TestGates.RETRACE));
+	}
+
+	private static Fixture fixtureWithWatch(AgentProperties.WatchProperties watch) {
 		AgentProperties properties = new AgentProperties(THRESHOLDS, PROPERTIES.monitor(),
-				PROPERTIES.marketHours(),
-				new AgentProperties.WatchProperties(enabled, new BigDecimal("5"),
-						new BigDecimal("3")),
+				PROPERTIES.marketHours(), watch,
 				PROPERTIES.reports(), PROPERTIES.usage());
 		AlertStateRepository alerts = alertState;
 		CycleStateRepository cycles = cycleState;
 		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(properties), new VerdictEngineService(),
-				new RealertGateService(), new WatchBandService(),
+				new RealertGateService(new RealertLadderService()), new WatchBandService(new RealertLadderService()),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
 				new AlertJournalService(alerts), cycles, extremeState,
@@ -330,6 +334,33 @@ class MonitorCycleServiceTest {
 				list -> on.delivered().addAll(list.stream().map(Announcement::verdict).toList()), moves::addAll, false);
 
 		assertThat(moves).isNotEmpty();
+	}
+
+	@Test
+	@DisplayName("switching watching off leaves streaks where they were")
+	void watchingOffKeepsStreaks() {
+		// Two rungs up (5% then 2%), so a wiped streak is observable as a widened gate.
+		AgentProperties.WatchProperties laddered = new AgentProperties.WatchProperties(true,
+				List.of(new BigDecimal("5"), new BigDecimal("2")),
+				List.of(new BigDecimal("3")), TestGates.RETRACE);
+		Fixture on = fixtureWithWatch(laddered);
+		List<WatchBandService.Move> moves = new ArrayList<>();
+
+		// Seed, then fire once: the streak is up, length one.
+		on.cycle().run(berlin("2026-08-10T10:00:00"), List.of(), List.of(watched("100")),
+				list -> { }, moves::addAll, false);
+		on.cycle().run(berlin("2026-08-10T10:01:00"), List.of(), List.of(watched("106")),
+				list -> { }, moves::addAll, false);
+		assertThat(moves).hasSize(1);
+
+		// A cycle with watching off: not "every name muted", so the streak must survive it.
+		fixtureWithWatching(false).cycle().run(berlin("2026-08-10T10:02:00"), List.of(),
+				List.of(watched("106")), list -> { }, moves::addAll, false);
+
+		// +2.8% clears only the streak's second rung — with the run wiped it needs 5% again.
+		on.cycle().run(berlin("2026-08-10T10:03:00"), List.of(), List.of(watched("109")),
+				list -> { }, moves::addAll, false);
+		assertThat(moves).as("the off cycle neither alerted nor reset").hasSize(2);
 	}
 
 	@Test

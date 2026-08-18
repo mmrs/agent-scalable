@@ -42,7 +42,7 @@ class WatchBandParityTest {
 
 	/** The shipped band: up and down are not the same number, and must not be made so. */
 	private static final WatchBandService.Band BAND =
-			new WatchBandService.Band(new BigDecimal("5.0"), new BigDecimal("3.0"));
+			new WatchBandService.Band(List.of(new BigDecimal("5.0")), List.of(new BigDecimal("3.0")), new BigDecimal("40"));
 
 	@Test
 	@DisplayName("every frozen watch decision is reproduced")
@@ -62,7 +62,7 @@ class WatchBandParityTest {
 					AlertKey.watchAnchor(ISIN), new BigDecimal(expected.get("anchor").asString())));
 
 			WatchBandService.Outcome outcome =
-					new WatchBandService().evaluate(List.of(item), state, isin -> BAND, false);
+					new WatchBandService(new RealertLadderService()).evaluate(List.of(item), state, isin -> BAND, false);
 
 			assertThat(!outcome.moves().isEmpty())
 					.as("%s: %s -> %s", name, expected.get("anchor").asString(),

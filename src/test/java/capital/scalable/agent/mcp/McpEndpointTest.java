@@ -49,8 +49,8 @@ class McpEndpointTest extends BaseIT {
 				this.context.getBean(ThresholdTools.class).getThresholds();
 		assertThat(thresholds.sellProfitPct()).isPositive();
 		assertThat(thresholds.buyDipPct()).isNegative();
-		assertThat(thresholds.sell().upPct()).isNotNull();
-		assertThat(thresholds.buy().downPct()).isNotNull();
+		assertThat(thresholds.sell().up()).isNotEmpty();
+		assertThat(thresholds.buy().down()).isNotEmpty();
 	}
 
 	@Test

@@ -15,9 +15,11 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.FixtureRun;
 import capital.scalable.agent.reports.repository.AlertJournalRepository;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
@@ -49,12 +51,12 @@ public class ReportArchiveService {
 		return this.root;
 	}
 
-	/** How many news items a brief may carry per instrument, from configuration. */
 	/** Whether the brief spends a quote call per watched name to fill its day-change column. */
 	public boolean watchlistDayChange() {
 		return Boolean.TRUE.equals(this.properties.watchlistDayChange());
 	}
 
+	/** How many news items a brief may carry per instrument, from configuration. */
 	public int maxNewsPerInstrument() {
 		return this.properties.maxNewsPerInstrument();
 	}
@@ -62,9 +64,9 @@ public class ReportArchiveService {
 	// Two constructors, so the injectable one must be named explicitly.
 	@Autowired
 	public ReportArchiveService(AgentProperties properties,
-			@org.springframework.beans.factory.annotation.Value("${agent.broker.fixtures:}")
-			String fixtures, ZoneId localZone) {
-		this(properties, rootFor(properties.reports().outputDir(), !fixtures.isBlank()), localZone);
+			@Value("${agent.broker.fixtures:}") String fixtures, ZoneId localZone) {
+		this(properties, rootFor(properties.reports().outputDir(),
+				FixtureRun.isFixtureRun(fixtures)), localZone);
 	}
 
 	/**

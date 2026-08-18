@@ -12,6 +12,7 @@ import org.bson.types.Decimal128;
 
 import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
+import capital.scalable.agent.engine.model.Run;
 import capital.scalable.agent.schedule.entity.AlertStateEntity;
 
 import org.springframework.stereotype.Repository;
@@ -42,19 +43,38 @@ public class MongoAlertStateRepository implements AlertStateRepository {
 		// Written-and-empty is not never-written: the first is a portfolio with nothing to
 		// remember, the second would re-seed everything.
 		Map<AlertKey, BigDecimal> restored = new LinkedHashMap<>();
+		Map<AlertKey, Run> runs = new LinkedHashMap<>();
 		for (AlertStateEntity.Reading reading : CollectionUtils.isEmpty(stored.readings())
 				? List.<AlertStateEntity.Reading>of() : stored.readings()) {
-			restored.put(new AlertKey(reading.isin(), AlertKey.Kind.valueOf(reading.action())),
-					reading.value().bigDecimalValue());
+			AlertKey key = new AlertKey(reading.isin(), AlertKey.Kind.valueOf(reading.action()));
+			restored.put(key, reading.value().bigDecimalValue());
+			// All four or none: a hand-edited or half-written document must degrade to "no run"
+			// — the same thing absence means — rather than fail every cycle from now on.
+			if (Objects.nonNull(reading.runDirection()) && Objects.nonNull(reading.runLength())
+					&& Objects.nonNull(reading.runOrigin())
+					&& Objects.nonNull(reading.runExtreme())) {
+				runs.put(key, new Run(Run.Direction.valueOf(reading.runDirection()),
+						reading.runLength(), reading.runOrigin().bigDecimalValue(),
+						reading.runExtreme().bigDecimalValue()));
+			}
 		}
-		return AlertState.of(restored);
+		return AlertState.of(restored, runs);
 	}
 
 	@Override
 	public void save(AlertState state) {
 		List<AlertStateEntity.Reading> readings = new ArrayList<>();
-		state.readings().forEach((key, value) -> readings.add(new AlertStateEntity.Reading(
-				key.isin(), key.kind().name(), new Decimal128(round(value)))));
+		Map<AlertKey, Run> runs = state.runs();
+		state.readings().forEach((key, value) -> {
+			Run run = runs.get(key);
+			readings.add(Objects.isNull(run)
+					? new AlertStateEntity.Reading(key.isin(), key.kind().name(),
+							new Decimal128(round(value)))
+					: new AlertStateEntity.Reading(key.isin(), key.kind().name(),
+							new Decimal128(round(value)), run.direction().name(), run.length(),
+							new Decimal128(round(run.origin())),
+							new Decimal128(round(run.extreme()))));
+		});
 		this.documents.save(AlertStateEntity.current(readings));
 	}
 

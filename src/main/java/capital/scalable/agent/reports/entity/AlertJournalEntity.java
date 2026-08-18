@@ -3,6 +3,8 @@ package capital.scalable.agent.reports.entity;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import org.bson.types.Decimal128;
+
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -52,7 +54,19 @@ public record AlertJournalEntity(
 
 	public static final String COLLECTION = "alert_journal";
 
-	/** One line of the journal: what fired, for which instrument, and the reading behind it. */
-	public record Entry(String kind, String name, String headline) {
+	/**
+	 * One line of the journal: what fired, for which instrument, and the reading behind it.
+	 *
+	 * <p>The three run fields are nullable — an entry alert fires under no streak, and entries
+	 * written before ladders existed carry none. {@code gate} is {@link Decimal128} for the same
+	 * strict-load reason the alert state gives its values.
+	 */
+	public record Entry(String kind, String name, String headline,
+			Integer runLength, Integer rung, Decimal128 gate) {
+
+		/** Without run evidence — an entry alert, or a line from before ladders existed. */
+		public Entry(String kind, String name, String headline) {
+			this(kind, name, headline, null, null, null);
+		}
 	}
 }

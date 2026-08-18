@@ -17,6 +17,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.engine.service.RealertLadderService;
+import capital.scalable.agent.TestGates;
 import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.AgentProperties;
@@ -103,14 +105,13 @@ class RateLimitPausesCyclesTest {
 
 	private static final AgentProperties PROPERTIES = new AgentProperties(
 			new VerdictProperties(new BigDecimal("7.0"),
-					new BigDecimal("-10.0"), null, new BigDecimal("0.7"), new BigDecimal("0.5"),
-					new BigDecimal("1.5"), new BigDecimal("3.0")),
+					new BigDecimal("-10.0"), null, TestGates.realert("0.7", "0.5", "1.5", "3.0")),
 			new AgentProperties.MonitorProperties(Duration.ofMinutes(1), COOL_OFF),
 			new AgentProperties.MarketHoursProperties("Europe/Berlin", LocalTime.of(7, 30),
 					LocalTime.of(23, 0),
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 							DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),
-			new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
+			new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")), List.of(new BigDecimal("3")), TestGates.RETRACE),
 			new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, Duration.ofDays(365), false),
 			new AgentProperties.UsageProperties(Duration.ofDays(90)));
 
@@ -171,8 +172,8 @@ class RateLimitPausesCyclesTest {
 	private static MonitorScheduleService scheduleWith(Clock clock, RateLimitBreakerService breaker) {
 		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES),
 				new VerdictEngineService(),
-				new RealertGateService(),
-				new WatchBandService(),
+				new RealertGateService(new RealertLadderService()),
+				new WatchBandService(new RealertLadderService()),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
 				new AlertJournalService(alertState),
@@ -253,7 +254,7 @@ class RateLimitPausesCyclesTest {
 
 	private static MonitorScheduleService refusingSchedule(Clock clock, RateLimitBreakerService breaker) {
 		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(PROPERTIES),
-				new VerdictEngineService(), new RealertGateService(), new WatchBandService(),
+				new VerdictEngineService(), new RealertGateService(new RealertLadderService()), new WatchBandService(new RealertLadderService()),
 				new StatePrunerService(), new ExtremeTrackerService(),
 				new AlertJournalService(alertState),
 				cycleState, extremeState,

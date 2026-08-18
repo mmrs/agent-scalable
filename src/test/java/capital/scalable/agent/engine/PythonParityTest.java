@@ -176,6 +176,6 @@ class PythonParityTest {
 		// because the verdict engine does not consult them.
 		return new VerdictProperties(
 				decimal(verdict, "sell_pct"), decimal(verdict, "buy_pct"),
-				decimal(verdict, "min_abs"), null, null, null, null);
+				decimal(verdict, "min_abs"), null);
 	}
 }

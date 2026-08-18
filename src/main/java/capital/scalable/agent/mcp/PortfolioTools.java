@@ -3,13 +3,22 @@ package capital.scalable.agent.mcp;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.List;
+import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
 
+import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.config.LadderProperties;
+import capital.scalable.agent.engine.model.Action;
+import capital.scalable.agent.engine.model.AlertKey;
+import capital.scalable.agent.engine.model.AlertState;
+import capital.scalable.agent.engine.model.Run;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
+import capital.scalable.agent.engine.service.RealertLadderService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
+import capital.scalable.agent.schedule.repository.AlertStateRepository;
 import capital.scalable.agent.schedule.service.MonitoringCoverageService;
 
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -39,6 +48,12 @@ public class PortfolioTools {
 
 	private final InstrumentSettings instruments;
 
+	private final AlertStateRepository alertState;
+
+	private final AgentProperties properties;
+
+	private final RealertLadderService ladder;
+
 	/**
 	 * The symbol to look this instrument up under, which is not always the broker's ticker.
 	 *
@@ -50,8 +65,24 @@ public class PortfolioTools {
 	 * other what a data provider does, and overwriting the first would change the alert text, which is
 	 * frozen character for character.
 	 */
-	private HoldingVerdict describe(Verdict verdict) {
-		return HoldingVerdict.of(verdict, researchSymbol(verdict.isin(), verdict.ticker()));
+	private HoldingVerdict describe(Verdict verdict, AlertState alerts) {
+		// The streak this holding's alerts are on, read from the same state the gate writes —
+		// with the gate a continuation in the run's direction would face.
+		//
+		// A verdict without standing has no streak: the gate clears it on this cycle too.
+		Run run = verdict.actionable()
+				? alerts.run(AlertKey.of(verdict)).orElse(null) : null;
+		return HoldingVerdict.of(verdict, researchSymbol(verdict.isin(), verdict.ticker()), run,
+				Objects.isNull(run) ? null
+						: this.ladder.continuationGate(run, laddersFor(verdict.action())));
+	}
+
+	private RealertLadderService.Ladders laddersFor(Action action) {
+		LadderProperties pair = action == Action.BUY
+				? this.properties.verdict().realert().buy()
+				: this.properties.verdict().realert().sell();
+		return new RealertLadderService.Ladders(pair.up(), pair.down(),
+				this.properties.verdict().realert().runResetRetracePct());
 	}
 
 	private String researchSymbol(String isin, String brokerTicker) {
@@ -62,6 +93,9 @@ public class PortfolioTools {
 	/**
 	 * @param muted suppression is reported alongside the action, so a silenced rule never reads
 	 *     as one that did not fire
+	 * @param runDirection UP or DOWN while the holding is on a streak of same-direction alerts,
+	 *     null otherwise; {@code runLength} counts its consecutive fires and {@code runGate} is
+	 *     the gate a continuation the same way would face — the streak's next bar, not a promise
 	 */
 	public record HoldingVerdict(
 			String isin,
@@ -80,16 +114,23 @@ public class PortfolioTools {
 			BigDecimal sellAt,
 			BigDecimal buyAt,
 			BigDecimal distancePercent,
-			String toward) {
+			String toward,
+			String runDirection,
+			Integer runLength,
+			BigDecimal runGate) {
 
-		static HoldingVerdict of(Verdict verdict, String researchSymbol) {
+		static HoldingVerdict of(Verdict verdict, String researchSymbol, Run run,
+				BigDecimal nextGate) {
 			return new HoldingVerdict(verdict.isin(), verdict.name(), verdict.ticker(),
 					researchSymbol,
 					verdict.action().name(), verdict.muted(), verdict.actionable(),
 					verdict.quantity(), verdict.price(), verdict.averageCost(), verdict.value(),
 					verdict.profitLossAbsolute(), verdict.profitLossPercent(),
 					verdict.sellAt(), verdict.buyAt(), verdict.distancePercent(),
-					verdict.toward().name());
+					verdict.toward().name(),
+					Objects.isNull(run) ? null : run.direction().name(),
+					Objects.isNull(run) ? null : run.length(),
+					nextGate);
 		}
 	}
 
@@ -145,12 +186,15 @@ public class PortfolioTools {
 	public PortfolioStatus getPortfolioStatus() {
 		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
 		MonitoringCoverageService.Coverage cover = this.coverage.at(this.clock.instant());
+		// One load for the whole answer: the state document is replaced wholesale by the
+		// monitor, so per-holding reads are the same bytes fetched once per row.
+		AlertState alerts = this.alertState.load();
 		return new PortfolioStatus(
 				snapshot.sessionMode().label(),
 				snapshot.agentMode(),
 				snapshot.currency(),
-				snapshot.verdicts().stream().map(this::describe).toList(),
-				snapshot.actionable().stream().map(this::describe).toList(),
+				snapshot.verdicts().stream().map(verdict -> describe(verdict, alerts)).toList(),
+				snapshot.actionable().stream().map(verdict -> describe(verdict, alerts)).toList(),
 				snapshot.watchlist().stream()
 						.map(item -> WatchedInstrument.of(item,
 								researchSymbol(item.isin(), item.ticker())))
@@ -167,7 +211,7 @@ public class PortfolioTools {
 			@McpToolParam(description = "ISIN, ticker, or part of the instrument name",
 					required = true) String instrument) {
 		return this.portfolio.snapshot().find(instrument)
-				.map(this::describe)
+				.map(verdict -> describe(verdict, this.alertState.load()))
 				// Not found is stated, never answered with a guess about a different holding.
 				.orElseThrow(() -> new IllegalArgumentException(
 						"Nothing held matching '" + instrument + "'."));

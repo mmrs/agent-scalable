@@ -36,11 +36,11 @@ class ReportArchiveServiceTest {
 
 	private static ReportArchiveService archive(Path root) {
 		AgentProperties properties = new AgentProperties(
-				new VerdictProperties(null, null, null, null, null, null, null),
+				new VerdictProperties(null, null, null, null),
 				new AgentProperties.MonitorProperties(Duration.ofMinutes(1), Duration.ofMinutes(15)),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
 						LocalTime.of(7, 30), LocalTime.of(23, 0), List.of()),
-				new AgentProperties.WatchProperties(true, new BigDecimal("5"), new BigDecimal("3")),
+				new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")), List.of(new BigDecimal("3")), new BigDecimal("40")),
 				new AgentProperties.ReportProperties(root.toString(), PORTFOLIO, PNL, MARKET, 2, Duration.ofDays(365), false),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 		return new ReportArchiveService(properties, root, ZoneId.of("Europe/Berlin"));

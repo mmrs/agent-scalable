@@ -157,15 +157,25 @@ changing it.
 
 The agent does not use a time-based cooldown. Instead, it re-alerts when the
 reading has moved far enough since the last delivered alert, with a separate
-threshold per direction. "up" means the reading rose (a SELL gaining more, a BUY
+gate **ladder** per direction. "up" means the reading rose (a SELL gaining more, a BUY
 recovering out of its dip); "down" means it fell (a SELL slipping back, a BUY
-dipping deeper). SELL uses `sell-realert-up-pct` / `sell-realert-down-pct`; BUY uses
-`buy-realert-up-pct` / `buy-realert-down-pct` (under `agent.verdict`).
+dipping deeper). SELL uses `realert.sell.up` / `realert.sell.down`; BUY uses
+`realert.buy.up` / `realert.buy.down` (under `agent.verdict`).
+
+Each list is indexed by the count of consecutive same-direction alerts — the
+streak, or *run*. The first continuation faces the first entry, the next the
+second, and the last entry repeats forever, so a deepening run can be tracked
+more closely rung by rung. A run ends three ways, all movement-based: a fire the
+other way, losing standing (the holding falls back to HOLD, or is muted), or the
+retrace — giving back `realert.run-reset-retrace-pct` percent of the run's
+travel, measured from the run's start to the furthest reading seen since. An
+alert fired under a ladder names its streak ("3rd consecutive rise (gate 0.5)"),
+and the journal records the count, rung and gate beside the headline.
 
 This means:
 - A holding sitting flat never re-alerts regardless of how long it has been there.
 - A holding that keeps running (or reverses) speaks up again as soon as it moves
-  enough.
+  enough — and, with a deeper ladder, on smaller moves the longer the run holds.
 
 Each alert shows the move since the last one (e.g. `↑ 2.0 pts  ·  was +11%`) so
 you can see at a glance whether the situation is developing.

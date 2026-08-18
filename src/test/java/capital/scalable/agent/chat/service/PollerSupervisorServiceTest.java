@@ -151,6 +151,26 @@ class PollerSupervisorServiceTest {
 			assertThat(supervisor.backoff()).isPositive();
 		}
 
+		/**
+		 * The base this asserts on is the configured one. At one second the doubling cannot overflow
+		 * a Duration at all, so the cap above proved nothing about production, where five seconds
+		 * threw on the 62nd consecutive failure and took the poll thread with it.
+		 */
+		@Test
+		@DisplayName("the configured base survives an outage long past the cap")
+		void backoffDoesNotOverflowAtTheConfiguredBase() throws Exception {
+			PollerSupervisorService supervisor =
+					new PollerSupervisorService(Duration.ofSeconds(5), Duration.ofMinutes(5));
+			for (int i = 0; i < 200; i++) {
+				supervisor.runOnce(() -> {
+					throw new IllegalStateException("down");
+				});
+				assertThat(supervisor.backoff()).isLessThanOrEqualTo(Duration.ofMinutes(5));
+			}
+
+			assertThat(supervisor.backoff()).isEqualTo(Duration.ofMinutes(5));
+		}
+
 		@Test
 		@DisplayName("one success resets the backoff completely")
 		void successResets() throws Exception {

@@ -89,8 +89,14 @@ public class MarketHoursService {
 		}
 
 		long missed = 0;
+		// Half an interval of slack on the comparison, not on the grid: the completion stamp
+		// jitters by the snapshot's duration, so a strict cut-off read ordinary minutes as
+		// "1 cycle(s) missed" whenever a cycle finished milliseconds later than the last.
+		//
+		// The points themselves stay put, so the market-hours window judges the same instants.
+		Duration slack = this.interval.dividedBy(2);
 		for (Instant point = previous.plus(this.interval);
-				point.isBefore(now);
+				point.plus(slack).isBefore(now);
 				point = point.plus(this.interval)) {
 			if (decide(point).shouldRun()) {
 				missed++;

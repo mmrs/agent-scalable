@@ -80,16 +80,12 @@ public class MonitorCycleService {
 
 	private final InstrumentSettings instruments;
 
-	/** Null for a muted instrument, or for none at all when watching is off. */
+	/** Null for a muted instrument — which ends its streak, unlike the watch switch. */
 	private WatchBandService.Band bandFor(String isin) {
-		if (!Boolean.TRUE.equals(this.properties.watch().enabled())) {
-			// The switch was bound and never read, so turning watching off changed nothing and
-			// said nothing. The Python engine gates the whole watchlist on it.
-			return null;
-		}
 		return this.instruments.forIsin(isin).isMuted() ? null
-				: new WatchBandService.Band(this.properties.watch().upPercent(),
-						this.properties.watch().downPercent());
+				: new WatchBandService.Band(this.properties.watch().up(),
+						this.properties.watch().down(),
+						this.properties.watch().runResetRetracePct());
 	}
 
 	/**
@@ -173,8 +169,12 @@ public class MonitorCycleService {
 
 		// Watchlist names share the same state and the same seed-on-first-run behaviour, so both
 		// are decided before anything is persisted or sent.
-		WatchBandService.Outcome moved = this.watchBand.evaluate(watchlist, gated.state(),
-				isin -> bandFor(isin), null);
+		//
+		// The watch switch skips the whole path with the state untouched: off is not "every name
+		// muted", so anchors and streaks resume where they were when it is turned back on.
+		WatchBandService.Outcome moved = Boolean.TRUE.equals(this.properties.watch().enabled())
+				? this.watchBand.evaluate(watchlist, gated.state(), isin -> bandFor(isin), null)
+				: new WatchBandService.Outcome(List.of(), gated.state());
 
 		// Pruned after both gates have read the state and before it is written, so a reading is
 		// never dropped while something still needs it this cycle.
@@ -200,7 +200,7 @@ public class MonitorCycleService {
 		List<Announcement> announcements = gated.emitted().stream().map(verdict -> {
 			ExtremeTrackerService.Flags flags = ExtremeTrackerService.flagsFor(records.flags(), verdict.isin());
 			return new Announcement(verdict, previousReadings.get(verdict.isin()),
-					flags.newHigh(), flags.newLow());
+					flags.newHigh(), flags.newLow(), gated.evidence().get(verdict.isin()));
 		}).toList();
 
 		this.journal.commit(moved.state(), gated.emitted(), announcements, deliver);

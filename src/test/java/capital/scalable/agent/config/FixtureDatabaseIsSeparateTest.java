@@ -1,9 +1,9 @@
 package capital.scalable.agent.config;
 
-import capital.scalable.agent.BaseIT;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.BaseIT;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.MongoTemplate;

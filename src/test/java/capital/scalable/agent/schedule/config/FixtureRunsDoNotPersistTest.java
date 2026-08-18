@@ -1,9 +1,9 @@
 package capital.scalable.agent.schedule.config;
 
-import capital.scalable.agent.config.FixtureDatabaseEnvironmentPostProcessor;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.config.FixtureDatabaseEnvironmentPostProcessor;
 
 import org.springframework.mock.env.MockEnvironment;
 

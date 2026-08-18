@@ -56,11 +56,11 @@ public class RetryPolicy {
 			}
 			catch (BrokerException.RateLimited ex) {
 				last = ex;
-				pause(rateLimitWait(attempt));
+				pauseBefore(attempt, rateLimitWait(attempt));
 			}
 			catch (BrokerException ex) {
 				last = ex;
-				pause(this.backoff);
+				pauseBefore(attempt, this.backoff);
 			}
 		}
 		throw Objects.isNull(last) ? new BrokerException("call failed with no recorded cause") : last;
@@ -69,6 +69,17 @@ public class RetryPolicy {
 	/** Longer than an ordinary retry, and longer again with each refusal. */
 	Duration rateLimitWait(int attempt) {
 		return this.backoff.multipliedBy((long) this.rateLimitMultiplier * (attempt + 1));
+	}
+
+	/**
+	 * Waits only where an attempt follows. The wait after the last one buys nothing and is paid by
+	 * whoever is waiting for the answer: at the configured 2s backoff a rate-limited call sat for a
+	 * further 24s before reporting a failure it already knew about.
+	 */
+	private void pauseBefore(int attempt, Duration duration) {
+		if (attempt + 1 < this.attempts) {
+			pause(duration);
+		}
 	}
 
 	private void pause(Duration duration) {

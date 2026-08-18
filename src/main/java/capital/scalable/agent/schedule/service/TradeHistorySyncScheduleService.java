@@ -30,10 +30,16 @@ public class TradeHistorySyncScheduleService {
 	@Scheduled(fixedRateString = "${agent.broker.history-sync-interval}")
 	public void sync() {
 		if (!this.trades.caching() || this.client.isOffline()) {
+			// Said out loud, because how fresh a P&L report can be is exactly how often this runs:
+			// without this line a schedule that never does anything looks the same as one that works.
+			log.debug("Trade history sync skipped: caching={} offline={}", this.trades.caching(),
+					this.client.isOffline());
 			return;   // nothing to keep warm: caching is off, or there is no broker to ask
 		}
 		try {
-			this.trades.fetch(this.client);
+			// fetch() returns the full history, so this is what the cache holds after the tick —
+			// not what this tick added.
+			log.info("Trade history synced: {} trade(s) cached", this.trades.fetch(this.client).size());
 		}
 		catch (RuntimeException ex) {
 			// Broad on purpose: a broker failure and a database wobble are both real here, since

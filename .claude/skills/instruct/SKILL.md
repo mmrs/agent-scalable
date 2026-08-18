@@ -18,9 +18,11 @@ because it is what a later brief cites when the holding behaves differently.
 
 **Everything global → the `agent:` section of `src/main/resources/application.yaml`.** The
 `agent.verdict` thresholds (`sell-profit-pct`, `buy-dip-pct`, `min-abs-gain`, and the re-alert
-gates `sell-realert-up-pct` / `sell-realert-down-pct` / `buy-realert-up-pct` /
-`buy-realert-down-pct`), the watchlist band under `agent.watch` (`up-percent` /
-`down-percent`), and market hours. A file edit, so it needs a restart.
+ladders `verdict.realert.sell.up` / `.sell.down` / `.buy.up` / `.buy.down` — each a list of
+gates, tightening with consecutive same-direction alerts — plus
+`verdict.realert.run-reset-retrace-pct`), the watchlist band under `agent.watch` (`up` /
+`down` ladders and `run-reset-retrace-pct`), and market hours. A file edit, so it needs a
+restart.
 
 **Emphasis or framing → `config/instructions.md`.** What to highlight, what context to
 research, how to phrase things, what to remind them about.

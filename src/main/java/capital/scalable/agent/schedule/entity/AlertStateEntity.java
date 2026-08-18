@@ -29,8 +29,18 @@ public record AlertStateEntity(
 
 	public static final String CURRENT = "current";
 
-	/** The stored field says {@code action} where the model says kind; renaming a live field buys nothing. */
-	public record Reading(String isin, String action, Decimal128 value) {
+	/**
+	 * The stored field says {@code action} where the model says kind; renaming a live field buys
+	 * nothing. The four run fields are nullable — all null means no streak, which is also what
+	 * documents written before runs existed mean, so absence needs no migration.
+	 */
+	public record Reading(String isin, String action, Decimal128 value,
+			String runDirection, Integer runLength, Decimal128 runOrigin, Decimal128 runExtreme) {
+
+		/** A reading with no run — the shape every pre-ladder document loads as. */
+		public Reading(String isin, String action, Decimal128 value) {
+			this(isin, action, value, null, null, null, null);
+		}
 	}
 
 	public static AlertStateEntity current(List<Reading> readings) {

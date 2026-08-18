@@ -79,6 +79,22 @@ class LogoCacheTest {
 		assertThat(LogoCache.isPlausibleIsin("US03783310_5")).isFalse();
 	}
 
+	/**
+	 * The check accepts a stripped, upper-cased copy, so these reach the request. Resolving the
+	 * original instead put the padding into the URI — and a space there is an IllegalArgumentException
+	 * out of URI.create, which no handler on this path catches.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { " US0378331005 ", "us0378331005", "\tUS0378331005\n" })
+	@DisplayName("an ISIN the check accepted is read under one spelling, and never throws")
+	void acceptedIsinsUseOneSpelling(String isin, @TempDir Path directory) throws Exception {
+		byte[] stored = { 1, 2, 3, 4 };
+		Files.write(directory.resolve("US0378331005.img"), stored);
+
+		// The URL is unreachable, so a value that reached it would fail rather than return the file.
+		assertThat(cache(directory).logoFor(isin)).contains(stored);
+	}
+
 	@Test
 	@DisplayName("an unreadable cache file falls back rather than failing")
 	void unreadableCacheIsSurvivable(@TempDir Path directory) throws Exception {

@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Objects;
 
 import capital.scalable.agent.engine.model.Action;
+import capital.scalable.agent.engine.model.RunEvidence;
 import capital.scalable.agent.engine.model.Verdict;
 
 /**
@@ -21,6 +22,12 @@ import capital.scalable.agent.engine.model.Verdict;
 public final class AlertHeadlineService {
 
 	private AlertHeadlineService() {
+	}
+
+	/** The headline plus the streak it fired under, when there is one. */
+	public static String of(Verdict verdict, String currency, RunEvidence evidence) {
+		String headline = of(verdict, currency);
+		return Objects.isNull(evidence) ? headline : headline + " " + evidence.label() + ".";
 	}
 
 	public static String of(Verdict verdict, String currency) {
