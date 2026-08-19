@@ -8,11 +8,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -32,6 +34,7 @@ import capital.scalable.agent.usage.service.UsageRecorderService;
  * log records. A malformed envelope falls back to the raw text: an answer that arrives without its
  * accounting is better than no answer.
  */
+@Slf4j
 @RequiredArgsConstructor
 public class ClaudeBackendService implements AnswerBackendService {
 
@@ -120,13 +123,17 @@ public class ClaudeBackendService implements AnswerBackendService {
 	}
 
 	/** The full argument vector, wrapped so an inherited minimal PATH still finds the CLI. */
-	List<String> command(String question) {
+	List<String> command(String question, String resumeId) {
 		List<String> argv = new ArrayList<>(List.of(
 				this.properties.claude().command(),
 				"-p", question,
 				"--append-system-prompt", systemPrompt(),
 				"--model", this.properties.model(),
 				"--output-format", "json"));
+		if (Objects.nonNull(resumeId)) {
+			argv.add("--resume");
+			argv.add(resumeId);
+		}
 		// Last, always: --allowedTools is variadic and swallows every token after it.
 		argv.addAll(this.properties.claude().extraArgs());
 		return wrapForPath(argv);
@@ -151,7 +158,68 @@ public class ClaudeBackendService implements AnswerBackendService {
 	}
 
 	@Override
-	public Answer answer(String question) {
+	public Answer answer(String question, String resumeId) {
+		try {
+			return run(question, resumeId);
+		}
+		catch (ResumeFailedException ex) {
+			// The conversation is gone — pruned store, upgraded CLI, a foreign id. The user asked
+			// a question, not about plumbing: answer it fresh and let the log carry the failure.
+			//
+			// Marked degraded, so the audit record can say continuity was lost where the reply
+			// deliberately does not.
+			log.warn("Resuming session failed ({}); answering fresh.", ex.getMessage());
+			Answer fresh;
+			try {
+				fresh = run(question, null);
+			}
+			catch (BackendException retryFailure) {
+				// The answer is lost either way, but the refusal still happened: say so, or the
+				// caller keeps a pointer the CLI has already rejected and retries it all window.
+				throw new BackendException(retryFailure.getMessage(), true);
+			}
+			return new Answer(fresh.text(), fresh.usage(), fresh.resumeId(), true);
+		}
+	}
+
+	/** A resumed run the CLI refused; the caller retries fresh. Never leaves this class. */
+	private static final class ResumeFailedException extends BackendException {
+
+		ResumeFailedException(String message) {
+			super(message);
+		}
+	}
+
+	/**
+	 * Marker phrases of a genuine resume refusal, matched against the failure's first line.
+	 *
+	 * <p>Prose, not a code — the CLI offers nothing better — so the wording is pinned to reality:
+	 * verified 18.08.2026 against {@code claude --resume <bogus>}, which exits 1 with empty
+	 * stdout and exactly "No conversation found with session ID: <id>" on stderr.
+	 */
+	private static final List<String> REFUSAL_MARKERS = List.of(
+			"no conversation found", "session not found");
+
+	/**
+	 * Whether a failure is the CLI saying the conversation cannot be resumed — as opposed to a
+	 * failure that merely happened during a resumed run.
+	 *
+	 * <p>The distinction is what keeps the fresh retry from doubling cost and latency: a rate
+	 * limit, an expired login or a crashed tool fails identically resumed or fresh, so retrying
+	 * it buys a second full run for the same error. Only the refusal itself is worth one.
+	 *
+	 * <p>Judged on the first line only: a refusal announces itself there, while a long trace from
+	 * an unrelated failure could mention the same words anywhere and must not buy a second run.
+	 */
+	private static boolean refusedResume(String failure) {
+		int lineBreak = failure.indexOf('\n');
+		String first = (lineBreak < 0 ? failure : failure.substring(0, lineBreak))
+				.toLowerCase(Locale.ROOT);
+		return REFUSAL_MARKERS.stream().anyMatch(first::contains)
+				|| (first.contains("session") && first.contains("not found"));
+	}
+
+	private Answer run(String question, String resumeId) {
 		// Redirected to files rather than read from pipes. Draining a pipe blocks until the process closes
 		// it, which happens only when it exits — so reading first and timing out afterwards gives a timeout
 		// that can never fire, and one wedged run would hang the poller. A file lets the wait be the wait.
@@ -161,7 +229,7 @@ public class ClaudeBackendService implements AnswerBackendService {
 		try {
 			out = Files.createTempFile("agent-chat-", ".out");
 			err = Files.createTempFile("agent-chat-", ".err");
-			process = new ProcessBuilder(command(question))
+			process = new ProcessBuilder(command(question, resumeId))
 					.directory(this.workingDirectory.toFile())
 					.redirectInput(ProcessBuilder.Redirect.from(
 							new File(nullDevice())))
@@ -186,19 +254,34 @@ public class ClaudeBackendService implements AnswerBackendService {
 			}
 			String stdout = read(out);
 			Parsed parsed = parse(stdout.strip());
-			if (process.exitValue() != 0 && parsed.text().isEmpty()) {
+			// A failure is a failure wherever the CLI reports it: mid-run errors arrive as an
+			// is_error envelope on stdout with a normal exit, and delivering that prose as the
+			// answer — session id and all — was the quietest wrong behaviour this class had.
+			if (parsed.isError() || (process.exitValue() != 0 && parsed.text().isEmpty())) {
+				// A failed run that burned tokens still counts; one that reported no billing
+				// never reached the model, and booking it would fake a day of answers.
+				Map<String, Number> burned = figuresOf(parsed.usage());
+				if (!burned.isEmpty()) {
+					this.usage.record(UsageKind.API, this.properties.model(), "chat", burned);
+				}
 				String stderr = read(err).strip();
-				String detail = stderr.isEmpty() ? "claude exited non-zero" : stderr;
-				throw new BackendException(
-						detail.length() > 300 ? detail.substring(0, 300) : detail);
+				String detail = parsed.isError() && !parsed.text().isEmpty() ? parsed.text()
+						: stderr.isEmpty() ? "claude exited non-zero" : stderr;
+				String bounded = detail.length() > 300 ? detail.substring(0, 300) : detail;
+				// Only a genuine refusal is retried fresh; every other failure is final.
+				throw Objects.nonNull(resumeId) && refusedResume(detail)
+						? new ResumeFailedException(bounded) : new BackendException(bounded);
 			}
-			// The figures travel with the count. Recorded separately they would drift apart, and
-			// the audit log already had them while the day's tally reported calls alone.
+			// The figures travel with the count. An answer without accounting still counts —
+			// the model spoke, whatever its envelope forgot to say.
 			this.usage.record(UsageKind.API, this.properties.model(), "chat",
 					figuresOf(parsed.usage()));
+			// An empty answer continues no conversation: storing its id would pin the window to
+			// a degenerate turn — and if the cause was context exhaustion, resuming reproduces it.
 			return new Answer(
 					parsed.text().isEmpty() ? "(the model returned nothing)" : parsed.text(),
-					parsed.usage());
+					parsed.usage(),
+					parsed.text().isEmpty() ? null : parsed.resumeId(), false);
 		}
 		catch (InterruptedException ex) {
 			process.destroyForcibly();
@@ -236,7 +319,7 @@ public class ClaudeBackendService implements AnswerBackendService {
 		}
 	}
 
-	private record Parsed(String text, Usage usage) {
+	private record Parsed(String text, Usage usage, String resumeId, boolean isError) {
 	}
 
 	/**
@@ -263,23 +346,37 @@ public class ClaudeBackendService implements AnswerBackendService {
 	 */
 	private static Parsed parse(String stdout) {
 		if (stdout.isEmpty()) {
-			return new Parsed("", Usage.NONE);
+			return new Parsed("", Usage.NONE, null, false);
 		}
 		JsonNode data;
 		try {
 			data = MAPPER.readTree(stdout);
 		}
 		catch (RuntimeException ex) {
-			return new Parsed(stdout, Usage.NONE);
+			return new Parsed(stdout, Usage.NONE, null, false);
 		}
 		if (Objects.isNull(data) || !data.isObject()) {
-			return new Parsed(stdout, Usage.NONE);
+			return new Parsed(stdout, Usage.NONE, null, false);
 		}
+		// Read before the answer's shape is judged: an error envelope that carries no usable
+		// result must still read as a failure, not as raw JSON handed to the user as the answer.
+		boolean isError = errorFlagOf(data);
 		JsonNode result = data.get("result");
 		if (Objects.isNull(result) || !result.isString()) {
-			return new Parsed(stdout, Usage.NONE);
+			return new Parsed(stdout, Usage.NONE, null, isError);
 		}
-		return new Parsed(result.asString().strip(), usageOf(data));
+		return new Parsed(result.asString().strip(), usageOf(data), resumeIdOf(data), isError);
+	}
+
+	private static boolean errorFlagOf(JsonNode data) {
+		JsonNode error = data.get("is_error");
+		return Objects.nonNull(error) && error.isBoolean() && error.asBoolean();
+	}
+
+	/** The envelope's session id, which is how this conversation can be continued — or null. */
+	private static String resumeIdOf(JsonNode data) {
+		JsonNode session = data.get("session_id");
+		return Objects.nonNull(session) && session.isString() ? session.asString() : null;
 	}
 
 	private static Usage usageOf(JsonNode data) {

@@ -10,14 +10,14 @@ import org.springframework.data.mongodb.core.mapping.Document;
 /**
  * One chat exchange, as stored: the whole question and the whole answer.
  *
- * <p>Two records per exchange, correlated by {@code exchangeId}: one written the moment the
- * question arrives, one when the answer has been delivered.
+ * <p>Up to three records per exchange, correlated by {@code exchangeId}: a receipt the moment
+ * the question arrives, a completion when the answer is produced.
+ *
+ * <p>A third is written only when the send then fails, carrying the delivery error, so the
+ * transcript never reads as a delivered reply that was not.
  *
  * <p>A receipt with no completion beside it is a question the process never finished — the case a
  * single record written at the end loses entirely.
- *
- * <p>Nothing here says whether the reply arrived: both records are written before the send, so
- * that outcome is the operational log's, which warns on a refused or partial delivery.
  *
  * <p>Expires on {@code agent.chat.audit-retention}, declared here and applied by migration M005.
  * Bounded because it holds the fullest text the agent stores — every question about a real account
@@ -51,6 +51,12 @@ public record ChatAuditEntity(
 		String mode,
 
 		String error,
+
+		/**
+		 * True when the answer lost its conversation — a refused resume answered fresh; false on
+		 * a completion that kept it; null on receipts, unauthorised rows and pre-feature records.
+		 */
+		Boolean degraded,
 
 		long durationMillis,
 

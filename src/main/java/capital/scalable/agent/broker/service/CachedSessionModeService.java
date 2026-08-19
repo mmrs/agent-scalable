@@ -44,7 +44,10 @@ public class CachedSessionModeService extends SessionModeDetectorService {
 		Instant now = this.clock.instant();
 		Cached current = this.cached.get();
 
-		if (Objects.nonNull(current) && current.takenAt().plus(this.ttl).isAfter(now)) {
+		// Taken-in-the-future means a clock step, not a fresh check: re-detect rather than let
+		// the stale mode outlive the step.
+		if (Objects.nonNull(current) && !now.isBefore(current.takenAt())
+				&& current.takenAt().plus(this.ttl).isAfter(now)) {
 			return current.status();
 		}
 

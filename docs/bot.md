@@ -135,26 +135,30 @@ honest caveats:
 
 ## Audit log
 
-Every message is recorded to the `chat_audit` collection — two documents per
-exchange, correlated by `exchangeId`: a receipt when the question arrives, a
-completion when the answer is ready — the ground-truth trail for review, separate
-from the operational log (which only carries short status lines). Records expire
-after `chat.audit-retention`, 90 days by default. Each record holds the **full**
-question and answer, never truncated:
+Every message is recorded to the `chat_audit` collection — up to three documents
+per exchange, correlated by `exchangeId`: a receipt when the question arrives, a
+completion when the answer is ready, and a third only when delivery then failed —
+the ground-truth trail for review, separate from the operational log (which only
+carries short status lines). Records expire after `chat.audit-retention`, 90 days
+by default. Each record holds the **full** question and answer, never truncated:
 
 ```json
 {"exchangeId":"…","at":"2026-08-04T12:47:35Z","backend":"claude","model":"claude-sonnet-5",
  "redacted":false,"authorised":true,"chatId":"123456789","mode":"READ-ONLY",
  "question":"why are you telling me to sell Apple?",
  "answer":"🔴 SELL Apple (AAPL) — +26.4% vs your 20% sell line. ...",
- "error":null,"durationMillis":8421,
+ "error":null,"degraded":false,"durationMillis":8421,
  "usage":{"tokensIn":1200,"tokensOut":340,"cacheReadTokens":800,
           "costUsd":0.0123,"modelTurns":3}}
 ```
 
 It also records **unauthorised attempts** (`"authorised": false`, no answer) and
 any backend/delivery `error`, so both what was answered and what was rejected are
-auditable. Turn it off with `chat.audit: false` if you ever need to.
+auditable. `degraded` is where lost continuity shows: `true` means the previous
+conversation could not be resumed and the answer was produced fresh — the reply
+itself never says so. It is `false` on a completion that kept its conversation,
+and `null` on receipts, unauthorised rows and records from before the field
+existed. Turn it off with `chat.audit: false` if you ever need to.
 
 ### Token usage
 

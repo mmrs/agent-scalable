@@ -17,6 +17,7 @@ import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.client.TelegramMarkup;
 import capital.scalable.agent.chat.exception.BackendException;
+import capital.scalable.agent.chat.repository.ChatConversationRepository;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
 import capital.scalable.agent.config.ChatProperties;
 
@@ -47,6 +48,8 @@ public class ChatPollerService implements ChatBridgeStatusService {
 	private final AnswerBackendService backend;
 
 	private final ChatOffsetRepository offsets;
+
+	private final ChatConversationRepository conversations;
 
 	private final ChatAuditService audit;
 
@@ -103,7 +106,7 @@ public class ChatPollerService implements ChatBridgeStatusService {
 	SessionMode currentMode() {
 		Instant now = Instant.now(this.clock);
 		if (Objects.nonNull(this.cachedMode) && Objects.nonNull(this.cachedAt)
-				&& Duration.between(this.cachedAt, now).compareTo(this.properties.headerCache()) < 0) {
+				&& within(this.cachedAt, now, this.properties.headerCache())) {
 			return this.cachedMode;
 		}
 		SessionMode mode;
@@ -137,7 +140,9 @@ public class ChatPollerService implements ChatBridgeStatusService {
 	 * @return true when a reply was delivered
 	 */
 	public boolean handle(TelegramClient.Update update) {
-		String chat = Objects.isNull(update.chatId()) ? "" : update.chatId();
+		// Stripped once, here: the same normalised id must key the conversation, the audit rows
+		// and the authorisation check, or one identity quietly becomes two.
+		String chat = Objects.isNull(update.chatId()) ? "" : update.chatId().strip();
 		String text = Objects.isNull(update.text()) ? "" : update.text().strip();
 
 		ChatAuthorisationService.Decision decision = this.authorisation.decide(chat);
@@ -146,7 +151,7 @@ public class ChatPollerService implements ChatBridgeStatusService {
 			// has escaped, and discarding it quietly destroys that evidence.
 			log.warn("Ignored a message from an unauthorised chat ({}).", decision.reason());
 			this.audit.record(new ChatAuditService.Entry(UUID.randomUUID().toString(), false, chat,
-					text, null, null, null, 0, AnswerBackendService.Usage.NONE));
+					text, null, null, null, null, 0, AnswerBackendService.Usage.NONE));
 			return false;
 		}
 		if (text.isEmpty()) {
@@ -161,20 +166,28 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		// The session mode is left to the completion record — reading it here would put a broker
 		// call in front of the answer.
 		String exchangeId = UUID.randomUUID().toString();
-		this.audit.record(new ChatAuditService.Entry(exchangeId, true, chat, text, null, null, null, 0,
-				AnswerBackendService.Usage.NONE));
+		this.audit.record(new ChatAuditService.Entry(exchangeId, true, chat, text, null, null, null,
+				null, 0, AnswerBackendService.Usage.NONE));
 
 		long started = System.nanoTime();
 		String error = null;
 		String answer;
+		String continuation = null;
+		boolean degraded = false;
 		AnswerBackendService.Usage usage = AnswerBackendService.Usage.NONE;
 		try {
-			AnswerBackendService.Answer produced = this.backend.answer(text);
+			AnswerBackendService.Answer produced = this.backend.answer(text,
+					resumableConversation(chat));
 			answer = produced.text();
 			usage = produced.usage();
+			continuation = produced.resumeId();
+			degraded = produced.degraded();
 		}
 		catch (BackendException ex) {
 			error = ex.getMessage();
+			// A refusal whose fresh retry also failed: no answer, but the conversation is just
+			// as gone, and the pointer below must still be forgotten.
+			degraded = ex.isContinuityLost();
 			answer = "⚠️ Couldn't answer that — " + ex.getMessage();
 		}
 		catch (RuntimeException ex) {
@@ -189,8 +202,14 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		// Stored before it is sent, so an answer the agent produced is never one it cannot show it
 		// produced — a crash between the two now costs the delivery, not the record of it.
 		this.audit.record(new ChatAuditService.Entry(exchangeId, true, chat, text,
-				TelegramMarkup.htmlToPlain(message), currentMode().label(), error,
+				TelegramMarkup.htmlToPlain(message), currentMode().label(), error, degraded,
 				Duration.ofNanos(System.nanoTime() - started).toMillis(), usage));
+
+		// A refusal proved the stored pointer dead however the rest of this exchange goes —
+		// forgotten now, or every question until the window closes re-pays the refused run.
+		if (degraded) {
+			forgetConversation(chat);
+		}
 
 		Delivery delivery = deliver(chat, message);
 		if (Objects.nonNull(delivery.error())) {
@@ -198,13 +217,96 @@ public class ChatPollerService implements ChatBridgeStatusService {
 			// this says it never arrived. Without it the transcript reads as a delivered reply.
 			this.audit.record(new ChatAuditService.Entry(exchangeId, true, chat, text,
 					TelegramMarkup.htmlToPlain(message), currentMode().label(), delivery.error(),
+					degraded,
 					Duration.ofNanos(System.nanoTime() - started).toMillis(),
 					AnswerBackendService.Usage.NONE));
+		}
+		// Remembered once the user has seen the turn — a partly delivered answer counts, since
+		// their follow-up will be about the part on their screen, not about the previous turn.
+		if (delivery.delivered() || delivery.anySent()) {
+			rememberConversation(chat, continuation);
 		}
 		return delivery.delivered();
 	}
 
-	private record Delivery(boolean delivered, String error) {
+	/**
+	 * The one shared spelling of "is this moment still inside the window".
+	 *
+	 * <p>Negative elapsed time — a clock step, a snapshot restore, a foreign writer — reads as
+	 * expired, never as inside every window including the zero one that means off.
+	 */
+	private static boolean within(Instant since, Instant now, Duration window) {
+		Duration elapsed = Duration.between(since, now);
+		return !elapsed.isNegative() && elapsed.compareTo(window) < 0;
+	}
+
+	/**
+	 * The conversation a question arriving now would continue, or null to start fresh.
+	 *
+	 * <p>The window is measured from the last answer's delivery, not from its question, so a
+	 * slow answer does not eat the window before the user has read it. A zero window resumes
+	 * nothing, which is the off switch.
+	 *
+	 * <p>Guarded like the write below: an unreadable conversation is the same safe state as an
+	 * expired one, and a store blip must never cost the answer itself.
+	 */
+	private String resumableConversation(String chat) {
+		try {
+			Instant now = Instant.now(this.clock);
+			return this.conversations.read(chat)
+					// A posture change severs the conversation: a transcript held under the old
+					// redaction setting cannot be retracted, so it must not be resumed under the new.
+					.filter(conversation -> conversation.redacted() == this.properties.isRedacted())
+					.filter(conversation -> within(conversation.completedAt(), now,
+							this.properties.sessionWindow()))
+					.map(ChatConversationRepository.Conversation::resumeId)
+					.orElse(null);
+		}
+		catch (RuntimeException ex) {
+			log.warn("The stored conversation could not be read ({}); answering fresh.",
+					ex.getMessage());
+			return null;
+		}
+	}
+
+	/**
+	 * Drops a pointer the CLI has refused — best-effort, like the write below.
+	 *
+	 * <p>Without this a dead id outlives its refusal: the store has no expiry of its own, so the
+	 * next question inside the window would resume it and pay the doubled run again.
+	 */
+	private void forgetConversation(String chat) {
+		try {
+			this.conversations.clear(chat);
+		}
+		catch (RuntimeException ex) {
+			log.warn("The dead conversation could not be cleared ({}); the next question may "
+					+ "retry it.", ex.getMessage());
+		}
+	}
+
+	/**
+	 * Stores where the conversation now stands, once the answer has been delivered.
+	 *
+	 * <p>Best-effort on purpose: the reply is already sent, and a store blip must cost the
+	 * continuity of the next question, not the delivery of this one.
+	 */
+	private void rememberConversation(String chat, String resumeId) {
+		if (Objects.isNull(resumeId)) {
+			return;
+		}
+		try {
+			this.conversations.write(chat, new ChatConversationRepository.Conversation(resumeId,
+					Instant.now(this.clock), this.properties.isRedacted()));
+		}
+		catch (RuntimeException ex) {
+			log.warn("The conversation could not be stored ({}); the next question starts fresh.",
+					ex.getMessage());
+		}
+	}
+
+	/** @param anySent whether any part of the reply reached the chat, delivered fully or not */
+	private record Delivery(boolean delivered, String error, boolean anySent) {
 	}
 
 	/**
@@ -218,15 +320,17 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		String parseMode = this.properties.isHtml() ? "HTML" : "";
 		String outgoing = parseMode.isEmpty() ? TelegramMarkup.htmlToPlain(message) : message;
 		String retry;
+		boolean partlySent = false;
 		try {
 			this.expiry.schedule(chat, this.telegram.send(chat, outgoing, parseMode));
-			return new Delivery(true, null);
+			return new Delivery(true, null, true);
 		}
 		catch (TelegramClient.PartialSendException ex) {
 			this.expiry.schedule(chat, ex.sentIds());
+			partlySent = !ex.sentIds().isEmpty();
 			if (parseMode.isEmpty()) {
 				log.warn("Reply failed: {}", ex.getMessage());
-				return new Delivery(false, "reply failed: " + ex.getMessage());
+				return new Delivery(false, "reply failed: " + ex.getMessage(), partlySent);
 			}
 			retry = ex.unsent();
 			log.warn("HTML reply refused ({}); retrying {} as plain text.", ex.getMessage(),
@@ -238,29 +342,30 @@ public class ChatPollerService implements ChatBridgeStatusService {
 			// handler meant "can't parse entities" cost the whole answer, which the retry prevents.
 			if (parseMode.isEmpty()) {
 				log.warn("Reply failed: {}", ex.getMessage());
-				return new Delivery(false, "reply failed: " + ex.getMessage());
+				return new Delivery(false, "reply failed: " + ex.getMessage(), false);
 			}
 			retry = message;
 			log.warn("HTML reply refused ({}); retrying as plain text.", ex.getMessage());
 		}
 		catch (RuntimeException ex) {
 			log.warn("Reply failed: {}", ex.getMessage());
-			return new Delivery(false, "reply failed: " + ex.getMessage());
+			return new Delivery(false, "reply failed: " + ex.getMessage(), false);
 		}
 
 		try {
 			this.expiry.schedule(chat,
 					this.telegram.send(chat, TelegramMarkup.htmlToPlain(retry), ""));
-			return new Delivery(true, null);
+			return new Delivery(true, null, true);
 		}
 		catch (TelegramClient.PartialSendException ex) {
 			this.expiry.schedule(chat, ex.sentIds());
 			log.warn("Plain-text retry failed: {}", ex.getMessage());
-			return new Delivery(false, "reply failed: " + ex.getMessage());
+			return new Delivery(false, "reply failed: " + ex.getMessage(),
+					partlySent || !ex.sentIds().isEmpty());
 		}
 		catch (RuntimeException ex) {
 			log.warn("Plain-text retry failed: {}", ex.getMessage());
-			return new Delivery(false, "reply failed: " + ex.getMessage());
+			return new Delivery(false, "reply failed: " + ex.getMessage(), partlySent);
 		}
 	}
 

@@ -7,7 +7,7 @@ records what they consumed.
 | Kind | What it is | Where it's counted |
 |---|---|---|
 | `CLI` | a `sc` broker read | `ScClient.run` — the one place that shells out to `sc` |
-| `API` | a model answer; carries token counts and cost | `ClaudeBackendService.answer` |
+| `API` | a model run that answered, or failed after reporting billing; carries token counts and cost | `ClaudeBackendService.run` |
 | `HTTP` | an outbound HTTP request | `TelegramClient`, `FinanceClient`, `LogoCache` |
 
 Counting happens at the chokepoint, not at the call site: a new caller cannot

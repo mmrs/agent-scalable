@@ -13,6 +13,7 @@ import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.exception.BackendException;
 import capital.scalable.agent.chat.repository.ChatAuditDocumentRepository;
 import capital.scalable.agent.chat.repository.ChatAuditRepository;
+import capital.scalable.agent.chat.repository.ChatConversationRepository;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
 import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
 import capital.scalable.agent.chat.repository.MongoChatAuditRepository;
@@ -57,7 +58,7 @@ public class ChatConfiguration {
 		// Refuses rather than guesses. A local model without a read-only tool loop would answer
 		// portfolio questions from its own head, which is the one thing rule 3 forbids.
 		String name = properties.backend();
-		return question -> {
+		return (question, resumeSession) -> {
 			throw new BackendException("the \"" + name + "\" backend is not wired up; set "
 					+ "agent.chat.backend to \"claude\".");
 		};
@@ -87,11 +88,12 @@ public class ChatConfiguration {
 
 	@Bean
 	ChatPollerService chatPoller(ChatProperties properties, TelegramClient telegram,
-			AnswerBackendService backend, ChatOffsetRepository offsets, ChatAuditService audit, Clock clock,
+			AnswerBackendService backend, ChatOffsetRepository offsets,
+			ChatConversationRepository conversations, ChatAuditService audit, Clock clock,
 			ObjectProvider<ScClient> client, ObjectProvider<SessionModeDetectorService> modes,
 			@Value("${agent.broker.fixtures:}") String fixtures) {
 		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(properties.id()), backend,
-				offsets, audit,
+				offsets, conversations, audit,
 				new ReplyExpiryService(telegram, properties.expireRepliesAfter(), clock),
 				() -> detect(client, modes), FixtureRun.isFixtureRun(fixtures), clock);
 	}

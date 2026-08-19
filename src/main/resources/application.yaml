@@ -231,17 +231,40 @@ agent:
     # ladder engages rung by rung; at 30m the same climb is one big move and one fire.
     # Retuning the interval means rethinking the ladders.
     realert:
+      # No rung 0 is tighter than it was on 19.08.2026, and three of the four floors
+      # are lower: same trigger-happiness, more attention once a trend is confirmed.
+      # The one ladder that got quieter is sell.up — the case where doing nothing is
+      # working out.
       sell:
-        up: [1.0, 0.8, 0.65, 0.5, 0.4]
-        down: [0.8]
+        up: [1.2, 1.0, 0.8, 0.6, 0.5]
+        # Was the constant [0.8]. A SELL giving profit back is the move worth
+        # escalating on, and this floor meets sell.up's, so the two directions are
+        # symmetric at depth rather than a climb being twice as loud as a slide.
+        #
+        # Four rungs to sell.up's five, so the floor arrives a fire sooner in the
+        # direction that has less room: a slide ends at sell-profit-pct, which is
+        # 5pp of travel below a +10% alert, where a climb has no ceiling at all.
+        down: [0.9, 0.7, 0.6, 0.5]
       buy:
-        up: [2.0]
-        down: [3.0, 2.5, 2.0, 1.5, 1.2]
+        # Bounded by standing, unlike the others: a recovering BUY loses standing at
+        # buy-dip-pct, so the runway is the alert reading to -10%. Walking to rung 2
+        # costs 3.5pp, which only a dip alerted at -13.5% or deeper ever has. Below
+        # that this ladder is inert and rung 0 is the whole story.
+        up: [2.0, 1.5, 1.0]
+        # The floor stays 1.2 where the other three go lower. This is the one
+        # direction nothing terminates — a deepening dip keeps its standing however
+        # far it falls — and gates are per-instrument with no portfolio-wide budget,
+        # so a broad drawdown walks every holding down its own ladder at once.
+        down: [3.0, 2.0, 1.5, 1.2]
       # A streak also ends when the reading gives back this percent of its travel —
       # travel measured from the streak's start to the furthest reading seen since,
       # sub-gate readings included (the trailing-stop convention). Checked every cycle,
-      # and silent: the streak ending is bookkeeping, not news. Inert while every
-      # ladder above has one rung.
+      # and silent: the streak ending is bookkeeping, not news.
+      #
+      # Live in all four directions since 19.08.2026. It was inert for sell.down and
+      # buy.up while those were one rung, because a single rung makes run state
+      # unable to change the gate; now chop resets to rung 0 instead of unlocking a
+      # floor, which is what makes the lower floors safe to have.
       run-reset-retrace-pct: 50
 
   # How often a cycle runs, and how long its snapshots are kept.
@@ -323,6 +346,14 @@ agent:
     # The poller takes one question at a time, so this is also how long a wedged
     # run blocks the next.
     answer-timeout: "10m"
+    # How long a conversation stays resumable, measured from the last answer's
+    # delivery. A follow-up inside the window is answered in the same headless
+    # session (the model sees the prior turns); a later question starts fresh.
+    #
+    # At 8h a whole trading day is one conversation, so per-answer context — and
+    # cost — grows across the day; the audit log's usage figures show it first.
+    # "0s" switches continuity off without a deploy.
+    session-window: "8h"
     reply-timeout: "10s"
     error-backoff: "5s"
     # The ceiling the backoff grows to while the bridge keeps failing, so a Telegram

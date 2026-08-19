@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -26,7 +27,10 @@ import capital.scalable.agent.chat.repository.ChatOffsetRepository;
 import capital.scalable.agent.chat.entity.ChatAuditEntity;
 import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
 import capital.scalable.agent.MongoTestSupport;
+import capital.scalable.agent.chat.repository.ChatConversationDocumentRepository;
+import capital.scalable.agent.chat.repository.ChatConversationRepository;
 import capital.scalable.agent.chat.repository.ChatOffsetDocumentRepository;
+import capital.scalable.agent.chat.repository.MongoChatConversationRepository;
 import capital.scalable.agent.chat.repository.MongoChatOffsetRepository;
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
@@ -54,11 +58,15 @@ class ChatPollerServiceTest {
 
 	private static ChatOffsetRepository offsets;
 
+	private static ChatConversationRepository conversations;
+
 	@BeforeAll
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
 		offsets = new MongoChatOffsetRepository(
 				mongo.repository(ChatOffsetDocumentRepository.class));
+		conversations = new MongoChatConversationRepository(
+				mongo.repository(ChatConversationDocumentRepository.class));
 	}
 
 	@AfterAll
@@ -133,10 +141,15 @@ class ChatPollerServiceTest {
 	}
 
 	private static ChatProperties properties(boolean html, Duration expiry) {
+		return properties(html, expiry, Duration.ofHours(8));
+	}
+
+	private static ChatProperties properties(boolean html, Duration expiry, Duration window) {
 		return new ChatProperties(true, "claude", "claude-haiku-4-5-20251001", true,
 				html ? "html" : "plain", true, Duration.ofMinutes(5), expiry, false,
 				Duration.ofDays(30), Duration.ofSeconds(1),
-				Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1),
+				Duration.ofSeconds(1), window,
+				Duration.ofSeconds(1), Duration.ofSeconds(1),
 				Duration.ofMinutes(5), 0, Duration.ZERO,
 				"test-token", ALLOWED,
 				new ChatProperties.ClaudeProperties("claude", List.of()));
@@ -150,13 +163,13 @@ class ChatPollerServiceTest {
 	private static ChatPollerService poller(RecordingTelegram telegram, AnswerBackendService backend,
 			ChatOffsetRepository offsets, ChatProperties properties) {
 		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED), backend,
-				offsets, silentAudit(),
+				offsets, conversations, silentAudit(),
 				new ReplyExpiryService(telegram, properties.expireRepliesAfter(), CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK);
 	}
 
 	private static AnswerBackendService answering(String text) {
-		return question -> new AnswerBackendService.Answer(text, AnswerBackendService.Usage.NONE);
+		return (question, resume) -> new AnswerBackendService.Answer(text, AnswerBackendService.Usage.NONE, null, false);
 	}
 
 	@Test
@@ -168,16 +181,16 @@ class ChatPollerServiceTest {
 		ChatAuditService audit = new ChatAuditService(written::add, true, "claude", "m", true, CLOCK);
 		RecordingTelegram telegram = new RecordingTelegram();
 
-		AnswerBackendService slow = question -> {
+		AnswerBackendService slow = (question, resume) -> {
 			// Mid-answer: the receipt must already be stored, and it must carry the question.
 			assertThat(written).hasSize(1);
 			assertThat(written.getFirst().question()).isEqualTo("status?");
 			assertThat(written.getFirst().answer()).isNull();
-			return new AnswerBackendService.Answer("All quiet.", AnswerBackendService.Usage.NONE);
+			return new AnswerBackendService.Answer("All quiet.", AnswerBackendService.Usage.NONE, null, false);
 		};
 
 		new ChatPollerService(properties(false, Duration.ZERO), telegram,
-				new ChatAuthorisationService(ALLOWED), slow, offsets, audit,
+				new ChatAuthorisationService(ALLOWED), slow, offsets, conversations, audit,
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK)
 				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
@@ -203,7 +216,7 @@ class ChatPollerServiceTest {
 
 		new ChatPollerService(properties(false, Duration.ZERO), telegram,
 				new ChatAuthorisationService(ALLOWED), answering("All quiet."),
-				offsets, audit,
+				offsets, conversations, audit,
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK)
 				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
@@ -222,9 +235,9 @@ class ChatPollerServiceTest {
 	void unauthorisedChatIsNotAnswered() {
 		RecordingTelegram telegram = new RecordingTelegram();
 		AtomicInteger asked = new AtomicInteger();
-		AnswerBackendService backend = question -> {
+		AnswerBackendService backend = (question, resume) -> {
 			asked.incrementAndGet();
-			return new AnswerBackendService.Answer("secret", AnswerBackendService.Usage.NONE);
+			return new AnswerBackendService.Answer("secret", AnswerBackendService.Usage.NONE, null, false);
 		};
 		ChatPollerService poller = poller(telegram, backend, offsets,
 				properties(true, Duration.ZERO));
@@ -259,7 +272,7 @@ class ChatPollerServiceTest {
 		RecordingTelegram telegram = new RecordingTelegram();
 		ChatProperties properties = properties(true, Duration.ZERO);
 		ChatPollerService poller = new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED),
-				answering("All quiet."), offsets, silentAudit(),
+				answering("All quiet."), offsets, conversations, silentAudit(),
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> {
 					throw new IllegalStateException("broker unreachable");
@@ -274,7 +287,7 @@ class ChatPollerServiceTest {
 	@DisplayName("a backend failure still produces a reply")
 	void backendFailureStillReplies() {
 		RecordingTelegram telegram = new RecordingTelegram();
-		AnswerBackendService broken = question -> {
+		AnswerBackendService broken = (question, resume) -> {
 			throw new BackendException("the model took longer than 120s");
 		};
 		ChatPollerService poller = poller(telegram, broken, offsets,
@@ -325,11 +338,11 @@ class ChatPollerServiceTest {
 				new TelegramClient.Update(10, ALLOWED, "first"),
 				new TelegramClient.Update(11, ALLOWED, "second"));
 		AtomicInteger calls = new AtomicInteger();
-		AnswerBackendService explodingOnce = question -> {
+		AnswerBackendService explodingOnce = (question, resume) -> {
 			if (calls.getAndIncrement() == 0) {
 				throw new IllegalStateException("something unexpected");
 			}
-			return new AnswerBackendService.Answer("fine", AnswerBackendService.Usage.NONE);
+			return new AnswerBackendService.Answer("fine", AnswerBackendService.Usage.NONE, null, false);
 		};
 		ChatPollerService poller = poller(telegram, explodingOnce, offsets,
 				properties(true, Duration.ZERO));
@@ -353,9 +366,9 @@ class ChatPollerServiceTest {
 		doAnswer(invocation -> written.add(invocation.getArgument(0)))
 				.when(unreadable).write(anyLong());
 		AtomicInteger asked = new AtomicInteger();
-		AnswerBackendService counting = question -> {
+		AnswerBackendService counting = (question, resume) -> {
 			asked.incrementAndGet();
-			return new AnswerBackendService.Answer("hi", AnswerBackendService.Usage.NONE);
+			return new AnswerBackendService.Answer("hi", AnswerBackendService.Usage.NONE, null, false);
 		};
 
 		ChatPollerService poller = poller(telegram, counting, unreadable, properties(true, Duration.ZERO));
@@ -393,9 +406,9 @@ class ChatPollerServiceTest {
 				.doAnswer(invocation -> written.add(invocation.getArgument(0)))
 				.when(blipping).write(anyLong());
 		AtomicInteger asked = new AtomicInteger();
-		AnswerBackendService counting = question -> {
+		AnswerBackendService counting = (question, resume) -> {
 			asked.incrementAndGet();
-			return new AnswerBackendService.Answer("hi", AnswerBackendService.Usage.NONE);
+			return new AnswerBackendService.Answer("hi", AnswerBackendService.Usage.NONE, null, false);
 		};
 		ChatPollerService poller = poller(telegram, counting, blipping, properties(true, Duration.ZERO));
 
@@ -419,7 +432,7 @@ class ChatPollerServiceTest {
 		ChatProperties properties = properties(true, Duration.ofHours(2));
 		ReplyExpiryService expiry = new ReplyExpiryService(telegram, Duration.ofHours(2), clock);
 		ChatPollerService poller = new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED),
-				answering("All quiet."), offsets, silentAudit(), expiry,
+				answering("All quiet."), offsets, conversations, silentAudit(), expiry,
 				() -> SessionMode.READ_ONLY, false, clock);
 
 		poller.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
@@ -449,6 +462,225 @@ class ChatPollerServiceTest {
 		assertThat(telegram.deleted).isEmpty();
 	}
 
+	// ── the conversation window ──────────────────────────────────────────────
+
+	/** The stored pointer under the poller's own posture (redact is on in these properties). */
+	private static void storedConversation(String resumeId, Instant completedAt) {
+		conversations.write(ALLOWED, new ChatConversationRepository.Conversation(
+				resumeId, completedAt, true));
+	}
+
+	/** A backend that records the resume id it was handed and continues as {@code next}. */
+	private static AnswerBackendService capturing(AtomicReference<String> seen, String next) {
+		return (question, resume) -> {
+			seen.set(resume);
+			return new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE,
+					next, false);
+		};
+	}
+
+	@Test
+	@DisplayName("a question inside the window resumes the stored conversation")
+	void insideWindowResumes() {
+		storedConversation("resume-1", CLOCK.instant().minus(Duration.ofHours(1)));
+		AtomicReference<String> resumed = new AtomicReference<>();
+
+		poller(new RecordingTelegram(), capturing(resumed, "resume-2"), offsets,
+				properties(false, Duration.ZERO))
+				.handle(new TelegramClient.Update(1, ALLOWED, "and the second one?"));
+
+		assertThat(resumed.get()).isEqualTo("resume-1");
+		// The conversation now stands at the new answer, delivered at this clock's now.
+		ChatConversationRepository.Conversation stored =
+				conversations.read(ALLOWED).orElseThrow();
+		assertThat(stored.resumeId()).isEqualTo("resume-2");
+		assertThat(stored.completedAt()).isEqualTo(CLOCK.instant());
+	}
+
+	@Test
+	@DisplayName("a question after the window starts fresh")
+	void outsideWindowStartsFresh() {
+		storedConversation("resume-1", CLOCK.instant().minus(Duration.ofHours(9)));
+		AtomicReference<String> resumed = new AtomicReference<>("unset");
+
+		poller(new RecordingTelegram(), capturing(resumed, "resume-2"), offsets,
+				properties(false, Duration.ZERO))
+				.handle(new TelegramClient.Update(1, ALLOWED, "new topic"));
+
+		assertThat(resumed.get()).as("nine hours beats an eight-hour window").isNull();
+		assertThat(conversations.read(ALLOWED).orElseThrow().resumeId()).isEqualTo("resume-2");
+	}
+
+	@Test
+	@DisplayName("a zero window never resumes — the off switch")
+	void zeroWindowNeverResumes() {
+		storedConversation("resume-1", CLOCK.instant());
+		AtomicReference<String> resumed = new AtomicReference<>("unset");
+
+		poller(new RecordingTelegram(), capturing(resumed, null), offsets,
+				properties(false, Duration.ZERO, Duration.ZERO))
+				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
+
+		assertThat(resumed.get()).isNull();
+	}
+
+	@Test
+	@DisplayName("a completion stamped in the future never resumes — clock steps do not defeat the window")
+	void futureCompletionNeverResumes() {
+		// A backwards clock step or a faster-clocked second host: elapsed time is negative,
+		// which must read as expired, not as inside every window including the zero one.
+		storedConversation("resume-1", CLOCK.instant().plus(Duration.ofMinutes(3)));
+		AtomicReference<String> resumed = new AtomicReference<>("unset");
+
+		poller(new RecordingTelegram(), capturing(resumed, null), offsets,
+				properties(false, Duration.ZERO))
+				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
+
+		assertThat(resumed.get()).isNull();
+	}
+
+	@Test
+	@DisplayName("a redaction posture change severs the conversation")
+	void postureChangeSevers() {
+		// Held under redact-off, resumed under redact-on: the old transcript is full of the
+		// figures redaction now forbids, and resuming it would hand them back as context.
+		conversations.write(ALLOWED, new ChatConversationRepository.Conversation(
+				"resume-1", CLOCK.instant().minus(Duration.ofHours(1)), false));
+		AtomicReference<String> resumed = new AtomicReference<>("unset");
+
+		poller(new RecordingTelegram(), capturing(resumed, null), offsets,
+				properties(false, Duration.ZERO))
+				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
+
+		assertThat(resumed.get()).isNull();
+	}
+
+	@Test
+	@DisplayName("an undelivered answer does not advance the conversation")
+	void undeliveredAnswerKeepsThePointer() {
+		Instant before = CLOCK.instant().minus(Duration.ofHours(1));
+		storedConversation("resume-1", before);
+		RecordingTelegram telegram = new RecordingTelegram();
+		// Plain-text mode has no retry, so one refused send is a failed delivery.
+		telegram.failFirstSendWith = new IllegalStateException("telegram unreachable");
+
+		poller(telegram, capturing(new AtomicReference<>(), "resume-2"), offsets,
+				properties(false, Duration.ZERO))
+				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
+
+		assertThat(conversations.read(ALLOWED))
+				.as("the user never saw the answer, so the next question must not resume it")
+				.contains(new ChatConversationRepository.Conversation("resume-1", before, true));
+	}
+
+	@Test
+	@DisplayName("a refused resume clears the dead pointer, even when delivery then fails")
+	void refusedResumeClearsTheDeadPointer() {
+		storedConversation("resume-dead", CLOCK.instant().minus(Duration.ofHours(1)));
+		RecordingTelegram telegram = new RecordingTelegram();
+		telegram.failFirstSendWith = new IllegalStateException("telegram unreachable");
+		// The backend already fell back fresh: degraded, and the fresh turn carried no id.
+		AnswerBackendService degradedBackend = (question, resume) ->
+				new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, null, true);
+
+		poller(telegram, degradedBackend, offsets, properties(false, Duration.ZERO))
+				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
+
+		assertThat(conversations.read(ALLOWED))
+				.as("a pointer the CLI refused must not be offered to the next question")
+				.isEmpty();
+	}
+
+	@Test
+	@DisplayName("a refusal whose retry failed clears the pointer, though no answer was produced")
+	void failedRetryAfterRefusalClearsThePointer() {
+		storedConversation("resume-dead", CLOCK.instant().minus(Duration.ofHours(1)));
+		AnswerBackendService lostContinuity = (question, resume) -> {
+			throw new BackendException("model unavailable", true);
+		};
+
+		poller(new RecordingTelegram(), lostContinuity, offsets, properties(false, Duration.ZERO))
+				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
+
+		assertThat(conversations.read(ALLOWED))
+				.as("the refusal happened even though the retry produced nothing")
+				.isEmpty();
+	}
+
+	@Test
+	@DisplayName("the completion audit record carries the degraded flag")
+	void degradedReachesTheAuditRecord() {
+		List<ChatAuditEntity> written = new ArrayList<>();
+		ChatAuditService audit = new ChatAuditService(written::add, true, "claude", "m", true, CLOCK);
+		RecordingTelegram telegram = new RecordingTelegram();
+		AnswerBackendService degradedBackend = (question, resume) ->
+				new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, "r-2", true);
+
+		new ChatPollerService(properties(false, Duration.ZERO), telegram,
+				new ChatAuthorisationService(ALLOWED), degradedBackend, offsets, conversations, audit,
+				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
+				() -> SessionMode.READ_ONLY, false, CLOCK)
+				.handle(new TelegramClient.Update(1, ALLOWED, "and the second one?"));
+
+		assertThat(written.getLast().degraded())
+				.as("lost continuity must be visible in the evidence layer")
+				.isTrue();
+	}
+
+	@Test
+	@DisplayName("a partly delivered answer still advances the conversation")
+	void partialDeliveryAdvancesThePointer() {
+		storedConversation("resume-1", CLOCK.instant().minus(Duration.ofHours(1)));
+		RecordingTelegram telegram = new RecordingTelegram();
+		// Part of the reply reached the chat before the send failed: the user is looking at
+		// this turn, so their follow-up must resume it, not the one before.
+		telegram.failFirstSendWith = TelegramTestFailures.partialSend("rate limited", 429,
+				List.of(900L), "the rest");
+
+		poller(telegram, capturing(new AtomicReference<>(), "resume-2"), offsets,
+				properties(false, Duration.ZERO))
+				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
+
+		assertThat(conversations.read(ALLOWED).orElseThrow().resumeId()).isEqualTo("resume-2");
+	}
+
+	@Test
+	@DisplayName("a backwards clock step re-checks the session mode instead of serving the cache")
+	void backwardsClockStepReChecksTheMode() {
+		MovableClock clock = new MovableClock(CLOCK.instant());
+		AtomicInteger checks = new AtomicInteger();
+		RecordingTelegram telegram = new RecordingTelegram();
+		ChatPollerService poller = new ChatPollerService(properties(false, Duration.ZERO),
+				telegram, new ChatAuthorisationService(ALLOWED), answering("ok"), offsets,
+				conversations, silentAudit(),
+				new ReplyExpiryService(telegram, Duration.ZERO, clock),
+				() -> { checks.incrementAndGet(); return SessionMode.READ_ONLY; }, false, clock);
+
+		poller.currentMode();
+		clock.rewind(Duration.ofMinutes(2));
+		poller.currentMode();
+
+		assertThat(checks.get())
+				.as("negative elapsed time is a clock step, not freshness")
+				.isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("a failed answer leaves the stored conversation where it was")
+	void failedAnswerLeavesTheConversation() {
+		Instant before = CLOCK.instant().minus(Duration.ofHours(1));
+		storedConversation("resume-1", before);
+		AnswerBackendService broken = (question, resume) -> {
+			throw new BackendException("model unavailable");
+		};
+
+		poller(new RecordingTelegram(), broken, offsets, properties(false, Duration.ZERO))
+				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
+
+		assertThat(conversations.read(ALLOWED)).contains(
+				new ChatConversationRepository.Conversation("resume-1", before, true));
+	}
+
 	/** A clock the test moves, so expiry is exercised by time rather than by call count. */
 	private static final class MovableClock extends Clock {
 
@@ -460,6 +692,10 @@ class ChatPollerServiceTest {
 
 		void advanceBy(Duration amount) {
 			this.now = this.now.plus(amount);
+		}
+
+		void rewind(Duration amount) {
+			this.now = this.now.minus(amount);
 		}
 
 		@Override

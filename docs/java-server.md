@@ -48,7 +48,7 @@ The agent section is deliberately **not** a full conversion of the TOML. The TOM
 names (`agent.broker.*`, `agent.security.*`). A key that looks live and is ignored is worse than
 no key.
 
-`agent.chat.*` is bound separately, by `ChatProperties` — **18 chat keys**, plus the bot token and
+`agent.chat.*` is bound separately, by `ChatProperties` — **19 chat keys**, plus the bot token and
 the chat id, which are credentials and carry no default. It is counted apart from the 26 on
 purpose: those 26 were what the retired generator had to reproduce, while the chat settings were
 CLI-side and never passed through it. The tool allow-list differs from the TOML it came from in

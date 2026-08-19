@@ -256,6 +256,7 @@ chat:
   model: "claude-sonnet-5"
   redact: false
   expire-replies-after: "0s"
+  session-window: "8h"
   audit: true
 ```
 
@@ -267,6 +268,17 @@ default — keeps every reply. Three limits,
 all real: your question stays (Telegram lets a bot delete only its own messages), timing
 is approximate (the sweep runs once per poll), and the full exchange remains in the audit
 log while that is on.
+
+`session-window` is how long a conversation stays resumable, measured from the last
+answer's delivery: a follow-up inside the window is answered in the same headless
+session, so the model sees the prior turns; a later question starts fresh. At `8h` a
+whole trading day is one conversation — per-answer context and cost grow across it, and
+the audit log's usage figures are where that shows. `0s` switches continuity off.
+
+A resume the CLI refuses silently becomes a fresh session, marked `degraded` in the
+audit log; any other failure is final on the first attempt, since it would fail fresh
+too. Switching `redact` severs the stored conversation — a transcript written under the
+old posture is never resumed under the new one.
 
 `claude.extra-args` is the tool allow-list passed to `claude -p`. `--allowedTools` is
 variadic and **must stay last** — it swallows every token after it. `Bash` is

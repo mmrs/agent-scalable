@@ -64,6 +64,15 @@ public record ChatProperties(
 		@NotNull(message = "agent.chat.answer-timeout is required")
 		Duration answerTimeout,
 
+		/**
+		 * How long a conversation stays resumable, measured from the last answer's delivery.
+		 *
+		 * <p>The whole session policy: a question inside the window resumes the previous headless
+		 * session, a later one starts fresh. Zero disables continuity outright.
+		 */
+		@NotNull(message = "agent.chat.session-window is required")
+		Duration sessionWindow,
+
 		@NotNull(message = "agent.chat.reply-timeout is required")
 		Duration replyTimeout,
 

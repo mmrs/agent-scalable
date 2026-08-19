@@ -32,7 +32,7 @@ public class ChatAuditService {
 	/** One exchange, as the poller reports it. */
 	public record Entry(String exchangeId, boolean authorised, String chatId, String question,
 			String answer,
-			String sessionMode, String error, long durationMillis,
+			String sessionMode, String error, Boolean degraded, long durationMillis,
 			AnswerBackendService.Usage usage) {
 	}
 
@@ -58,7 +58,8 @@ public class ChatAuditService {
 		ChatAuditEntity stored = new ChatAuditEntity(null, entry.exchangeId(),
 				Instant.now(this.clock).truncatedTo(ChronoUnit.SECONDS), this.backend, this.model,
 				this.redacted, entry.authorised(), entry.chatId(), entry.question(), entry.answer(),
-				entry.sessionMode(), entry.error(), entry.durationMillis(), usage);
+				entry.sessionMode(), entry.error(), entry.degraded(), entry.durationMillis(),
+				usage);
 
 		try {
 			this.records.append(stored);

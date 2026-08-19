@@ -28,13 +28,26 @@ public interface AnswerBackendService {
 		}
 	}
 
-	/** An answer, and what producing it cost. */
-	record Answer(String text, Usage usage) {
+	/**
+	 * An answer, what producing it cost, and the conversation it continues.
+	 *
+	 * <p>Deliberately no shorter constructor: an answer without an id ends the conversation, and
+	 * that must be a written decision at every construction site, never a default.
+	 *
+	 * @param resumeId how to resume this conversation, or null when the backend cannot say —
+	 *     an answer without an id simply starts no conversation
+	 * @param degraded true when a resume was refused and this is the fresh fallback — the reply
+	 *     stays silent about it, so the audit record is where the lost context is visible
+	 */
+	record Answer(String text, Usage usage, String resumeId, boolean degraded) {
 	}
 
 	/**
+	 * @param resumeId the conversation to continue, or null to start fresh. A resume that
+	 *     fails is the backend's to degrade: it answers the question in a fresh session rather
+	 *     than surfacing the failure
 	 * @throws BackendException when no answer could be produced; the caller turns this into a
 	 *     message to the user rather than a silence
 	 */
-	Answer answer(String question);
+	Answer answer(String question, String resumeId);
 }

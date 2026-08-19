@@ -30,7 +30,10 @@ import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
 import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
 import capital.scalable.agent.MongoTestSupport;
+import capital.scalable.agent.chat.repository.ChatConversationDocumentRepository;
+import capital.scalable.agent.chat.repository.ChatConversationRepository;
 import capital.scalable.agent.chat.repository.ChatOffsetDocumentRepository;
+import capital.scalable.agent.chat.repository.MongoChatConversationRepository;
 import capital.scalable.agent.chat.repository.MongoChatOffsetRepository;
 import capital.scalable.agent.chat.service.AnswerBackendService;
 import capital.scalable.agent.chat.service.ChatAuditService;
@@ -61,11 +64,15 @@ class ChatBridgeOverHttpTest {
 
 	private static ChatOffsetRepository offsets;
 
+	private static ChatConversationRepository conversations;
+
 	@BeforeAll
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
 		offsets = new MongoChatOffsetRepository(
 				mongo.repository(ChatOffsetDocumentRepository.class));
+		conversations = new MongoChatConversationRepository(
+				mongo.repository(ChatConversationDocumentRepository.class));
 	}
 
 	@AfterAll
@@ -150,7 +157,8 @@ class ChatBridgeOverHttpTest {
 		return new ChatProperties(true, "claude", "claude-haiku-4-5-20251001", true, "html", true,
 				Duration.ofMinutes(5), Duration.ZERO, false,
 				Duration.ofDays(30),
-				Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1),
+				Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofHours(8),
+				Duration.ofSeconds(1),
 				Duration.ofSeconds(1), Duration.ofMinutes(5), 0, Duration.ZERO, TOKEN, CHAT,
 				new ChatProperties.ClaudeProperties("claude", List.of()));
 	}
@@ -159,6 +167,7 @@ class ChatBridgeOverHttpTest {
 		TelegramClient telegram = client();
 		ChatProperties properties = properties();
 		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(CHAT), backend, offsets,
+				conversations,
 				new ChatAuditService(new DiscardingChatAuditRepository(), false, "claude", "m", true,
 						CLOCK),
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
@@ -183,8 +192,8 @@ class ChatBridgeOverHttpTest {
 	void answersOverHttp() {
 		queueUpdate(500, CHAT, "how am I doing?");
 
-		pollerWith(question -> new AnswerBackendService.Answer("**All quiet.**",
-				AnswerBackendService.Usage.NONE), offsets).runCycle();
+		pollerWith((question, resume) -> new AnswerBackendService.Answer("**All quiet.**",
+				AnswerBackendService.Usage.NONE, null, false), offsets).runCycle();
 
 		assertThat(of("getUpdates")).hasSize(1);
 		assertThat(of("getUpdates").get(0).body().get("allowed_updates").get(0).asString())
@@ -209,7 +218,7 @@ class ChatBridgeOverHttpTest {
 	void offsetIsSentOnTheNextPoll() {
 		queueUpdate(500, CHAT, "first");
 		ChatPollerService poller = pollerWith(
-				question -> new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE), offsets);
+				(question, resume) -> new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, null, false), offsets);
 
 		poller.runCycle();
 		this.updateResponses.clear();
@@ -227,7 +236,7 @@ class ChatBridgeOverHttpTest {
 	void unauthorisedChatNeverReachesTheModel() {
 		queueUpdate(500, "9999", "how am I doing?");
 
-		pollerWith(question -> {
+		pollerWith((question, resume) -> {
 			throw new AssertionError("the model must not be asked");
 		}, offsets).runCycle();
 
@@ -256,8 +265,8 @@ class ChatBridgeOverHttpTest {
 		this.sendResponse = """
 				{"ok":false,"error_code":400,"description":"Bad Request: can't parse entities"}""";
 
-		pollerWith(question -> new AnswerBackendService.Answer("**All quiet.**",
-				AnswerBackendService.Usage.NONE), offsets).runCycle();
+		pollerWith((question, resume) -> new AnswerBackendService.Answer("**All quiet.**",
+				AnswerBackendService.Usage.NONE, null, false), offsets).runCycle();
 
 		List<Received> sends = of("sendMessage");
 		assertThat(sends).as("the HTML attempt and the plain-text retry").hasSize(2);
@@ -276,7 +285,7 @@ class ChatBridgeOverHttpTest {
 		String longAnswer = ("A line about a holding that is long enough to matter.\n")
 				.repeat(200);
 
-		pollerWith(question -> new AnswerBackendService.Answer(longAnswer, AnswerBackendService.Usage.NONE),
+		pollerWith((question, resume) -> new AnswerBackendService.Answer(longAnswer, AnswerBackendService.Usage.NONE, null, false),
 				offsets).runCycle();
 
 		List<Received> sends = of("sendMessage");
@@ -310,8 +319,8 @@ class ChatBridgeOverHttpTest {
 		MovableClock clock = new MovableClock(CLOCK.instant());
 		ReplyExpiryService expiry = new ReplyExpiryService(telegram, Duration.ofHours(2), clock);
 		ChatPollerService poller = new ChatPollerService(properties(), telegram, new ChatAuthorisationService(CHAT),
-				question -> new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE),
-				offsets,
+				(question, resume) -> new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, null, false),
+				offsets, conversations,
 				new ChatAuditService(new DiscardingChatAuditRepository(), false, "claude", "m", true,
 						clock),
 				expiry, () -> SessionMode.READ_ONLY, false, clock);

@@ -34,7 +34,7 @@ class ChatAuditServiceTest extends MongoBackedIT {
 
 	private static ChatAuditService.Entry entry() {
 		return new ChatAuditService.Entry("exchange-1", true, "4242", "how am I doing?", "All quiet.", "READ-ONLY",
-				null, 1234, new AnswerBackendService.Usage(Map.of("tokensIn", 900L)));
+				null, false, 1234, new AnswerBackendService.Usage(Map.of("tokensIn", 900L)));
 	}
 
 	private ChatAuditDocumentRepository documents() {
@@ -74,7 +74,7 @@ class ChatAuditServiceTest extends MongoBackedIT {
 	@DisplayName("an unauthorised message is recorded rather than silently dropped")
 	void recordsUnauthorisedAttempts() {
 		audit(true).record(new ChatAuditService.Entry("exchange-2", false, "9999", "who are you?", null, null,
-				null, 0, AnswerBackendService.Usage.NONE));
+				null, null, 0, AnswerBackendService.Usage.NONE));
 
 		// The first sign a bot token has escaped. Discarding it quietly destroys the evidence.
 		ChatAuditEntity stored = documents().findAll().getFirst();

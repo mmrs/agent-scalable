@@ -13,12 +13,15 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.chat.exception.BackendException;
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.usage.model.UsageKind;
 import capital.scalable.agent.usage.model.UsageSpend;
 import capital.scalable.agent.usage.service.UsageRecorderService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.data.Offset.offset;
 
 /**
@@ -39,7 +42,8 @@ class ClaudeBackendServiceTest {
 		return new ChatProperties(true, "claude", "claude-haiku-4-5-20251001", redact, "html", true,
 				Duration.ofMinutes(5), Duration.ZERO, false,
 				Duration.ofDays(30),
-				Duration.ofSeconds(30), Duration.ofMinutes(2), Duration.ofSeconds(10),
+				Duration.ofSeconds(30), Duration.ofMinutes(2), Duration.ofHours(8),
+				Duration.ofSeconds(10),
 				Duration.ofSeconds(5), Duration.ofMinutes(5), 0, Duration.ZERO, "token", "4242",
 				new ChatProperties.ClaudeProperties(command, extraArgs));
 	}
@@ -53,7 +57,7 @@ class ClaudeBackendServiceTest {
 	@DisplayName("the extra arguments stay last, after every flag the agent sets")
 	void extraArgumentsComeLast() {
 		List<String> command = backend(properties(true,
-				List.of("--allowedTools", "Read", "WebSearch"))).command("how am I doing?");
+				List.of("--allowedTools", "Read", "WebSearch"))).command("how am I doing?", null);
 
 		// The whole vector is one shell string, so position is checked within it.
 		String script = command.get(command.size() - 1);
@@ -68,7 +72,7 @@ class ClaudeBackendServiceTest {
 	@DisplayName("the question is quoted, so it cannot become part of the command")
 	void questionIsQuoted() {
 		String script = last(backend(properties(true, List.of()))
-				.command("'; touch /tmp/pwned; echo '"));
+				.command("'; touch /tmp/pwned; echo '", null));
 
 		assertThat(script).doesNotContain("; touch /tmp/pwned; echo ;");
 		assertThat(script).contains("'\\''");   // the shell-escaped single quote
@@ -97,7 +101,7 @@ class ClaudeBackendServiceTest {
 	@Test
 	@DisplayName("the model named in configuration is the model asked")
 	void modelComesFromConfiguration() {
-		assertThat(last(backend(properties(true, List.of())).command("hi")))
+		assertThat(last(backend(properties(true, List.of())).command("hi", null)))
 				.contains("claude-haiku-4-5-20251001");
 	}
 
@@ -120,7 +124,7 @@ class ClaudeBackendServiceTest {
 
 		AnswerBackendService.Answer answer = new ClaudeBackendService(
 				properties(true, List.of(), fake.toString()), Path.of("."), recorder)
-				.answer("how am I doing?");
+				.answer("how am I doing?", null);
 
 		assertThat(answer.text()).isEqualTo("fine, thanks");
 
@@ -141,19 +145,214 @@ class ClaudeBackendServiceTest {
 		UsageRecorderService recorder = UsageRecorderService.inMemory(clock);
 
 		new ClaudeBackendService(properties(true, List.of(), fake.toString()), Path.of("."), recorder)
-				.answer("how am I doing?");
+				.answer("how am I doing?", null);
 
 		assertThat(recorder.countFor(LocalDate.now(clock), UsageKind.API))
 				.isEqualTo(1);
 		assertThat(recorder.spendFor(LocalDate.now(clock)).isEmpty()).isTrue();
 	}
 
+	@Test
+	@DisplayName("a resumed invocation carries --resume, before the allow-list; a fresh one does not")
+	void resumeFlagIsPlacedBeforeTheAllowList() {
+		ClaudeBackendService backend = backend(properties(true,
+				List.of("--allowedTools", "Read", "WebSearch")));
+
+		String fresh = last(backend.command("follow-up?", null));
+		assertThat(fresh).doesNotContain("--resume");
+
+		String resumed = last(backend.command("follow-up?", "sess-1234"));
+		assertThat(resumed).contains("--resume").contains("sess-1234");
+		assertThat(resumed.indexOf("--resume"))
+				.as("--allowedTools is variadic; --resume after it would be read as a tool name")
+				.isLessThan(resumed.indexOf("--allowedTools"));
+	}
+
+	@Test
+	@DisplayName("the envelope's session id travels with the answer")
+	void sessionIdIsParsed() {
+		Path fake = fakeClaude("{\"result\":\"fine\",\"session_id\":\"sess-abc\"}");
+
+		AnswerBackendService.Answer answer = new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."),
+				UsageRecorderService.inMemory(Clock.systemUTC())).answer("hi", null);
+
+		assertThat(answer.resumeId()).isEqualTo("sess-abc");
+	}
+
+	@Test
+	@DisplayName("a refused resume is answered fresh, marked degraded, and only that answer is seen")
+	void refusedResumeFallsBackToFresh() {
+		// The stand-in refuses any resumed run the way the CLI refuses a vanished session, and
+		// answers a fresh one normally.
+		Path fake = script("""
+				#!/bin/bash
+				case "$*" in *--resume*) echo "No conversation found" >&2; exit 1;; esac
+				echo '{"result":"answered fresh","session_id":"sess-new"}'
+				""");
+
+		AnswerBackendService.Answer answer = new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."),
+				UsageRecorderService.inMemory(Clock.systemUTC()))
+				.answer("follow-up?", "sess-gone");
+
+		assertThat(answer.text()).isEqualTo("answered fresh");
+		assertThat(answer.resumeId())
+				.as("the fallback's own session is the one to continue from")
+				.isEqualTo("sess-new");
+		assertThat(answer.degraded())
+				.as("the audit trail must be able to say continuity was lost")
+				.isTrue();
+	}
+
+	@Test
+	@DisplayName("a failure unrelated to resume is final — no second run, no doubled cost")
+	void unrelatedFailureIsFinal() throws IOException {
+		// A rate limit or crashed tool fails identically resumed or fresh; retrying it fresh
+		// would buy a second full model run for the same error.
+		Path calls = Files.createTempFile("fake-claude-calls-", ".log");
+		Path fake = script("#!/bin/bash\necho x >> " + calls + "\n"
+				+ "echo \"model unavailable\" >&2\nexit 1\n");
+
+		assertThatThrownBy(() -> new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."),
+				UsageRecorderService.inMemory(Clock.systemUTC()))
+				.answer("follow-up?", "sess-gone"))
+				.isInstanceOf(BackendException.class)
+				.hasMessageContaining("model unavailable");
+
+		assertThat(Files.readAllLines(calls)).as("one failure, one invocation").hasSize(1);
+	}
+
+	@Test
+	@DisplayName("when the fresh retry fails too, that failure is the one reported")
+	void doubleFailureSurfacesTheFreshError() throws IOException {
+		Path calls = Files.createTempFile("fake-claude-calls-", ".log");
+		Path fake = script("#!/bin/bash\necho x >> " + calls + "\n"
+				+ "case \"$*\" in *--resume*) echo \"No conversation found\" >&2; exit 1;; esac\n"
+				+ "echo \"model unavailable\" >&2\nexit 1\n");
+
+		assertThatThrownBy(() -> new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."),
+				UsageRecorderService.inMemory(Clock.systemUTC()))
+				.answer("follow-up?", "sess-gone"))
+				.isInstanceOf(BackendException.class)
+				.hasMessageContaining("model unavailable");
+
+		assertThat(Files.readAllLines(calls)).as("the refusal earned exactly one retry").hasSize(2);
+	}
+
+	@Test
+	@DisplayName("an empty answer carries no resume id — a degenerate turn continues no conversation")
+	void emptyAnswerCarriesNoResumeId() {
+		Path fake = fakeClaude("{\"result\":\"\",\"session_id\":\"sess-abc\"}");
+
+		AnswerBackendService.Answer answer = new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."),
+				UsageRecorderService.inMemory(Clock.systemUTC())).answer("hi", null);
+
+		assertThat(answer.text()).isEqualTo("(the model returned nothing)");
+		assertThat(answer.resumeId())
+				.as("pinning the window to an aborted turn would make the failure sticky")
+				.isNull();
+	}
+
+	@Test
+	@DisplayName("an is_error envelope is a failure, not an answer")
+	void errorEnvelopeIsAFailure() {
+		// Mid-run failures arrive as JSON on stdout with is_error set; delivering that prose as
+		// the reply — session id and all — is the quietest wrong behaviour this class had.
+		Path fake = fakeClaude(
+				"{\"result\":\"API usage limit reached\",\"is_error\":true,\"session_id\":\"sess-x\"}");
+
+		assertThatThrownBy(() -> new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."),
+				UsageRecorderService.inMemory(Clock.systemUTC())).answer("hi", null))
+				.isInstanceOf(BackendException.class)
+				.hasMessageContaining("usage limit");
+	}
+
+	@Test
+	@DisplayName("an is_error refusal on a resumed run still falls back fresh")
+	void errorEnvelopeRefusalFallsBack() {
+		Path fake = script("""
+				#!/bin/bash
+				case "$*" in *--resume*)
+					echo '{"result":"No conversation found with session ID: x","is_error":true}'
+					exit 1;;
+				esac
+				echo '{"result":"answered fresh","session_id":"sess-new"}'
+				""");
+
+		AnswerBackendService.Answer answer = new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."),
+				UsageRecorderService.inMemory(Clock.systemUTC()))
+				.answer("follow-up?", "sess-gone");
+
+		assertThat(answer.text()).isEqualTo("answered fresh");
+		assertThat(answer.degraded()).isTrue();
+	}
+
+	@Test
+	@DisplayName("an error envelope with no usable result is still a failure, not raw JSON")
+	void errorEnvelopeWithoutResultIsAFailure() {
+		// The envelope says it failed but carries no result string; the shape fallback used to
+		// hand the whole JSON blob to the user as the answer.
+		Path fake = fakeClaude("{\"is_error\":true,\"subtype\":\"error_during_execution\"}");
+
+		assertThatThrownBy(() -> new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."),
+				UsageRecorderService.inMemory(Clock.systemUTC())).answer("hi", null))
+				.isInstanceOf(BackendException.class);
+	}
+
+	@Test
+	@DisplayName("a refusal whose fresh retry also fails reports the lost conversation")
+	void doubleFailureReportsLostContinuity() {
+		Path fake = script("""
+				#!/bin/bash
+				case "$*" in *--resume*) echo "No conversation found" >&2; exit 1;; esac
+				echo "model unavailable" >&2
+				exit 1
+				""");
+
+		BackendException thrown = catchThrowableOfType(BackendException.class,
+				() -> new ClaudeBackendService(properties(true, List.of(), fake.toString()),
+						Path.of("."), UsageRecorderService.inMemory(Clock.systemUTC()))
+						.answer("follow-up?", "sess-gone"));
+
+		assertThat(thrown).hasMessageContaining("model unavailable");
+		assertThat(thrown.isContinuityLost())
+				.as("the caller must still forget a pointer the CLI refused")
+				.isTrue();
+	}
+
+	@Test
+	@DisplayName("a run that reported no accounting books no API call")
+	void envelopeLessFailureCountsNothing() {
+		// A refusal never reaches the model; booking it as a model call would make a day of
+		// failures read as a day of answers at zero cost.
+		Path fake = script("#!/bin/bash\necho \"model unavailable\" >&2\nexit 1\n");
+		Clock clock = Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"), ZoneOffset.UTC);
+		UsageRecorderService recorder = UsageRecorderService.inMemory(clock);
+
+		assertThatThrownBy(() -> new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."), recorder)
+				.answer("hi", null))
+				.isInstanceOf(BackendException.class);
+
+		assertThat(recorder.countFor(LocalDate.now(clock), UsageKind.API)).isZero();
+	}
+
 	/** A stand-in for the CLI that prints one fixed envelope and exits. */
 	private static Path fakeClaude(String envelope) {
+		return script("#!/bin/bash\ncat <<'ENVELOPE'\n" + envelope + "\nENVELOPE\n");
+	}
+
+	private static Path script(String body) {
 		try {
 			Path script = Files.createTempFile("fake-claude-", ".sh");
-			Files.writeString(script,
-					"#!/bin/bash\ncat <<'ENVELOPE'\n" + envelope + "\nENVELOPE\n");
+			Files.writeString(script, body);
 			script.toFile().setExecutable(true);
 			script.toFile().deleteOnExit();
 			return script;
