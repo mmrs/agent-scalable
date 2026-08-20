@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.EarningsProperties;
+import capital.scalable.agent.market.service.EarningsCalendarSweepService;
 
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -29,6 +30,18 @@ import org.springframework.scheduling.annotation.Scheduled;
 public class EarningsScheduleService {
 
 	private final EarningsDigestService digest;
+
+	/**
+	 * Re-asks about the handful of names dated inside the settle-back window, immediately before
+	 * the pass reads them.
+	 *
+	 * <p>A step of the pass rather than a timer of its own, so it cannot drift out of step with the
+	 * thing it exists to feed.
+	 *
+	 * <p>Without it the digest could no longer card a company pending in the morning and reported
+	 * at night: the actual is published after the date, and the daily sweep has not looked again.
+	 */
+	private final EarningsCalendarSweepService calendar;
 
 	private final AlertDeliveryService delivery;
 
@@ -127,7 +140,26 @@ public class EarningsScheduleService {
 					+ "past the slot minute.", due.toLocalTime(), now.toLocalTime());
 		}
 
+		// Before the pass reads the store, not after: the whole point is that what it reads is
+		// current. A failure here is not allowed to cost the digest — a slightly stale card is
+		// worth more than no card, and the entries were already stored by the last full sweep.
+		try {
+			this.calendar.refreshNear();
+		}
+		catch (RuntimeException ex) {
+			log.warn("Earnings near refresh failed before the digest pass ({}: {}); the pass reads "
+					+ "what the last sweep stored.", ex.getClass().getSimpleName(), ex.getMessage());
+		}
+
 		EarningsDigestService.Pass pass = this.digest.run(now.toLocalDate(), now.toLocalTime());
+		if (!pass.evaluated()) {
+			// Nothing is sent. "No earnings today" is a claim about the day, and this pass could
+			// not look — on a fresh deploy the boot sweep is still running, and announcing an
+			// empty calendar as an empty day is a false negative straight to the user's phone.
+			log.warn("Earnings digest slot {} produced no answer: {}. Nothing delivered.",
+					due.toLocalTime(), pass.reason());
+			return true;
+		}
 		if (pass.hits().isEmpty()) {
 			AlertDeliveryService.Result none = this.delivery.deliverNoEarnings(pass.horizon(),
 					pass.candidates());

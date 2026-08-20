@@ -1,0 +1,117 @@
+package capital.scalable.agent.market.service;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+
+import lombok.RequiredArgsConstructor;
+
+import capital.scalable.agent.config.EarningsProperties;
+import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.engine.model.Holding;
+import capital.scalable.agent.engine.model.WatchItem;
+import capital.scalable.agent.portfolio.service.PortfolioService;
+
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+/**
+ * Which market-data symbols the agent follows: the held instruments, and the watched ones when
+ * watchlist coverage is on.
+ *
+ * <p>Extracted so the sweep and the digest cannot disagree about what is followed. One list could
+ * not disagree with itself while the digest fetched for itself.
+ *
+ * <p>Now that a sweep fills a store the digest reads, two lists would mean a name the digest looks
+ * for and the sweep never fetched — which reads downstream as "not reporting" rather than as a gap.
+ *
+ * <p>The watchlist gate is an earnings setting rather than a market one because it is the earnings
+ * cost it governs: including watched names is most of the symbol count, and therefore most of a
+ * sweep.
+ *
+ * <p>An instrument with no market-data symbol is skipped, never guessed at from its name. The
+ * broker supplies no ticker for most holdings, so the instrument table is what makes this list
+ * non-empty at all.
+ */
+@RequiredArgsConstructor
+@Service
+public class FollowedSymbolsService {
+
+	private final PortfolioService portfolio;
+
+	private final InstrumentSettings instruments;
+
+	private final EarningsProperties earnings;
+
+	/** One followed instrument, as everything downstream needs to name it. */
+	public record Followed(String isin, String name, String symbol) {
+	}
+
+	/**
+	 * What the followed set resolves to, including what was deliberately left out.
+	 *
+	 * <p>An excluded instrument is carried rather than dropped: one that silently vanishes from
+	 * the sweep looks exactly like one covered and simply not reporting, which is the confusion
+	 * this whole store exists to prevent.
+	 *
+	 * @param neverReport instruments excluded because they do not report at all — funds
+	 */
+	public record Resolution(List<Followed> followed, List<String> neverReport) {
+	}
+
+	/**
+	 * The same set carrying each symbol's ISIN and name.
+	 *
+	 * <p>The sweep stores these beside every entry so a reader never has to resolve them again.
+	 * Resolving at read time meant a broker snapshot per answer — the tool was store-backed and
+	 * still took thirteen seconds, because the slow call had simply moved.
+	 *
+	 * <p>One entry point on purpose: a second accessor returning half of this invites a caller to
+	 * take a broker snapshot the sweep has already paid for.
+	 */
+	public Resolution resolve() {
+		return resolveIn(this.portfolio.snapshot());
+	}
+
+	/** The same resolution against a snapshot already in hand, so a caller reads the broker once. */
+	public Resolution resolveIn(PortfolioService.Snapshot snapshot) {
+		// A set keyed on encounter order: one symbol may be both held and watched, and fetching it
+		// twice would pay the pacer twice for the same answer.
+		LinkedHashSet<String> seen = new LinkedHashSet<>();
+		List<Followed> resolved = new ArrayList<>();
+		LinkedHashSet<String> neverReport = new LinkedHashSet<>();
+		for (Holding holding : snapshot.holdings()) {
+			add(resolved, seen, neverReport, holding.isin(), holding.name(), holding.ticker());
+		}
+		if (this.earnings.includesWatchlist()) {
+			for (WatchItem item : snapshot.watchlist()) {
+				add(resolved, seen, neverReport, item.isin(), item.name(), item.ticker());
+			}
+		}
+		return new Resolution(List.copyOf(resolved), List.copyOf(neverReport));
+	}
+
+	private void add(List<Followed> resolved, LinkedHashSet<String> seen,
+			LinkedHashSet<String> neverReport, String isin, String name, String ticker) {
+		// An instrument that never reports is not a coverage gap and no symbol would fix it.
+		// Recorded rather than merely skipped: excluded-by-design and covered-but-quiet are
+		// different answers, and only one of them is worth anyone's attention.
+		if (!this.instruments.forIsin(isin).isReportingEarnings()) {
+			String label = symbolFor(isin, ticker);
+			neverReport.add(Objects.isNull(label) ? isin : label);
+			return;
+		}
+		String symbol = symbolFor(isin, ticker);
+		// One symbol may be both held and watched, and fetching it twice would pay the pacer twice
+		// for the same answer.
+		if (Objects.nonNull(symbol) && seen.add(symbol)) {
+			resolved.add(new Followed(isin, name, symbol));
+		}
+	}
+
+	private String symbolFor(String isin, String ticker) {
+		String symbol = this.instruments.forIsin(isin).symbolOr(ticker);
+		return !StringUtils.hasText(symbol) ? null : symbol;
+	}
+}

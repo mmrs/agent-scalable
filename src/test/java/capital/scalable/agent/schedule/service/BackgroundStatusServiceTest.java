@@ -15,6 +15,7 @@ import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.market.client.FinanceClient;
+import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import capital.scalable.agent.schedule.service.BackgroundStatusService.Component;
 import capital.scalable.agent.schedule.service.EarningsScheduleService;
 
@@ -68,7 +69,7 @@ class BackgroundStatusServiceTest {
 			PollerSupervisorService supervisor, boolean hasKey, EarningsScheduleService earnings) {
 		return new BackgroundStatusService(provider(supervisor), provider(chat), telegram(true),
 				new FinanceClient(hasKey ? "key" : "", Duration.ofSeconds(1), Duration.ZERO),
-				provider(earnings), reports, true, cachingTrades(), Duration.ofHours(1));
+				provider(earnings), reports, true, cachingTrades(), mock(EarningsCalendarRepository.class), Duration.ofHours(1));
 	}
 
 	private static EarningsScheduleService scheduled() {
@@ -188,7 +189,7 @@ class BackgroundStatusServiceTest {
 		BackgroundStatusService service = new BackgroundStatusService(provider(null),
 				provider(poller(true, "")), telegram(true),
 				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
-				reports, true, uncached, Duration.ofHours(1));
+				reports, true, uncached, mock(EarningsCalendarRepository.class), Duration.ofHours(1));
 
 		Component tradeHistory = named(service.components(), "trade-history");
 		assertThat(tradeHistory.isOperational()).isFalse();
@@ -213,7 +214,7 @@ class BackgroundStatusServiceTest {
 		BackgroundStatusService service = new BackgroundStatusService(provider(null),
 				provider(poller(true, "")), telegram(true),
 				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
-				reports, true, cachingTrades(), interval);
+				reports, true, cachingTrades(), mock(EarningsCalendarRepository.class), interval);
 
 		String detail = named(service.components(), "trade-history").detail();
 		return detail.substring("ticks every ".length(), detail.indexOf(" to keep"));

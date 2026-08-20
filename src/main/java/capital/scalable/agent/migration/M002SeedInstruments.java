@@ -69,14 +69,14 @@ public class M002SeedInstruments {
 	}
 
 	private static InstrumentEntity row(String isin, String name, String financeSymbol) {
-		return new InstrumentEntity(isin, name, financeSymbol, null, null, null, null, null, "seed",
-				"shipped instrument table", null, "seed", null, null, List.of());
+		return new InstrumentEntity(isin, name, financeSymbol, null, null, null, null, null, null,
+				"seed", "shipped instrument table", null, "seed", null, null, List.of());
 	}
 
 	private static InstrumentEntity muted(String isin, String name, String financeSymbol,
 			String note) {
-		return new InstrumentEntity(isin, name, financeSymbol, true, note, null, null, null, "seed",
-				note, null, "seed", null, null, List.of());
+		return new InstrumentEntity(isin, name, financeSymbol, true, note, null, null, null, null,
+				"seed", note, null, "seed", null, null, List.of());
 	}
 
 	/**

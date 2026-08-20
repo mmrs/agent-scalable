@@ -13,6 +13,7 @@ import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.market.client.FinanceClient;
+import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -59,6 +60,8 @@ public class BackgroundStatusService {
 
 	private final TradeNormaliserService trades;
 
+	private final EarningsCalendarRepository calendar;
+
 	private final Duration historySyncInterval;
 
 	public List<Component> components() {
@@ -88,7 +91,40 @@ public class BackgroundStatusService {
 								// "an API key is configured" invited the reader to hear "working".
 								? "a key is set; whether it is accepted is not known until a request"
 								: "no API key, so earnings and quotes are unavailable"),
-				new Component("trade-history", true, caching, tradeHistoryDetail(caching)));
+				new Component("trade-history", true, caching, tradeHistoryDetail(caching)),
+				earningsCoverage());
+	}
+
+	/**
+	 * Whether the stored calendar covers every followed name, and which it does not.
+	 *
+	 * <p>Here because a coverage gap is invisible everywhere else: a refused symbol simply has no
+	 * entries, which reads exactly like a name that is not reporting. Foxconn Interconnect sat
+	 * uncovered that way until somebody went looking.
+	 */
+	private Component earningsCoverage() {
+		return this.calendar.readRefresh()
+				.map(refresh -> {
+					// Three states, not two. Refused is actionable — a US-listed line usually
+					// answers where a home-exchange one does not. Never-reports is a fund, where
+					// there is nothing to act on and nothing missing.
+					List<String> refused = refresh.failedSymbols();
+					List<String> excluded = refresh.neverReport();
+					StringBuilder detail = new StringBuilder(refused.isEmpty()
+							? "all " + refresh.symbolsSwept() + " swept symbol(s) answered"
+							: refused.size() + " of " + refresh.symbolsSwept() + " swept symbol(s) "
+									+ "are refused by the provider, so no earnings are held for "
+									+ "them: " + String.join(", ", refused));
+					if (!excluded.isEmpty()) {
+						detail.append("; ").append(excluded.size())
+								.append(" excluded as never reporting: ")
+								.append(String.join(", ", excluded));
+					}
+					return new Component("earnings-coverage", true, refused.isEmpty(),
+							detail.toString());
+				})
+				.orElseGet(() -> new Component("earnings-coverage", true, false,
+						"no sweep has completed, so nothing is known about coverage yet"));
 	}
 
 	/**

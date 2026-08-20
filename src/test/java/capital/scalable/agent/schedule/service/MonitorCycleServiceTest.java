@@ -419,7 +419,7 @@ class MonitorCycleServiceTest {
 		// showed a holding as muted while the monitor kept alerting it at the global line —
 		// the exact inversion of "a muted rule must never read as a rule that did not trigger".
 		Fixture f = fixtureWith(new AgentProperties.InstrumentProperties(
-				"US0378331005", "Apple", null, true, "muted in test", null, null));
+				"US0378331005", "Apple", null, true, "muted in test", null, null, null));
 
 		f.cycle().run(berlin("2026-08-10T10:00:00"), List.of(holding("110")), List.of(),
 				list -> f.delivered().addAll(list.stream().map(Announcement::verdict).toList()),
@@ -437,7 +437,7 @@ class MonitorCycleServiceTest {
 	@DisplayName("a per-instrument threshold override governs the scheduled cycle")
 	void perInstrumentThresholdGovernsTheCycle() {
 		Fixture f = fixtureWith(new AgentProperties.InstrumentProperties(
-				"US0378331005", "Apple", null, null, null, new BigDecimal("40.0"), null));
+				"US0378331005", "Apple", null, null, null, new BigDecimal("40.0"), null, null));
 
 		f.cycle().run(berlin("2026-08-10T10:00:00"), List.of(holding("110")), List.of(),
 				list -> f.delivered().addAll(list.stream().map(Announcement::verdict).toList()),

@@ -12,6 +12,8 @@ import capital.scalable.agent.MongoBackedIT;
 import capital.scalable.agent.chat.entity.ChatAuditEntity;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.ChatProperties;
+import capital.scalable.agent.config.EarningsProperties;
+import capital.scalable.agent.market.entity.EarningsCalendarEntity;
 import capital.scalable.agent.reports.entity.AlertJournalEntity;
 import capital.scalable.agent.usage.entity.UsageEventEntity;
 
@@ -40,6 +42,18 @@ class SchemaChangelogTest extends MongoBackedIT {
 
 	@Autowired
 	private ChatProperties chat;
+
+	@Autowired
+	private EarningsProperties earnings;
+
+	@Autowired
+	private capital.scalable.agent.config.repository.InstrumentDocumentRepository instrumentDocuments;
+
+	@Autowired
+	private capital.scalable.agent.config.InstrumentSettings instruments;
+
+	@Autowired
+	private java.time.Clock clock;
 
 	@BeforeEach
 	void startFromNoIndexes() {
@@ -120,6 +134,47 @@ class SchemaChangelogTest extends MongoBackedIT {
 
 		assertThat(indexes(AlertJournalEntity.COLLECTION)).anySatisfy(index ->
 				assertThat(index.getString("name")).isEqualTo("alert_journal_ttl"));
+	}
+
+	@Test
+	@DisplayName("M008 bounds the earnings calendar from the reporting date, window from configuration")
+	void m008AppliesEarningsCalendarTtl() {
+		new M008EarningsCalendarIndexes(this.mongo).changeSet();
+
+		// Expiry runs from the reporting date rather than from when the row was written, which is
+		// what lets one index bound the past without touching the forward calendar. Asserting the
+		// index rather than the behaviour on purpose: Mongo's reaper runs on its own schedule, so
+		//
+		// a test that waited for a document to vanish would be slow and flaky, and the index is
+		// the thing this migration actually controls.
+		assertThat(indexes(EarningsCalendarEntity.COLLECTION)).anySatisfy(index -> {
+			assertThat(index.getString("name")).isEqualTo("earnings_calendar_ttl");
+			assertThat(index.get("key", Document.class).keySet())
+					.as("the window must run from the reporting date, not from fetchedAt — "
+							+ "otherwise a row still ahead of its date would expire for age")
+					.containsExactly("date");
+			assertThat(index.get("expireAfterSeconds", Number.class).longValue())
+					.as("the placeholder must resolve agent.earnings.calendar.retention, "
+							+ "not a literal")
+					.isEqualTo(this.earnings.calendar().retention().toSeconds());
+		});
+	}
+
+	@Test
+	@DisplayName("M009 marks funds as never reporting, so they leave the coverage gap list")
+	void m009MarksNonReporters() {
+		// An ETF has no earnings, so no market-data symbol would ever answer for one. Without this
+		// it sits in the refused list for ever, in the one list that exists to say where coverage
+		// is genuinely missing.
+		new M009NonReportingInstruments(this.instrumentDocuments, this.clock).changeSet();
+
+		assertThat(this.instruments.forIsin("LU2903252349").isReportingEarnings())
+				.as("the Scalable MSCI AC World ETF must leave the earnings sweep")
+				.isFalse();
+		assertThat(this.instruments.forIsin("US0378331005").isReportingEarnings())
+				.as("an ordinary holding is untouched — a missing flag must never silence a real "
+						+ "reporter")
+				.isTrue();
 	}
 
 	@Test

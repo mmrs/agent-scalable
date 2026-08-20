@@ -10,6 +10,9 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -25,9 +28,12 @@ import org.springframework.util.StringUtils;
 /**
  * The only place this application calls a public finance API.
  *
- * <p>Two reads: a quote, and today's earnings-calendar entry. The day's percentage move is
+ * <p>Two reads: a quote, and a span of the earnings calendar. The day's percentage move is
  * computed here from price and previous close rather than taken from the API's own field, so the
  * figure the user sees is arithmetic this system can explain.
+ *
+ * <p>The earnings span is one request however long it is, which is what makes a stored forward
+ * calendar affordable: a caller pays per symbol, never per day.
  *
  * <p>Absence of a key is a first-class state, not an error to be surprised by: without one the
  * client reports itself unavailable and every caller that does not need market data carries on.
@@ -142,18 +148,49 @@ public class FinanceClient {
 			BigDecimal epsEstimate, BigDecimal epsActual) {
 	}
 
-	/** Empty when the instrument has no entry for that date — absence is not a failure. */
-	public Optional<Earnings> earnings(String symbol, LocalDate date) {
-		JsonNode body = get("/calendar/earnings?from=" + date + "&to=" + date
+	/**
+	 * Every entry the provider holds for one instrument between two dates, inclusive.
+	 *
+	 * <p>One request covers the whole span. The endpoint always took a range and this client always
+	 * passed the same date twice, which is why a horizon cost a request per day per symbol.
+	 *
+	 * <p>Asking properly makes the span free, leaving the symbol count as the only thing paid for.
+	 *
+	 * <p>Each entry is dated by its own {@code date} field rather than by the range asked for —
+	 * with a span that is the only correct source, and a row whose date is missing or unreadable
+	 * is skipped rather than attributed to a date it did not claim.
+	 *
+	 * <p>Empty when the instrument has no entry in the span — absence is not a failure. Sparse
+	 * forward coverage is normal: the provider knows dates weeks out for some names and not
+	 * others.
+	 */
+	public List<Earnings> earnings(String symbol, LocalDate from, LocalDate to) {
+		JsonNode body = get("/calendar/earnings?from=" + from + "&to=" + to
 				+ "&symbol=" + encode(symbol), "earnings");
 		JsonNode rows = Objects.isNull(body) ? null : body.get("earningsCalendar");
-		if (Objects.isNull(rows) || !rows.isArray() || rows.isEmpty()) {
-			return Optional.empty();
+		if (Objects.isNull(rows) || !rows.isArray()) {
+			return List.of();
 		}
-		JsonNode row = rows.get(0);
-		BigDecimal actual = decimal(row, "epsActual");
-		return Optional.of(new Earnings(symbol, date, Objects.nonNull(actual),
-				decimal(row, "epsEstimate"), actual));
+		List<Earnings> entries = new ArrayList<>();
+		for (JsonNode row : rows) {
+			LocalDate date = date(row);
+			if (Objects.isNull(date)) {
+				continue;
+			}
+			BigDecimal actual = decimal(row, "epsActual");
+			entries.add(new Earnings(symbol, date, Objects.nonNull(actual),
+					decimal(row, "epsEstimate"), actual));
+		}
+		return List.copyOf(entries);
+	}
+
+	/**
+	 * The single-day form, in terms of the span above so there is one request path.
+	 *
+	 * <p>Empty when the instrument has no entry for that date — absence is not a failure.
+	 */
+	public Optional<Earnings> earnings(String symbol, LocalDate date) {
+		return earnings(symbol, date, date).stream().findFirst();
 	}
 
 	public Quote quote(String symbol) {
@@ -230,6 +267,25 @@ public class FinanceClient {
 
 	private static String encode(String value) {
 		return URLEncoder.encode(value, StandardCharsets.UTF_8);
+	}
+
+	/**
+	 * A row's own reporting date, or null when it carries none this system can read.
+	 *
+	 * <p>Null rather than a substitute: the date is the entry's identity here, so a row that
+	 * cannot say when it is belongs nowhere in the calendar.
+	 */
+	private static LocalDate date(JsonNode node) {
+		JsonNode value = Objects.isNull(node) ? null : node.get("date");
+		if (Objects.isNull(value) || !value.isString()) {
+			return null;
+		}
+		try {
+			return LocalDate.parse(value.asString());
+		}
+		catch (DateTimeParseException ex) {
+			return null;
+		}
 	}
 
 	private static BigDecimal decimal(JsonNode node, String field) {

@@ -120,11 +120,24 @@ public record AgentProperties(
 			Boolean muted,
 			String note,
 			BigDecimal verdictSellProfitPct,
-			BigDecimal verdictBuyDipPct) {
+			BigDecimal verdictBuyDipPct,
+
+			/** False only for an instrument that never reports — an ETF, typically. */
+			Boolean reportsEarnings) {
 
 		/** Public because the merged table in config.repository returns it for an unknown ISIN. */
 		public static InstrumentProperties none(String isin) {
-			return new InstrumentProperties(isin, null, null, null, null, null, null);
+			return new InstrumentProperties(isin, null, null, null, null, null, null, null);
+		}
+
+		/**
+		 * Whether the earnings sweep should ask about this instrument at all.
+		 *
+		 * <p>True unless explicitly set false, so an instrument nobody has classified is swept —
+		 * a missing flag must never be the reason a real reporter goes uncovered.
+		 */
+		public boolean isReportingEarnings() {
+			return !Boolean.FALSE.equals(this.reportsEarnings);
 		}
 
 		public boolean isMuted() {

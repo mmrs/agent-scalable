@@ -208,12 +208,89 @@ agent:
     # Append the holding's unrealized % to the card. Held names only: a
     # watchlist name has no cost basis for one to be measured against.
     include-portfolio-pnl: true
+    # The locally held calendar the digest and `get_earnings_calendar` both read.
+    # Nothing here is asked of the provider on demand: a question is answered from
+    # this store or not at all, which is what makes an answer instant instead of a
+    # ~90s scan that no client waits out.
+    calendar:
+      # How far AHEAD the sweep fetches and the store answers for.
+      #
+      # Free in requests, not in rows. The provider returns a symbol's whole range
+      # in ONE call, so 300 days costs exactly what 30 does — the request count is
+      # the number of followed symbols either way. Widening this only stores more:
+      # roughly four rows per name instead of one.
+      #
+      # 300 rather than 365 because the provider stops there. Measured 19.08.2026:
+      # every name carries its next 3-4 reporting dates with EPS estimates, the
+      # furthest landing ~9 months out (AVGO 01.06.2027, NVDA 18.05.2027), and the
+      # whole US calendar returns nothing at all from mid-June 2027. Asking for a
+      # year would fetch the same rows and buy only a longer stretch of silence.
+      #
+      # Dates beyond ~3 months are projections that move, so the sweep withdraws
+      # and rewrites them as they shift. That is why the answer edge comes from
+      # what a sweep SAW (recorded on the refresh marker) rather than from this
+      # number — this is only what was asked for.
+      horizon: "300d"
+      # How long an entry is KEPT once its date has passed. Five years, at the
+      # 365-day year `agent.reports.journal-retention` also counts in.
+      #
+      # This is what answers "when did X last report": the provider drops past
+      # entries (AVGO reported 03.06.2026 and its calendar returns nothing for the
+      # whole year around it), so the record is the one we accumulated while the
+      # date was still ahead. It therefore reaches back only as far as the shorter
+      # of this and how long the agent has been running — never further, and an
+      # answer says so rather than implying the name never reported.
+      #
+      # Long because it is nearly free and cannot be recovered later: roughly four
+      # rows per name per year, so five years of ~90 followed names is a few
+      # thousand documents. Shortening it throws away history no re-fetch can
+      # rebuild — the provider no longer has it.
+      #
+      # Applied as the TTL index M008 creates, measured from the entry's own
+      # reporting date. Like the alert journal's, changing it later needs a NEW
+      # migration: a live index cannot be re-created with different options.
+      retention: "1825d"
+      # How far BEHIND today the sweep keeps asking.
+      #
+      # An actual EPS is published after the reporting date, not with it, so an
+      # entry first stored as pending has to be revisited to become reported.
+      # Must be shorter than retention: a settle-back reaching past it would
+      # re-fetch rows already pruned and churn them in and out. Startup refuses.
+      settle-back: "7d"
+      # How much time must have PASSED since the last full sweep before another is
+      # owed. Not a timer: the schedule ticks below and asks this question each
+      # time, the way the digest ticks every minute against its list of slots.
+      #
+      # A timer restarts with the process, so a deploy re-swept a calendar already
+      # held — five restarts in one afternoon cost ~400 requests that bought
+      # nothing. Guarding a timer instead made it drift the other way: a restart
+      # 23h in would skip, and the next firing was a further 24h out, leaving the
+      # calendar stale in between. Ticking often and deciding here has neither
+      # failure.
+      #
+      # Once a day is enough because dates move over weeks. What moves in hours is
+      # the actual, and that is picked up by the near refresh that runs as the
+      # first step of each `times` slot above, asking only about symbols already
+      # dated inside settle-back — two or three names, not ninety. Without it a
+      # company that reported at midday would still card ⏳ pending at 22:45.
+      sweep: "24h"
+      # How often the schedule asks whether a sweep is owed. Cheap: a marker read,
+      # and nothing else unless the interval above has elapsed. Anything coarser
+      # than the interval would round the sweep's timing up to this.
+      tick: "1h"
+      # Past this, answers are marked stale rather than presented as current.
+      #
+      # Must exceed `sweep`, or every answer reads stale in the hours before the
+      # next one. Only the full sweep sets the clock this is measured against: a
+      # near refresh verifies three symbols, and letting it mark the whole calendar
+      # fresh would let a sweep that has been failing for days hide behind it.
+      stale-after: "36h"
 
   # What turns a holding into a SELL or a BUY, and what makes it speak again.
   verdict:
     sell-profit-pct: 5.0
-    buy-dip-pct: -10.0
-    min-abs-gain: 50.0
+    buy-dip-pct: -7.0
+    min-abs-gain: 25.0
     # Re-alert gates (pure movement, no clock): after a holding alerts at reading V it
     # stays quiet until the reading moves far enough AWAY from V — with a SEPARATE
     # ladder per direction. "up" = the P&L reading rose (a SELL gaining more, a BUY
@@ -247,8 +324,8 @@ agent:
         down: [0.9, 0.7, 0.6, 0.5]
       buy:
         # Bounded by standing, unlike the others: a recovering BUY loses standing at
-        # buy-dip-pct, so the runway is the alert reading to -10%. Walking to rung 2
-        # costs 3.5pp, which only a dip alerted at -13.5% or deeper ever has. Below
+        # buy-dip-pct, so the runway is the alert reading to -7%. Walking to rung 2
+        # costs 3.5pp, which only a dip alerted at -10.5% or deeper ever has. Below
         # that this ladder is inert and rung 0 is the whole story.
         up: [2.0, 1.5, 1.0]
         # The floor stays 1.2 where the other three go lower. This is the one

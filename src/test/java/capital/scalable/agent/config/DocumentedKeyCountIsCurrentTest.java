@@ -126,6 +126,8 @@ class DocumentedKeyCountIsCurrentTest {
 			case 16 -> "sixteen";
 			case 17 -> "seventeen";
 			case 18 -> "eighteen";
+			case 19 -> "nineteen";
+			case 20 -> "twenty";
 			// Falls through to digits rather than guessing: a doc that says "18" and a count that
 			// says 18 still agree, which is the property being checked.
 			default -> String.valueOf(n);

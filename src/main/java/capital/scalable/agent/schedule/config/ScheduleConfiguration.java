@@ -11,6 +11,8 @@ import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
+import capital.scalable.agent.market.repository.EarningsCalendarRepository;
+import capital.scalable.agent.market.service.EarningsCalendarSweepService;
 import capital.scalable.agent.chat.service.AlertTextService;
 import capital.scalable.agent.chat.service.ChatAuthorisationService;
 import capital.scalable.agent.chat.service.ChatBridgeStatusService;
@@ -229,11 +231,11 @@ public class ScheduleConfiguration {
 	@ConditionalOnProperty(name = "agent.earnings.enabled", havingValue = "true",
 			matchIfMissing = true)
 	EarningsScheduleService earningsSchedule(EarningsDigestService digest, AlertDeliveryService delivery,
-			EarningsProperties earnings, Clock clock,
+			EarningsCalendarSweepService calendar, EarningsProperties earnings, Clock clock,
 			AgentProperties properties) {
 		// The exchange's zone, not the machine's: the configured times are Berlin local, and a
 		// travelling laptop must not move when the digest fires.
-		return new EarningsScheduleService(digest, delivery, earnings, clock,
+		return new EarningsScheduleService(digest, calendar, delivery, earnings, clock,
 				ZoneId.of(properties.marketHours().zone()));
 	}
 
@@ -246,9 +248,11 @@ public class ScheduleConfiguration {
 			ReportArchiveService reports,
 			@Value("${agent.monitor.enabled:true}") boolean monitorEnabled,
 			TradeNormaliserService trades,
-			@Value("${agent.broker.history-sync-interval}") Duration historySyncInterval) {
+			@Value("${agent.broker.history-sync-interval}") Duration historySyncInterval,
+			EarningsCalendarRepository calendar) {
 		return new BackgroundStatusService(supervisor, chatPoller, telegram, finance,
-				earningsSchedule, reports.root(), monitorEnabled, trades, historySyncInterval);
+				earningsSchedule, reports.root(), monitorEnabled, trades, calendar,
+				historySyncInterval);
 	}
 
 }

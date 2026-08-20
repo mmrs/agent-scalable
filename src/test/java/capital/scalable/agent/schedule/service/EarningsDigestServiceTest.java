@@ -3,6 +3,7 @@ package capital.scalable.agent.schedule.service;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -21,10 +22,14 @@ import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.market.client.FinanceClient;
+import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import capital.scalable.agent.market.exception.MarketDataException;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** What one digest pass looks at, and what it decides to say about it. */
 class EarningsDigestServiceTest {
@@ -42,11 +47,13 @@ class EarningsDigestServiceTest {
 
 		private boolean available = true;
 
-		private String failing;
-
 		ScriptedFinance(Map<String, LocalDate> reporting) {
 			super("a-key", Duration.ofSeconds(1));
 			this.reporting = reporting;
+		}
+
+		Map<String, LocalDate> reporting() {
+			return this.reporting;
 		}
 
 		@Override
@@ -56,9 +63,6 @@ class EarningsDigestServiceTest {
 
 		@Override
 		public Optional<Earnings> earnings(String symbol, LocalDate date) {
-			if (symbol.equals(this.failing)) {
-				throw new MarketDataException("scripted failure");
-			}
 			if (!date.equals(this.reporting.get(symbol))) {
 				return Optional.empty();
 			}
@@ -94,7 +98,10 @@ class EarningsDigestServiceTest {
 			boolean portfolioPnl) {
 		return new EarningsProperties(true, List.of(LocalTime.of(7, 30)),
 				List.of(DayOfWeek.MONDAY), LocalTime.of(23, 45), Duration.ofMinutes(1),
-				new BigDecimal(threshold), watchlist, portfolioPnl);
+				new BigDecimal(threshold), watchlist, portfolioPnl,
+				new EarningsProperties.CalendarProperties(Duration.ofDays(90),
+						Duration.ofDays(1825), Duration.ofDays(7), Duration.ofHours(24),
+						Duration.ofHours(1), Duration.ofHours(36)));
 	}
 
 	private static InstrumentSettings properties(
@@ -116,7 +123,7 @@ class EarningsDigestServiceTest {
 				new ScriptedPortfolio(List.of(holding("US1", "AAPL", "110", "100", "80")),
 						List.of()),
 				new ScriptedFinance(Map.of("AAPL", MONDAY)), properties(),
-				settings(true, "0", true));
+				settings(true, "0", true), calendarWith(Map.of("AAPL", MONDAY)));
 
 		EarningsDigestService.Pass pass = digest.run(MONDAY, LocalTime.of(7, 30));
 
@@ -137,7 +144,7 @@ class EarningsDigestServiceTest {
 		EarningsDigestService digest = new EarningsDigestService(
 				new ScriptedPortfolio(List.of(holding("US1", "AAPL", "110", "100", "80")),
 						List.of()),
-				finance, properties(), settings(true, "0", true));
+				finance, properties(), settings(true, "0", true), calendarOf(finance));
 
 		assertThat(digest.horizonAt(LocalTime.of(23, 44))).isEqualTo("today");
 		assertThat(digest.horizonAt(LocalTime.of(23, 45))).isEqualTo("tomorrow");
@@ -158,8 +165,8 @@ class EarningsDigestServiceTest {
 						List.of()),
 				finance,
 				properties(new AgentProperties.InstrumentProperties("GB1", null, "VOD.L", null,
-						null, null, null)),
-				settings(true, "0", true));
+						null, null, null, null)),
+				settings(true, "0", true), calendarOf(finance));
 
 		assertThat(digest.run(MONDAY, LocalTime.of(7, 30)).hits()).hasSize(1);
 	}
@@ -169,7 +176,8 @@ class EarningsDigestServiceTest {
 	void noSymbol() {
 		EarningsDigestService digest = new EarningsDigestService(
 				new ScriptedPortfolio(List.of(holding("IE1", null, "110", "100", "80")), List.of()),
-				new ScriptedFinance(Map.of()), properties(), settings(true, "0", true));
+				new ScriptedFinance(Map.of()), properties(), settings(true, "0", true),
+				calendarWith(Map.of()));
 
 		EarningsDigestService.Pass pass = digest.run(MONDAY, LocalTime.of(7, 30));
 
@@ -185,7 +193,7 @@ class EarningsDigestServiceTest {
 		ScriptedFinance finance = new ScriptedFinance(Map.of("NVDA", MONDAY));
 
 		EarningsDigestService on = new EarningsDigestService(new ScriptedPortfolio(List.of(), watched), finance,
-				properties(), settings(true, "0", true));
+				properties(), settings(true, "0", true), calendarOf(finance));
 		assertThat(on.run(MONDAY, LocalTime.of(7, 30)).hits()).singleElement().satisfies(hit -> {
 			assertThat(hit.held()).isFalse();
 			assertThat(hit.portfolioPnlPercent()).isNull();
@@ -193,7 +201,7 @@ class EarningsDigestServiceTest {
 		});
 
 		EarningsDigestService off = new EarningsDigestService(new ScriptedPortfolio(List.of(), watched), finance,
-				properties(), settings(false, "0", true));
+				properties(), settings(false, "0", true), calendarOf(finance));
 		assertThat(off.run(MONDAY, LocalTime.of(7, 30)).candidates()).isZero();
 	}
 
@@ -204,14 +212,14 @@ class EarningsDigestServiceTest {
 		ScriptedFinance finance = new ScriptedFinance(Map.of("AAPL", MONDAY));
 
 		assertThat(new EarningsDigestService(new ScriptedPortfolio(List.of(small), List.of()), finance,
-				properties(), settings(true, "5", true)).run(MONDAY, LocalTime.of(7, 30)).hits())
+				properties(), settings(true, "5", true), calendarOf(finance)).run(MONDAY, LocalTime.of(7, 30)).hits())
 				.isEmpty();
 
 		// No previous close, and no quote to fill one in: the move is unknown, which is a
 		// different claim from "it barely moved" and must still card.
 		Holding unknown = holding("US1", "AAPL", "101", null, "80");
 		assertThat(new EarningsDigestService(new ScriptedPortfolio(List.of(unknown), List.of()), finance,
-				properties(), settings(true, "5", true)).run(MONDAY, LocalTime.of(7, 30)).hits())
+				properties(), settings(true, "5", true), calendarOf(finance)).run(MONDAY, LocalTime.of(7, 30)).hits())
 				.hasSize(1);
 	}
 
@@ -224,7 +232,7 @@ class EarningsDigestServiceTest {
 		EarningsDigestService.Pass pass = new EarningsDigestService(
 				new ScriptedPortfolio(List.of(holding("US1", "AAPL", "110", null, "80")),
 						List.of()),
-				finance, properties(), settings(true, "0", true))
+				finance, properties(), settings(true, "0", true), calendarOf(finance))
 				.run(MONDAY, LocalTime.of(7, 30));
 
 		assertThat(finance.quoted).containsExactly("AAPL");
@@ -240,21 +248,24 @@ class EarningsDigestServiceTest {
 		new EarningsDigestService(
 				new ScriptedPortfolio(List.of(holding("US1", "AAPL", "110", "100", "80")),
 						List.of()),
-				finance, properties(), settings(true, "0", true)).run(MONDAY, LocalTime.of(7, 30));
+				finance, properties(), settings(true, "0", true), calendarOf(finance))
+				.run(MONDAY, LocalTime.of(7, 30));
 
 		assertThat(finance.quoted).isEmpty();
 	}
 
 	@Test
-	@DisplayName("one failing lookup loses that instrument, not the pass")
-	void oneFailureIsContained() {
-		ScriptedFinance finance = new ScriptedFinance(Map.of("AAPL", MONDAY, "NVDA", MONDAY));
-		finance.failing = "AAPL";
+	@DisplayName("a candidate the store holds no entry for is simply not a hit")
+	void missingFromTheStoreIsNotAHit() {
+		// A provider refusal is no longer this pass's problem — the sweep absorbs it and records
+		// the symbol in its marker, which EarningsCalendarSweepServiceTest pins. What reaches
+		// here is only the consequence: the store has nothing for that name, so it does not card.
+		ScriptedFinance finance = new ScriptedFinance(Map.of("NVDA", MONDAY));
 
 		EarningsDigestService.Pass pass = new EarningsDigestService(
 				new ScriptedPortfolio(List.of(holding("US1", "AAPL", "110", "100", "80"),
 						holding("US2", "NVDA", "110", "100", "80")), List.of()),
-				finance, properties(), settings(true, "0", true))
+				finance, properties(), settings(true, "0", true), calendarOf(finance))
 				.run(MONDAY, LocalTime.of(7, 30));
 
 		assertThat(pass.candidates()).isEqualTo(2);
@@ -263,19 +274,22 @@ class EarningsDigestServiceTest {
 	}
 
 	@Test
-	@DisplayName("no API key is a state, not a failure — it reports nothing and says why")
-	void unavailable() {
-		ScriptedFinance finance = new ScriptedFinance(Map.of("AAPL", MONDAY));
-		finance.available = false;
+	@DisplayName("a calendar never swept reports nothing and says why, rather than nothing at all")
+	void coldCalendarIsAState() {
+		// The state that used to be "no API key" — the key now belongs to the sweep, and what
+		// this pass can tell apart is a calendar with nothing scheduled from one never filled.
+		// Reporting "nothing reports today" from the second would be a claim built from no data.
+		EarningsCalendarRepository cold = mock(EarningsCalendarRepository.class);
+		when(cold.readRefresh()).thenReturn(Optional.empty());
 
 		EarningsDigestService.Pass pass = new EarningsDigestService(
 				new ScriptedPortfolio(List.of(holding("US1", "AAPL", "110", "100", "80")),
 						List.of()),
-				finance, properties(), settings(true, "0", true))
-				.run(MONDAY, LocalTime.of(7, 30));
+				new ScriptedFinance(Map.of("AAPL", MONDAY)), properties(),
+				settings(true, "0", true), cold).run(MONDAY, LocalTime.of(7, 30));
 
 		assertThat(pass.hits()).isEmpty();
-		assertThat(pass.reason()).contains("no market-data API key");
+		assertThat(pass.reason()).contains("has not been swept");
 		assertThat(pass.horizon()).isEqualTo("today");
 	}
 
@@ -286,9 +300,57 @@ class EarningsDigestServiceTest {
 				new ScriptedPortfolio(List.of(holding("US1", "AAPL", "110", "100", "80")),
 						List.of()),
 				new ScriptedFinance(Map.of("AAPL", MONDAY)), properties(),
-				settings(true, "0", false)).run(MONDAY, LocalTime.of(7, 30));
+				settings(true, "0", false), calendarWith(Map.of("AAPL", MONDAY)))
+				.run(MONDAY, LocalTime.of(7, 30));
 
 		assertThat(pass.hits()).singleElement()
 				.satisfies(hit -> assertThat(hit.portfolioPnlPercent()).isNull());
+	}
+
+	/**
+	 * The stored calendar the pass reads, scripted from the same map the provider stub uses.
+	 *
+	 * <p>Mocked rather than faked: the repository ports have no in-memory implementations any
+	 * more, and a hand-rolled one here would be exactly the fake that convention removed.
+	 */
+	private static EarningsCalendarRepository calendarOf(ScriptedFinance finance) {
+		return calendarWith(finance.reporting());
+	}
+
+	private static EarningsCalendarRepository calendarWith(Map<String, LocalDate> reporting) {
+		EarningsCalendarRepository calendar = mock(EarningsCalendarRepository.class);
+		when(calendar.readRefresh()).thenReturn(Optional.of(
+				new EarningsCalendarRepository.Refresh(Instant.parse("2026-08-19T06:00:00Z"), 1, 0,
+						List.of(), List.of(), null, List.of())));
+		when(calendar.inRange(any(), any())).thenAnswer(call -> {
+			LocalDate day = call.getArgument(0);
+			return reporting.entrySet().stream()
+					.filter(scripted -> day.equals(scripted.getValue()))
+					.map(scripted -> new EarningsCalendarRepository.Entry(scripted.getKey(),
+							"ISIN-" + scripted.getKey(), scripted.getKey(), day,
+							new BigDecimal("1.5"), null, Instant.parse("2026-08-19T06:00:00Z")))
+					.toList();
+		});
+		return calendar;
+	}
+
+	@Test
+	@DisplayName("an instrument that never reports is not a digest candidate either")
+	void nonReporterIsNotACandidate() {
+		// The sweep excludes funds; this must agree, or a fund is counted as "checked" when
+		// nothing ever checks it — the divergence FollowedSymbolsService was extracted to stop.
+		ScriptedFinance finance = new ScriptedFinance(Map.of("SCWX.L", MONDAY));
+
+		EarningsDigestService.Pass pass = new EarningsDigestService(
+				new ScriptedPortfolio(List.of(holding("LU1", "SCWX.L", "110", "100", "80")),
+						List.of()),
+				finance,
+				properties(new AgentProperties.InstrumentProperties("LU1", null, "SCWX.L", null,
+						null, null, null, false)),
+				settings(true, "0", true), calendarOf(finance))
+				.run(MONDAY, LocalTime.of(7, 30));
+
+		assertThat(pass.candidates()).isZero();
+		assertThat(pass.hits()).isEmpty();
 	}
 }

@@ -44,6 +44,17 @@ public record InstrumentEntity(
 		BigDecimal verdictBuyDipPct,
 
 		/**
+		 * False for an instrument that never reports earnings, so the sweep leaves it alone.
+		 *
+		 * <p>An ETF is the case this exists for. It is not a coverage gap and no symbol fixes it —
+		 * without this, a fund sits in the refused list for ever as noise nobody can act on.
+		 *
+		 * <p>Null means the ordinary case, which is that it does report. Clearing the market-data
+		 * symbol would not serve: discovery refills a blank one from the ISIN lookup.
+		 */
+		Boolean reportsEarnings,
+
+		/**
 		 * Filled by Spring Data's auditing callback, which runs on a save and never on an update
 		 * document — the reason the repository saves an entity rather than composing {@code $set}.
 		 */
@@ -87,7 +98,8 @@ public record InstrumentEntity(
 		MUTED("muted"),
 		FINANCE_SYMBOL("financeSymbol"),
 		VERDICT_SELL_PROFIT_PCT("verdictSellProfitPct"),
-		VERDICT_BUY_DIP_PCT("verdictBuyDipPct");
+		VERDICT_BUY_DIP_PCT("verdictBuyDipPct"),
+		REPORTS_EARNINGS("reportsEarnings");
 
 		private final String key;
 
@@ -126,14 +138,15 @@ public record InstrumentEntity(
 	 * like coverage. The table may fill it before inserting — but only from an exact ISIN lookup.
 	 */
 	public static InstrumentEntity discovered(String isin) {
-		return new InstrumentEntity(isin, null, null, null, null, null, null, null, "discovery",
-				"first seen while reading the account", null, "discovery", null, null, List.of());
+		return new InstrumentEntity(isin, null, null, null, null, null, null, null, null,
+				"discovery", "first seen while reading the account", null, "discovery", null, null,
+				List.of());
 	}
 
 	/** An empty row, so a first change to an unknown instrument has something to apply to. */
 	public static InstrumentEntity empty(String isin, String by, String reason) {
-		return new InstrumentEntity(isin, null, null, null, null, null, null, null, by, reason, null,
-				by, null, null, List.of());
+		return new InstrumentEntity(isin, null, null, null, null, null, null, null, null, by, reason,
+				null, by, null, null, List.of());
 	}
 
 	public boolean isMuted() {
@@ -153,6 +166,7 @@ public record InstrumentEntity(
 	 */
 	public InstrumentEntity with(List<Change> changes) {
 		Boolean nextMuted = this.muted;
+		Boolean nextReports = this.reportsEarnings;
 		String nextSymbol = this.financeSymbol;
 		BigDecimal nextSell = this.verdictSellProfitPct;
 		BigDecimal nextBuy = this.verdictBuyDipPct;
@@ -165,6 +179,8 @@ public record InstrumentEntity(
 				case FINANCE_SYMBOL -> nextSymbol = change.to();
 				case VERDICT_SELL_PROFIT_PCT -> nextSell = decimal(change.to());
 				case VERDICT_BUY_DIP_PCT -> nextBuy = decimal(change.to());
+				case REPORTS_EARNINGS -> nextReports =
+						Objects.isNull(change.to()) ? null : Boolean.valueOf(change.to());
 			}
 		}
 
@@ -176,7 +192,7 @@ public record InstrumentEntity(
 		}
 
 		return new InstrumentEntity(this.isin, this.name, nextSymbol, nextMuted, this.note, nextSell,
-				nextBuy, this.createdAt, this.createdBy,
+				nextBuy, nextReports, this.createdAt, this.createdBy,
 				Objects.isNull(this.createdReason) && !changes.isEmpty() ? changes.get(0).reason()
 						: this.createdReason,
 				this.updatedAt,
@@ -202,6 +218,7 @@ public record InstrumentEntity(
 				Optional.ofNullable(this.note).orElse(seed.note()),
 				Optional.ofNullable(this.verdictSellProfitPct).orElse(seed.verdictSellProfitPct()),
 				Optional.ofNullable(this.verdictBuyDipPct).orElse(seed.verdictBuyDipPct()),
+				Optional.ofNullable(this.reportsEarnings).orElse(seed.reportsEarnings()),
 				this.createdAt, this.createdBy, this.createdReason, this.updatedAt, this.updatedBy,
 				this.version, this.expiresAt, this.history);
 		return merged.equals(this) ? this : merged;

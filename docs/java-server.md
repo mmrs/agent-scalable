@@ -96,11 +96,12 @@ never sees them, and a build-failing test keeps credential shapes out of every t
 
 ## What it exposes
 
-Eighteen MCP tools and one prompt. Ten of the tools carry over a terminal subcommand, and
+Nineteen MCP tools and one prompt. Ten of the tools carry over a terminal subcommand, and
 `FeatureSurfaceTest` maps those against the CLI and fails naming anything claimed but missing;
-the other eight — `get_thresholds`, `get_session_status`, `get_background_status`,
-`get_usage_total`, `send_earnings_digest`, `send_sample_alert`, `send_report` and
-`set_instrument_override` — answer questions the CLI never had a command for. `set_instrument_override` is the only one
+the other nine — `get_thresholds`, `get_session_status`, `get_background_status`,
+`get_usage_total`, `send_earnings_digest`, `send_sample_alert`, `send_report`,
+`get_last_earnings_report` and `set_instrument_override` — answer questions the CLI never had a
+command for. `set_instrument_override` is the only one
 that writes anything: a mute, a per-name threshold or a corrected market-data symbol, all
 per-instrument, with no path from it to a safety setting.
 
@@ -111,7 +112,7 @@ per-instrument, with no path from it to a safety setting.
 - `run_monitor_cycle`, `send_sample_alert`, `get_background_status`
 - `get_session_status`, `end_broker_session`
 - `get_thresholds`, `get_usage_today`, `get_usage_total`, `get_earnings_calendar`,
-  `send_earnings_digest`
+  `get_last_earnings_report`, `send_earnings_digest`
 
 **The chat bridge is built and runs in this server.** It answers by running `claude -p` inside
 the repository, so `CLAUDE.md`, the skills and the hook apply to a chat answer exactly as they do

@@ -4,17 +4,21 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.EarningsProperties;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.market.client.FinanceClient;
+import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import capital.scalable.agent.market.exception.MarketDataException;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.schedule.model.EarningsHit;
@@ -45,7 +49,23 @@ public class EarningsDigestService {
 	private static final int LOOKBACK_DAYS = 1;
 
 	/** What one pass found, and what it looked at to find it. */
-	public record Pass(List<EarningsHit> hits, int candidates, String horizon, String reason) {
+	public record Pass(List<EarningsHit> hits, int candidates, String horizon, String reason,
+			boolean evaluated) {
+
+		/** The ordinary case: the pass ran and its emptiness, if any, is an answer. */
+		public Pass(List<EarningsHit> hits, int candidates, String horizon, String reason) {
+			this(hits, candidates, horizon, reason, true);
+		}
+
+		/**
+		 * A pass that could not look, so its emptiness says nothing about the day.
+		 *
+		 * <p>Delivering this as "no earnings" would be a false negative on the one channel the
+		 * user actually reads.
+		 */
+		static Pass unevaluated(String horizon, String reason) {
+			return new Pass(List.of(), 0, horizon, reason, false);
+		}
 	}
 
 	private final PortfolioService portfolio;
@@ -55,6 +75,15 @@ public class EarningsDigestService {
 	private final InstrumentSettings instruments;
 
 	private final EarningsProperties earnings;
+
+	/**
+	 * The stored calendar this pass reads instead of asking the provider.
+	 *
+	 * <p>The quote fallback in {@link #changeFor} still calls out, because that is a price and not
+	 * a calendar entry — the broker snapshot simply does not carry a previous close for most of
+	 * this account.
+	 */
+	private final EarningsCalendarRepository calendar;
 
 	/**
 	 * Which day this pass evaluates, and its label.
@@ -78,9 +107,12 @@ public class EarningsDigestService {
 	 * about what "tomorrow" means — the only difference between them is who decided the horizon.
 	 */
 	public Pass runOn(LocalDate today, String horizon) {
-		if (!this.finance.isAvailable()) {
-			// A state, not a failure: everything else about the agent keeps working.
-			return new Pass(List.of(), 0, horizon, "no market-data API key is configured");
+		if (this.calendar.readRefresh().isEmpty()) {
+			// Cold, not empty. Saying "nothing reports today" from a calendar that has never been
+			// swept would be a confident claim built from no data — the sweep fills it, and until
+			// it has, this pass has nothing to report rather than nothing to say.
+			return Pass.unevaluated(horizon,
+					"the stored earnings calendar has not been swept yet");
 		}
 
 		LocalDate target = "tomorrow".equals(horizon) ? today.plusDays(1) : today;
@@ -91,17 +123,18 @@ public class EarningsDigestService {
 		}
 
 		BigDecimal threshold = this.earnings.moveAlertPct();
+
+		// One database read for the whole day, where this used to be one provider request per
+		// candidate — ninety of them behind a 1100ms pacer, repeated on every scheduled pass. The
+		// sweep pays that cost once, off the critical path; a pass now reads what it left.
+		Map<String, EarningsCalendarRepository.Entry> reporting = new HashMap<>();
+		for (EarningsCalendarRepository.Entry stored : this.calendar.inRange(target, target)) {
+			reporting.put(stored.symbol(), stored);
+		}
+
 		List<EarningsHit> hits = new ArrayList<>();
 		for (Candidate candidate : candidates) {
-			FinanceClient.Earnings entry;
-			try {
-				entry = this.finance.earnings(candidate.symbol(), target).orElse(null);
-			}
-			catch (MarketDataException ex) {
-				// One bad lookup must not lose the rest of the pass.
-				log.warn("Earnings lookup for {} failed: {}", candidate.symbol(), ex.getMessage());
-				continue;
-			}
+			EarningsCalendarRepository.Entry entry = reporting.get(candidate.symbol());
 			if (Objects.isNull(entry)) {
 				continue;
 			}
@@ -183,8 +216,19 @@ public class EarningsDigestService {
 		return rows;
 	}
 
+	/**
+	 * The symbol to look this instrument up under, or null when it should not be looked up at all.
+	 *
+	 * <p>An instrument that never reports is excluded here as well as in the sweep. The two must
+	 * agree on what is followed — a fund counted as a candidate here would be reported as
+	 * "checked" when nothing ever checks it, and carded if a stale row survived.
+	 */
 	private String symbolFor(String isin, String ticker) {
-		String symbol = this.instruments.forIsin(isin).symbolOr(ticker);
+		AgentProperties.InstrumentProperties settings = this.instruments.forIsin(isin);
+		if (!settings.isReportingEarnings()) {
+			return null;
+		}
+		String symbol = settings.symbolOr(ticker);
 		return !StringUtils.hasText(symbol) ? null : symbol;
 	}
 }

@@ -71,7 +71,7 @@ class InstrumentTableServiceTest {
 
 	private static InstrumentEntity row(String isin, String symbol, Boolean muted,
 			Instant expiresAt) {
-		return new InstrumentEntity(isin, "Base Name", symbol, muted, "note", null, null, null,
+		return new InstrumentEntity(isin, "Base Name", symbol, muted, "note", null, null, null, null,
 				"seed", "shipped", null, "seed", 1L, expiresAt, List.of());
 	}
 

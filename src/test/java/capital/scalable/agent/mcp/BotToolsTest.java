@@ -23,7 +23,10 @@ class BotToolsTest extends BaseIT {
 	@DisplayName("every background component is reported")
 	void reportsEveryComponent() {
 		assertThat(this.tools.getBackgroundStatus()).extracting(Component::name)
-				.containsExactlyInAnyOrder("monitor", "earnings", "reports", "chat", "market-data",
+				// earnings-coverage is separate from earnings on purpose: the schedule can be
+				// running perfectly while the provider refuses some of the instruments it sweeps.
+				.containsExactlyInAnyOrder("monitor", "earnings", "earnings-coverage",
+						"reports", "chat", "market-data",
 						"trade-history");
 	}
 

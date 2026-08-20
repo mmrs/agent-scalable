@@ -269,7 +269,8 @@ public class InstrumentTableService implements InstrumentSettings {
 
 	private static AgentProperties.InstrumentProperties propertiesOf(InstrumentEntity row) {
 		return new AgentProperties.InstrumentProperties(row.isin(), row.name(), row.financeSymbol(),
-				row.muted(), row.note(), row.verdictSellProfitPct(), row.verdictBuyDipPct());
+				row.muted(), row.note(), row.verdictSellProfitPct(), row.verdictBuyDipPct(),
+				row.reportsEarnings());
 	}
 
 	/**

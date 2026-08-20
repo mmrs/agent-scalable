@@ -10,12 +10,15 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.EarningsProperties;
+import capital.scalable.agent.market.service.EarningsCalendarSweepService;
 import capital.scalable.agent.schedule.model.EarningsHit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,17 +63,53 @@ class EarningsScheduleServiceTest {
 
 		private int passes;
 
+		private boolean evaluated = true;
+
 		private final List<EarningsHit> hits;
 
 		CountingDigest(List<EarningsHit> hits) {
-			super(null, null, null, null);
+			super(null, null, null, null, null);
 			this.hits = hits;
 		}
 
 		@Override
 		public Pass run(LocalDate today, LocalTime now) {
 			this.passes++;
-			return new Pass(this.hits, 1, "today", "ok");
+			return this.evaluated ? new Pass(this.hits, 1, "today", "ok")
+					: new Pass(List.of(), 0, "today", "the stored earnings calendar has not been "
+							+ "swept yet", false);
+		}
+	}
+
+	/**
+	 * A near refresh that records when it ran, so the ordering can be asserted rather than assumed.
+	 *
+	 * <p>Ordering is the whole reason it lives inside the pass: it exists to make what the pass
+	 * then reads current, and running it afterwards would be indistinguishable from not running it.
+	 */
+	private static final class RecordingCalendar extends EarningsCalendarSweepService {
+
+		private int refreshes;
+
+		private boolean refreshedBeforeThePass;
+
+		private final CountingDigest digest;
+
+		private RuntimeException failure;
+
+		RecordingCalendar(CountingDigest digest) {
+			super(null, null, null, null, null, null);
+			this.digest = digest;
+		}
+
+		@Override
+		public Swept refreshNear() {
+			this.refreshes++;
+			this.refreshedBeforeThePass = this.digest.passes == 0;
+			if (Objects.nonNull(this.failure)) {
+				throw this.failure;
+			}
+			return new Swept(2, 2, List.of(), List.of(), List.of(), "ok", null);
 		}
 	}
 
@@ -82,12 +121,21 @@ class EarningsScheduleServiceTest {
 	private static EarningsProperties settings(boolean enabled, List<LocalTime> times,
 			List<DayOfWeek> days) {
 		return new EarningsProperties(enabled, times, days, LocalTime.of(23, 45),
-				Duration.ofMinutes(1), BigDecimal.ZERO, true, true);
+				Duration.ofMinutes(1), BigDecimal.ZERO, true, true,
+				new EarningsProperties.CalendarProperties(Duration.ofDays(90),
+						Duration.ofDays(1825), Duration.ofDays(7), Duration.ofHours(24),
+						Duration.ofHours(1), Duration.ofHours(36)));
 	}
 
 	private static EarningsScheduleService schedule(CountingDigest digest, CapturingDelivery delivery,
 			EarningsProperties settings) {
-		return new EarningsScheduleService(digest, delivery, settings, Clock.systemUTC(), BERLIN);
+		return schedule(digest, delivery, new RecordingCalendar(digest), settings);
+	}
+
+	private static EarningsScheduleService schedule(CountingDigest digest, CapturingDelivery delivery,
+			RecordingCalendar calendar, EarningsProperties settings) {
+		return new EarningsScheduleService(digest, calendar, delivery, settings, Clock.systemUTC(),
+				BERLIN);
 	}
 
 	private static ZonedDateTime at(String date, int hour, int minute, int second) {
@@ -257,7 +305,10 @@ class EarningsScheduleServiceTest {
 		RecordingDigest() {
 			super(null, null, null, new EarningsProperties(true, List.of(LocalTime.of(7, 30)),
 					List.of(DayOfWeek.MONDAY), LocalTime.of(23, 45), Duration.ofMinutes(1),
-					BigDecimal.ZERO, true, true));
+					BigDecimal.ZERO, true, true,
+					new EarningsProperties.CalendarProperties(Duration.ofDays(90),
+						Duration.ofDays(1825), Duration.ofDays(7), Duration.ofHours(24),
+						Duration.ofHours(1), Duration.ofHours(36))), null);
 		}
 
 		@Override
@@ -281,5 +332,98 @@ class EarningsScheduleServiceTest {
 		// that never ran, and the candidate count is what tells the two apart.
 		assertThat(delivery.delivered).isEmpty();
 		assertThat(delivery.announcedNothing).containsExactly("today/1");
+	}
+
+	@Nested
+	@DisplayName("the near refresh runs inside the pass")
+	class NearRefresh {
+
+		@Test
+		@DisplayName("it runs before the digest reads the store, not after")
+		void refreshesBeforeThePass() {
+			// Ordering is the point. Afterwards would be indistinguishable from never, and the
+			// digest would lose its ability to card the same company pending then reported.
+			CountingDigest digest = new CountingDigest(List.of(hit()));
+			RecordingCalendar calendar = new RecordingCalendar(digest);
+			CapturingDelivery delivery = new CapturingDelivery();
+
+			assertThat(schedule(digest, delivery, calendar,
+					settings(true, List.of(LocalTime.of(15, 15)), List.of(DayOfWeek.TUESDAY)))
+					.runIfDue(at("2026-08-18", 15, 15, 0))).isTrue();
+
+			assertThat(calendar.refreshes).isEqualTo(1);
+			assertThat(calendar.refreshedBeforeThePass)
+					.as("the refresh must precede the pass that reads what it wrote")
+					.isTrue();
+		}
+
+		@Test
+		@DisplayName("a failed refresh still lets the digest go out")
+		void failedRefreshStillDelivers() {
+			// A slightly stale card is worth more than no card: the entries the pass reads were
+			// already stored by the last full sweep, so the pass is degraded, not broken.
+			CountingDigest digest = new CountingDigest(List.of(hit()));
+			RecordingCalendar calendar = new RecordingCalendar(digest);
+			calendar.failure = new IllegalStateException("provider down");
+			CapturingDelivery delivery = new CapturingDelivery();
+
+			assertThat(schedule(digest, delivery, calendar,
+					settings(true, List.of(LocalTime.of(15, 15)), List.of(DayOfWeek.TUESDAY)))
+					.runIfDue(at("2026-08-18", 15, 15, 0))).isTrue();
+
+			assertThat(digest.passes).isEqualTo(1);
+			assertThat(delivery.delivered).isNotEmpty();
+		}
+
+		@Test
+		@DisplayName("a slot that does not fire refreshes nothing")
+		void noSlotNoRefresh() {
+			// The refresh is a step of the pass, so it must not run on ticks that fire nothing —
+			// otherwise it would quietly become a per-minute schedule of its own.
+			CountingDigest digest = new CountingDigest(List.of(hit()));
+			RecordingCalendar calendar = new RecordingCalendar(digest);
+
+			assertThat(schedule(digest, new CapturingDelivery(), calendar,
+					settings(true, List.of(LocalTime.of(15, 15)), List.of(DayOfWeek.TUESDAY)))
+					.runIfDue(at("2026-08-18", 9, 0, 0))).isFalse();
+
+			assertThat(calendar.refreshes).isZero();
+		}
+	}
+
+	@Test
+	@DisplayName("a pass that could not look delivers nothing, rather than \"no earnings\"")
+	void unevaluatedPassDeliversNothing() {
+		// A restart at 07:29 leaves the boot sweep still running when the 07:30 slot fires.
+		// Announcing that empty calendar as an empty day is a false negative to the user's phone
+		// on a morning something actually reports.
+		CountingDigest digest = new CountingDigest(List.of());
+		digest.evaluated = false;
+		CapturingDelivery delivery = new CapturingDelivery();
+
+		assertThat(schedule(digest, delivery,
+				settings(true, List.of(LocalTime.of(7, 30)), List.of(DayOfWeek.MONDAY)))
+				.runIfDue(at("2026-08-10", 7, 30, 0))).isTrue();
+
+		assertThat(digest.passes).isEqualTo(1);
+		assertThat(delivery.announcedNothing)
+				.as("\"No earnings today\" is a claim about the day, and this pass could not look")
+				.isEmpty();
+		assertThat(delivery.delivered).isEmpty();
+	}
+
+	@Test
+	@DisplayName("an evaluated empty pass still announces, as it always did")
+	void evaluatedEmptyPassStillAnnounces() {
+		// The guard must not swallow the ordinary case: a swept calendar with nothing scheduled is
+		// a real answer and the user expects to hear it.
+		CountingDigest digest = new CountingDigest(List.of());
+		CapturingDelivery delivery = new CapturingDelivery();
+
+		schedule(digest, delivery,
+				settings(true, List.of(LocalTime.of(7, 30)), List.of(DayOfWeek.MONDAY)))
+				.runIfDue(at("2026-08-10", 7, 30, 0));
+
+		assertThat(delivery.announcedNothing).hasSize(1);
 	}
 }

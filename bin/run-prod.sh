@@ -83,11 +83,18 @@ for tool in sc claude; do
 		|| echo "bin/run-prod.sh: $tool is not on PATH — see the header for what that breaks." >&2
 done
 
-# Tests are not skipped here so much as never reached: spring-boot:run binds to the
-# test-compile phase, so it compiles the suite it will not run. maven.test.skip drops
-# that phase, which is worth little on a warm target/ and a minute after a clean.
+# Package, then exec the jar directly. Every start still builds the tree it runs —
+# the freshness guarantee spring-boot:run gave — but Maven exits after packaging
+# instead of staying resident as the JVM's parent for the life of the service.
 #
 # Verifying is a separate command on purpose. `./mvnw test` before deploying is the
 # gate; a launcher that ran the suite would tempt someone to read a slow start as a
 # passing build, and this script is what runs when the account is real.
-exec ./mvnw spring-boot:run -Dmaven.test.skip=true -Dspring-boot.run.profiles=prod
+./mvnw -q package -Dmaven.test.skip=true
+
+# Newest match, resolved explicitly: a version bump leaves old jars in target/, and
+# a glob handed straight to java would pass them all.
+JAR="$(ls -t "$ROOT"/target/agent-server-*.jar | head -1)"
+# Capped where the workload demonstrably fits (~456 MB RSS over a 7h run); left
+# uncapped, G1 grows committed heap toward the default quarter-of-RAM ceiling.
+exec java -Xmx512m -jar "$JAR" --spring.profiles.active=prod

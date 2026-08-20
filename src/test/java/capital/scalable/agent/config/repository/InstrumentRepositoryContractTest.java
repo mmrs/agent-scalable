@@ -135,7 +135,7 @@ class InstrumentRepositoryContractTest {
 	@Test
 	@DisplayName("an expired row is inactive without being deleted")
 	void expiryDoesNotDestroyHistory() {
-		InstrumentEntity muted = new InstrumentEntity("US5", "Name", null, true, null, null, null,
+		InstrumentEntity muted = new InstrumentEntity("US5", "Name", null, true, null, null, null, null,
 				Instant.parse("2026-08-01T00:00:00Z"), "instruct", "mute for a week",
 				Instant.parse("2026-08-01T00:00:00Z"), "instruct", 1L,
 				Instant.parse("2026-08-08T00:00:00Z"), List.of());
@@ -166,7 +166,8 @@ class InstrumentRepositoryContractTest {
 				null);
 
 		boolean written = this.instruments.seed(new InstrumentEntity("US0378331005", "Apple", "AAPL",
-				null, null, null, null, null, "seed", "shipped", null, "seed", null, null, List.of()));
+				null, null, null, null, null, null, "seed", "shipped", null, "seed", null, null,
+				List.of()));
 
 		assertThat(written).isTrue();
 		assertThat(this.instruments.find("US0378331005")).get().satisfies(row -> {
@@ -179,7 +180,7 @@ class InstrumentRepositoryContractTest {
 	@Test
 	@DisplayName("seeding a row that already knows everything writes nothing")
 	void seedIsIdempotent() {
-		InstrumentEntity shipped = new InstrumentEntity("US1", "Apple", "AAPL", null, null, null, null,
+		InstrumentEntity shipped = new InstrumentEntity("US1", "Apple", "AAPL", null, null, null, null, null,
 				null, "seed", "shipped", null, "seed", null, null, List.of());
 
 		assertThat(this.instruments.seed(shipped)).as("first time inserts").isTrue();

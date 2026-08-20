@@ -294,6 +294,38 @@ public class AlertDeliveryService {
 		}
 	}
 
+	/**
+	 * Instruments the market-data provider has started refusing.
+	 *
+	 * <p>Unrouted, like a report or a health notice: this is not a rule firing on a price, it is
+	 * the agent saying part of its own coverage went dark. Filtering it by alert kind would let
+	 * someone silence earnings cards and never learn the calendar had stopped seeing a holding.
+	 */
+	public Result deliverCoverageGap(List<String> symbols) {
+		if (symbols.isEmpty() || this.offline || !this.telegram.isConfigured()
+				|| !this.authorisation.decide(this.chatId).authorised()) {
+			return new Result(0, 0);
+		}
+		try {
+			sendAlert("⚠️ <b>Earnings coverage lost</b>\n"
+					+ "No earnings data can be fetched for: " + escaped(symbols)
+					+ "\nSet a symbol the provider serves with <code>set_instrument_override</code>"
+					+ " — a US-listed line usually works where a home-exchange one does not.");
+			return new Result(1, 0);
+		}
+		catch (RuntimeException ex) {
+			log.warn("coverage-gap notice was not delivered: {}", ex.getMessage());
+			return new Result(0, 1);
+		}
+	}
+
+	/** Symbols are alphanumeric with dots today, but nothing guarantees the next one will be. */
+	private static String escaped(List<String> symbols) {
+		return symbols.stream()
+				.map(symbol -> symbol.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+				.collect(java.util.stream.Collectors.joining(", "));
+	}
+
 	/** Watchlist moves, which carry no position and so are never redacted for amount. */
 	public Result deliverMoves(List<WatchBandService.Move> moves) {
 		if (moves.isEmpty()) {

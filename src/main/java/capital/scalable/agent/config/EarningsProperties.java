@@ -1,5 +1,7 @@
 package capital.scalable.agent.config;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -7,6 +9,7 @@ import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -76,7 +79,115 @@ public record EarningsProperties(
 		 * to append and none is invented.
 		 */
 		@NotNull(message = "agent.earnings.include-portfolio-pnl is required")
-		Boolean includePortfolioPnl) {
+		Boolean includePortfolioPnl,
+
+		/** The locally held calendar both the digest and the tool read from. */
+		@NotNull(message = "agent.earnings.calendar is required")
+		@Valid
+		CalendarProperties calendar) {
+
+	/**
+	 * The bounds of the stored calendar, and how often it is refreshed.
+	 *
+	 * <p>Widening {@code horizon} or {@code retention} costs rows and nothing else: the provider
+	 * returns a symbol's whole range in one call, so the request count is the number of followed
+	 * symbols whatever the range asked for.
+	 *
+	 * <p>{@code retention} and {@code settleBack} both reach backwards but answer different
+	 * questions: how long an entry is kept, against how long it keeps being re-asked about.
+	 *
+	 * <p>Collapsing them breaks one or the other — fetching over retention re-requests a year of
+	 * settled history every sweep, and retaining only settle-back discards the record a week after
+	 * it became worth having.
+	 */
+	public record CalendarProperties(
+
+			/** How far ahead the sweep fetches and the store answers for. */
+			@NotNull(message = "agent.earnings.calendar.horizon is required")
+			Duration horizon,
+
+			/**
+			 * How long an entry is kept once its date has passed.
+			 *
+			 * <p>This is the whole source of "when did X last report": the provider drops past
+			 * entries, so the record is what was accumulated while the date was still ahead.
+			 */
+			@NotNull(message = "agent.earnings.calendar.retention is required")
+			Duration retention,
+
+			/**
+			 * How far behind today the sweep keeps asking, so a pending entry can become reported.
+			 *
+			 * <p>An actual EPS is published after the reporting date, never with it.
+			 */
+			@NotNull(message = "agent.earnings.calendar.settle-back is required")
+			Duration settleBack,
+
+			/** How much time must have passed since the last full sweep before another is owed. */
+			@NotNull(message = "agent.earnings.calendar.sweep is required")
+			Duration sweep,
+
+			/** How often the schedule asks whether a sweep is owed. */
+			@NotNull(message = "agent.earnings.calendar.tick is required")
+			Duration tick,
+
+			/** Past this since the last full sweep, answers are marked stale rather than current. */
+			@NotNull(message = "agent.earnings.calendar.stale-after is required")
+			Duration staleAfter) {
+
+		@AssertTrue(message = "agent.earnings.calendar.horizon, .retention, .settle-back, .sweep, "
+				+ ".tick and .stale-after must all be positive — a zero window is not a default")
+		public boolean isEveryWindowPositive() {
+			return positive(this.horizon) && positive(this.retention) && positive(this.settleBack)
+					&& positive(this.sweep) && positive(this.tick) && positive(this.staleAfter);
+		}
+
+		@AssertTrue(message = "agent.earnings.calendar.tick must not exceed .sweep — a coarser "
+				+ "tick rounds the sweep's timing up to itself")
+		public boolean isTickWithinSweep() {
+			return Objects.isNull(this.tick) || Objects.isNull(this.sweep)
+					|| this.tick.compareTo(this.sweep) <= 0;
+		}
+
+		@AssertTrue(message = "agent.earnings.calendar.settle-back must be shorter than "
+				+ ".retention — otherwise the sweep re-fetches rows pruning has already removed, "
+				+ "churning them in and out")
+		public boolean isSettleBackWithinRetention() {
+			return anyNull() || this.settleBack.compareTo(this.retention) < 0;
+		}
+
+		@AssertTrue(message = "agent.earnings.calendar.stale-after must exceed .sweep — "
+				+ "otherwise every answer reads stale in the hours before the next sweep")
+		public boolean isStaleAfterBeyondSweep() {
+			return anyNull() || this.staleAfter.compareTo(this.sweep) > 0;
+		}
+
+		/** Days of horizon, as {@link java.time.LocalDate} arithmetic needs them. */
+		public long horizonDays() {
+			return this.horizon.toDays();
+		}
+
+		/** Days of settle-back, as {@link java.time.LocalDate} arithmetic needs them. */
+		public long settleBackDays() {
+			return this.settleBack.toDays();
+		}
+
+		/** Days of retention, as {@link java.time.LocalDate} arithmetic needs them. */
+		public long retentionDays() {
+			return this.retention.toDays();
+		}
+
+		/** Null is left to the {@code @NotNull} messages above rather than reported twice. */
+		private boolean anyNull() {
+			return Objects.isNull(this.horizon) || Objects.isNull(this.retention)
+					|| Objects.isNull(this.settleBack) || Objects.isNull(this.sweep)
+					|| Objects.isNull(this.tick) || Objects.isNull(this.staleAfter);
+		}
+
+		private static boolean positive(Duration value) {
+			return Objects.isNull(value) || (!value.isZero() && !value.isNegative());
+		}
+	}
 
 	public boolean isEnabled() {
 		return Boolean.TRUE.equals(this.enabled);

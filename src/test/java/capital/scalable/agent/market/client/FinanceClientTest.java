@@ -7,6 +7,9 @@ import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -232,6 +235,135 @@ class FinanceClientTest {
 		void zeroCloseYieldsNothing() {
 			assertThat(new FinanceClient.Quote("A", new BigDecimal("100"), BigDecimal.ZERO)
 					.changePercent()).isEmpty();
+		}
+	}
+
+	@Nested
+	@DisplayName("an earnings span is one request")
+	class EarningsSpan {
+
+		private HttpServer server;
+
+		private String reply;
+
+		private int status = 200;
+
+		private final List<String> queries = new ArrayList<>();
+
+		private FinanceClient client;
+
+		@BeforeEach
+		void startFakeProvider() throws IOException {
+			this.server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			this.server.createContext("/", exchange -> {
+				this.queries.add(exchange.getRequestURI().getQuery());
+				byte[] body = this.reply.getBytes(StandardCharsets.UTF_8);
+				exchange.getResponseHeaders().add("Content-Type", "application/json");
+				exchange.sendResponseHeaders(this.status, body.length);
+				exchange.getResponseBody().write(body);
+				exchange.close();
+			});
+			this.server.start();
+			this.client = new FinanceClient(TOKEN, Duration.ofSeconds(2),
+					"http://127.0.0.1:" + this.server.getAddress().getPort() + "/api/v1");
+		}
+
+		@AfterEach
+		void stopFakeProvider() {
+			this.server.stop(0);
+		}
+
+		@Test
+		@DisplayName("every entry in the span comes back, each on its own date")
+		void everyEntryComesBack() {
+			// The whole point of the change: BYDDY really does answer three dates in one call,
+			// and the previous single-row read returned the first and discarded the rest.
+			this.reply = """
+					{"earningsCalendar":[
+					  {"symbol":"BYDDY","date":"2026-08-28","epsEstimate":0.6515,"epsActual":null},
+					  {"symbol":"BYDDY","date":"2026-08-29","epsEstimate":0.6515,"epsActual":null},
+					  {"symbol":"BYDDY","date":"2026-10-28","epsEstimate":1.4039,"epsActual":1.5}]}""";
+
+			List<FinanceClient.Earnings> entries = this.client.earnings("BYDDY",
+					LocalDate.of(2026, 8, 19), LocalDate.of(2026, 11, 17));
+
+			assertThat(entries).extracting(FinanceClient.Earnings::date)
+					.containsExactly(LocalDate.of(2026, 8, 28), LocalDate.of(2026, 8, 29),
+							LocalDate.of(2026, 10, 28));
+			// Reported is the presence of an actual, never the date having passed.
+			assertThat(entries).extracting(FinanceClient.Earnings::reported)
+					.containsExactly(false, false, true);
+		}
+
+		@Test
+		@DisplayName("a span costs exactly one request, whatever its length")
+		void spanCostsOneRequest() {
+			// This is the property the horizon's affordability rests on. If it ever became a
+			// request per day, a 90-day sweep would silently go back to ninety times the cost.
+			this.reply = "{\"earningsCalendar\":[]}";
+
+			this.client.earnings("AVGO", LocalDate.of(2026, 8, 19), LocalDate.of(2026, 11, 17));
+
+			assertThat(this.queries).hasSize(1);
+			assertThat(this.queries.get(0))
+					.contains("from=2026-08-19").contains("to=2026-11-17");
+		}
+
+		@Test
+		@DisplayName("a row that cannot say when it is, is skipped rather than misdated")
+		void undatedRowIsSkipped() {
+			// The date is the entry's identity. Attributing an undated row to the range asked for
+			// would invent a reporting date, which is exactly what must never reach the user.
+			this.reply = """
+					{"earningsCalendar":[
+					  {"symbol":"X","epsEstimate":1.0,"epsActual":null},
+					  {"symbol":"X","date":"not-a-date","epsEstimate":1.0,"epsActual":null},
+					  {"symbol":"X","date":"2026-09-02","epsEstimate":2.0,"epsActual":null}]}""";
+
+			assertThat(this.client.earnings("X", LocalDate.of(2026, 9, 1),
+					LocalDate.of(2026, 9, 30)))
+					.extracting(FinanceClient.Earnings::date)
+					.containsExactly(LocalDate.of(2026, 9, 2));
+		}
+
+		@Test
+		@DisplayName("an empty span is absence, not failure")
+		void emptySpanIsAbsence() {
+			this.reply = "{\"earningsCalendar\":[]}";
+
+			assertThat(this.client.earnings("AVGO", LocalDate.of(2026, 8, 19),
+					LocalDate.of(2026, 11, 17))).isEmpty();
+		}
+
+		@Test
+		@DisplayName("the single-day form asks for that day on both sides of the range")
+		void singleDayFormStillWorks() {
+			this.reply = """
+					{"earningsCalendar":[
+					  {"symbol":"ADI","date":"2026-08-19","epsEstimate":3.3681,"epsActual":null}]}""";
+
+			assertThat(this.client.earnings("ADI", LocalDate.of(2026, 8, 19)))
+					.hasValueSatisfying(entry ->
+							assertThat(entry.date()).isEqualTo(LocalDate.of(2026, 8, 19)));
+			assertThat(this.queries.get(0))
+					.contains("from=2026-08-19").contains("to=2026-08-19");
+		}
+
+		@Test
+		@DisplayName("a refused symbol still raises, and still does not leak the token")
+		void refusedSymbolRaises() {
+			// Six followed symbols answer 403 permanently on the free tier. That has to stay an
+			// exception the sweep can count, not an empty span it would mistake for "not reporting".
+			this.status = 403;
+			this.reply = "{\"error\":\"You don't have access to this resource.\"}";
+
+			assertThatExceptionOfType(MarketDataException.class)
+					.isThrownBy(() -> this.client.earnings("6088.HK", LocalDate.of(2026, 8, 19),
+							LocalDate.of(2026, 11, 17)))
+					.satisfies(ex -> {
+						assertThat(ex.getMessage()).contains("403");
+						assertThat(ex.getMessage()).doesNotContain(TOKEN);
+					});
 		}
 	}
 }
