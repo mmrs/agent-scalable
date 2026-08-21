@@ -96,7 +96,7 @@ class MonitoringCoverageServiceTest {
 			new AgentProperties.MarketHoursProperties("Europe/Berlin",
 					LocalTime.of(7, 30), LocalTime.of(23, 0),
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
-							DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),
+							DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)), null,
 			new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")), List.of(new BigDecimal("3")), TestGates.RETRACE),
 			new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, Duration.ofDays(365), false),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));

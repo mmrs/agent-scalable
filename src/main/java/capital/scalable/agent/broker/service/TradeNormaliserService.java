@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,6 +22,8 @@ import java.util.Set;
 import java.util.function.Function;
 
 import tools.jackson.databind.JsonNode;
+
+import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.ObservedTrade;
@@ -46,11 +49,19 @@ import org.springframework.util.StringUtils;
  * <p>Chronological and stable: FIFO is meaningless on unordered input, and two trades on one day must
  * resolve the same way every run.
  */
+@Slf4j
 @Service
 public class TradeNormaliserService {
 
+	// TradeHistoryRepository.TERMINAL_SALE_STATUSES is this list minus "filled"; a spelling
+	// added here must be added there, or sales under it are cached but never enriched.
 	private static final List<String> COMPLETED =
 			List.of("settled", "executed", "filled", "completed", "done");
+
+	/** The admitted terminal spellings, exposed so the enrichment work list can be pinned. */
+	public static List<String> completedStatuses() {
+		return COMPLETED;
+	}
 
 	private static final String[] ISIN = { "isin", "instrument.isin", "security.isin" };
 
@@ -96,6 +107,9 @@ public class TradeNormaliserService {
 	/** How far back stays the broker's on every sync, because settlement can still change it. */
 	private Duration historyRefetchWindow = MIN_REFETCH_WINDOW;
 
+	/** How much time must pass between deep reconciliations of the {@code historyMaxAge} window. */
+	private Duration reconcileEvery = Duration.ZERO;
+
 	/**
 	 * Never defaulted here: production takes the shared UTC bean through {@link #cacheHistoryWith},
 	 * and a clock built in this class would be a second one to keep in step with it.
@@ -112,11 +126,12 @@ public class TradeNormaliserService {
 	 * the whole history exactly as before, which is what the normalising tests want.
 	 */
 	public void cacheHistoryWith(TradeHistoryRepository history, Duration maxAge,
-			Duration refetchWindow, Clock clock) {
+			Duration refetchWindow, Duration reconcileEvery, Clock clock) {
 		this.history = history;
 		this.historyMaxAge = maxAge;
 		this.historyRefetchWindow = refetchWindow.compareTo(MIN_REFETCH_WINDOW) < 0
 				? MIN_REFETCH_WINDOW : refetchWindow;
+		this.reconcileEvery = reconcileEvery;
 		this.clock = clock;
 	}
 
@@ -144,10 +159,12 @@ public class TradeNormaliserService {
 		}
 
 		Instant now = this.clock.instant();
-		if (agedOut(now)) {
-			// Not for new trades — the refetch window covers those. For an old trade corrected or
-			// cancelled after the fact, which that window alone would never notice.
-			this.history.clear();
+		boolean cold = this.history.isEmpty();
+		if (!cold && reconciliationOwed(now)) {
+			// Not for new trades — the refetch window covers those. For a trade inside the deep
+			// window corrected or retracted after it was cached, which that window alone would
+			// never notice. Slice replace, not the old full wipe: older enrichment is permanent.
+			return reconcile(client, now);
 		}
 
 		// A settlement window, not "yesterday": a trade settles after it executes and its status
@@ -167,7 +184,6 @@ public class TradeNormaliserService {
 		// cannot get wrong is worth more than one that is only right while its wiring is.
 		LocalDateTime cutoff =
 				LocalDateTime.ofInstant(now, ZoneOffset.UTC).minus(this.historyRefetchWindow);
-		boolean cold = this.history.isEmpty();
 		List<ObservedTrade> fetched = fetchSince(client, cold ? null : cutoff);
 
 		// Every observed trade is kept, not only what is already behind the cut — a warm tick's
@@ -180,6 +196,8 @@ public class TradeNormaliserService {
 		this.history.cache(fetched, now);
 
 		if (cold) {
+			// A cold rebuild saw the whole history, which covers the deep window and then some.
+			this.history.stampReconciled(now);
 			return sorted(fetched);
 		}
 		// One cut for both sides, so no trade can come from each. The window is the broker's;
@@ -206,15 +224,87 @@ public class TradeNormaliserService {
 		return sorted(this.history.all());
 	}
 
+	/** The cache plus its stored taxes, keyed by the very trade instances the list holds. */
+	public record CachedLedger(List<Trade> trades, Map<Trade, BigDecimal> taxes) {
+	}
+
+	/**
+	 * What {@link #cached} answers, with each sale's stored tax alongside — an identity map,
+	 * because two real sales can agree on every field and only the instance ties a figure to
+	 * its own trade.
+	 */
+	public CachedLedger cachedForLedger(ScClient client) {
+		if (Objects.isNull(this.history) || client.isOffline()) {
+			return new CachedLedger(fetch(client), Map.of());
+		}
+		List<ObservedTrade> observed = this.history.all();
+		Map<String, BigDecimal> byId = this.history.taxByTransaction();
+		Map<Trade, BigDecimal> taxes = new IdentityHashMap<>();
+		for (ObservedTrade one : observed) {
+			BigDecimal tax = byId.get(one.txId());
+			if (Objects.nonNull(tax)) {
+				taxes.put(one.trade(), tax);
+			}
+		}
+		return new CachedLedger(sorted(observed), taxes);
+	}
+
 	/** Whether trade history is being cached at all — false when {@code history-cache} is zero. */
 	public boolean caching() {
 		return Objects.nonNull(this.history);
 	}
 
-	private boolean agedOut(Instant now) {
-		return this.history.oldestWrite()
-				.map(oldest -> Duration.between(oldest, now).compareTo(this.historyMaxAge) > 0)
-				.orElse(false);
+	/**
+	 * Gated on the stamp in the database, not a timer — the earnings sweep's pattern, for the
+	 * earnings sweep's reasons: a timer restarts with the process, and a stamp ahead of now is
+	 * untrustworthy, so reconciling — one bounded pass — is the safe reading of both.
+	 */
+	private boolean reconciliationOwed(Instant now) {
+		// Zero is off outright, the reading history-cache gives it — and the opposite of what
+		// the unguarded compare below would do, which is "always owed", a deep pass per tick.
+		if (this.reconcileEvery.isZero() || this.reconcileEvery.isNegative()) {
+			return false;
+		}
+		return this.history.lastReconciled()
+				.map(last -> {
+					Duration elapsed = Duration.between(last, now);
+					return elapsed.isNegative() || elapsed.compareTo(this.reconcileEvery) >= 0;
+				})
+				.orElse(true);
+	}
+
+	/**
+	 * The deep pass: re-fetch the whole {@code historyMaxAge} window and replace that slice
+	 * of the cache, so corrections land and a retracted trade actually disappears.
+	 *
+	 * <p>Upserting alone keeps a ghost forever. Enrichment survives by id; everything older
+	 * than the window is permanent.
+	 */
+	private List<Trade> reconcile(ScClient client, Instant now) {
+		LocalDateTime deepCutoff =
+				LocalDateTime.ofInstant(now, ZoneOffset.UTC).minus(this.historyMaxAge);
+		// Trimmed here because the fromTime flag is advisory: ignored, the answer is the whole
+		// history, and the replace below must never delete more than it re-inserts.
+		List<ObservedTrade> window = fetchSince(client, deepCutoff).stream()
+				.filter(observed -> !observed.at().isBefore(deepCutoff))
+				.toList();
+		// The floor the warm path's empty-guard provides: a broker that answers nothing for a
+		// window the cache holds is a broken answer, not thirty days of retractions. Keep the
+		// cache, skip the stamp, and the next tick retries.
+		if (window.isEmpty()
+				&& this.history.all().size() > this.history.cachedBefore(deepCutoff).size()) {
+			log.warn("Deep reconciliation refused: the broker returned no trades for a window "
+					+ "the cache holds; keeping the cache and retrying next tick.");
+			return sorted(this.history.all());
+		}
+		this.history.replaceWindow(deepCutoff, window, now);
+		this.history.stampReconciled(now);
+		log.info("Deep reconciliation: replaced the window from {} with {} trade(s).",
+				deepCutoff, window.size());
+
+		List<ObservedTrade> all = new ArrayList<>(this.history.cachedBefore(deepCutoff));
+		all.addAll(window);
+		return sorted(all);
 	}
 
 	/**

@@ -39,7 +39,8 @@ public class RepositoriesConfiguration {
 	InitializingBean enableTradeHistoryCache(TradeNormaliserService normaliser,
 			TradeHistoryRepository history, Clock clock,
 			@Value("${agent.broker.history-cache}") Duration maxAge,
-			@Value("${agent.broker.history-refetch-window}") Duration refetchWindow) {
+			@Value("${agent.broker.history-refetch-window}") Duration refetchWindow,
+			@Value("${agent.broker.reconcile-every}") Duration reconcileEvery) {
 		return () -> {
 			// Zero is off outright, not "expire immediately" — a cache that rebuilt on every read
 			// would cost the full paging it exists to avoid, plus the writes.
@@ -49,7 +50,8 @@ public class RepositoriesConfiguration {
 				return;
 			}
 			log.info("Trade history is cached; the last {} stay live on every sync.", refetchWindow);
-			normaliser.cacheHistoryWith(history, maxAge, refetchWindow, clock);
+			normaliser.cacheHistoryWith(history, maxAge, refetchWindow, reconcileEvery, clock);
 		};
 	}
+
 }

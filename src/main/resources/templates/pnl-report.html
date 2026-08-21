@@ -135,10 +135,15 @@
 		<div class="note">Realized on positions you have sold</div>
 		<div class="v" th:classappend="${report.total.signum() >= 0} ? 'up' : 'down'"
 		     th:text="${report.currencySign()} + ${#numbers.formatDecimal(report.total, 1, 'COMMA', 2, 'POINT')}">—</div>
+		<!-- The headline total is settled cash — already net of withheld tax, as the broker's
+		     detail records state. What is derived is the gross BEFORE withholding, and only as
+		     far as stored coverage reaches: absent tax is unknown, not zero. -->
+		<div class="dateline" th:if="${report.hasKnownTax()}"
+		     th:text="'before withholding ' + ${report.currencySign()} + ${#numbers.formatDecimal(report.grossBeforeWithholding(), 1, 'COMMA', 2, 'POINT')} + ' — tax ' + ${report.currencySign()} + ${#numbers.formatDecimal(report.knownTax(), 1, 'COMMA', 2, 'POINT')} + ' withheld across ' + ${report.enrichedSales()} + ' of ' + ${report.sales.size()} + ' sale(s); the total above is settled cash'">—</div>
 		<!-- Stated on the page, not only in a tool description: the broker bills order fees as
 		     separate cash transactions, so nothing here nets them — and a reader comparing this
 		     against a tax statement needs to know that before the figures disagree. -->
-		<div class="note">Gross of order fees and of tax — fees are billed separately by the broker
+		<div class="note">Gross of order fees — fees are billed separately by the broker
 			and are not netted here.</div>
 	</div>
 
@@ -158,6 +163,9 @@
 			<span class="note"> · net </span>
 			<span style="font-family:var(--mono); font-weight:700;"
 			      th:text="${report.currencySign()} + ${#numbers.formatDecimal(year.gain(), 1, 'COMMA', 2, 'POINT')}">—</span>
+			<span class="note"> · tax withheld </span>
+			<span style="font-family:var(--mono); font-weight:700;"
+			      th:text="${year.taxKnown()} ? (${report.currencySign()} + ${#numbers.formatDecimal(year.taxWithheld(), 1, 'COMMA', 2, 'POINT')}) : 'not yet known'">—</span>
 		</div>
 		<!-- Names, not just a total: the by-instrument table nets a name's losses away inside
 		     its row, so a losing-sales figure several times the net-negative names reads as an
@@ -244,7 +252,8 @@
 					<th class="sort" data-type="text" id="periodHead">Month</th>
 					<th class="sort" data-type="num">Sales</th>
 					<th class="sort" data-type="num">Realized</th>
-					<th class="sort" data-type="num">Cumulative</th></tr></thead>
+					<th class="sort" data-type="num">Cumulative</th>
+					<th class="sort" data-type="num">Tax withheld</th></tr></thead>
 				<tbody id="periodBody">
 				<!-- Rendered by the script from the same filtered array as the chart. The static
 				     rows below are what a reader with no JavaScript gets: every month, unfiltered,
@@ -256,6 +265,9 @@
 					    th:text="${#numbers.formatDecimal(row.gain(), 1, 'COMMA', 2, 'POINT')}">0</td>
 					<td th:classappend="${row.cumulative().signum() >= 0} ? 'up' : 'down'"
 					    th:text="${#numbers.formatDecimal(row.cumulative(), 1, 'COMMA', 2, 'POINT')}">0</td>
+					<!-- Dash, not 0.00, when no sale in the row carries a stored figure: unknown
+					     and asked-and-none are different claims. -->
+					<td th:text="${row.taxKnown()} ? ${#numbers.formatDecimal(row.taxWithheld(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
 				</tr>
 				</tbody>
 			</table>
@@ -276,6 +288,9 @@
 					<th class="sort" data-type="num">Proceeds</th>
 					<th class="sort" data-type="num">Cost</th>
 					<th class="sort" data-type="num">Realized</th>
+					<!-- Withheld per name, refunds negative; zero can mean loss sales, pot
+					     offsets, or an exemption order — the column states cash, not liability. -->
+					<th class="sort" data-type="num">Tax withheld</th>
 				</tr></thead>
 				<tbody>
 				<tr th:each="row : ${report.byInstrument()}">
@@ -288,6 +303,9 @@
 					<td th:text="${#numbers.formatDecimal(row.cost(), 1, 'COMMA', 2, 'POINT')}">0</td>
 					<td th:classappend="${row.gain().signum() >= 0} ? 'up' : 'down'"
 					    th:text="${#numbers.formatDecimal(row.gain(), 1, 'COMMA', 2, 'POINT')}">0</td>
+					<!-- Dash, not 0.00, when no sale in the row carries a stored figure: unknown
+					     and asked-and-none are different claims. -->
+					<td th:text="${row.taxKnown()} ? ${#numbers.formatDecimal(row.taxWithheld(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
 				</tr>
 				</tbody>
 			</table>
@@ -383,7 +401,8 @@ function table(data) {
 		const c = d.cumulative >= 0 ? "up" : "down";
 		return `<tr><td>${d.key}</td><td>${d.sales}</td>`
 				+ `<td class="${g}">${fmt(d.gain)}</td>`
-				+ `<td class="${c}">${fmt(d.cumulative)}</td></tr>`;
+				+ `<td class="${c}">${fmt(d.cumulative)}</td>`
+				+ `<td>${d.taxedSales > 0 ? fmt(d.taxWithheld) : "—"}</td></tr>`;
 	}).join("");
 	// The rows are new elements, so the chosen order has to be reapplied rather than assumed.
 	const table = el("periodBody").closest("table");

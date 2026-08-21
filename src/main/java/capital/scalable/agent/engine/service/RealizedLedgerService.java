@@ -22,9 +22,15 @@ import org.springframework.stereotype.Service;
  * <p>Each sale is matched against the oldest still-open buys for that instrument — the method Scalable
  * and German tax use — so a realized figure always names the purchase it refers to.
  *
- * <p>Gross of order fees and of tax, and it must say so: {@code amount} is exactly quantity times
- * price, with fees arriving as separate cash rows this ledger drops. This class once claimed the
- * opposite, and that claim reached a user as fact before the feed disproved it.
+ * <p>Settled cash, and it must say so: {@code amount} is what moved, already net of the tax
+ * withheld at settlement — the detail records state market_valuation − tax_amount =
+ * total_amount.
+ *
+ * <p>So a pre-withholding gross is derived by ADDING stored tax back, never by subtracting
+ * it again. Gross of order fees, which arrive as separate cash rows this ledger drops.
+ *
+ * <p>This class once claimed the opposite on both counts, and each claim reached a user as
+ * fact before the feed disproved it.
  *
  * <p>Current holdings are irrelevant here: this answers "did the things I sold make money", not "am I
  * up on paper".
@@ -43,7 +49,26 @@ public class RealizedLedgerService {
 			String name,
 			BigDecimal quantity,
 			BigDecimal proceeds,
-			BigDecimal cost) {
+			BigDecimal cost,
+
+			/** Withheld at settlement per the broker's detail record; null until enriched. */
+			BigDecimal tax) {
+
+		public Sale(LocalDate when, String isin, String name, BigDecimal quantity,
+				BigDecimal proceeds, BigDecimal cost) {
+			this(when, isin, name, quantity, proceeds, cost, null);
+		}
+
+		/**
+		 * The gain before withholding — null while the tax is simply not known.
+		 *
+		 * <p>Added, not subtracted: a settled amount is the cash that moved, already net of
+		 * the tax the broker withheld, as the detail records state (market_valuation −
+		 * tax_amount = total_amount). Subtracting again counted the tax twice.
+		 */
+		public BigDecimal grossGain() {
+			return Objects.isNull(this.tax) ? null : gain().add(this.tax);
+		}
 
 		public BigDecimal gain() {
 			return this.proceeds.subtract(this.cost);
@@ -69,6 +94,25 @@ public class RealizedLedgerService {
 		public BigDecimal total() {
 			return this.sales.stream().map(Sale::gain).reduce(BigDecimal.ZERO, BigDecimal::add);
 		}
+
+		/** Sales whose withheld tax is stored — the coverage every net figure must state. */
+		public long enrichedSales() {
+			return this.sales.stream().filter(sale -> Objects.nonNull(sale.tax())).count();
+		}
+
+		/** The tax actually stored, summed. Never an estimate: unknown contributes nothing. */
+		public BigDecimal knownTax() {
+			return this.sales.stream().map(Sale::tax).filter(Objects::nonNull)
+					.reduce(BigDecimal.ZERO, BigDecimal::add);
+		}
+
+		/**
+		 * The total before withholding — the settled total plus every stored tax, gross only
+		 * as far as the stated coverage reaches. The settled total itself is already net.
+		 */
+		public BigDecimal grossBeforeWithholding() {
+			return total().add(knownTax());
+		}
 	}
 
 	/** One still-open purchase, consumed oldest-first. */
@@ -88,6 +132,15 @@ public class RealizedLedgerService {
 	 * @param trades must be in chronological order; FIFO is meaningless otherwise
 	 */
 	public Report compute(List<Trade> trades, String currency) {
+		return compute(trades, currency, Map.of());
+	}
+
+	/**
+	 * @param taxByTrade withheld tax per sell trade, keyed by the trade instances themselves —
+	 *     an identity map from whoever built the list, because two distinct sales can agree on
+	 *     every field. Sales without an entry stay tax-unknown, never tax-zero.
+	 */
+	public Report compute(List<Trade> trades, String currency, Map<Trade, BigDecimal> taxByTrade) {
 		Map<String, Deque<Lot>> open = new HashMap<>();
 		List<Sale> sales = new ArrayList<>();
 		List<Unmatched> unmatched = new ArrayList<>();
@@ -102,7 +155,7 @@ public class RealizedLedgerService {
 						.addLast(new Lot(trade.quantity(), pricePerShare));
 				continue;
 			}
-			consume(open, trade, pricePerShare, sales, unmatched);
+			consume(open, trade, pricePerShare, taxByTrade.get(trade), sales, unmatched);
 		}
 
 		sales.sort(Comparator.comparing(Sale::when));
@@ -110,7 +163,7 @@ public class RealizedLedgerService {
 	}
 
 	private static void consume(Map<String, Deque<Lot>> open, Trade sale, BigDecimal pricePerShare,
-			List<Sale> sales, List<Unmatched> unmatched) {
+			BigDecimal tax, List<Sale> sales, List<Unmatched> unmatched) {
 		Deque<Lot> queue = open.computeIfAbsent(sale.isin(), key -> new ArrayDeque<>());
 		BigDecimal remaining = sale.quantity();
 		BigDecimal cost = BigDecimal.ZERO;
@@ -132,8 +185,12 @@ public class RealizedLedgerService {
 		}
 
 		if (matched.compareTo(BigDecimal.ZERO) > 0) {
+			// Tax attaches only when the sale matched in full: the broker stated it for the
+			// whole sale, and prorating it onto a partial match would manufacture a figure
+			// nobody stated. A partial sale stays tax-unknown and is counted as such.
+			boolean whole = remaining.compareTo(BigDecimal.ZERO) == 0;
 			sales.add(new Sale(sale.when(), sale.isin(), sale.name(), matched,
-					pricePerShare.multiply(matched), cost));
+					pricePerShare.multiply(matched), cost, whole ? tax : null));
 		}
 		if (remaining.compareTo(BigDecimal.ZERO) > 0) {
 			unmatched.add(new Unmatched(sale.when(), sale.isin(), sale.name(), remaining));

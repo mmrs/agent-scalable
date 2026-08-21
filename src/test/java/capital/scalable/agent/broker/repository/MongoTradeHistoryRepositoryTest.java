@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.MongoTestSupport;
 import capital.scalable.agent.broker.model.ObservedTrade;
+import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.engine.model.Trade;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,7 +46,8 @@ class MongoTradeHistoryRepositoryTest {
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
 		history = new MongoTradeHistoryRepository(
-				mongo.repository(TradeHistoryDocumentRepository.class));
+				mongo.repository(TradeHistoryDocumentRepository.class),
+				mongo.repository(ReconciliationStampDocumentRepository.class));
 	}
 
 	@AfterAll
@@ -182,4 +184,157 @@ class MongoTradeHistoryRepositoryTest {
 
 		assertThat(history.oldestWrite()).contains(WRITTEN);
 	}
+	/** A sale for the enrichment scenarios; the base helper deals in buys. */
+	private static ObservedTrade sale(String txId, String day) {
+		return new ObservedTrade(
+				new Trade(LocalDate.parse(day), "US0000000001", "Some Corp", Trade.Kind.SELL,
+						BigDecimal.ONE, new BigDecimal("100")),
+				LocalDateTime.parse(day + "T10:00:00"), txId, "SETTLED", false);
+	}
+
+	private static TradeHistoryRepository.TaxBreakdown breakdown() {
+		return new TradeHistoryRepository.TaxBreakdown(new BigDecimal("19.51"),
+				new BigDecimal("18.50"), new BigDecimal("1.01"), null, null, WRITTEN);
+	}
+
+	@Test
+	@DisplayName("enrichment round-trips, and a warm re-observation cannot erase it")
+	void enrichmentSurvivesReObservation() {
+		history.cache(List.of(sale("tx-s1", DAY)), WRITTEN);
+		history.enrich("tx-s1", breakdown());
+		assertThat(history.unenrichedSettledSales(10)).as("enriched leaves the work list").isEmpty();
+
+		// The warm tick re-writes the live window from the feed, which carries no tax.
+		history.cache(List.of(sale("tx-s1", DAY)), WRITTEN.plusSeconds(600));
+
+		assertThat(history.unenrichedSettledSales(10))
+				.as("re-observation must not un-enrich the sale")
+				.isEmpty();
+	}
+
+	@Test
+	@DisplayName("the work list is settled sales only, oldest first, capped at the limit")
+	void workListIsSettledSalesOldestFirst() {
+		history.cache(List.of(
+				observed("tx-buy", DAY, "09:00:00", "US1", "-50"),      // a buy carries no tax
+				sale("tx-new", "2026-08-12"),
+				sale("tx-old", "2026-08-10"),
+				sale("tx-mid", DAY)), WRITTEN);
+		// A filled sale is not settled yet: its figures can still be restated.
+		history.cache(List.of(new ObservedTrade(
+				new Trade(LocalDate.parse(DAY), "US2", "US2", Trade.Kind.SELL, BigDecimal.ONE,
+						new BigDecimal("70")),
+				LocalDateTime.parse(DAY + "T11:00:00"), "tx-filled", "FILLED", false)), WRITTEN);
+
+		assertThat(history.unenrichedSettledSales(2))
+				.as("settled sales only, oldest first, no more than asked for")
+				.containsExactly("tx-old", "tx-mid");
+
+		// Any terminal spelling the normaliser admits must enter the work list — EXECUTED once
+		// slipped through a SETTLED-only filter and stayed gross-only forever.
+		history.cache(List.of(new ObservedTrade(
+				new Trade(LocalDate.parse("2026-08-09"), "US3", "US3", Trade.Kind.SELL,
+						BigDecimal.ONE, new BigDecimal("80")),
+				LocalDateTime.parse("2026-08-09T10:00:00"), "tx-exec", "EXECUTED", false)), WRITTEN);
+		assertThat(history.unenrichedSettledSales(1)).containsExactly("tx-exec");
+	}
+
+	@Test
+	@DisplayName("a quantity-only restatement also invalidates stored enrichment")
+	void quantityRestatementInvalidatesEnrichment() {
+		history.cache(List.of(sale("tx-qty", DAY)), WRITTEN);
+		history.enrich("tx-qty", breakdown());
+
+		// Same amount, different quantity: the stored tax describes a different trade.
+		history.cache(List.of(new ObservedTrade(
+				new Trade(LocalDate.parse(DAY), "US0000000001", "Some Corp", Trade.Kind.SELL,
+						new BigDecimal("2"), new BigDecimal("100")),
+				LocalDateTime.parse(DAY + "T10:00:00"), "tx-qty", "SETTLED", false)),
+				WRITTEN.plusSeconds(60));
+
+		assertThat(history.unenrichedSettledSales(10)).containsExactly("tx-qty");
+	}
+
+	@Test
+	@DisplayName("a window replace keeps enrichment for re-observed trades, and never touches older ones")
+	void replaceWindowKeepsEnrichmentAndOlderSlice() {
+		history.cache(List.of(sale("tx-ancient", "2026-06-01"), sale("tx-live", DAY)), WRITTEN);
+		history.enrich("tx-ancient", breakdown());
+		history.enrich("tx-live", breakdown());
+
+		// The deep pass re-lists tx-live and no longer lists anything else in the window.
+		history.replaceWindow(LocalDateTime.parse("2026-08-01T00:00:00"),
+				List.of(sale("tx-live", DAY)), WRITTEN.plusSeconds(60));
+
+		assertThat(history.unenrichedSettledSales(10))
+				.as("neither the replaced trade nor the untouched older one lost its enrichment")
+				.isEmpty();
+		assertThat(history.all()).extracting(ObservedTrade::txId)
+				.containsExactly("tx-ancient", "tx-live");
+	}
+
+	@Test
+	@DisplayName("the reconciliation stamp round-trips and is absent on a fresh database")
+	void reconciliationStampRoundTrips() {
+		assertThat(history.lastReconciled()).as("a fresh database has never reconciled").isEmpty();
+
+		history.stampReconciled(WRITTEN);
+
+		assertThat(history.lastReconciled()).contains(WRITTEN);
+	}
+
+	@Test
+	@DisplayName("a restated amount invalidates stored enrichment, re-queueing the sale")
+	void restatedAmountInvalidatesEnrichment() {
+		history.cache(List.of(sale("tx-rst", DAY)), WRITTEN);
+		history.enrich("tx-rst", breakdown());
+		assertThat(history.unenrichedSettledSales(10)).isEmpty();
+
+		// The broker restates the proceeds: same trade id, different amount.
+		history.cache(List.of(new ObservedTrade(
+				new Trade(LocalDate.parse(DAY), "US0000000001", "Some Corp", Trade.Kind.SELL,
+						BigDecimal.ONE, new BigDecimal("95")),
+				LocalDateTime.parse(DAY + "T10:00:00"), "tx-rst", "SETTLED", false)), WRITTEN.plusSeconds(60));
+
+		assertThat(history.unenrichedSettledSales(10))
+				.as("the old tax no longer describes this trade; a fresh fetch is owed")
+				.containsExactly("tx-rst");
+	}
+
+	@Test
+	@DisplayName("the work list matches every terminal spelling the normaliser admits")
+	void workListCoversEveryAdmittedSpelling() {
+		// The two lists are separate constants; this is what fails the build when they drift.
+		assertThat(TradeHistoryRepository.TERMINAL_SALE_STATUSES)
+				.as("a spelling the cache admits but the work list misses is enriched never")
+				.containsExactlyInAnyOrderElementsOf(TradeNormaliserService.completedStatuses().stream()
+						.filter(status -> !"filled".equals(status)).toList());
+	}
+
+	@Test
+	@DisplayName("a mixed-case status still enters the work list")
+	void mixedCaseStatusIsFound() {
+		history.cache(List.of(new ObservedTrade(
+				new Trade(LocalDate.parse(DAY), "US0000000001", "Some Corp", Trade.Kind.SELL,
+						BigDecimal.ONE, new BigDecimal("100")),
+				LocalDateTime.parse(DAY + "T10:00:00"), "tx-mixed", "Settled", false)), WRITTEN);
+
+		assertThat(history.unenrichedSettledSales(10)).containsExactly("tx-mixed");
+	}
+
+	@Test
+	@DisplayName("a window replace that would retract most of the cache is refused")
+	void massRetractionIsRefused() {
+		history.cache(List.of(sale("tx-a", DAY), sale("tx-b", DAY), sale("tx-c", DAY),
+				sale("tx-d", DAY)), WRITTEN);
+
+		// A truncated fetch: one trade back where four are cached.
+		history.replaceWindow(LocalDateTime.parse("2026-08-01T00:00:00"),
+				List.of(sale("tx-a", DAY)), WRITTEN.plusSeconds(60));
+
+		assertThat(history.all()).extracting(ObservedTrade::txId)
+				.as("a lost page must not read as three retractions")
+				.containsExactlyInAnyOrder("tx-a", "tx-b", "tx-c", "tx-d");
+	}
+
 }

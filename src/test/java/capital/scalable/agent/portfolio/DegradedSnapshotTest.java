@@ -74,7 +74,7 @@ class DegradedSnapshotTest {
 						LocalTime.of(7, 30), LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY,
 								DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY,
-								DayOfWeek.FRIDAY)),
+								DayOfWeek.FRIDAY)), null,
 				new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")),
 						List.of(new BigDecimal("3")), TestGates.RETRACE),
 				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, Duration.ofDays(365), false),

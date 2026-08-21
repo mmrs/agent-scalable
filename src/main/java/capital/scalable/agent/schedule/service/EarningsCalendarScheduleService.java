@@ -2,6 +2,7 @@ package capital.scalable.agent.schedule.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -13,6 +14,7 @@ import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import capital.scalable.agent.market.service.EarningsCalendarSweepService;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -82,7 +84,10 @@ public class EarningsCalendarScheduleService {
 	// Ticks often and decides here, the way the digest ticks against its list of slots. A timer
 	// set to the interval itself restarts with the process: a deploy re-swept a calendar already
 	// held, and guarding that timer instead let a restart push the next sweep nearly a day out.
-	@Scheduled(fixedRateString = "${agent.earnings.calendar.tick}")
+	@Scheduled(cron = "${agent.earnings.calendar.cron}")
+	// The global agent.schedule.lock-at-most-for is the one lock policy; a per-ticker
+	// override is possible via the annotation, and deliberately not pre-wired.
+	@SchedulerLock(name = "earnings-calendar-sweep")
 	public void sweep() {
 		try {
 			// The rate clock restarts with the process, so every deploy would otherwise re-sweep

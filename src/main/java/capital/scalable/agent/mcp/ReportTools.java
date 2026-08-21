@@ -266,23 +266,32 @@ public class ReportTools {
 	 * @param yearGrossLosses the losing sales alone, negative
 	 */
 	public record BuiltPnl(String path, int sales, int unmatched, String total,
-			String yearGrossGains, String yearGrossLosses, String currency) {
+			String yearGrossGains, String yearGrossLosses, String currency,
+
+			/**
+			 * The total before withholding (settled total plus stored tax), null until any
+			 * sale is enriched. The headline total is settled cash, already net of tax.
+			 */
+			String grossBeforeWithholding, String knownTax, long enrichedSales) {
 	}
 
 	@McpTool(name = "build_pnl_report",
 			description = "Writes the realized profit-and-loss report: every sale matched FIFO "
-					+ "against the oldest open purchases. Figures are gross of order fees and of "
-					+ "tax — the broker bills fees as separate cash transactions, not inside trade "
-					+ "amounts. Sales with no matching purchase are reported separately and "
-					+ "excluded from the total, never given an invented cost basis.")
+					+ "against the oldest open purchases. Amounts are settled cash — net of the "
+					+ "tax the broker withheld at settlement; the stored per-sale tax makes the "
+					+ "before-withholding gross derivable. Order fees are billed as separate cash "
+					+ "transactions, never inside trade amounts. Sales with no matching purchase "
+					+ "are reported separately and excluded from the total, never given an "
+					+ "invented cost basis.")
 	public BuiltPnl buildPnlReport() {
 		// Reads only: a scheduled sync, not this report, is what talks to the broker for trade
 		// history now — see TradeNormaliserService#cached. The snapshot is still live; positions
 		// and prices are not what the sync keeps warm.
 		long before = this.client.invocationCount();
 		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
+		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger(this.client);
 		RealizedLedgerService.Report report = this.ledger.compute(
-				this.trades.cached(this.client), snapshot.currency());
+				cached.trades(), snapshot.currency(), cached.taxes());
 		long spent = this.client.invocationCount() - before;
 
 		LocalDate today = LocalDate.now(this.clock);
@@ -307,7 +316,15 @@ public class ReportTools {
 				report.total().setScale(2, RoundingMode.HALF_UP).toPlainString(),
 				gains.setScale(2, RoundingMode.HALF_UP).toPlainString(),
 				losses.setScale(2, RoundingMode.HALF_UP).toPlainString(),
-				report.currency());
+				report.currency(),
+				report.enrichedSales() > 0
+						? report.grossBeforeWithholding().setScale(2, RoundingMode.HALF_UP)
+								.toPlainString()
+						: null,
+				report.enrichedSales() > 0
+						? report.knownTax().setScale(2, RoundingMode.HALF_UP).toPlainString()
+						: null,
+				report.enrichedSales());
 	}
 
 	public record BuiltMarket(String path, int sections) {

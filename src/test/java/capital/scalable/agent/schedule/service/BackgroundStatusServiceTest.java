@@ -84,7 +84,7 @@ class BackgroundStatusServiceTest {
 	private static TradeNormaliserService cachingTrades() {
 		TradeNormaliserService trades = new TradeNormaliserService();
 		trades.cacheHistoryWith(mock(TradeHistoryRepository.class),
-				Duration.ofDays(60), Duration.ofHours(12), Clock.systemUTC());
+				Duration.ofDays(60), Duration.ofHours(12), Duration.ofDays(1), Clock.systemUTC());
 		return trades;
 	}
 

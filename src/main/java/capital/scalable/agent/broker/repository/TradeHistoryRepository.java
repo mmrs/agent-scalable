@@ -1,8 +1,10 @@
 package capital.scalable.agent.broker.repository;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import capital.scalable.agent.broker.model.ObservedTrade;
@@ -18,6 +20,15 @@ import capital.scalable.agent.broker.model.ObservedTrade;
  * boundary only added a second way to say the same thing.
  */
 public interface TradeHistoryRepository {
+
+	/**
+	 * The terminal spellings a sale settles under — the normaliser's {@code COMPLETED} list
+	 * minus {@code filled}, an execution whose figures settlement can still restate.
+	 *
+	 * <p>Kept in step with that list: a work-list narrower than what enters the cache
+	 * leaves sales counted in gross P&amp;L yet never enriched.
+	 */
+	List<String> TERMINAL_SALE_STATUSES = List.of("settled", "executed", "completed", "done");
 
 	/** True when nothing is cached, which is the one case that must page the whole history. */
 	boolean isEmpty();
@@ -43,6 +54,45 @@ public interface TradeHistoryRepository {
 	/** When the oldest row here was written — the age the cache is judged stale by. */
 	Optional<Instant> oldestWrite();
 
-	/** Drops everything, for a rebuild after the cache has aged out. */
-	void clear();
+	/**
+	 * Replaces the slice from {@code from} on with exactly these trades.
+	 *
+	 * <p>Replace, not merge: a trade cached last week that no longer appears in the broker's
+	 * window has been retracted, and an upsert would keep it forever.
+	 *
+	 * <p>Enrichment is carried over by transaction id before the slice is dropped, so a
+	 * reconciliation never un-enriches. Everything before {@code from} is untouched.
+	 */
+	void replaceWindow(LocalDateTime from, List<ObservedTrade> trades, Instant at);
+
+	/** When the deep window was last reconciled — absent on a database that never has been. */
+	Optional<Instant> lastReconciled();
+
+	/** Records a completed reconciliation, so the next owed one is a cadence away. */
+	void stampReconciled(Instant at);
+
+	/**
+	 * Settled sales not yet enriched, oldest first, at most {@code limit} — the backfill's work
+	 * list. A sale is what the ledger needs tax for; buys carry none.
+	 */
+	List<String> unenrichedSettledSales(int limit);
+
+	/**
+	 * Attaches the detail record's figures to one cached trade. A field the broker reported
+	 * empty stays null — absent is a different claim than zero, and the report treats them
+	 * differently. Unknown ids are ignored: the trade may have been reconciled away since.
+	 */
+	void enrich(String id, TaxBreakdown breakdown);
+
+	/**
+	 * Withheld tax per enriched sale, by transaction id. An enriched sale whose record showed
+	 * no tax maps to zero here — asked-and-none is a known figure, unlike never-asked, which
+	 * is simply absent from the map.
+	 */
+	Map<String, BigDecimal> taxByTransaction();
+
+	/** What one detail record itemised, with when it was asked. */
+	record TaxBreakdown(BigDecimal taxTotal, BigDecimal capitalGainsTax,
+			BigDecimal solidarityTax, BigDecimal churchTax, BigDecimal feeTotal, Instant at) {
+	}
 }

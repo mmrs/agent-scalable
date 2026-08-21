@@ -68,7 +68,11 @@ transaction history. This figure:
 
 - Is not your taxable gain under German law (Abgeltungsteuer applies different
   rules: Vorabpauschale, Teilfreistellung for funds, the loss segregation pots)
-- Does not account for withholding taxes already deducted at source
+- Realized figures are settled cash — already net of tax withheld at source. Each sale's
+  withholding is stored from the broker's detail record, so the report also states the
+  before-withholding gross and per-name/period tax, with the coverage it rests on.
+- Dividend and interest withholding is NOT tracked yet: only sales carry stored tax, so
+  the report's tax total is lower than the broker app's account-wide figure
 - May differ from the annual tax statement (`Jahreskontoauszug`) your broker provides
 
 Use the pnl report to understand your trading activity; use your broker's official

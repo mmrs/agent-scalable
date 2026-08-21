@@ -8,6 +8,7 @@ import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
@@ -53,8 +54,12 @@ public class MonitorScheduleService {
 		this.journal = journal;
 	}
 
-	// Interval from configuration; nothing about timing lives outside the application.
-	@Scheduled(fixedRateString = "${agent.monitor.interval}")
+	// Cron from configuration, clock-aligned so the next run reads off a wall clock; the zone
+	// is the scheduler's own — see ScheduleConfiguration#schedulerZone.
+	@Scheduled(cron = "${agent.monitor.cron}")
+	// The global agent.schedule.lock-at-most-for is the one lock policy; a per-ticker
+	// override is possible via the annotation, and deliberately not pre-wired.
+	@SchedulerLock(name = "monitor-cycle")
 	public void runScheduledCycle() {
 		try {
 			MonitorCycleService.Outcome outcome = runOnce(false);

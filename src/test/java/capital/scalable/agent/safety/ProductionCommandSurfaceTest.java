@@ -38,6 +38,7 @@ class ProductionCommandSurfaceTest extends BaseIT {
 		assertThat(this.guard.permitted()).containsExactlyInAnyOrder(
 				"capabilities", "whoami", "broker overview", "broker holdings",
 				"broker watchlist", "broker quote", "broker transactions",
+				"broker transaction details",
 				"broker cash-breakdown", "broker chart");
 	}
 

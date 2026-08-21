@@ -47,5 +47,31 @@ public record CachedTradeEntity(
 		Decimal128 amount,
 
 		/** When this row was written, so a stale cache can be rebuilt rather than trusted forever. */
-		Instant cachedAt) {
+		Instant cachedAt,
+
+		/**
+		 * Itemised at settlement from the broker's detail record; every field nullable, and null
+		 * means unenriched — never zero, so a missing figure cannot pose as "no tax".
+		 */
+		Decimal128 taxTotal,
+
+		Decimal128 capitalGainsTax,
+
+		Decimal128 solidarityTax,
+
+		Decimal128 churchTax,
+
+		Decimal128 feeTotal,
+
+		/** When the detail record was fetched; null marks the trade as still awaiting enrichment. */
+		Instant enrichedAt) {
+
+	/** The same trade with the detail record's figures attached. */
+	public CachedTradeEntity enriched(Decimal128 taxTotal, Decimal128 capitalGainsTax,
+			Decimal128 solidarityTax, Decimal128 churchTax, Decimal128 feeTotal,
+			Instant enrichedAt) {
+		return new CachedTradeEntity(this.id, this.executedAt, this.isin, this.name, this.kind,
+				this.status, this.cancelled, this.quantity, this.amount, this.cachedAt,
+				taxTotal, capitalGainsTax, solidarityTax, churchTax, feeTotal, enrichedAt);
+	}
 }

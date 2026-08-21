@@ -38,7 +38,7 @@ Deleting that import was the cutover flip, and the generator, the TOML and the t
 that policed the chain retired with the Python system.
 
 ```
-application.yaml   the agent section: 24 bound keys
+application.yaml   the agent section: 26 bound keys
                    + every secret declared as ${VARIABLE}, no values
 M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
                    and changed after that only through set_instrument_override

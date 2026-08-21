@@ -89,6 +89,18 @@ agent:
     # set_instrument_override.
     refresh: "30s"
 
+  # ── Scheduler-wide settings ─────────────────────────────────────────────────
+  schedule:
+    # The zone every cron expression in this file is read in, applied once to the
+    # scheduler's clock rather than per annotation — a fifth ticker cannot forget it.
+    # Must equal agent.market-hours.zone: the agent has one civil zone, and startup
+    # refuses a mismatch naming both keys.
+    zone: "Europe/Berlin"
+    # ShedLock ceiling: how long a tick's lock can outlive a crashed holder before
+    # the schedule frees itself. Above the slowest cycle, below two sync boundaries.
+    # Per-ticker overrides are the optional keys named on each @SchedulerLock.
+    lock-at-most-for: "15m"
+
   broker:
     # The CLI the agent shells out to. Read commands only — ScClient rejects
     # trade and login before a process exists.
@@ -104,11 +116,16 @@ agent:
     # Completed trade history is cached, so a warm sync tick asks only for the refetch
     # window instead of re-paging four years of it. Zero switches caching off entirely.
     #
-    # Bounds one thing only, now that every sync persists what it fetches: an OLD trade
-    # cancelled or corrected after it was already cached, which nothing else would notice —
-    # recent history is upserted on every sync regardless, live and permanently, and no
-    # longer depends on this to ever be saved at all. See history-refetch-window.
-    history-cache: "60d"
+    # The DEEP WINDOW: how far back a reconciliation re-asks the broker. Everything older
+    # is permanent — enrichment included — and only an operator emptying the collection
+    # forces a full cold re-page. Bounds one thing: a trade inside the window cancelled or
+    # corrected after it was cached, which the refetch window alone would never notice.
+    history-cache: "30d"
+    # How much time must pass between deep reconciliations of that window. A stamp in the
+    # database, not a timer — a deploy neither re-runs a pass already done nor pushes the
+    # next one out. Zero switches the deep pass off entirely, the reading history-cache's
+    # zero gets.
+    reconcile-every: "24h"
     # How far back stays the broker's on every sync. A trade settles after it executes and
     # its status decides whether the ledger counts it, so it can still change after this
     # window closes — a sliding cut from "now", not a calendar boundary, so what is asked
@@ -127,6 +144,13 @@ agent:
     # answer to "how soon does a report reflect a trade I just made" — tighten it for that,
     # not by touching the report path.
     history-sync-interval: "10m"
+    # The sync's firing times, clock-aligned in the schedule zone: :00, :10, :20 …
+    # Change together with history-sync-interval above, which status wording still reads.
+    history-sync-cron: "0 */10 * * * *"
+    # How many detail reads a sync tick may spend attaching tax/fee breakdowns to
+    # settled sales. The backfill of existing history takes as many ticks as this
+    # allows; a rate-limited broker ends the batch and the tick's cool-off owns it.
+    enrichment-batch: 5
     # Set to a directory of recorded envelopes and no `sc` process is ever
     # created. Empty means live.
     fixtures: ""
@@ -199,6 +223,9 @@ agent:
     # expressible as a single schedule expression; anything coarser than a
     # minute would step over them.
     tick: "1m"
+    # The tick's firing times: every minute on the :00 second, in the schedule zone.
+    # Change together with `tick` above, which validation still reads.
+    cron: "0 * * * * *"
     # Only card a last-day move whose magnitude reaches this. 0 cards every
     # reporter. A move that is simply unknown is carded either way — "we do not
     # know how it moved" is not the same claim as "it barely moved".
@@ -278,6 +305,9 @@ agent:
       # and nothing else unless the interval above has elapsed. Anything coarser
       # than the interval would round the sweep's timing up to this.
       tick: "1h"
+      # The tick's firing times: the top of every hour, in the schedule zone. Change
+      # together with `tick` above, which the sweep validation still reads.
+      cron: "0 0 * * * *"
       # Past this, answers are marked stale rather than presented as current.
       #
       # Must exceed `sweep`, or every answer reads stale in the hours before the
@@ -359,6 +389,9 @@ agent:
     # before it speaks is [verdict] for holdings and [monitor.watch] for watchlist
     # names. This setting is only how OFTEN the agent looks.
     interval: "1m"
+    # The cycle's firing times: every minute on the :00 second, in the schedule zone.
+    # Change together with `interval` above, which market-hours math still reads.
+    cron: "0 * * * * *"
     # Once the broker refuses for rate limiting, stop cycling for this long. Nothing
     # spanned cycles before: RetryPolicy backs off inside a call, so a refused agent
     # still started a fresh cycle every minute and retried each of its four reads.

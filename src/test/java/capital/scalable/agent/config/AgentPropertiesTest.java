@@ -43,6 +43,8 @@ class AgentPropertiesTest {
 			"agent.market-hours.open=07:30",
 			"agent.market-hours.close=23:00",
 			"agent.market-hours.days=MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY",
+			"agent.schedule.zone=Europe/Berlin",
+			"agent.schedule.lock-at-most-for=15m",
 			"agent.reports.output-dir=output",
 			"agent.reports.portfolio-filename=yyyyMMdd',- Brief.html'",
 			"agent.reports.pnl-filename=yyyyMMdd',- PnL.html'",
@@ -95,6 +97,19 @@ class AgentPropertiesTest {
 					.as("removing %s should have failed startup", property)
 					.hasFailed());
 		}
+	}
+
+	@Test
+	@DisplayName("a schedule zone disagreeing with the civil zone fails startup, naming both keys")
+	void scheduleZoneMustMatchTheCivilZone() {
+		this.runner.withPropertyValues(without("agent.schedule.zone"))
+				.withPropertyValues("agent.schedule.zone=UTC")
+				.run(context -> {
+					assertThat(context).hasFailed();
+					assertThat(context.getStartupFailure())
+							.hasStackTraceContaining("agent.schedule.zone")
+							.hasStackTraceContaining("agent.market-hours.zone");
+				});
 	}
 
 	@Test

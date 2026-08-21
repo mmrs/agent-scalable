@@ -40,6 +40,7 @@ public class PortfolioConfiguration {
 	private static final List<String> ALLOWED = List.of(
 			"capabilities", "whoami", "broker overview", "broker holdings",
 			"broker watchlist", "broker quote", "broker transactions",
+			"broker transaction details",
 			"broker cash-breakdown", "broker chart");
 
 	@Bean

@@ -47,6 +47,7 @@ import capital.scalable.agent.schedule.repository.CycleStateRepository;
 import capital.scalable.agent.schedule.repository.ExtremeStateRepository;
 import capital.scalable.agent.schedule.service.AlertJournalService;
 import capital.scalable.agent.schedule.service.BackgroundStatusService;
+import capital.scalable.agent.schedule.service.EarningsCalendarScheduleService;
 import capital.scalable.agent.schedule.service.EarningsDigestService;
 import capital.scalable.agent.schedule.service.EarningsScheduleService;
 import capital.scalable.agent.schedule.service.MarketHoursService;
@@ -59,12 +60,21 @@ import capital.scalable.agent.usage.repository.MongoUsageEventRepository;
 import capital.scalable.agent.usage.repository.UsageEventDocumentRepository;
 import capital.scalable.agent.usage.service.UsageRecorderService;
 
+import lombok.extern.slf4j.Slf4j;
+
+import net.javacrumbs.shedlock.core.LockProvider;
+import net.javacrumbs.shedlock.provider.mongo.MongoLockProvider;
+import net.javacrumbs.shedlock.spring.annotation.EnableSchedulerLock;
+
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.task.ThreadPoolTaskSchedulerCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
@@ -73,13 +83,85 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * <p>Every store here requires the database. A missing collection ends the launch naming the
  * bean rather than starting an agent that monitors a real account and remembers nothing.
  */
+@Slf4j
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
+@EnableSchedulerLock(defaultLockAtMostFor = "${agent.schedule.lock-at-most-for}")
 public class ScheduleConfiguration {
+
+	/**
+	 * The lock every tick takes before running, shared through the database.
+	 *
+	 * <p>One instance is the deployment today; the lock is what makes that an invariant
+	 * rather than an assumption.
+	 *
+	 * <p>The {@code shedLock} collection is created by the provider — deliberately outside
+	 * the missing-collection launch guard, which covers the agent's own stores.
+	 */
+	@Bean
+	LockProvider lockProvider(MongoTemplate mongo) {
+		return new MongoLockProvider(mongo.getDb());
+	}
 
 	@Bean
 	Platform platform() {
 		return Platform.current();
+	}
+
+	/**
+	 * The first run at boot, which the cron conversion silently dropped: a fixed-rate
+	 * schedule fired immediately at startup, cron waits for its boundary — up to an hour
+	 * for the calendar sweep, the deploy window in which a cold store answers wrongly.
+	 *
+	 * <p>Each tick is invoked once through its bean, so the lock and every owed-check apply as
+	 * on a boundary: a warm calendar is not re-swept, a warm cache costs one refetch window.
+	 */
+	@Bean
+	ApplicationRunner bootTicks(ObjectProvider<EarningsCalendarScheduleService> calendar,
+			ObjectProvider<TradeHistorySyncScheduleService> sync,
+			ObjectProvider<EarningsScheduleService> earnings,
+			ObjectProvider<MonitorScheduleService> monitor) {
+		return args -> {
+			// Calendar before the digest tick, sync before the monitor: each later tick reads
+			// what an earlier one warms.
+			bootTick("earnings calendar sweep", calendar, EarningsCalendarScheduleService::sweep);
+			bootTick("trade history sync", sync, TradeHistorySyncScheduleService::sync);
+			bootTick("earnings tick", earnings, EarningsScheduleService::tick);
+			bootTick("monitor cycle", monitor, MonitorScheduleService::runScheduledCycle);
+		};
+	}
+
+	/**
+	 * Runs one boot tick, swallowing everything.
+	 *
+	 * <p>The ticks catch their own failures, but the lock advice around them does not: an
+	 * ApplicationRunner that throws aborts the launch, and at boot the network is routinely
+	 * down for the first half-minute — a lock that cannot be taken would cost the deploy.
+	 */
+	private static <T> void bootTick(String what, ObjectProvider<T> provider,
+			java.util.function.Consumer<T> tick) {
+		try {
+			provider.ifAvailable(tick);
+		}
+		catch (RuntimeException ex) {
+			log.warn("Boot {} skipped: {}: {}", what, ex.getClass().getSimpleName(),
+					ex.getMessage());
+		}
+	}
+
+	/**
+	 * The one zone every cron expression is read in.
+	 *
+	 * <p>A {@code CronTrigger} built without an explicit zone evaluates in the scheduler
+	 * clock's, so setting that clock here makes every bare {@code cron} annotation
+	 * schedule-zone time — no per-annotation zone to forget.
+	 *
+	 * <p>Derived from the UTC clock bean, the same way the monitor's journal clock is.
+	 */
+	@Bean
+	ThreadPoolTaskSchedulerCustomizer schedulerZone(Clock clock, AgentProperties properties) {
+		return scheduler -> scheduler.setClock(
+				clock.withZone(ZoneId.of(properties.schedule().zone())));
 	}
 
 	@Bean

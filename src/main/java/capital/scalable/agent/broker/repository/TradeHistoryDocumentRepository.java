@@ -5,6 +5,7 @@ import java.util.List;
 
 import capital.scalable.agent.broker.entity.CachedTradeEntity;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.mongodb.repository.MongoRepository;
 
 /**
@@ -22,4 +23,14 @@ public interface TradeHistoryDocumentRepository
 
 	/** The same order, with no cutoff — everything a sync job has gathered so far. */
 	List<CachedTradeEntity> findAllByOrderByExecutedAtAscIdAsc();
+
+	/** The reconciliation window as currently cached, for carrying enrichment across a replace. */
+	List<CachedTradeEntity> findByExecutedAtGreaterThanEqual(LocalDateTime from);
+
+	/** Every enriched sale, for the tax join the P&L report makes. */
+	List<CachedTradeEntity> findByKindAndEnrichedAtIsNotNull(String kind);
+
+	/** The backfill's work list: terminal sales the detail fetch has not visited yet. */
+	List<CachedTradeEntity> findByKindAndStatusInAndEnrichedAtIsNullOrderByExecutedAtAscIdAsc(
+			String kind, List<String> statuses, Limit limit);
 }

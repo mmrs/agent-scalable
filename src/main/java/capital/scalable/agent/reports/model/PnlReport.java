@@ -93,6 +93,31 @@ public record PnlReport(
 		return !this.sales.isEmpty();
 	}
 
+	/** Sales whose withheld tax is stored — the coverage the net figure below must state. */
+	public long enrichedSales() {
+		return this.sales.stream()
+				.filter(sale -> Objects.nonNull(sale.tax())).count();
+	}
+
+	public boolean hasKnownTax() {
+		return enrichedSales() > 0;
+	}
+
+	/** Stored withholding only, summed — never an estimate. */
+	public BigDecimal knownTax() {
+		return this.sales.stream().map(RealizedLedgerService.Sale::tax)
+				.filter(Objects::nonNull)
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
+	}
+
+	/**
+	 * The total before withholding — settled total plus stored tax. The settled total is
+	 * already net: a settled amount is the cash that moved after the broker's deduction.
+	 */
+	public BigDecimal grossBeforeWithholding() {
+		return this.total.add(knownTax());
+	}
+
 	/**
 	 * The currency as a sign where one is known, and as its code where it is not.
 	 *
@@ -118,22 +143,36 @@ public record PnlReport(
 	 * checked: €40 realized says nothing about whether it came from €1,040 against €1,000 or
 	 * €140 against €100, and those are different facts about a position.
 	 */
+	/**
+	 * @param taxWithheld stored withholding summed over this name's sales; refunds negative
+	 * @param taxedSales how many of them carry a stored figure — zero means unknown, not none
+	 */
 	public record ByInstrument(String isin, String name, BigDecimal gain, BigDecimal quantity,
-			BigDecimal proceeds, BigDecimal cost, int sales) {
+			BigDecimal proceeds, BigDecimal cost, int sales, BigDecimal taxWithheld,
+			int taxedSales) {
+
+		/** Absent tax must never render as 0.00: unknown and asked-and-none are different. */
+		public boolean taxKnown() {
+			return this.taxedSales > 0;
+		}
 	}
 
 	public List<ByInstrument> byInstrument() {
 		Map<String, ByInstrument> totals = new LinkedHashMap<>();
 		for (RealizedLedgerService.Sale sale : this.sales) {
+			BigDecimal tax = Objects.isNull(sale.tax()) ? BigDecimal.ZERO : sale.tax();
+			int taxed = Objects.isNull(sale.tax()) ? 0 : 1;
 			totals.merge(sale.isin(),
 					new ByInstrument(sale.isin(), sale.name(), sale.gain(), sale.quantity(),
-							sale.proceeds(), sale.cost(), 1),
+							sale.proceeds(), sale.cost(), 1, tax, taxed),
 					(existing, added) -> new ByInstrument(existing.isin(), existing.name(),
 							existing.gain().add(added.gain()),
 							existing.quantity().add(added.quantity()),
 							existing.proceeds().add(added.proceeds()),
 							existing.cost().add(added.cost()),
-							existing.sales() + added.sales()));
+							existing.sales() + added.sales(),
+							existing.taxWithheld().add(added.taxWithheld()),
+							existing.taxedSales() + added.taxedSales()));
 		}
 		List<ByInstrument> out = new ArrayList<>(totals.values());
 		out.sort(Comparator.comparing(ByInstrument::gain).reversed());
@@ -147,7 +186,16 @@ public record PnlReport(
 	 *     the template because it depends on the order of the whole series, and a running total
 	 *     assembled during rendering is one that silently changes when the table is re-sorted.
 	 */
-	public record ByPeriod(String key, BigDecimal gain, BigDecimal cumulative, int sales) {
+	/**
+	 * @param taxWithheld stored withholding summed over the period's sales; refunds negative
+	 * @param taxedSales how many of them carry a stored figure — zero means unknown, not none
+	 */
+	public record ByPeriod(String key, BigDecimal gain, BigDecimal cumulative, int sales,
+			BigDecimal taxWithheld, int taxedSales) {
+
+		public boolean taxKnown() {
+			return this.taxedSales > 0;
+		}
 	}
 
 	/**
@@ -160,8 +208,16 @@ public record PnlReport(
 	 * @param grossGains the year's winning sales summed alone
 	 * @param grossLosses the losing sales alone, negative or zero
 	 */
+	/**
+	 * @param taxWithheld stored withholding summed over the year's sales; refunds negative
+	 * @param taxedSales how many of them carry a stored figure — zero means unknown, not none
+	 */
 	public record ByYear(int year, BigDecimal gain, BigDecimal grossGains, BigDecimal grossLosses,
-			BigDecimal cumulative, int sales) {
+			BigDecimal cumulative, int sales, BigDecimal taxWithheld, int taxedSales) {
+
+		public boolean taxKnown() {
+			return this.taxedSales > 0;
+		}
 	}
 
 	public List<ByYear> byYear() {
@@ -177,7 +233,10 @@ public record PnlReport(
 			out.add(new ByYear(year, period.gain(),
 					gains.getOrDefault(year, BigDecimal.ZERO),
 					losses.getOrDefault(year, BigDecimal.ZERO),
-					period.cumulative(), period.sales()));
+					period.cumulative(), period.sales(),
+					// Straight off the period row: one tax aggregation, so the year strip and
+					// the month table can never disagree.
+					period.taxWithheld(), period.taxedSales()));
 		}
 		return List.copyOf(out);
 	}
@@ -269,7 +328,9 @@ public record PnlReport(
 		return new ByPeriod(period.key(),
 				period.gain().setScale(2, RoundingMode.HALF_UP),
 				period.cumulative().setScale(2, RoundingMode.HALF_UP),
-				period.sales());
+				period.sales(),
+				period.taxWithheld().setScale(2, RoundingMode.HALF_UP),
+				period.taxedSales());
 	}
 
 	/**
@@ -282,10 +343,16 @@ public record PnlReport(
 	public List<ByPeriod> byPeriod(Granularity granularity) {
 		Map<String, BigDecimal> gains = new TreeMap<>();
 		Map<String, Integer> counts = new TreeMap<>();
+		Map<String, BigDecimal> taxes = new TreeMap<>();
+		Map<String, Integer> taxed = new TreeMap<>();
 		for (RealizedLedgerService.Sale sale : this.sales) {
 			String key = keyFor(sale.when(), granularity);
 			gains.merge(key, sale.gain(), BigDecimal::add);
 			counts.merge(key, 1, Integer::sum);
+			if (Objects.nonNull(sale.tax())) {
+				taxes.merge(key, sale.tax(), BigDecimal::add);
+				taxed.merge(key, 1, Integer::sum);
+			}
 		}
 
 		List<ByPeriod> ascending = new ArrayList<>();
@@ -293,7 +360,9 @@ public record PnlReport(
 		for (Map.Entry<String, BigDecimal> entry : gains.entrySet()) {
 			running = running.add(entry.getValue());
 			ascending.add(new ByPeriod(entry.getKey(), entry.getValue(), running,
-					counts.get(entry.getKey())));
+					counts.get(entry.getKey()),
+					taxes.getOrDefault(entry.getKey(), BigDecimal.ZERO),
+					taxed.getOrDefault(entry.getKey(), 0)));
 		}
 		List<ByPeriod> out = new ArrayList<>(ascending);
 		Collections.reverse(out);

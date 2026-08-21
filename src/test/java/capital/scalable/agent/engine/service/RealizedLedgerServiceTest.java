@@ -2,7 +2,9 @@ package capital.scalable.agent.engine.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -205,4 +207,49 @@ class RealizedLedgerServiceTest {
 					.isSorted();
 		}
 	}
+	@Test
+	@DisplayName("stored tax makes the gross derivable per sale; the rest stay tax-unknown, never tax-zero")
+	void taxMakesGrossDerivableWhereStored() {
+		Trade taxed = sell("2026-08-20", "20", "542.09");
+		Trade untaxed = sell("2026-08-21", "10", "300");
+		Map<Trade, BigDecimal> taxes = new IdentityHashMap<>();
+		taxes.put(taxed, new BigDecimal("19.51"));
+
+		Report report = this.ledger.compute(
+				List.of(buy("2026-08-19", "30", "-731.40"), taxed, untaxed), "EUR", taxes);
+
+		assertThat(report.sales()).hasSize(2);
+		var first = report.sales().get(0);
+		var second = report.sales().get(1);
+		assertThat(first.tax()).isEqualByComparingTo("19.51");
+		// Proceeds are settled cash, already net of withholding: gross is derived by ADDING
+		// the stored tax back, never by subtracting it a second time.
+		assertThat(first.grossGain()).isEqualByComparingTo(first.gain().add(new BigDecimal("19.51")));
+		assertThat(second.tax()).as("no stored figure, no figure").isNull();
+		assertThat(second.grossGain()).as("gross is never fabricated from missing data").isNull();
+		assertThat(report.enrichedSales()).isEqualTo(1);
+		assertThat(report.knownTax()).isEqualByComparingTo("19.51");
+		assertThat(report.grossBeforeWithholding())
+				.isEqualByComparingTo(report.total().add(new BigDecimal("19.51")));
+	}
+
+	@Test
+	@DisplayName("a partially matched sale stays tax-unknown — its tax covers shares the ledger did not pair")
+	void partialMatchStaysTaxUnknown() {
+		Trade oversold = sell("2026-08-20", "20", "560");
+		Map<Trade, BigDecimal> taxes = new IdentityHashMap<>();
+		taxes.put(oversold, new BigDecimal("19.51"));
+
+		// Only 5 of the 20 shares have a matching buy; the broker's tax covers all 20.
+		Report report = this.ledger.compute(
+				List.of(buy("2026-08-19", "5", "-120"), oversold), "EUR", taxes);
+
+		assertThat(report.sales()).hasSize(1);
+		assertThat(report.sales().get(0).tax())
+				.as("attaching whole-sale tax to a partial gain would misstate the gross")
+				.isNull();
+		assertThat(report.knownTax()).isEqualByComparingTo(BigDecimal.ZERO);
+		assertThat(report.enrichedSales()).isZero();
+	}
+
 }

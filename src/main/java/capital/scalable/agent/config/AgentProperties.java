@@ -1,6 +1,7 @@
 package capital.scalable.agent.config;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -39,6 +40,9 @@ public record AgentProperties(
 		@Valid @NotNull(message = "agent.market-hours is required")
 		MarketHoursProperties marketHours,
 
+		@Valid @NotNull(message = "agent.schedule is required")
+		ScheduleProperties schedule,
+
 		@Valid @NotNull(message = "agent.watch is required")
 		WatchProperties watch,
 
@@ -47,6 +51,17 @@ public record AgentProperties(
 
 		@Valid @NotNull(message = "agent.usage is required")
 		UsageProperties usage) {
+
+	/**
+	 * The agent has one civil zone. The schedule zone exists as its own key so scheduler
+	 * settings live in one section, not so a second zone can disagree with the first.
+	 */
+	@AssertTrue(message = "agent.schedule.zone must equal agent.market-hours.zone — the agent "
+			+ "has one civil zone, and two that could disagree is a bug waiting to happen")
+	public boolean isScheduleZoneTheCivilZone() {
+		return Objects.isNull(this.schedule) || Objects.isNull(this.marketHours)
+				|| Objects.equals(this.schedule.zone(), this.marketHours.zone());
+	}
 
 	/** How often the monitor runs. */
 	public record MonitorProperties(
@@ -229,6 +244,21 @@ public record AgentProperties(
 	 * carried explicitly rather than inherited from the host — a laptop that travels would
 	 * otherwise silently change when the agent considers the market open.
 	 */
+	/**
+	 * Scheduler-wide settings: the zone every cron expression is read in, and the lock ceiling.
+	 *
+	 * <p>The zone is set once on the scheduler's clock rather than per annotation, so a fifth
+	 * ticker cannot forget it. It must equal the market-hours zone — see the class-level check.
+	 */
+	public record ScheduleProperties(
+
+			@NotNull(message = "agent.schedule.zone is required")
+			String zone,
+
+			@NotNull(message = "agent.schedule.lock-at-most-for is required")
+			Duration lockAtMostFor) {
+	}
+
 	public record MarketHoursProperties(
 
 			@NotNull(message = "agent.market-hours.zone is required")

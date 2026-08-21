@@ -1,0 +1,67 @@
+{
+ "ok": true,
+ "command": "broker.transaction.details",
+ "data": {
+  "account_id": "acct_0000000000000000",
+  "portfolio_id": "pf_00000000000000000",
+  "resolution": {
+   "account": "EXPLICIT_SINGLE",
+   "portfolio": "EXPLICIT_SINGLE"
+  },
+  "result": {
+   "account_id": "acct_0000000000000000",
+   "portfolio_id": "pf_00000000000000000",
+   "id": "tx-0001",
+   "transaction_reference": "SCALFIXTURE0001",
+   "type": "SECURITY_TRANSACTION",
+   "detail_type": "security_trade",
+   "detail_typename": "BrokerSecurityTransaction",
+   "currency": "EUR",
+   "is_cancellation": false,
+   "is_pending": false,
+   "last_event_datetime": "2026-08-20T17:23:18.414Z",
+   "linked_transaction_ids": [],
+   "security": {
+    "isin": "US4330001060",
+    "name": "Hims & Hers Health A",
+    "security_type": "STOCK"
+   },
+   "security_trade": {
+    "aggregated_transaction_taxes": {
+     "capital_gains_tax": 18.5,
+     "church_tax": null,
+     "financial_transaction_tax": null,
+     "solidarity_tax": 1.01,
+     "source_tax": null,
+     "total_tax": 19.51
+    },
+    "average_price": 28.08,
+    "fee": null,
+    "finalisation_reason": "FILLED",
+    "is_cancellation_requested": false,
+    "limit_price": null,
+    "number_of_shares": {
+     "filled": 20,
+     "total": 20
+    },
+    "order_kind": "SINGLE",
+    "side": "SELL",
+    "status": "FINAL_FILL",
+    "stop_price": null,
+    "taxes": null,
+    "total_amount": 542.09,
+    "trade_transaction_amounts": {
+     "crypto_spread_fee": null,
+     "market_valuation": 561.6,
+     "tax_amount": 19.51,
+     "transaction_fee": null,
+     "venue_fee": null
+    },
+    "trading_venue": "SEIX",
+    "trailing_stop_info": null,
+    "transactional_fee": null,
+    "valid_until": "2027-08-15T21:00:00.000Z"
+   }
+  }
+ }
+}

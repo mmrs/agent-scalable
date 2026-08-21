@@ -39,7 +39,7 @@ class ArchiveIndexServiceTest {
 	}
 
 	private static ReportArchiveService archiveAt(Path root) {
-		AgentProperties properties = new AgentProperties(null, null, null, null,
+		AgentProperties properties = new AgentProperties(null, null, null, null, null,
 				reportProperties(), null);
 		return new ReportArchiveService(properties, root, ZoneId.of("Europe/Berlin"));
 	}

@@ -4,16 +4,24 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
+import lombok.extern.slf4j.Slf4j;
 import org.bson.types.Decimal128;
 
 import capital.scalable.agent.broker.entity.CachedTradeEntity;
+import capital.scalable.agent.broker.entity.ReconciliationStampEntity;
 import capital.scalable.agent.broker.model.ObservedTrade;
 import capital.scalable.agent.engine.model.Trade;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -27,13 +35,18 @@ import org.springframework.stereotype.Repository;
  * {@code status} and {@code cancelled} travel with it, so the filter can reject it on read, and
  * keeping the row beats deleting the evidence that it existed.
  */
+@Slf4j
 @Repository
 public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 
 	private final TradeHistoryDocumentRepository documents;
 
-	public MongoTradeHistoryRepository(TradeHistoryDocumentRepository documents) {
+	private final ReconciliationStampDocumentRepository stamps;
+
+	public MongoTradeHistoryRepository(TradeHistoryDocumentRepository documents,
+			ReconciliationStampDocumentRepository stamps) {
 		this.documents = documents;
+		this.stamps = stamps;
 	}
 
 	@Override
@@ -60,7 +73,48 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 		if (trades.isEmpty()) {
 			return;
 		}
-		this.documents.saveAll(trades.stream().map(observed -> toEntity(observed, at)).toList());
+		// A re-observed trade must not lose what a detail fetch already attached: the feed
+		// carries no tax, so a plain overwrite would un-enrich the live window on every tick.
+		Map<String, CachedTradeEntity> prior = new HashMap<>();
+		this.documents.findAllById(trades.stream().map(ObservedTrade::txId).toList())
+				.forEach(entity -> prior.put(entity.id(), entity));
+		this.documents.saveAll(trades.stream()
+				.map(observed -> keepingEnrichment(toEntity(observed, at),
+						prior.get(observed.txId())))
+				.toList());
+	}
+
+	private static CachedTradeEntity keepingEnrichment(CachedTradeEntity fresh,
+			CachedTradeEntity stored) {
+		if (Objects.isNull(stored) || Objects.isNull(stored.enrichedAt())) {
+			return fresh;
+		}
+		// A corrected amount or quantity means the stored tax describes a trade that no longer
+		// exists as observed. Dropping the enrichment re-queues the sale for a fresh detail
+		// fetch — better one repeated read than a net figure computed against the wrong gross.
+		if (observationChanged(fresh, stored)) {
+			// The claim "the broker restates" rests on sightings like this; keep the evidence.
+			log.info("Trade {} ({}) restated: amount {} -> {}, quantity {} -> {}; "
+							+ "enrichment dropped for re-fetch.",
+					fresh.id(), fresh.name(), stored.amount(), fresh.amount(),
+					stored.quantity(), fresh.quantity());
+			return fresh;
+		}
+		return fresh.enriched(stored.taxTotal(), stored.capitalGainsTax(),
+				stored.solidarityTax(), stored.churchTax(), stored.feeTotal(),
+				stored.enrichedAt());
+	}
+
+	private static boolean observationChanged(CachedTradeEntity fresh, CachedTradeEntity stored) {
+		return decimalChanged(fresh.amount(), stored.amount())
+				|| decimalChanged(fresh.quantity(), stored.quantity());
+	}
+
+	private static boolean decimalChanged(Decimal128 fresh, Decimal128 stored) {
+		if (Objects.isNull(fresh) || Objects.isNull(stored)) {
+			return !Objects.equals(fresh, stored);
+		}
+		return fresh.bigDecimalValue().compareTo(stored.bigDecimalValue()) != 0;
 	}
 
 	@Override
@@ -71,15 +125,86 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 	}
 
 	@Override
-	public void clear() {
-		this.documents.deleteAll();
+	public void replaceWindow(LocalDateTime from, List<ObservedTrade> trades, Instant at) {
+		Map<String, CachedTradeEntity> prior = new HashMap<>();
+		this.documents.findByExecutedAtGreaterThanEqual(from)
+				.forEach(entity -> prior.put(entity.id(), entity));
+		// Upsert first, delete the stale rows after: a report reading concurrently sees the
+		// old window, the new one, or briefly their union — never a window-sized hole.
+		//
+		// A crash in between leaves ghosts, not losses, and the next pass removes them.
+		this.documents.saveAll(trades.stream()
+				.map(observed -> keepingEnrichment(toEntity(observed, at),
+						prior.get(observed.txId())))
+				.toList());
+		Set<String> kept = trades.stream().map(ObservedTrade::txId).collect(Collectors.toSet());
+		List<String> stale = prior.keySet().stream().filter(id -> !kept.contains(id)).toList();
+		// A real retraction is one trade, rarely two. A fetch that lost pages looks like the
+		// window retracting wholesale, so mass removal is refused here — at the seam where the
+		// delete happens — and the fresh rows stay, which the next pass reconciles.
+		if (!prior.isEmpty() && stale.size() > Math.max(1, prior.size() / 2)) {
+			log.warn("Window replace kept {} fresh trade(s) but refused to delete {} of {} "
+					+ "cached — a truncated fetch is likelier than that many retractions.",
+					trades.size(), stale.size(), prior.size());
+			return;
+		}
+		this.documents.deleteAllById(stale);
+		// Named, not counted: a removal here is a broker retraction, which is rare enough that
+		// each one is worth a line — and the only proof it happened once the row is gone.
+		stale.forEach(id -> log.info("Trade {} ({}) no longer in the broker's window; removed.",
+				id, prior.get(id).name()));
+	}
+
+	@Override
+	public Optional<Instant> lastReconciled() {
+		return this.stamps.findById(ReconciliationStampEntity.STAMP)
+				.map(ReconciliationStampEntity::reconciledAt);
+	}
+
+	@Override
+	public void stampReconciled(Instant at) {
+		this.stamps.save(new ReconciliationStampEntity(ReconciliationStampEntity.STAMP, at));
+	}
+
+	@Override
+	public List<String> unenrichedSettledSales(int limit) {
+		// One spelling to match, because the write path stores one: enumerating cases missed
+		// "Settled", and a filter narrower than what enters the cache leaves sales counted in
+		// gross P&L yet never enriched.
+		return this.documents
+				.findByKindAndStatusInAndEnrichedAtIsNullOrderByExecutedAtAscIdAsc(
+						Trade.Kind.SELL.name(), TERMINAL_SALE_STATUSES, Limit.of(limit))
+				.stream()
+				.map(CachedTradeEntity::id)
+				.toList();
+	}
+
+	@Override
+	public Map<String, BigDecimal> taxByTransaction() {
+		Map<String, BigDecimal> taxes = new HashMap<>();
+		this.documents.findByKindAndEnrichedAtIsNotNull(Trade.Kind.SELL.name())
+				.forEach(sale -> taxes.put(sale.id(),
+						Objects.isNull(sale.taxTotal()) ? BigDecimal.ZERO
+								: sale.taxTotal().bigDecimalValue()));
+		return taxes;
+	}
+
+	@Override
+	public void enrich(String id, TaxBreakdown breakdown) {
+		this.documents.findById(id)
+				.map(stored -> stored.enriched(decimal(breakdown.taxTotal()),
+						decimal(breakdown.capitalGainsTax()), decimal(breakdown.solidarityTax()),
+						decimal(breakdown.churchTax()), decimal(breakdown.feeTotal()),
+						breakdown.at()))
+				.ifPresent(this.documents::save);
 	}
 
 	private static CachedTradeEntity toEntity(ObservedTrade observed, Instant at) {
 		Trade trade = observed.trade();
 		return new CachedTradeEntity(observed.txId(), observed.at(), trade.isin(), trade.name(),
-				trade.kind().name(), observed.status(), observed.cancelled(),
-				decimal(trade.quantity()), decimal(trade.amount()), at);
+				trade.kind().name(), lower(observed.status()), observed.cancelled(),
+				decimal(trade.quantity()), decimal(trade.amount()), at,
+				null, null, null, null, null, null);
 	}
 
 	private static ObservedTrade toObserved(CachedTradeEntity stored) {
@@ -88,6 +213,11 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 						Trade.Kind.valueOf(stored.kind()), big(stored.quantity()),
 						big(stored.amount())),
 				stored.executedAt(), stored.id(), stored.status(), stored.cancelled());
+	}
+
+	/** Stored lowered, the one spelling every status query matches — the feed mixes cases. */
+	private static String lower(String status) {
+		return Objects.isNull(status) ? null : status.toLowerCase(Locale.ROOT);
 	}
 
 	private static Decimal128 decimal(BigDecimal value) {

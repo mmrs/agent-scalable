@@ -2,8 +2,10 @@ package capital.scalable.agent.schedule.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.service.TradeEnrichmentService;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 
 import org.springframework.scheduling.annotation.Scheduled;
@@ -24,10 +26,16 @@ public class TradeHistorySyncScheduleService {
 
 	private final TradeNormaliserService trades;
 
+	private final TradeEnrichmentService enrichment;
+
 	private final ScClient client;
 
-	// Interval from configuration; nothing about timing lives outside the application.
-	@Scheduled(fixedRateString = "${agent.broker.history-sync-interval}")
+	// Cron from configuration, clock-aligned so the next run reads off a wall clock; the zone
+	// is the scheduler's own — see ScheduleConfiguration#schedulerZone.
+	@Scheduled(cron = "${agent.broker.history-sync-cron}")
+	// The global agent.schedule.lock-at-most-for is the one lock policy; a per-ticker
+	// override is possible via the annotation, and deliberately not pre-wired.
+	@SchedulerLock(name = "trade-history-sync")
 	public void sync() {
 		if (!this.trades.caching() || this.client.isOffline()) {
 			// Said out loud, because how fresh a P&L report can be is exactly how often this runs:
@@ -40,6 +48,12 @@ public class TradeHistorySyncScheduleService {
 			// fetch() returns the full history, so this is what the cache holds after the tick —
 			// not what this tick added.
 			log.info("Trade history synced: {} trade(s) cached", this.trades.fetch(this.client).size());
+			// After the fetch, so a sale that settled this very tick is already eligible. Shares
+			// the tick's rate-limit handling: a refusal ends the batch, not the schedule.
+			int enriched = this.enrichment.enrich(this.client);
+			if (enriched > 0) {
+				log.info("Trade enrichment: {} sale(s) gained their tax breakdown", enriched);
+			}
 		}
 		catch (RuntimeException ex) {
 			// Broad on purpose: a broker failure and a database wobble are both real here, since

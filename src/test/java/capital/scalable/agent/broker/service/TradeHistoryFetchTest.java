@@ -27,6 +27,7 @@ import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.ObservedTrade;
 import capital.scalable.agent.broker.repository.MongoTradeHistoryRepository;
+import capital.scalable.agent.broker.repository.ReconciliationStampDocumentRepository;
 import capital.scalable.agent.broker.repository.TradeHistoryDocumentRepository;
 import capital.scalable.agent.engine.model.Trade;
 
@@ -52,7 +53,8 @@ class TradeHistoryFetchTest {
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
 		history = new MongoTradeHistoryRepository(
-				mongo.repository(TradeHistoryDocumentRepository.class));
+				mongo.repository(TradeHistoryDocumentRepository.class),
+				mongo.repository(ReconciliationStampDocumentRepository.class));
 	}
 
 	@AfterAll
@@ -85,12 +87,18 @@ class TradeHistoryFetchTest {
 	 * cache, since one older than history-cache clears and goes cold instead — the exact way an
 	 * earlier version of these tests accidentally exercised the wrong path.
 	 */
-	private static void seedWarm() {
+	private static void seedWarm(String stampedAt) {
 		history.cache(List.of(new ObservedTrade(
 				new Trade(LocalDate.parse("2026-08-01"), "US2", "US2", Trade.Kind.BUY,
 						BigDecimal.ONE, BigDecimal.TEN),
 				LocalDateTime.parse("2026-08-01T10:00:00"), "seed", "settled", false)),
 				Instant.parse("2026-08-01T00:00:00Z"));
+		// Stamped as production always is after a cold rebuild — without it the fetch owes a
+		// reconciliation and the test exercises the deep pass instead of the warm one.
+		//
+		// The stamp must sit BEHIND the test's own clock: ahead of it reads as untrustworthy
+		// and owes a pass all the same, which is how one of these tests once went wrong.
+		history.stampReconciled(Instant.parse(stampedAt));
 	}
 
 	@Test
@@ -102,18 +110,20 @@ class TradeHistoryFetchTest {
 		String cli = script(dir, "{\"ok\": true, \"command\": \"broker.transactions\", "
 				+ "\"data\": {\"items\": [" + trade("recent", "2026-08-14T14:00:00Z") + "]}}");
 		ScClient client = ScClient.live(cli, GUARD, Duration.ofSeconds(5));
-		seedWarm();
+		seedWarm("2026-08-15T11:00:00Z");
 
 		TradeNormaliserService normaliser = new TradeNormaliserService();
-		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofDays(2),
+		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofDays(2), Duration.ofDays(1),
 				Clock.fixed(Instant.parse("2026-08-15T12:00:00Z"), ZoneOffset.UTC));
 
 		normaliser.fetch(client);
 
 		// The window has since moved past 14 Aug — only what actually reached the cache answers now.
+		// The seed must survive too: a deep pass would have replaced it away, so its presence is
+		// what proves the WARM path ran — the assertion that was once satisfied by either path.
 		assertThat(history.cachedBefore(LocalDateTime.parse("2026-08-20T00:00:00")))
 				.extracting(ObservedTrade::txId)
-				.contains("recent");
+				.containsExactlyInAnyOrder("seed", "recent");
 	}
 
 	@Test
@@ -133,7 +143,7 @@ class TradeHistoryFetchTest {
 				Instant.parse("2026-08-01T00:00:00Z"));
 
 		TradeNormaliserService normaliser = new TradeNormaliserService();
-		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofDays(2),
+		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofDays(2), Duration.ofDays(1),
 				Clock.fixed(Instant.parse("2026-08-17T12:00:00Z"), ZoneOffset.UTC));
 
 		assertThat(normaliser.cached(client)).extracting(Trade::isin).containsExactly("US1");
@@ -151,10 +161,10 @@ class TradeHistoryFetchTest {
 				+ "\nJSON\nexit 0\n");
 		Files.setPosixFilePermissions(cli, PosixFilePermissions.fromString("rwxr-xr-x"));
 		ScClient client = ScClient.live(cli.toString(), GUARD, Duration.ofSeconds(5));
-		seedWarm();
+		seedWarm("2026-08-17T23:00:00Z");
 
 		TradeNormaliserService normaliser = new TradeNormaliserService();
-		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofHours(12),
+		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofHours(12), Duration.ofDays(1),
 				Clock.fixed(Instant.parse("2026-08-17T23:30:00Z"), ZoneOffset.UTC));
 
 		normaliser.fetch(client);
@@ -177,10 +187,10 @@ class TradeHistoryFetchTest {
 				+ "\nJSON\nexit 0\n");
 		Files.setPosixFilePermissions(cli, PosixFilePermissions.fromString("rwxr-xr-x"));
 		ScClient client = ScClient.live(cli.toString(), GUARD, Duration.ofSeconds(5));
-		seedWarm();
+		seedWarm("2026-08-17T23:00:00Z");
 
 		TradeNormaliserService normaliser = new TradeNormaliserService();
-		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofHours(12),
+		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofHours(12), Duration.ofDays(1),
 				Clock.fixed(Instant.parse("2026-08-17T23:30:00Z"), ZoneId.of("Europe/Berlin")));
 
 		normaliser.fetch(client);
@@ -189,4 +199,99 @@ class TradeHistoryFetchTest {
 		// duration before an instant, and no zone can make it shorter.
 		assertThat(Files.readString(argsFile)).contains("--from-time 2026-08-17T11:30:00Z");
 	}
+	@Test
+	@DisplayName("an owed reconciliation removes a trade the broker no longer lists")
+	void owedReconciliationRemovesAVanishedTrade(@TempDir Path dir) throws IOException {
+		// In the window, in the cache, gone from the feed — a cancellation after caching. The
+		// upserting warm path keeps such a ghost forever; the deep pass must not.
+		history.cache(List.of(new ObservedTrade(
+				new Trade(LocalDate.parse("2026-08-10"), "US3", "US3", Trade.Kind.BUY,
+						BigDecimal.ONE, BigDecimal.TEN),
+				LocalDateTime.parse("2026-08-10T10:00:00"), "ghost", "settled", false)),
+				Instant.parse("2026-08-10T00:00:00Z"));
+		// No stamp: owed. The same state a crash between replace and stamp leaves behind, so
+		// this is also the heal-on-next-pass scenario.
+		String cli = script(dir, "{\"ok\": true, \"command\": \"broker.transactions\", "
+				+ "\"data\": {\"items\": [" + trade("fresh", "2026-08-14T14:00:00Z") + "]}}");
+		ScClient client = ScClient.live(cli, GUARD, Duration.ofSeconds(5));
+
+		TradeNormaliserService normaliser = new TradeNormaliserService();
+		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofDays(2), Duration.ofDays(1),
+				Clock.fixed(Instant.parse("2026-08-15T12:00:00Z"), ZoneOffset.UTC));
+		List<Trade> fetched = normaliser.fetch(client);
+
+		assertThat(fetched).extracting(Trade::isin)
+				.as("the retracted trade is gone; the feed's answer stands")
+				.containsExactly("US1");
+		assertThat(history.all()).extracting(ObservedTrade::txId).containsExactly("fresh");
+	}
+
+	@Test
+	@DisplayName("a reconciliation already done within its cadence is not repeated")
+	void reconciliationWithinCadenceIsNotRepeated(@TempDir Path dir) throws IOException {
+		seedWarm("2026-08-17T23:00:00Z");
+		String cli = script(dir, "{\"ok\": true, \"command\": \"broker.transactions\", "
+				+ "\"data\": {\"items\": []}}");
+		ScClient client = ScClient.live(cli, GUARD, Duration.ofSeconds(5));
+
+		TradeNormaliserService normaliser = new TradeNormaliserService();
+		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofHours(12), Duration.ofDays(1),
+				Clock.fixed(Instant.parse("2026-08-17T23:30:00Z"), ZoneOffset.UTC));
+		normaliser.fetch(client);
+
+		assertThat(history.all()).extracting(ObservedTrade::txId)
+				.as("the warm path upserts; a deep pass would have replaced the seed away")
+				.contains("seed");
+	}
+
+	@Test
+	@DisplayName("a deep pass that fetches nothing keeps the cache and does not stamp")
+	void emptyDeepAnswerIsRefused(@TempDir Path dir) throws IOException {
+		// Owed (no stamp), and the broker answers a well-formed nothing — maintenance, a
+		// from_time regression. Thirty days of cache must not become thirty days of retractions.
+		history.cache(List.of(new ObservedTrade(
+				new Trade(LocalDate.parse("2026-08-10"), "US4", "US4", Trade.Kind.SELL,
+						BigDecimal.ONE, BigDecimal.TEN),
+				LocalDateTime.parse("2026-08-10T10:00:00"), "held", "settled", false)),
+				Instant.parse("2026-08-10T00:00:00Z"));
+		String cli = script(dir, "{\"ok\": true, \"command\": \"broker.transactions\", "
+				+ "\"data\": {\"items\": []}}");
+		ScClient client = ScClient.live(cli, GUARD, Duration.ofSeconds(5));
+
+		TradeNormaliserService normaliser = new TradeNormaliserService();
+		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofDays(2), Duration.ofDays(1),
+				Clock.fixed(Instant.parse("2026-08-15T12:00:00Z"), ZoneOffset.UTC));
+		normaliser.fetch(client);
+
+		assertThat(history.all()).extracting(ObservedTrade::txId)
+				.as("the cache outlives a broker that answers nothing")
+				.containsExactly("held");
+		assertThat(history.lastReconciled())
+				.as("an unstamped refusal retries on the next tick")
+				.isEmpty();
+	}
+
+	@Test
+	@DisplayName("reconcile-every zero switches the deep pass off, not to every tick")
+	void zeroCadenceDisablesTheDeepPass(@TempDir Path dir) throws IOException {
+		// Seeded warm but never stamped: with a cadence, that owes a pass — with zero it must not.
+		history.cache(List.of(new ObservedTrade(
+				new Trade(LocalDate.parse("2026-08-01"), "US2", "US2", Trade.Kind.BUY,
+						BigDecimal.ONE, BigDecimal.TEN),
+				LocalDateTime.parse("2026-08-01T10:00:00"), "seed", "settled", false)),
+				Instant.parse("2026-08-01T00:00:00Z"));
+		String cli = script(dir, "{\"ok\": true, \"command\": \"broker.transactions\", "
+				+ "\"data\": {\"items\": [" + trade("recent", "2026-08-14T14:00:00Z") + "]}}");
+		ScClient client = ScClient.live(cli, GUARD, Duration.ofSeconds(5));
+
+		TradeNormaliserService normaliser = new TradeNormaliserService();
+		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofDays(2), Duration.ZERO,
+				Clock.fixed(Instant.parse("2026-08-15T12:00:00Z"), ZoneOffset.UTC));
+		normaliser.fetch(client);
+
+		assertThat(history.all()).extracting(ObservedTrade::txId)
+				.as("the warm path ran: the seed survives, which a deep pass would have replaced away")
+				.containsExactlyInAnyOrder("seed", "recent");
+	}
+
 }

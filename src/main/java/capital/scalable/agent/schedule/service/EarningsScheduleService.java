@@ -8,6 +8,7 @@ import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.EarningsProperties;
@@ -72,7 +73,10 @@ public class EarningsScheduleService {
 	 */
 	private ZonedDateTime lastTick;
 
-	@Scheduled(fixedRateString = "${agent.earnings.tick}")
+	@Scheduled(cron = "${agent.earnings.cron}")
+	// The global agent.schedule.lock-at-most-for is the one lock policy; a per-ticker
+	// override is possible via the annotation, and deliberately not pre-wired.
+	@SchedulerLock(name = "earnings-tick")
 	public void tick() {
 		try {
 			runIfDue(ZonedDateTime.now(this.clock).withZoneSameInstant(this.zone));

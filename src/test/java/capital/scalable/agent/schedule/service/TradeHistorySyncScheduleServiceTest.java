@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.Objects;
 
 import org.junit.jupiter.api.AfterAll;
@@ -26,8 +27,10 @@ import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.ObservedTrade;
 import capital.scalable.agent.broker.repository.MongoTradeHistoryRepository;
+import capital.scalable.agent.broker.repository.ReconciliationStampDocumentRepository;
 import capital.scalable.agent.broker.repository.TradeHistoryDocumentRepository;
 import capital.scalable.agent.broker.repository.TradeHistoryRepository;
+import capital.scalable.agent.broker.service.TradeEnrichmentService;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.engine.model.Trade;
 
@@ -37,6 +40,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * The only thing left that writes to the trade history cache — a report only ever reads it now.
@@ -56,7 +60,8 @@ class TradeHistorySyncScheduleServiceTest {
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
 		history = new MongoTradeHistoryRepository(
-				mongo.repository(TradeHistoryDocumentRepository.class));
+				mongo.repository(TradeHistoryDocumentRepository.class),
+				mongo.repository(ReconciliationStampDocumentRepository.class));
 	}
 
 	@AfterAll
@@ -91,11 +96,14 @@ class TradeHistorySyncScheduleServiceTest {
 						BigDecimal.ONE, BigDecimal.TEN),
 				LocalDateTime.parse("2026-08-01T10:00:00"), "seed", "settled", false)),
 				Instant.parse("2026-08-01T00:00:00Z"));
+		// Stamped as production always is after a cold rebuild, so the tick under test takes
+		// the warm path rather than owing a reconciliation.
+		target.stampReconciled(Instant.parse("2026-08-17T11:00:00Z"));
 	}
 
 	private static TradeNormaliserService normaliser(TradeHistoryRepository target) {
 		TradeNormaliserService normaliser = new TradeNormaliserService();
-		normaliser.cacheHistoryWith(target, Duration.ofDays(60), Duration.ofDays(2),
+		normaliser.cacheHistoryWith(target, Duration.ofDays(60), Duration.ofDays(2), Duration.ofDays(1),
 				Clock.fixed(Instant.parse("2026-08-17T12:00:00Z"), ZoneOffset.UTC));
 		return normaliser;
 	}
@@ -109,7 +117,7 @@ class TradeHistorySyncScheduleServiceTest {
 		ScClient client = ScClient.live(cli, GUARD, Duration.ofSeconds(5));
 		seedWarm(history);
 
-		new TradeHistorySyncScheduleService(normaliser(history), client).sync();
+		new TradeHistorySyncScheduleService(normaliser(history), noEnrichment(), client).sync();
 
 		assertThat(history.cachedBefore(LocalDateTime.parse("2026-09-01T00:00:00")))
 				.extracting(ObservedTrade::txId)
@@ -121,7 +129,7 @@ class TradeHistorySyncScheduleServiceTest {
 	void offlineTickIsANoOp(@TempDir Path dir) {
 		ScClient offline = ScClient.offline(GUARD, dir);
 
-		new TradeHistorySyncScheduleService(normaliser(history), offline).sync();
+		new TradeHistorySyncScheduleService(normaliser(history), noEnrichment(), offline).sync();
 
 		assertThat(history.isEmpty()).isTrue();
 	}
@@ -135,7 +143,7 @@ class TradeHistorySyncScheduleServiceTest {
 		ScClient client = ScClient.live(file.toString(), GUARD, Duration.ofSeconds(5));
 		seedWarm(history);
 
-		assertThatCode(() -> new TradeHistorySyncScheduleService(normaliser(history), client).sync())
+		assertThatCode(() -> new TradeHistorySyncScheduleService(normaliser(history), noEnrichment(), client).sync())
 				.as("a scheduled task that throws is never rescheduled, which would end syncing "
 						+ "entirely with nothing but a log line to show it happened")
 				.doesNotThrowAnyException();
@@ -153,10 +161,19 @@ class TradeHistorySyncScheduleServiceTest {
 
 		// A mock, not the container: a database that is up cannot be told to fail on cue.
 		TradeHistoryRepository failing = mock(TradeHistoryRepository.class);
+		// Stamped recently, or the tick owes a reconciliation and never reaches cache() — the
+		// mock's default empty stamp once made this test pass without exercising anything.
+		when(failing.lastReconciled()).thenReturn(Optional.of(Instant.parse("2026-08-17T11:00:00Z")));
 		doThrow(new IllegalStateException("no connection")).when(failing).cache(anyList(), any());
 
-		assertThatCode(() -> new TradeHistorySyncScheduleService(normaliser(failing), client).sync())
+		assertThatCode(() -> new TradeHistorySyncScheduleService(normaliser(failing), noEnrichment(), client).sync())
 				.as("a database wobble is not a BrokerException, and must not escape either")
 				.doesNotThrowAnyException();
 	}
+	/** Enrichment with nothing to do: an empty work list, so the tick's sync stays the subject. */
+	private static TradeEnrichmentService noEnrichment() {
+		return new TradeEnrichmentService(mock(TradeHistoryRepository.class),
+				Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), 5);
+	}
+
 }
