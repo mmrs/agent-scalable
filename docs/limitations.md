@@ -80,20 +80,36 @@ tax documents for any tax filing.
 
 ---
 
-## No price data
+## The price history is observed, not the exchange's
 
-The agent uses only the current quote the broker returns at the time of each
-monitor cycle. It does not:
+Since the price-history change the agent **does** keep a daily price bar — open, high, low
+and close — for every held and watched instrument, in the `price_history` collection. It
+costs no broker call: the monitor's holdings and watchlist reads already carry every price,
+and the bar is folded from those.
 
-- Store a price history
-- Know what price the holding opened at today
+What that means, precisely:
 
-One derived figure is kept: a running high/low per instrument since tracking
-began, persisted in the `extreme_state` collection and used only for the 🔺/🔻
-marker on alerts — not a true intraday or all-time figure.
+- The **close** is the last price observed inside that day's market session, not the
+  exchange's official print. Market hours end at 23:00 Berlin, after the US close, so it is
+  a genuine post-close price — but it is the agent's observation of one.
+- The **high and low are sampled** at the monitor's cadence. A move that both begins and
+  ends between two cycles leaves no trace. These are never the exchange's true daily range,
+  and the brief labels them observed.
+- **There is no backfill.** History begins the day capture was deployed. Day change works
+  the next day, week change after a week, one-year change after a year — and **2026
+  year-to-date is never available**, because it needs a 31.12.2025 close that no amount of
+  running forward can produce. Every unavailable window states its reason rather than
+  rendering blank.
+- A day-over-day gap large enough to look like a corporate action **suppresses** every
+  window spanning it, with the reason named. That is deliberate: prices either side of a
+  split are on different scales, and a withheld figure beats a confident wrong one.
+- A retained figure from before this change: a running high/low per instrument since
+  tracking began, in `extreme_state`, used only for the 🔺/🔻 marker on alerts.
 
-Day change figures come directly from the broker's `holdings` response. If the broker
-returns no day change for a holding, the agent reports none — it does not estimate.
+The store is not pruned. It grows by roughly 22,000 rows a year on this account — about
+5 MB — and nothing ages it out. The rows are irreplaceable: nothing can re-fetch a day the
+agent did not observe, so any retention added later must exceed the longest window the
+report offers.
 
 ---
 

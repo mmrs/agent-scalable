@@ -32,6 +32,7 @@ class DocumentedKeyCountIsCurrentTest {
 		Path.of("src/main/java/capital/scalable/agent/config/AgentProperties.java"),
 		Path.of("src/main/java/capital/scalable/agent/config/VerdictProperties.java"),
 		Path.of("src/main/java/capital/scalable/agent/config/AlertsProperties.java"),
+		Path.of("src/main/java/capital/scalable/agent/config/PriceProperties.java"),
 	};
 
 	/**

@@ -69,7 +69,8 @@ class BackgroundStatusServiceTest {
 			PollerSupervisorService supervisor, boolean hasKey, EarningsScheduleService earnings) {
 		return new BackgroundStatusService(provider(supervisor), provider(chat), telegram(true),
 				new FinanceClient(hasKey ? "key" : "", Duration.ofSeconds(1), Duration.ZERO),
-				provider(earnings), reports, true, cachingTrades(), mock(EarningsCalendarRepository.class), Duration.ofHours(1));
+				provider(earnings), reports, true, cachingTrades(), mock(EarningsCalendarRepository.class), Duration.ofHours(1),
+				provider(null), provider(null));
 	}
 
 	private static EarningsScheduleService scheduled() {
@@ -189,7 +190,8 @@ class BackgroundStatusServiceTest {
 		BackgroundStatusService service = new BackgroundStatusService(provider(null),
 				provider(poller(true, "")), telegram(true),
 				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
-				reports, true, uncached, mock(EarningsCalendarRepository.class), Duration.ofHours(1));
+				reports, true, uncached, mock(EarningsCalendarRepository.class), Duration.ofHours(1),
+				provider(null), provider(null));
 
 		Component tradeHistory = named(service.components(), "trade-history");
 		assertThat(tradeHistory.isOperational()).isFalse();
@@ -214,7 +216,8 @@ class BackgroundStatusServiceTest {
 		BackgroundStatusService service = new BackgroundStatusService(provider(null),
 				provider(poller(true, "")), telegram(true),
 				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
-				reports, true, cachingTrades(), mock(EarningsCalendarRepository.class), interval);
+				reports, true, cachingTrades(), mock(EarningsCalendarRepository.class), interval,
+				provider(null), provider(null));
 
 		String detail = named(service.components(), "trade-history").detail();
 		return detail.substring("ticks every ".length(), detail.indexOf(" to keep"));

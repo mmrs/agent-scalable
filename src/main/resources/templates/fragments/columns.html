@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Optional columns the reader turns on and off, shared by any report that offers more figures than
+  one reading wants at once.
+
+  A fragment for the reason the sorting one is: the reports are separate files that must keep
+  working from a mail attachment with no server behind them, but this is one behaviour and three
+  copies of it drift.
+
+  Cells are hidden, never removed. The sorting fragment addresses cells by position, so deleting a
+  column would leave every later column sorting by its neighbour — silently, and only for readers
+  who had changed the default.
+
+  The markup already carries the right state: the server renders `checked` on the default columns,
+  so the page is correct before this runs and stays correct if it never does.
+-->
+<script th:fragment="columns">
+/*<![CDATA[*/
+(function () {
+	var STORE = "scalable.brief.columns";
+	var RANGE_STORE = "scalable.brief.range";
+
+	var picker = document.querySelector("[data-columns]");
+	if (!picker) return;
+
+	function boxes() {
+		return Array.prototype.slice.call(picker.querySelectorAll("input[data-toggle]"));
+	}
+
+	function keys() {
+		return boxes().map(function (box) { return box.getAttribute("data-toggle"); });
+	}
+
+	// file:// origins refuse localStorage in some browsers, and a brief opened from a mail
+	// attachment is exactly that case. It must still render and still toggle — the choice simply
+	// does not outlive the tab.
+	function read(store) {
+		try {
+			return window.localStorage.getItem(store);
+		}
+		catch (e) {
+			return null;
+		}
+	}
+
+	function write(store, value) {
+		try {
+			window.localStorage.setItem(store, value);
+		}
+		catch (e) {
+			/* nothing to do: the toggle still works for this reading */
+		}
+	}
+
+	/**
+	 * A stored choice is only usable if it names columns this page actually has.
+	 *
+	 * The windows come from configuration, so adding or renaming one leaves every earlier
+	 * reader's stored keys pointing at nothing. Taken literally that unchecks everything and the
+	 * table loses all its change columns, with no clue why — which is exactly what happened when
+	 * the fixed DAY/WEEK columns became the configured D1/D7.
+	 */
+	function storedSelection() {
+		var raw = read(STORE);
+		if (!raw) return null;
+		var saved;
+		try {
+			saved = JSON.parse(raw);
+		}
+		catch (e) {
+			return null;
+		}
+		if (!Array.isArray(saved)) return null;
+		var known = keys();
+		var usable = saved.filter(function (key) { return known.indexOf(key) !== -1; });
+		// None of it applies to this page: fall back to the server's default rather than to
+		// nothing, and forget the stale choice so it cannot mislead again.
+		return usable.length > 0 ? usable : null;
+	}
+
+	// The same class the server renders, so the script only ever changes a state it did not have
+	// to establish. Toggling a class rather than an inline style keeps the two agreeing.
+	function apply(name, shown) {
+		var cells = document.querySelectorAll('[data-col="' + name + '"]');
+		Array.prototype.forEach.call(cells, function (cell) {
+			cell.classList.toggle("off", !shown);
+		});
+	}
+
+	function chosen() {
+		return boxes().filter(function (box) { return box.checked; })
+				.map(function (box) { return box.getAttribute("data-toggle"); });
+	}
+
+	// The summary is the only thing visible once the dropdown is shut, so it has to say how many
+	// columns are on — otherwise a reader who hid everything sees an empty table and no cause.
+	function label() {
+		var count = chosen().length;
+		var target = picker.querySelector("[data-columns-count]");
+		if (target) {
+			target.textContent = count === 0 ? "Columns — none" : "Columns — " + count;
+		}
+	}
+
+	var stored = storedSelection();
+	boxes().forEach(function (box) {
+		var name = box.getAttribute("data-toggle");
+		// No stored choice leaves the server's `checked` exactly as rendered.
+		if (stored) {
+			box.checked = stored.indexOf(name) !== -1;
+		}
+		apply(name, box.checked);
+		box.addEventListener("change", function () {
+			apply(name, box.checked);
+			write(STORE, JSON.stringify(chosen()));
+			label();
+		});
+	});
+	label();
+
+	// One switch for the low–high sub-line in every column, because it is one decision about how
+	// to read the table rather than a decision per window.
+	var rangeToggle = picker.querySelector("input[data-range-toggle]");
+	if (rangeToggle) {
+		function showRanges(on) {
+			var ranges = document.querySelectorAll("[data-range]");
+			Array.prototype.forEach.call(ranges, function (node) {
+				node.classList.toggle("on", on);
+			});
+		}
+		rangeToggle.checked = read(RANGE_STORE) === "true";
+		showRanges(rangeToggle.checked);
+		rangeToggle.addEventListener("change", function () {
+			showRanges(rangeToggle.checked);
+			write(RANGE_STORE, String(rangeToggle.checked));
+		});
+	}
+
+	// Shut the dropdown on an outside click, the way a dropdown is expected to behave. <details>
+	// alone stays open until its own summary is clicked again, which reads as stuck.
+	document.addEventListener("click", function (event) {
+		if (picker.open && !picker.contains(event.target)) {
+			picker.open = false;
+		}
+	});
+})();
+/*]]>*/
+</script>
+</body>
+</html>

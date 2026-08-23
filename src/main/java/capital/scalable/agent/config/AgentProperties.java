@@ -216,27 +216,7 @@ public record AgentProperties(
 			 * cycle writes nothing at all.
 			 */
 			@NotNull(message = "agent.reports.journal-retention is required")
-			Duration journalRetention,
-
-			/**
-			 * Whether the brief's watchlist table carries a day-change column.
-			 *
-			 * <p>Off by default because it is not free. The broker's watchlist response has no previous
-			 * close, so the figure costs one quote call per watched name — about twenty seconds and
-			 * sixty-odd extra account reads on a list this size.
-			 *
-			 * <p>Off, the column is not rendered at all rather than rendered empty: a column of dashes
-			 * reads as a broken report, not as a figure the broker does not supply.
-			 *
-			 * <p>The market-data provider could answer more cheaply and is deliberately not used
-			 * here: it maps the European names to US depositary receipts, so it would return a
-			 * different instrument's move, in another currency and session, beside a euro price.
-			 */
-			// No convenience constructor beside this one. A second constructor on a record bound by
-			// @ConfigurationProperties leaves Spring with two candidates, it binds neither, and the
-			// failure surfaces as "agent.reports is required" — the whole block, not the added field.
-			@NotNull(message = "agent.reports.watchlist-day-change is required")
-			Boolean watchlistDayChange) {
+			Duration journalRetention) {
 	}
 
 	/**

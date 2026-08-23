@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
@@ -36,6 +37,8 @@ import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.platform.service.DesktopNotifierService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
+import capital.scalable.agent.portfolio.service.PriceCaptureService;
+import capital.scalable.agent.portfolio.service.PriceWindowService;
 import capital.scalable.agent.reports.repository.AlertJournalDocumentRepository;
 import capital.scalable.agent.reports.repository.AlertJournalRepository;
 import capital.scalable.agent.reports.repository.MongoAlertJournalRepository;
@@ -203,7 +206,8 @@ public class ScheduleConfiguration {
 			matchIfMissing = true)
 	MonitorScheduleService monitorSchedule(MonitorCycleService cycle, PortfolioService portfolio,
 			AlertDeliveryService delivery, Clock clock, ZoneId localZone,
-			AlertJournalRepository journal, AgentProperties properties) {
+			AlertJournalRepository journal, AgentProperties properties,
+			PriceCaptureService prices) {
 		// Zoned, because the journal stamps a civil date on every entry. Everything else here reads
 		// instants, which a zone cannot change.
 		MonitorScheduleService schedule = new MonitorScheduleService(cycle, portfolio, delivery,
@@ -212,6 +216,9 @@ public class ScheduleConfiguration {
 		// A fixture run reaches its own database, so fixture-derived alerts cannot land in the
 		// live journal — the separation the output directory used to provide.
 		schedule.setJournal(new AlertArchiveService(journal));
+		// Attached here rather than reached from the cycle: capture consumes the snapshot the cycle
+		// already made, so it belongs to whoever owns that snapshot's lifetime.
+		schedule.setPrices(prices);
 		return schedule;
 	}
 
@@ -265,10 +272,14 @@ public class ScheduleConfiguration {
 			ReportArchiveService archive, Clock clock, ZoneId localZone, ScClient client,
 			TradeNormaliserService trades,
 			RealizedLedgerService ledger, ObjectProvider<LogoCache> logos,
-			ObjectProvider<AlertDeliveryService> delivery) {
+			ObjectProvider<AlertDeliveryService> delivery, PriceWindowService prices) {
 		// Zoned: every use of the clock in here is the date and time stamped on a rendered report.
-		return new ReportTools(portfolio, renderer, archive, clock.withZone(localZone), client, trades,
-				ledger, logos.getIfAvailable(), delivery.getIfAvailable());
+		ReportTools tools = new ReportTools(portfolio, renderer, archive, clock.withZone(localZone),
+				client, trades, ledger, logos.getIfAvailable(), delivery.getIfAvailable());
+		// What replaced one broker quote per tracked name: the brief's change columns now read the
+		// price store, which is why a brief costs the portfolio read and nothing more.
+		tools.setPrices(prices);
+		return tools;
 	}
 
 	@Bean
@@ -331,10 +342,12 @@ public class ScheduleConfiguration {
 			@Value("${agent.monitor.enabled:true}") boolean monitorEnabled,
 			TradeNormaliserService trades,
 			@Value("${agent.broker.history-sync-interval}") Duration historySyncInterval,
-			EarningsCalendarRepository calendar) {
+			EarningsCalendarRepository calendar,
+			// Optional providers: the status read must degrade to "cannot tell", never fail.
+			ObjectProvider<SessionModeDetectorService> modes, ObjectProvider<ScClient> scClient) {
 		return new BackgroundStatusService(supervisor, chatPoller, telegram, finance,
 				earningsSchedule, reports.root(), monitorEnabled, trades, calendar,
-				historySyncInterval);
+				historySyncInterval, modes, scClient);
 	}
 
 }

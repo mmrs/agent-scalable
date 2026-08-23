@@ -51,10 +51,6 @@ public class ReportArchiveService {
 		return this.root;
 	}
 
-	/** Whether the brief spends a quote call per watched name to fill its day-change column. */
-	public boolean watchlistDayChange() {
-		return Boolean.TRUE.equals(this.properties.watchlistDayChange());
-	}
 
 	/** How many news items a brief may carry per instrument, from configuration. */
 	public int maxNewsPerInstrument() {

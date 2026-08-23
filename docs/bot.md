@@ -147,7 +147,8 @@ by default. Each record holds the **full** question and answer, never truncated:
  "redacted":false,"authorised":true,"chatId":"123456789","mode":"READ-ONLY",
  "question":"why are you telling me to sell Apple?",
  "answer":"🔴 SELL Apple (AAPL) — +26.4% vs your 20% sell line. ...",
- "error":null,"degraded":false,"durationMillis":8421,
+ "error":null,"sessionId":"00000000-0000-4000-8000-000000000000",
+ "degraded":false,"durationMillis":8421,
  "usage":{"tokensIn":1200,"tokensOut":340,"cacheReadTokens":800,
           "costUsd":0.0123,"modelTurns":3}}
 ```
@@ -159,6 +160,33 @@ conversation could not be resumed and the answer was produced fresh — the repl
 itself never says so. It is `false` on a completion that kept its conversation,
 and `null` on receipts, unauthorised rows and records from before the field
 existed. Turn it off with `chat.audit: false` if you ever need to.
+
+### Which exchanges were one conversation
+
+`sessionId` is the Claude session the exchange ran in — the id `claude --resume`
+takes, and the name of the CLI's own transcript file
+(`~/.claude/projects/<slug>/<sessionId>.jsonl`). Resuming does not rename a
+session, so **every row sharing an id is a turn of the same context**, and a new
+id is a context that started over — because `chat.session-window` lapsed, the
+redaction posture changed, or a resume was refused.
+
+It is on the receipt as well as the completion: the receipt names the session the
+question was about to be put to, so a question the process never finished still
+sits in its conversation's history rather than nowhere. It is `null` where there
+is no session to name — an unauthorised message, a run that never reached the
+model, a refused resume whose fresh retry also failed, and rows written before
+the field existed.
+
+So the turns per conversation, longest first:
+
+```bash
+mongosh "$MONGO_URI/agent-scalable" --eval \
+  'db.chat_audit.aggregate([{$match:{sessionId:{$ne:null}}},{$group:{_id:"$sessionId",ids:{$addToSet:"$exchangeId"},from:{$min:"$at"},to:{$max:"$at"}}},{$project:{turns:{$size:"$ids"},from:1,to:1}},{$sort:{turns:-1}}])'
+```
+
+Counting distinct `exchangeId` rather than documents: one exchange writes two
+rows, three when delivery failed, and counting those would report a conversation
+as twice the length it was.
 
 ### Token usage
 
@@ -186,7 +214,8 @@ for watching how much of your plan the bot is using.
 > log is redacted too. Set `chat.redact = false` if you want full figures in the
 > audit trail. For tool-level detail (which `sc` reads the model ran to reach a
 > number), the Claude backend also keeps Claude Code's own session transcripts;
-> the collection is the clean question/answer record on top of that.
+> the collection is the clean question/answer record on top of that, and
+> `sessionId` is the name of the transcript file to open.
 
 ---
 

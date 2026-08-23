@@ -107,7 +107,14 @@ public class StartupNoticeService {
 		};
 	}
 
+	/**
+	 * The badge, from the one place that defines it.
+	 *
+	 * <p>This used to spell READ-ONLY itself and fall back to {@code name()} for everything else,
+	 * so a deploy stamped NOT_LOGGED_IN where every brief and alert says NOT LOGGED IN — the
+	 * comment above already claimed the two carried the same stamp.
+	 */
 	private static String stamp(SessionMode mode) {
-		return mode == SessionMode.READ_ONLY ? "READ-ONLY" : mode.name();
+		return mode.label();
 	}
 }

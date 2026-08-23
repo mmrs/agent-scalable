@@ -38,13 +38,13 @@ Deleting that import was the cutover flip, and the generator, the TOML and the t
 that policed the chain retired with the Python system.
 
 ```
-application.yaml   the agent section: 26 bound keys
+application.yaml   the agent section: 33 bound keys
                    + every secret declared as ${VARIABLE}, no values
 M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
                    and changed after that only through set_instrument_override
 ```
 
-The agent section is deliberately **not** a full conversion of the TOML. The TOML it succeeded held 90 keys; `AgentProperties` binds 26. CLI invocation and safety settings live under Spring's own
+The agent section is deliberately **not** a full conversion of the TOML. The TOML it succeeded held 90 keys; `AgentProperties` and the sections beside it bind 32. CLI invocation and safety settings live under Spring's own
 names (`agent.broker.*`, `agent.security.*`). A key that looks live and is ignored is worse than
 no key.
 
@@ -89,14 +89,13 @@ never sees them, and a build-failing test keeps credential shapes out of every t
 | `agent.broker.fixtures` | When set, no `sc` process is ever created; recorded envelopes are read instead. |
 | `agent.monitor.enabled` | `false` disables the scheduled cycle. Everything else keeps working. |
 | `agent.reports.output-dir` | Where briefs are written **and read back from**. Relative, so it resolves against the working directory: start the server from the repository root, or it writes beside the real archive and `list_reports` returns nothing while the files sit elsewhere. |
-| `agent.reports.watchlist-day-change` | Day change in the brief, for watched names and the portfolio total. Neither broker response carries a previous close, so the figure costs one quote call per name — around ninety reads and twenty seconds on this account. Off, the watchlist column is omitted rather than shown as a column of dashes. |
 | `spring.mongodb.uri` | The database. Note the prefix — Spring Boot 4 binds `spring.mongodb`, not `spring.data.mongodb`, which now carries only gridfs and index settings. Set under the old name it binds nothing and the driver quietly uses localhost. |
 
 ---
 
 ## What it exposes
 
-Nineteen MCP tools and one prompt. Ten of the tools carry over a terminal subcommand, and
+Twenty MCP tools and one prompt. Ten of the tools carry over a terminal subcommand, and
 `FeatureSurfaceTest` maps those against the CLI and fails naming anything claimed but missing;
 the other nine — `get_thresholds`, `get_session_status`, `get_background_status`,
 `get_usage_total`, `send_earnings_digest`, `send_sample_alert`, `send_report`,

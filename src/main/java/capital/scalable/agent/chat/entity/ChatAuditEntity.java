@@ -53,6 +53,22 @@ public record ChatAuditEntity(
 		String error,
 
 		/**
+		 * The Claude session the exchange ran in — the id {@code claude --resume} takes, and the
+		 * name of the CLI's own transcript file.
+		 *
+		 * <p>What makes several exchanges readable as one conversation: the session survives
+		 * resumption unchanged, so every row sharing an id is a turn of the same context, and a
+		 * new id is a context that started over.
+		 *
+		 * <p>On a receipt it is the session the question is about to be put to, so an exchange
+		 * the process never finished is still placed; on a completion, the one the run reported.
+		 *
+		 * <p>Null where there is none to name: an unauthorised message, a run that never reached
+		 * the model, a refused resume whose retry also failed, and pre-feature records.
+		 */
+		String sessionId,
+
+		/**
 		 * True when the answer lost its conversation — a refused resume answered fresh; false on
 		 * a completion that kept it; null on receipts, unauthorised rows and pre-feature records.
 		 */

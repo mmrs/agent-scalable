@@ -7,6 +7,7 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.TradeEnrichmentService;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
+import capital.scalable.agent.portfolio.service.PriceTopUpService;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,9 @@ public class TradeHistorySyncScheduleService {
 	private final TradeEnrichmentService enrichment;
 
 	private final ScClient client;
+
+	/** Gives a newly followed name its history, a couple at a time — see {@link PriceTopUpService}. */
+	private final PriceTopUpService topUp;
 
 	// Cron from configuration, clock-aligned so the next run reads off a wall clock; the zone
 	// is the scheduler's own — see ScheduleConfiguration#schedulerZone.
@@ -54,6 +58,10 @@ public class TradeHistorySyncScheduleService {
 			if (enriched > 0) {
 				log.info("Trade enrichment: {} sale(s) gained their tax breakdown", enriched);
 			}
+			// Last, and a couple of names at a time. This tick shares the one scheduler thread
+			// with the monitor, so a top-up that ran the whole list would stall a cycle — and the
+			// point is only that a newly followed name gains its history without being asked for.
+			this.topUp.run();
 		}
 		catch (RuntimeException ex) {
 			// Broad on purpose: a broker failure and a database wobble are both real here, since

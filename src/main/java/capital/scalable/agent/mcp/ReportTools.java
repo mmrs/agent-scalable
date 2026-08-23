@@ -17,7 +17,6 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.service.NormaliserService;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.engine.model.Holding;
@@ -25,10 +24,14 @@ import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
 import capital.scalable.agent.market.client.LogoCache;
+import capital.scalable.agent.portfolio.model.PriceWindow;
+import capital.scalable.agent.portfolio.model.WindowChange;
+import capital.scalable.agent.portfolio.service.PriceWindowService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.reports.model.ReportFindings;
 import capital.scalable.agent.reports.model.MarketReport;
 import capital.scalable.agent.reports.model.PnlReport;
+import capital.scalable.agent.reports.model.InstrumentPrices;
 import capital.scalable.agent.reports.model.PortfolioReport;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportRendererService;
@@ -69,6 +72,18 @@ public class ReportTools {
 
 	/** Null when no chat channel is configured — the reports still build, they just cannot be sent. */
 	private final AlertDeliveryService delivery;
+
+	/**
+	 * The price store's view, or null in a run that has none.
+	 *
+	 * <p>Optional so a fixture render degrades to dashes instead of failing. Every change column
+	 * then reads as unavailable, which is exactly what an empty store means.
+	 */
+	private PriceWindowService prices;
+
+	public void setPrices(PriceWindowService prices) {
+		this.prices = prices;
+	}
 
 	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
 			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedgerService ledger) {
@@ -172,49 +187,72 @@ public class ReportTools {
 	 * <p>The aggregation itself is left to {@code Snapshot}, which already knows to report nothing
 	 * rather than sum the priced rows and call the total today's move. This only supplies the
 	 * field it was missing.
+	 *
+	 * <p>Taken from the price store, not from a quote. The broker's own close is kept where it
+	 * supplied one — that is the exchange's print and better than an observation — and the store
+	 * fills the rest, which on this account is nearly all of them.
 	 */
-	private List<Holding> withCloses(
-			List<Holding> holdings) {
+	private List<Holding> withCloses(List<Holding> holdings, PriceWindowService.PriceView view) {
 		List<Holding> out = new ArrayList<>();
 		for (var held : holdings) {
-			BigDecimal close = Objects.isNull(held.previousClose()) ? quoteClose(held.isin(),
-					held.price()) : held.previousClose();
+			BigDecimal close = Objects.isNull(held.previousClose())
+					? view.previousCloses().get(held.isin()) : held.previousClose();
 			out.add(Objects.isNull(close) ? held : new Holding(
 					held.isin(), held.name(), held.ticker(), held.quantity(), held.price(),
-					held.averageCost(), held.currency(), close, held.reportedValue()));
+					held.averageCost(), held.currency(), close, held.reportedValue(),
+					held.staleQuote()));
 		}
 		return List.copyOf(out);
 	}
 
-	/** One quote, reduced to the close it implies. Null on any failure — a blank cell, not a stop. */
-	private BigDecimal quoteClose(String isin, BigDecimal price) {
-		try {
-			return new NormaliserService().previousCloseFromQuote(
-					this.client.run("broker quote", Map.of("isin", isin)), price);
-		}
-		catch (RuntimeException ex) {
-			return null;
-		}
-	}
-
 	/**
-	 * Watchlist items with a previous close attached, one quote call at a time.
+	 * Watchlist items with a previous close attached.
 	 *
-	 * <p>Only reachable behind {@code agent.reports.watchlist-day-change}, because this is the expensive
-	 * path: the watchlist response carries no close, so the figure costs a call per name. A name whose
-	 * quote fails is returned unchanged — a missing day change is a blank cell; dropping loses the price.
+	 * <p>This used to be the expensive path — one {@code broker quote} per watched name, which on
+	 * this account was most of a hundred calls per brief. The store answers the same question for
+	 * nothing, so the column is now always on rather than gated behind a setting.
 	 */
-	private List<WatchItem> withDayChange(
-			List<WatchItem> watchlist) {
+	private List<WatchItem> withDayChange(List<WatchItem> watchlist,
+			PriceWindowService.PriceView view) {
 		List<WatchItem> out = new ArrayList<>();
 		for (var item : watchlist) {
-			// One unquotable name must not cost the whole table.
-			BigDecimal close = quoteClose(item.isin(), item.price());
+			BigDecimal close = view.previousCloses().get(item.isin());
 			out.add(Objects.isNull(close) ? item : new WatchItem(
 					item.isin(), item.name(), item.ticker(), item.price(), item.currency(),
 					item.staleQuote(), close));
 		}
 		return List.copyOf(out);
+	}
+
+	/**
+	 * The whole portfolio's prices, read once.
+	 *
+	 * <p>One query, not one per instrument per window. Asking separately cost over a thousand
+	 * sequential round trips to a remote replica set for a single brief, which would have traded
+	 * the broker's rate limit for the database's latency rather than removing the cost.
+	 */
+	private PriceWindowService.PriceView priceView(List<Holding> holdings,
+			List<WatchItem> watchlist, LocalDate today) {
+		if (Objects.isNull(this.prices)) {
+			return PriceWindowService.PriceView.EMPTY;
+		}
+		Map<String, BigDecimal> current = new LinkedHashMap<>();
+		holdings.forEach(held -> current.put(held.isin(), held.price()));
+		watchlist.forEach(item -> current.put(item.isin(), item.price()));
+		return this.prices.viewFor(current, today);
+	}
+
+	/** Every window, plus the day's bar and the trailing year, for each name the brief draws. */
+	private static Map<String, InstrumentPrices> pricesFor(List<Holding> holdings,
+			List<WatchItem> watchlist, PriceWindowService.PriceView view) {
+		Map<String, InstrumentPrices> out = new LinkedHashMap<>();
+		holdings.forEach(held -> out.put(held.isin(), new InstrumentPrices(
+				view.changesFor(held.isin()), view.today().get(held.isin()),
+				view.extremesFor(held.isin()))));
+		watchlist.forEach(item -> out.put(item.isin(), new InstrumentPrices(
+				view.changesFor(item.isin()), view.today().get(item.isin()),
+				view.extremesFor(item.isin()))));
+		return Map.copyOf(out);
 	}
 
 	/**
@@ -411,22 +449,17 @@ public class ReportTools {
 		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
 		ReportFindings findings = toFindings(research, this.archive.maxNewsPerInstrument());
 		LocalDate today = LocalDate.now(this.clock);
-		// Holdings are enriched as well as watched names, and for the same reason: neither broker response
-		// carries a previous close, so without this the brief's headline day change reads "—" however many
-		// rows are priced. Enriched here, not in PortfolioService, which snapshots every minute.
-		if (this.archive.watchlistDayChange()) {
-			// Counted, not estimated, and added to the snapshot's own tally. The dateline states
-			// this number so a reader can judge what the brief cost; enriching afterwards without
-			// counting made it say five where it had spent ninety.
-			long before = this.client.invocationCount();
-			var holdings = withCloses(snapshot.holdings());
-			var watched = withDayChange(snapshot.watchlist());
-			long spent = this.client.invocationCount() - before;
 
-			snapshot = new PortfolioService.Snapshot(snapshot.sessionMode(), snapshot.agentMode(),
-					snapshot.currency(), snapshot.verdicts(), holdings, watched, snapshot.issues(),
-					snapshot.totalValue(), snapshot.cash(), snapshot.brokerCalls() + spent);
-		}
+		// Neither broker response carries a previous close, so without this the headline day change
+		// reads "—" however many rows are priced. It used to cost one quote per name — most of a
+		// hundred calls a brief; the store answers it for nothing, so it is no longer conditional.
+		PriceWindowService.PriceView view =
+				priceView(snapshot.holdings(), snapshot.watchlist(), today);
+		var holdings = withCloses(snapshot.holdings(), view);
+		var watched = withDayChange(snapshot.watchlist(), view);
+		snapshot = new PortfolioService.Snapshot(snapshot.sessionMode(), snapshot.agentMode(),
+				snapshot.currency(), snapshot.verdicts(), holdings, watched, snapshot.issues(),
+				snapshot.totalValue(), snapshot.cash(), snapshot.brokerCalls());
 		var watchlist = snapshot.watchlist();
 
 		PortfolioReport report = new PortfolioReport(today, snapshot.currency(),
@@ -436,12 +469,16 @@ public class ReportTools {
 				snapshot.actionable(), snapshot.verdicts(), snapshot.issues(),
 				findings, findings.isEmpty(),
 				LocalTime.now(this.clock), snapshot.brokerCalls(),
-				snapshot.dayChangeAbsolute(), snapshot.dayChangePercent(), watchlist);
+				snapshot.dayChangeAbsolute(), snapshot.dayChangePercent(), watchlist,
+				pricesFor(holdings, watched, view),
+				// Carried onto the report so a rendered brief keeps the columns it was written
+				// with, whatever the configuration says afterwards.
+				Objects.isNull(this.prices) ? List.of() : this.prices.windows(),
+				Objects.isNull(this.prices) ? List.of() : this.prices.defaultWindowKeys());
 
 		String path = this.archive
 				.write(ReportArchiveService.Kind.PORTFOLIO, today,
-						this.renderer.render(report, logosFor(snapshot.verdicts(), watchlist),
-								this.archive.watchlistDayChange()))
+						this.renderer.render(report, logosFor(snapshot.verdicts(), watchlist)))
 				.toString();
 
 		return new BuiltReport(path, "portfolio", snapshot.verdicts().size(), !findings.isEmpty());

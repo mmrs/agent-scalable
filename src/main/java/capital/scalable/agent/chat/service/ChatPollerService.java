@@ -151,7 +151,7 @@ public class ChatPollerService implements ChatBridgeStatusService {
 			// has escaped, and discarding it quietly destroys that evidence.
 			log.warn("Ignored a message from an unauthorised chat ({}).", decision.reason());
 			this.audit.record(new ChatAuditService.Entry(UUID.randomUUID().toString(), false, chat,
-					text, null, null, null, null, 0, AnswerBackendService.Usage.NONE));
+					text, null, null, null, null, null, 0, AnswerBackendService.Usage.NONE));
 			return false;
 		}
 		if (text.isEmpty()) {
@@ -166,8 +166,12 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		// The session mode is left to the completion record — reading it here would put a broker
 		// call in front of the answer.
 		String exchangeId = UUID.randomUUID().toString();
+		// Resolved before the receipt, not at the call below, so the receipt can name the session
+		// the question is going to. A receipt is all an unfinished exchange leaves, and one that
+		// cannot say which conversation it belonged to loses the question from that history.
+		String resuming = resumableConversation(chat);
 		this.audit.record(new ChatAuditService.Entry(exchangeId, true, chat, text, null, null, null,
-				null, 0, AnswerBackendService.Usage.NONE));
+				resuming, null, 0, AnswerBackendService.Usage.NONE));
 
 		long started = System.nanoTime();
 		String error = null;
@@ -176,8 +180,7 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		boolean degraded = false;
 		AnswerBackendService.Usage usage = AnswerBackendService.Usage.NONE;
 		try {
-			AnswerBackendService.Answer produced = this.backend.answer(text,
-					resumableConversation(chat));
+			AnswerBackendService.Answer produced = this.backend.answer(text, resuming);
 			answer = produced.text();
 			usage = produced.usage();
 			continuation = produced.resumeId();
@@ -199,11 +202,20 @@ public class ChatPollerService implements ChatBridgeStatusService {
 
 		String message = compose(answer);
 
+		// The session the exchange actually ran in: the run's own id when it reported one — the
+		// resumed id unchanged, since resuming does not rename a session — and failing that the id
+		// it was launched against, because a run that failed inside a conversation was still in it.
+		//
+		// Nothing at all once the resume was refused: the old id is provably wrong, and the fresh
+		// retry that would have named a new one failed too.
+		String sessionId = Objects.nonNull(continuation) ? continuation
+				: degraded ? null : resuming;
+
 		// Stored before it is sent, so an answer the agent produced is never one it cannot show it
 		// produced — a crash between the two now costs the delivery, not the record of it.
 		this.audit.record(new ChatAuditService.Entry(exchangeId, true, chat, text,
-				TelegramMarkup.htmlToPlain(message), currentMode().label(), error, degraded,
-				Duration.ofNanos(System.nanoTime() - started).toMillis(), usage));
+				TelegramMarkup.htmlToPlain(message), currentMode().label(), error, sessionId,
+				degraded, Duration.ofNanos(System.nanoTime() - started).toMillis(), usage));
 
 		// A refusal proved the stored pointer dead however the rest of this exchange goes —
 		// forgotten now, or every question until the window closes re-pays the refused run.
@@ -217,7 +229,7 @@ public class ChatPollerService implements ChatBridgeStatusService {
 			// this says it never arrived. Without it the transcript reads as a delivered reply.
 			this.audit.record(new ChatAuditService.Entry(exchangeId, true, chat, text,
 					TelegramMarkup.htmlToPlain(message), currentMode().label(), delivery.error(),
-					degraded,
+					sessionId, degraded,
 					Duration.ofNanos(System.nanoTime() - started).toMillis(),
 					AnswerBackendService.Usage.NONE));
 		}

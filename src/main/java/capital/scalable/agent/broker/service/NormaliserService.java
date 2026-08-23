@@ -99,7 +99,10 @@ public class NormaliserService {
 
 			holdings.add(new Holding(isin, name, textOrNull(record, TICKER), quantity, price,
 					decimal(record, AVG_COST), text(record, CURRENCY, baseCurrency),
-					previousClose(record, price), decimal(record, VALUE)));
+					previousClose(record, price), decimal(record, VALUE),
+					// Read for the reason the watchlist reads it: price capture must not store a
+					// frozen quote as a close. Verdicts still ignore it, as they always have.
+					flag(record, STALE)));
 		}
 		return new Result(List.copyOf(holdings), List.copyOf(issues));
 	}
@@ -123,41 +126,6 @@ public class NormaliserService {
 		}
 		BigDecimal factor = BigDecimal.ONE.add(percent.divide(new BigDecimal("100"), Decimals.MATH));
 		return factor.compareTo(BigDecimal.ZERO) == 0 ? null : price.divide(factor, Decimals.MATH);
-	}
-
-	/**
-	 * The previous close implied by a single quote response, or null when it says nothing.
-	 *
-	 * <p>The quote carries no close directly, but a set of performance figures by timeframe, of which
-	 * INTRADAY is today's move as a fraction. The close is recovered from it and the current price, so a
-	 * watch item and a holding compute their day change the same way, from the same field.
-	 */
-	public BigDecimal previousCloseFromQuote(JsonNode raw, BigDecimal price) {
-		if (Objects.isNull(raw) || Objects.isNull(price) || price.compareTo(BigDecimal.ZERO) <= 0) {
-			return null;
-		}
-		JsonNode result = Objects.isNull(raw.get("result")) ? raw : raw.get("result");
-		JsonNode performances = result.get("quote_performances");
-		if (Objects.isNull(performances) || !performances.isArray()) {
-			return null;
-		}
-		for (JsonNode entry : performances) {
-			JsonNode timeframe = entry.get("timeframe");
-			if (Objects.isNull(timeframe) || !"INTRADAY".equalsIgnoreCase(timeframe.asString(""))) {
-				continue;
-			}
-			JsonNode performance = entry.get("performance");
-			if (Objects.isNull(performance) || performance.isNull()) {
-				return null;
-			}
-			BigDecimal factor = BigDecimal.ONE
-					.add(new BigDecimal(performance.asString()));
-			// A factor of zero would mean the price fell to nothing since the close; it is a bad
-			// reading rather than a move, and dividing by it is how that becomes an exception.
-			return factor.compareTo(BigDecimal.ZERO) <= 0 ? null
-					: price.divide(factor, Decimals.MATH);
-		}
-		return null;
 	}
 
 	public List<WatchItem> normaliseWatchlist(JsonNode raw, String baseCurrency) {

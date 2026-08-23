@@ -227,7 +227,6 @@ ever added.
 reports:
   output-dir: "output"
   max-news-per-instrument: 2
-  watchlist-day-change: true
 ```
 
 `output-dir` is relative to the working directory, so **start the server from the
@@ -238,14 +237,41 @@ into it, and `list_reports` finds nothing.
 did the research. The previous system had the same setting with only a skill instruction
 behind it, so the number in configuration and the number in the brief were unrelated.
 
-`watchlist-day-change` decides whether the brief carries a day change — for watched names
-and for the portfolio total alike. It is on by default, and it has a cost: neither broker
-response carries a previous close — `broker holdings` and `broker watchlist` both return a
-current price and nothing about yesterday — so the figure has to be recovered from a
-quote, one call per name. On this account that is roughly ninety extra reads and twenty
-seconds, which the brief's own dateline then reports. Turned off, the watchlist column is
-omitted rather than rendered as a column of dashes, and the portfolio day change reads `—`
-with a tooltip saying why.
+The brief's day change no longer lives here. It used to be gated on a
+`watchlist-day-change` key, because neither broker response carries a previous close and the
+figure had to be recovered from one quote call per name — roughly ninety extra reads and
+twenty seconds on this account. The price store answers it for nothing, so the setting is
+gone and the column is unconditional. See `prices` below.
+
+### `prices`
+
+```yaml
+prices:
+  enabled: true
+  implausible-move-pct: 35
+  split-ratio-tolerance: 0.03
+```
+
+The daily price bar the monitor records for every held and watched name. It costs **no**
+broker call: the cycle's holdings and watchlist reads already carry every price, and this
+only stops them being thrown away. That is what took a portfolio brief from 97 CLI calls to
+about five, and what makes week, month, year-to-date and one-year change answerable at all.
+
+`implausible-move-pct` is the day-over-day move beyond which a gap is examined rather than
+believed. It must stay below 50, and startup refuses a larger value: a 2-for-1 split halves
+the price exactly, so a threshold at or above 50 would never look at the commonest split
+there is.
+
+`split-ratio-tolerance` is how near the ratio between the two prices must fall to a whole
+number — or its reciprocal — before the gap is read as a split rather than a real move. Never
+zero, because a split lands on an ordinary trading day and carries that day's drift with it.
+
+The distinction matters more than it looks. A suspected split means the stored prices either
+side of that day are on different scales, so every window spanning it is withheld with the
+reason stated. A price shock means the move was real, the series is sound, and the brief
+surfaces it. A 4-for-1 split and a 75% collapse are the same size; only the shape of the
+ratio separates them, and an exact split ratio is deliberately read as a split — withholding
+figures beats publishing a −75% year that may never have happened.
 
 ### `chat`
 

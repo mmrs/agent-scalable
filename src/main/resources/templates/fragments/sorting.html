@@ -59,9 +59,14 @@
 				sortTable(table, index, type, dir);
 			});
 		});
-		var spec = (table.dataset.sort || "0:text:asc").split(":");
-		table._sort = {index: Number(spec[0]), type: spec[1], dir: spec[2] === "desc" ? -1 : 1};
-		window.applySort(table);
+		// Only when the template asks for one. Without this the fallback re-sorted every table
+		// alphabetically on load, throwing away the order the server had chosen — so a reader on
+		// a phone, where no script runs, saw a better order than a reader on a laptop.
+		if (table.dataset.sort) {
+			var spec = table.dataset.sort.split(":");
+			table._sort = {index: Number(spec[0]), type: spec[1], dir: spec[2] === "desc" ? -1 : 1};
+			window.applySort(table);
+		}
 	});
 })();
 /*]]>*/

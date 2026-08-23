@@ -2,6 +2,7 @@ package capital.scalable.agent.mcp;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.util.stream.Stream;
 import java.util.List;
 import java.util.Objects;
 
@@ -15,8 +16,10 @@ import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
 import capital.scalable.agent.engine.model.Run;
 import capital.scalable.agent.engine.model.Verdict;
+import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.RealertLadderService;
+import capital.scalable.agent.portfolio.service.PriceBackfillService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
 import capital.scalable.agent.schedule.service.MonitoringCoverageService;
@@ -53,6 +56,56 @@ public class PortfolioTools {
 	private final AgentProperties properties;
 
 	private final RealertLadderService ladder;
+
+	private final PriceBackfillService backfill;
+
+	/** What a seed run did. */
+	public record BackfillResult(int instruments, int daysWritten, int alreadyHeld, int failed,
+			String note, List<String> problems) {
+	}
+
+	@McpTool(name = "backfill_price_history",
+			description = "Seeds the daily price store from the broker's own chart history, one "
+					+ "read per instrument that has NO history yet — so after adding one name to "
+					+ "the watchlist this costs one call, not one per tracked instrument. "
+					+ "Insert-only: a day the monitor already watched is never overwritten. "
+					+ "Seeded days carry a CLOSE ONLY — the chart series has no high or low — so "
+					+ "the observed range stays empty for them. Only daily timeframes are "
+					+ "accepted. Pass force=true to re-fetch instruments that already hold "
+					+ "history, which a wider timeframe needs.")
+	public BackfillResult backfillPriceHistory(
+			@McpToolParam(description = "Chart timeframe: \"3m\" or \"6m\". Others are refused "
+					+ "because they are not one point per trading day.", required = false)
+			String timeframe,
+			@McpToolParam(description = "Re-fetch instruments that already hold history. Needed "
+					+ "only when widening the timeframe; leave unset otherwise.", required = false)
+			Boolean force) {
+
+		String wanted = StringUtils.hasText(timeframe) ? timeframe.strip() : "3m";
+		if (!PriceBackfillService.isDailyTimeframe(wanted)) {
+			// Refused rather than accepted-and-reduced: an intraday or sparse series would leave a
+			// grid that does not match what capture writes, and sparse rows read as history held.
+			return new BackfillResult(0, 0, 0, 0,
+					"Not a daily timeframe: " + wanted + ". Use one of "
+							+ PriceBackfillService.dailyTimeframes() + ".", List.of());
+		}
+
+		// The names the brief actually draws, so the seed covers exactly what the report reads.
+		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
+		List<String> isins = Stream.concat(
+						snapshot.holdings().stream().map(Holding::isin),
+						snapshot.watchlist().stream().map(WatchItem::isin))
+				.distinct()
+				.toList();
+
+		PriceBackfillService.Seeded seeded = this.backfill.seed(isins, wanted,
+				snapshot.currency(), Boolean.TRUE.equals(force));
+		return new BackfillResult(seeded.instruments(), seeded.daysWritten(), seeded.skipped(),
+				seeded.failed(),
+				"Seeded from " + wanted + "; instruments that already hold history were not "
+						+ "asked for, and days already held were left alone.",
+				seeded.problems());
+	}
 
 	/**
 	 * The symbol to look this instrument up under, which is not always the broker's ticker.

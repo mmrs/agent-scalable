@@ -35,7 +35,7 @@ class ArchiveIndexServiceTest {
 	private static AgentProperties.ReportProperties reportProperties() {
 		return new AgentProperties.ReportProperties("output",
 				"yyyyMMdd' - Portfolio Brief.html'", "yyyyMMdd' - Realized P&L.html'",
-				"yyyyMMdd' - Daily Stock Report.html'", 2, Duration.ofDays(365), false);
+				"yyyyMMdd' - Daily Stock Report.html'", 2, Duration.ofDays(365));
 	}
 
 	private static ReportArchiveService archiveAt(Path root) {

@@ -21,6 +21,9 @@ import java.util.Objects;
  * @param previousClose yesterday's close, or null — the usual case on this account, where only 28
  *     of 818 recorded snapshots carry one at all. Carried anyway so a brief can show the day's move
  *     if it returns; until then the row reads as a dash.
+ * @param staleQuote the broker flagged the quote as out of date, as {@code WatchItem} carries it.
+ *     Read by price capture, which must not file a frozen price as a close. Verdicts ignore it,
+ *     deliberately — changing that would be a different decision from this one.
  */
 public record Holding(
 		String isin,
@@ -31,19 +34,33 @@ public record Holding(
 		BigDecimal averageCost,
 		String currency,
 		BigDecimal previousClose,
-		BigDecimal reportedValue) {
+		BigDecimal reportedValue,
+		boolean staleQuote) {
 
 	private static final BigDecimal HUNDRED = new BigDecimal("100");
 
 	/** Without a previous close or a reported value, the shape most callers construct. */
 	public Holding(String isin, String name, String ticker, BigDecimal quantity, BigDecimal price,
 			BigDecimal averageCost, String currency) {
-		this(isin, name, ticker, quantity, price, averageCost, currency, null, null);
+		this(isin, name, ticker, quantity, price, averageCost, currency, null, null, false);
 	}
 
 	public Holding(String isin, String name, String ticker, BigDecimal quantity, BigDecimal price,
 			BigDecimal averageCost, String currency, BigDecimal previousClose) {
-		this(isin, name, ticker, quantity, price, averageCost, currency, previousClose, null);
+		this(isin, name, ticker, quantity, price, averageCost, currency, previousClose, null, false);
+	}
+
+	/**
+	 * The full position with no staleness reported — every caller that predates the flag.
+	 *
+	 * <p>Defaults to fresh rather than stale on purpose: a caller that cannot say is not asserting
+	 * the quote is frozen, and treating silence as staleness would drop prices nobody doubted.
+	 */
+	public Holding(String isin, String name, String ticker, BigDecimal quantity, BigDecimal price,
+			BigDecimal averageCost, String currency, BigDecimal previousClose,
+			BigDecimal reportedValue) {
+		this(isin, name, ticker, quantity, price, averageCost, currency, previousClose,
+				reportedValue, false);
 	}
 
 	/**

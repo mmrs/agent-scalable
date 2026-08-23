@@ -8,6 +8,9 @@ import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
 
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.ChatBridgeStatusService;
@@ -64,6 +67,35 @@ public class BackgroundStatusService {
 
 	private final Duration historySyncInterval;
 
+	private final ObjectProvider<SessionModeDetectorService> modes;
+
+	private final ObjectProvider<ScClient> client;
+
+	/**
+	 * Whether the broker session can be read at all.
+	 *
+	 * <p>Asked because "switched on and wired up" is not the same as working. A monitor with a dead
+	 * session is configured perfectly and cannot do a single thing, and reporting it operational is
+	 * what let a deploy announce "all services operational" beside its own NOT LOGGED IN stamp.
+	 *
+	 * <p>Cheap: the detector behind this is cached for {@code agent.broker.session-mode-ttl}. A
+	 * detector or client that is absent answers usable — this must never invent a fault.
+	 */
+	private SessionMode sessionMode() {
+		SessionModeDetectorService detector = this.modes.getIfAvailable();
+		ScClient sc = this.client.getIfAvailable();
+		if (Objects.isNull(detector) || Objects.isNull(sc)) {
+			return SessionMode.UNKNOWN;
+		}
+		try {
+			return detector.detect(sc).session();
+		}
+		catch (RuntimeException ex) {
+			// A status read must not fail because the status is bad.
+			return SessionMode.UNKNOWN;
+		}
+	}
+
 	public List<Component> components() {
 		boolean earningsScheduled = Objects.nonNull(this.earningsSchedule.getIfAvailable());
 		ChatBridgeStatusService poller = this.chatPoller.getIfAvailable();
@@ -72,12 +104,18 @@ public class BackgroundStatusService {
 		// answered yes on a machine with no token, no chat id, and chat switched off entirely.
 		boolean chatRunning = Objects.nonNull(poller) && poller.isUsable();
 		boolean caching = this.trades.caching();
+		// Everything that reaches the account through `sc` is only as working as the session is.
+		SessionMode session = sessionMode();
+		boolean broker = session.usable();
+		String sessionFault = "the broker session is " + session.label()
+				+ ", so nothing can be read from the account until it is renewed";
 
 		return List.of(
-				new Component("monitor", this.monitorEnabled, true,
-						this.monitorEnabled
-								? "runs on the configured interval during market hours"
-								: "disabled by configuration; nothing else is affected"),
+				new Component("monitor", this.monitorEnabled, broker,
+						!broker ? sessionFault
+								: this.monitorEnabled
+										? "runs on the configured interval during market hours"
+										: "disabled by configuration; nothing else is affected"),
 				new Component("earnings", earningsScheduled, this.finance.isAvailable(),
 						earningsDetail(earningsScheduled)),
 				new Component("reports", true, Files.isWritable(this.reportRoot),
@@ -91,7 +129,8 @@ public class BackgroundStatusService {
 								// "an API key is configured" invited the reader to hear "working".
 								? "a key is set; whether it is accepted is not known until a request"
 								: "no API key, so earnings and quotes are unavailable"),
-				new Component("trade-history", true, caching, tradeHistoryDetail(caching)),
+				new Component("trade-history", true, caching && broker,
+						broker ? tradeHistoryDetail(caching) : sessionFault),
 				earningsCoverage());
 	}
 

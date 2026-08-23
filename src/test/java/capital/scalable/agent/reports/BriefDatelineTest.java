@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -13,6 +14,7 @@ import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.reports.model.ReportFindings;
+import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.reports.model.PortfolioReport;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +27,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * dominant running cost of this agent is visible on the artifact it paid for.
  */
 class BriefDatelineTest {
+
+	/** These tests are about other parts of the brief; the columns only need to exist. */
+	private static final List<PriceWindow> WINDOWS = PriceWindow.from(List.of(1, 7));
+
+	private static final List<String> DEFAULTS = List.of("D1", "D7");
 
 	private static Verdict holding(String isin, String name) {
 		return new Verdict(isin, name, "TCK", Action.HOLD, false, new BigDecimal("10"),
@@ -39,7 +46,7 @@ class BriefDatelineTest {
 		return new PortfolioReport(LocalDate.of(2026, 8, 9), "EUR", SessionMode.READ_ONLY,
 				"MONITOR", new BigDecimal("1000"), new BigDecimal("10"), new BigDecimal("100"),
 				new BigDecimal("11.1"), List.of(), all, List.of(),
-				ReportFindings.none(), true, at, calls, null, null, List.of());
+				ReportFindings.none(), true, at, calls, null, null, List.of(), Map.of(), WINDOWS, DEFAULTS);
 	}
 
 	@Test

@@ -16,6 +16,7 @@ import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
+import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.reports.model.PortfolioReport;
 import capital.scalable.agent.reports.model.ReportFindings;
 
@@ -28,6 +29,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * on the model that produced it.
  */
 class ReportRendererServiceTest extends BaseIT {
+
+	/** These tests are about other parts of the brief; the columns only need to exist. */
+	private static final List<PriceWindow> WINDOWS = PriceWindow.from(List.of(1, 7));
+
+	private static final List<String> DEFAULTS = List.of("D1", "D7");
 
 	@Autowired
 	private ReportRendererService renderer;
@@ -51,7 +57,8 @@ class ReportRendererServiceTest extends BaseIT {
 				findings, omitted, LocalTime.of(16, 17), 4,
 				new BigDecimal("182.40"), new BigDecimal("0.38"),
 				List.of(new WatchItem("US9", "Delta Inc", "DLT",
-						new BigDecimal("42.10"), "EUR", false, new BigDecimal("40.00"))));
+						new BigDecimal("42.10"), "EUR", false, new BigDecimal("40.00"))),
+				Map.of(), WINDOWS, DEFAULTS);
 	}
 
 	@Test

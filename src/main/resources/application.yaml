@@ -26,6 +26,29 @@ spring:
     uri: "${MONGO_URI}"
     database: "agent-scalable"
 
+  # One thread per cron job, so no schedule waits on another.
+  #
+  # Boot's default is a single thread for all of them. That made the monitor's
+  # one-minute cycle queue behind whatever the ten-minute trade-history sync was
+  # doing — 18 and 16 consecutive cycles missed on 21.08.2026, and every price
+  # capture inside them lost with no record that a cycle was ever due.
+  #
+  # Four because there are four @Scheduled methods: monitor, earnings digest,
+  # trade-history sync and the earnings calendar sweep. Adding a fifth job without
+  # raising this reintroduces the queueing for that job.
+  #
+  # The cost is real and worth stating: the monitor and the trade-history sync both
+  # call the broker, and nothing paces broker calls across threads — the retry in
+  # RetryPolicy is reactive, after a refusal, not a throttle before one. They can now
+  # overlap where the single thread used to keep them apart. Tolerable because the
+  # monitor is about five calls a cycle and the sync's heavy parts (enrichment, the
+  # price top-up) are already batch-capped, but it is the reason to think twice before
+  # adding a broker-calling schedule.
+  task:
+    scheduling:
+      pool:
+        size: 4
+
   ai:
     mcp:
       server:
@@ -570,6 +593,85 @@ agent:
       - "THURSDAY"
       - "FRIDAY"
 
+  # The daily price bar the monitor writes for every held and watched name.
+  # Costs NO broker call: the cycle's holdings and watchlist reads already carry
+  # every price, and this only stops throwing them away. It is what lets a brief
+  # answer day/week/month/YTD/1y change without one quote call per name — the
+  # difference between ~5 CLI calls per report and ~97.
+  prices:
+    enabled: true
+    # A day-over-day gap this large (percent, either direction) is examined rather
+    # than believed. Below 50 on purpose: a 2-for-1 split halves the price exactly,
+    # and a threshold at or above 50 would never look at one.
+    #
+    # Real moves beyond this happen — an earnings collapse, a biotech readout — and
+    # they are meant to be caught here. Being caught is not being suppressed: the
+    # ratio decides which of the two it was, and only a suspected split suppresses.
+    implausible-move-pct: 35
+    # How near the ratio between the two prices must fall to a clean fraction
+    # (1/10, 1/4, 1/3, 1/2, 2, 3, 4, 10) before the gap is read as a split.
+    #
+    # Not zero, because a split lands on the same day as ordinary trading: a 2-for-1
+    # plus a 1% drift gives 0.505, not 0.500. Three percent absorbs that.
+    #
+    # It also means a genuine ~-48% fall is filed as a suspected split. That is the
+    # safe direction to be wrong in — a false split withholds figures and says why,
+    # while a missed split publishes a -50% year that never happened.
+    split-ratio-tolerance: 0.03
+    # The change columns the brief offers, in days, in the order they appear. Add or
+    # remove one here and the report follows — no code knows these numbers.
+    #
+    # Year-to-date is always offered alongside them and is not in this list: it
+    # measures from 31 December, which no number of days expresses. 365 days is a
+    # ROLLING year, a different figure in every month but January.
+    change-windows: [1, 7, 30, 90, 180, 365]
+    # How many of them a reader sees before choosing anything, counted from the front
+    # of the list above. The rest are one click away in the column dropdown, and the
+    # choice is remembered where the browser allows storage.
+    #
+    # Six columns at once is more than a daily reading wants; this is the number that
+    # decides what the report looks like when it is opened without touching anything.
+    #
+    # Counts change columns only. Every window also offers an observed high/low range,
+    # off by default — a range is a second question about the same span, and wanting
+    # both for every window at once is rare.
+    default-columns: 2
+    # How long backfill_price_history waits between instruments.
+    #
+    # It is the only pacing on the broker path. agent.market.min-request-interval
+    # throttles the market-data provider, not sc; a broker call is otherwise issued as
+    # fast as the previous one returns, and RetryPolicy only reacts once refused.
+    #
+    # Measured 22.08.2026: the broker refused at roughly 54 calls in 55 seconds, and an
+    # unpaced seed runs close to that. One name of 86 was lost to it. A second here
+    # takes the seed to about 28 calls a minute, which is margin rather than luck.
+    #
+    # It costs only wall time, and only for a job that is run by hand: the seed runs on
+    # the request thread, never the scheduler's, so a slow one cannot delay a cycle.
+    backfill-pause: "1s"
+    # The timeframe a scheduled top-up seeds with, and how many names it does per
+    # pass. Only the daily timeframes are valid: 3m or 6m.
+    #
+    # Bounded on purpose. The top-up rides the trade-history tick, which shares the one
+    # scheduler thread with the monitor — a pass that worked the whole list would stall
+    # a cycle, and the price capture inside it. Whatever is left waits ten minutes.
+    #
+    # Five, matching enrichment-batch beside it: at the pause above that is about ten
+    # seconds of the tick, which lands well inside the minute the monitor next wants.
+    # A whole portfolio rebuilds in roughly three hours.
+    #
+    # Zero switches the top-up off; the seed tool stays available either way.
+    backfill-timeframe: "6m"
+    backfill-batch: 5
+    # How much of a timeframe's trading days must be held before it counts as covered.
+    # Counted in rows, not judged from the oldest date: one date says nothing about the
+    # gaps behind it, and an instrument holding 51 of 127 days passed the old check.
+    #
+    # Below 100 because the expected count comes from calendar days — 180 days is 128
+    # weekdays, and the broker returns 127, the difference being exchange holidays the
+    # agent keeps no calendar of.
+    backfill-coverage-pct: 90
+
   # Where rendered documents go, and what they are called.
   reports:
     # Relative to the working directory, so the server must be started from the
@@ -598,13 +700,6 @@ agent:
     logo-url-template: "https://assets.parqet.com/logos/isin/{isin}"
     logo-max-bytes: 262144
     logo-timeout: "6s"
-    # Day change in the brief, for watched names AND for the portfolio total.
-    # Neither the watchlist nor the holdings response carries a previous close —
-    # both give a current price and nothing about yesterday — so the figure costs
-    # one quote call per name, roughly twenty seconds on a list this size. Off,
-    # the watchlist column is omitted rather than shown empty and the portfolio
-    # day-change reads "—" with a tooltip saying why.
-    watchlist-day-change: true
     # How many news items a brief may carry per instrument. Enforced when the
     # report is built, not requested of whoever researched it — the old system
     # had this setting and only a skill instruction behind it, so the number

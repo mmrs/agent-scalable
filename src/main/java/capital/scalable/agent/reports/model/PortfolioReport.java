@@ -7,11 +7,13 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
+import capital.scalable.agent.portfolio.model.PriceWindow;
 
 /**
  * Everything one portfolio brief renders from.
@@ -63,34 +65,138 @@ public record PortfolioReport(
 		 * rather than a layout difference: a watched name exists precisely because the user asked to be told
 		 * about it, and a brief that silently drops the list answers a question nobody asked.
 		 */
-		List<WatchItem> watchlist) {
+		List<WatchItem> watchlist,
+		/**
+		 * What the price store knows about each instrument, keyed by ISIN.
+		 *
+		 * <p>Empty for a name it has not seen. The brief renders those as dashes with a reason,
+		 * never as zeroes — a window with no history and a window that did not move are different
+		 * claims.
+		 */
+		Map<String, InstrumentPrices> prices,
+		/** The change columns offered, in order — see {@link #windows()}. */
+		List<PriceWindow> windows,
+		/** Which of them start visible, by key. */
+		List<String> defaultColumns) {
 
 	public PortfolioReport {
 		actionable = List.copyOf(actionable);
 		holdings = List.copyOf(holdings);
 		issues = List.copyOf(issues);
 		watchlist = Objects.isNull(watchlist) ? List.of() : List.copyOf(watchlist);
+		prices = Objects.isNull(prices) ? Map.of() : Map.copyOf(prices);
+		windows = Objects.isNull(windows) ? List.of() : List.copyOf(windows);
+		defaultColumns = Objects.isNull(defaultColumns) ? List.of() : List.copyOf(defaultColumns);
 	}
 
 	public boolean hasWatchlist() {
 		return !this.watchlist.isEmpty();
 	}
 
+	/** Never null, so the template never guards — an unknown instrument answers with dashes. */
+	public InstrumentPrices pricesFor(String isin) {
+		return this.prices.getOrDefault(isin, InstrumentPrices.NONE);
+	}
+
 	/**
-	 * The watchlist ordered by today's move, weakest first, with the unreported at the end.
+	 * Held and watched names whose price gapped today for a reason taken to be real.
 	 *
-	 * <p>Same order the previous system used. Sorting here rather than in the template because a
-	 * null day change has to sort last rather than as zero, and a template comparator that treats
-	 * "not reported" as "did not move" would bury the names that actually fell.
+	 * <p>Surfaced because nothing else in the brief can see an overnight move: verdicts measure
+	 * against a cost basis and watch bands against their own anchor, not against yesterday.
 	 */
-	public List<WatchItem> watchlistByDayChange() {
-		List<WatchItem> ordered =
-				new ArrayList<>(this.watchlist);
+	public List<String> shocked() {
+		List<String> names = new ArrayList<>();
+		this.holdings.stream()
+				.filter(verdict -> pricesFor(verdict.isin()).shocked())
+				.forEach(verdict -> names.add(verdict.name()));
+		this.watchlist.stream()
+				.filter(item -> pricesFor(item.isin()).shocked())
+				.forEach(item -> names.add(item.name()));
+		return List.copyOf(names);
+	}
+
+	public boolean hasShocks() {
+		return !shocked().isEmpty();
+	}
+
+	/**
+	 * The windows this brief shows, in order, as configuration named them.
+	 *
+	 * <p>Carried on the report rather than read from an enum: which spans exist is a setting, and
+	 * a rendered brief has to keep meaning what it meant on the day it was written even if the
+	 * configuration changes afterwards.
+	 */
+	public List<PriceWindow> windows() {
+		return this.windows;
+	}
+
+	/** The column keys shown before a reader chooses, as the picker's starting state. */
+	public String defaultColumnKeys() {
+		return String.join(",", this.defaultColumns);
+	}
+
+	/** Whether a column starts visible, so the markup can say so without waiting for script. */
+	public boolean isDefaultColumn(String key) {
+		return this.defaultColumns.contains(key);
+	}
+
+	/**
+	 * The rules that make the column picker work without any script at all.
+	 *
+	 * <p>Written because the reports have to survive being read as an attachment: Telegram's viewer
+	 * strips {@code <script>}, so a picker built on JavaScript renders its checkboxes and does
+	 * nothing when they are ticked — which is exactly what happened on 22.08.2026.
+	 *
+	 * <p>Layered rather than replacing the server's default. A viewer without {@code :has()} falls
+	 * back to the rendered state and is no worse than before; one with it gets a working picker.
+	 *
+	 * <p>Attribute values are unquoted on purpose. A {@code <style>} element is raw text, so an
+	 * escaped quote would arrive as {@code &quot;} and break the selector — and every key here is
+	 * machine-made ({@code D30}, {@code YTD}), so it is a valid identifier by construction.
+	 */
+	public String columnCss() {
+		StringBuilder css = new StringBuilder();
+		for (PriceWindow window : this.windows) {
+			String key = window.key();
+			css.append("body:has(#col-").append(key).append(":checked) [data-col=").append(key)
+					.append("]{display:table-cell}\n");
+			css.append("body:has(#col-").append(key).append(":not(:checked)) [data-col=")
+					.append(key).append("]{display:none}\n");
+		}
+		css.append("body:has(#col-range:checked) .rng{display:block}\n");
+		return css.toString();
+	}
+
+
+	/**
+	 * Holdings ordered by profit, best first.
+	 *
+	 * <p>Sorted here rather than by the page's script, because most readings of this brief happen
+	 * where no script runs. An order imposed on load is one only a laptop ever sees.
+	 *
+	 * <p>A holding with no cost basis has no percentage and sorts last — not as zero, which would
+	 * file it among the flat ones and claim something nobody measured.
+	 */
+	public List<Verdict> holdingsByProfit() {
+		List<Verdict> ordered = new ArrayList<>(this.holdings);
 		ordered.sort(Comparator
-				.comparing((WatchItem item) ->
-						Objects.isNull(item.dayChangePercent()))
-				.thenComparing(item -> Objects.isNull(item.dayChangePercent()) ? BigDecimal.ZERO
-						: item.dayChangePercent()));
+				.comparing((Verdict verdict) -> Objects.isNull(verdict.profitLossPercent()))
+				.thenComparing(verdict -> Objects.isNull(verdict.profitLossPercent())
+						? BigDecimal.ZERO : verdict.profitLossPercent(),
+						Comparator.reverseOrder()));
+		return List.copyOf(ordered);
+	}
+
+	/**
+	 * The watchlist in alphabetical order.
+	 *
+	 * <p>A watched name has no position, so there is no figure that ranks it — the reason to look
+	 * one up is that you already know which one you want.
+	 */
+	public List<WatchItem> watchlistByName() {
+		List<WatchItem> ordered = new ArrayList<>(this.watchlist);
+		ordered.sort(Comparator.comparing(item -> Objects.isNull(item.name()) ? "" : item.name(),
+				String.CASE_INSENSITIVE_ORDER));
 		return List.copyOf(ordered);
 	}
 

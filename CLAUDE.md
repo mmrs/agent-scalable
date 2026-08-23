@@ -73,6 +73,12 @@ digest and the Telegram chat bridge running in-process.
 - `engine/service/RealizedLedgerService` — FIFO ledger over the full trade history,
   pairing each sale against the oldest still-open buys, so realized P/L names the
   purchase it refers to.
+- `portfolio/service/PriceCaptureService` — the daily price bar, folded from the prices a
+  monitor cycle already holds. **It costs no broker call**, which is the whole point: a
+  brief used to buy one `broker quote` per tracked name (97 CLI calls, and rate limits on
+  21.08.2026) and now reads the store instead. Capture is gated on the market session per
+  observation, not on the schedule, so `run_monitor_cycle`, a boot tick or a future cadence
+  change cannot make an after-hours price into a day's close.
 - `<domain>/repository/` — Spring Data document repositories over `snake_case`
   collections. MongoDB is required: there are no in-memory fallbacks, and a missing
   collection ends the launch naming the bean. A fixture run writes to a
@@ -135,7 +141,7 @@ Never start production any other way. Both of these have caused outages:
   `reset-failed`.
 
 A deploy is finished when all three are true — check, do not assume: the unit is
-`active (running)`; the log shows `profile is active: "prod"`, `Registered tools: 19`,
+`active (running)`; the log shows `profile is active: "prod"`, `Registered tools: 20`,
 `Chat bridge up`, `Instrument table ready`; and `claude mcp list` reports `scalable` and
 `MongoDB` connected.
 

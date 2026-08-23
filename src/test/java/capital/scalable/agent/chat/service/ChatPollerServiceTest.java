@@ -627,6 +627,93 @@ class ChatPollerServiceTest {
 				.isTrue();
 	}
 
+	// ── the session behind the exchange ──────────────────────────────────────
+
+	/** Collects what the audit would have stored, so the rows themselves can be read. */
+	private static List<ChatAuditEntity> auditedRun(AnswerBackendService backend, String question) {
+		List<ChatAuditEntity> written = new ArrayList<>();
+		RecordingTelegram telegram = new RecordingTelegram();
+		new ChatPollerService(properties(false, Duration.ZERO), telegram,
+				new ChatAuthorisationService(ALLOWED), backend, offsets, conversations,
+				new ChatAuditService(written::add, true, "claude", "m", true, CLOCK),
+				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
+				() -> SessionMode.READ_ONLY, false, CLOCK)
+				.handle(new TelegramClient.Update(1, ALLOWED, question));
+		return written;
+	}
+
+	@Test
+	@DisplayName("both records of a resumed exchange name the same session")
+	void sessionIdSpansTheWholeExchange() {
+		storedConversation("resume-1", CLOCK.instant().minus(Duration.ofHours(1)));
+		// Resuming does not rename a session, so the id handed in is the id that comes back.
+		AnswerBackendService continuing = (q, resume) ->
+				new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, resume, false);
+
+		List<ChatAuditEntity> written = auditedRun(continuing, "and the second one?");
+
+		// The property the whole field exists for: count the rows sharing an id and you have
+		// counted the turns of one conversation.
+		assertThat(written).extracting(ChatAuditEntity::sessionId)
+				.containsExactly("resume-1", "resume-1");
+	}
+
+	@Test
+	@DisplayName("a question that starts fresh has no session until the answer names one")
+	void freshExchangeNamesTheSessionItBegan() {
+		AnswerBackendService starting = (q, resume) ->
+				new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, "s-new", false);
+
+		List<ChatAuditEntity> written = auditedRun(starting, "how am I doing?");
+
+		// The receipt is written before the model has run, so there is genuinely nothing to name.
+		assertThat(written.getFirst().sessionId()).isNull();
+		assertThat(written.getLast().sessionId()).isEqualTo("s-new");
+	}
+
+	@Test
+	@DisplayName("a degraded exchange records the session it left and the one it started")
+	void degradedExchangeShowsTheBreak() {
+		storedConversation("resume-1", CLOCK.instant().minus(Duration.ofHours(1)));
+		AnswerBackendService degradedBackend = (q, resume) ->
+				new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, "r-2", true);
+
+		List<ChatAuditEntity> written = auditedRun(degradedBackend, "and the second one?");
+
+		// Where a conversation ends and its replacement begins — the pair, not the flag alone,
+		// is what makes the break countable.
+		assertThat(written.getFirst().sessionId()).isEqualTo("resume-1");
+		assertThat(written.getLast().sessionId()).isEqualTo("r-2");
+	}
+
+	@Test
+	@DisplayName("a failure inside a conversation is still placed in it")
+	void failedAnswerKeepsTheSessionItRanIn() {
+		storedConversation("resume-1", CLOCK.instant().minus(Duration.ofHours(1)));
+		AnswerBackendService broken = (q, resume) -> {
+			throw new BackendException("the model took longer than 120s");
+		};
+
+		List<ChatAuditEntity> written = auditedRun(broken, "and the second one?");
+
+		// The run failed; it failed inside that conversation, and the turn belongs to its history.
+		assertThat(written.getLast().sessionId()).isEqualTo("resume-1");
+	}
+
+	@Test
+	@DisplayName("a refusal whose retry failed names no session rather than the dead one")
+	void refusedResumeNamesNoSession() {
+		storedConversation("resume-1", CLOCK.instant().minus(Duration.ofHours(1)));
+		AnswerBackendService refusing = (q, resume) -> {
+			throw new BackendException("no conversation found", true);
+		};
+
+		List<ChatAuditEntity> written = auditedRun(refusing, "and the second one?");
+
+		// The old id is provably wrong — the CLI just rejected it — and no new one was reached.
+		assertThat(written.getLast().sessionId()).isNull();
+	}
+
 	@Test
 	@DisplayName("a partly delivered answer still advances the conversation")
 	void partialDeliveryAdvancesThePointer() {

@@ -40,6 +40,38 @@
 		.up { color:var(--up); } .down { color:var(--down); }
 		.card { background:var(--card); border:1px solid var(--line); border-radius:12px;
 		        padding:14px 16px; margin-bottom:10px; }
+		/* A dropdown rather than a row of chips: the window list is configuration and can
+		   be long, and six or more chips above every table crowds the page it labels.
+		   <details> opens and closes without script, so the control works before the
+		   toggle script has run and in any browser that refuses it. */
+		.columns { position:relative; display:inline-block; margin:26px 0 10px;
+		           font-size:12px; color:var(--muted); }
+		.columns > summary { cursor:pointer; list-style:none; user-select:none;
+		                     padding:5px 12px; border:1px solid var(--line);
+		                     border-radius:999px; background:var(--card);
+		                     letter-spacing:.06em; }
+		.columns > summary::-webkit-details-marker { display:none; }
+		.columns > summary::after { content:" ▾"; }
+		.columns[open] > summary { border-color:var(--accent); color:var(--accent); }
+		.columns-menu { position:absolute; z-index:20; margin-top:6px; padding:8px;
+		                min-width:190px; display:flex; flex-direction:column; gap:2px;
+		                border:1px solid var(--line); border-radius:12px;
+		                background:var(--card); box-shadow:0 6px 24px rgba(0,0,0,.10); }
+		.columns-menu label { display:flex; align-items:center; gap:7px; cursor:pointer;
+		                      padding:5px 8px; border-radius:8px; user-select:none; }
+		.columns-menu label:hover { background:var(--bg); }
+		.columns-menu label:has(input:checked) { color:var(--accent); }
+		.columns-range { margin-top:4px; padding-top:8px; border-top:1px solid var(--line); }
+		/* Hidden by default and shown by the one toggle. Display:none rather than a
+		   removed node, so the cell keeps its position for the sorting fragment. */
+		/* A hidden column, set on the server and toggled by the picker. A class rather than an
+		   inline style: the cell keeps its position either way, which the sorting fragment needs. */
+		.off { display:none; }
+		.rng { display:none; font-size:11px; color:var(--muted);
+		       font-variant-numeric:tabular-nums; white-space:nowrap; }
+		.rng.on { display:block; }
+		.columns input { margin:0; accent-color:var(--accent); }
+		@media print { .columns { display:none; } }
 		.tag { font-size:11px; font-weight:700; letter-spacing:.06em; padding:2px 7px;
 		       border-radius:5px; margin-right:8px; }
 		.tag.SELL { background:rgba(15,122,61,.12); color:var(--up); }
@@ -73,6 +105,10 @@
 		.logo { width:20px; height:20px; vertical-align:middle; border-radius:4px;
 		        margin-right:6px; object-fit:contain; }
 	</style>
+	<!-- Generated per configured window, so the picker works with no script at all —
+	     which is the case that matters: a viewer that strips <script> renders the
+	     checkboxes and would otherwise ignore every tick. -->
+	<style th:utext="${report.columnCss()}"></style>
 </head>
 <body>
 <div class="wrap">
@@ -133,11 +169,46 @@
 		</div>
 	</div>
 
+	<!-- Nothing else in the brief can see an overnight gap: verdicts measure against a cost
+	     basis and watch bands against their own anchor, neither against yesterday. A gap
+	     that looked like a corporate action is NOT here — that one suppresses windows
+	     instead, and says so in the cell it would have filled. -->
+	<div th:if="${report.hasShocks()}" class="note">
+		<strong>Gapped overnight:</strong>
+		<span th:text="${#strings.listJoin(report.shocked(), ', ')}">Name</span>.
+		Measured against the last observed close, not the exchange's print.
+	</div>
+
+	<!-- Six change columns is more than most readings want at once, so the reader chooses.
+	     Day and week by default; the rest are one click away and the choice is remembered
+	     across reports. Columns are hidden, never removed — sorting indexes cells by
+	     position, and dropping one would silently sort the wrong column. -->
+	<details class="columns" data-columns th:attr="data-default=${report.defaultColumnKeys()}">
+		<summary><span data-columns-count>Columns</span></summary>
+		<div class="columns-menu">
+			<!-- checked here, not only by the script: the page must show the right columns
+			     before any script runs, and a reader must never see a ticked box beside a
+			     hidden column. -->
+			<label th:each="w : ${report.windows()}">
+				<input type="checkbox" th:attr="data-toggle=${w.key()}"
+				       th:id="'col-' + ${w.key()}"
+				       th:checked="${report.isDefaultColumn(w.key())}"/><span
+				 th:text="${w.label()}">1d</span>
+			</label>
+			<!-- One switch, not one per window: the low–high sits inside each column it
+			     belongs to, so wanting it is a single decision about how to read the table. -->
+			<label class="columns-range">
+				<input type="checkbox" id="col-range" data-range-toggle/><span>Show low – high</span>
+			</label>
+		</div>
+	</details>
+
 	<h2>Holdings <span class="note" th:text="${#lists.size(report.holdings)} + ' positions'"></span></h2>
 	<div class="scroll">
-		<!-- Sorted by name by default: the brief is read to find a specific holding, and a table
-		     ordered by any figure means hunting for it. Every other order is one click away. -->
-		<table class="sortable" data-sort="0:text:asc">
+		<!-- Ordered by the server, and left that way. A phone's viewer runs no script, so an order
+		     imposed on load would be one only a laptop ever saw. Clicking a header still sorts
+		     wherever script runs. -->
+		<table class="sortable">
 			<thead><tr>
 				<th class="sort" data-type="text">Instrument</th>
 				<th class="sort" data-type="num">Qty</th>
@@ -145,10 +216,20 @@
 				<th class="sort" data-type="num">Price</th>
 				<th class="sort" data-type="num">Value</th>
 				<th class="sort" data-type="num">P/L</th>
+				<!-- Observed, not the exchange's own: sampled at the monitor's cadence from prices
+				     the agent already saw. A move that starts and ends between two cycles is not in
+				     here, which is what "observed" in the heading is doing. -->
+				<!-- Hidden here, not only by the script. Rendering the checkbox state without
+				     the column state let the two disagree: every column showed while only two
+				     boxes were ticked, until the script caught up — and forever if it did not. -->
+				<th th:each="w : ${report.windows()}" class="sort" data-type="num"
+				    th:attr="data-col=${w.key()}" th:text="${w.label()}"
+				    th:classappend="${report.isDefaultColumn(w.key())} ? '' : 'off'"
+				    title="observed change, and the observed low–high beneath it">1d</th>
 				<th class="sort" data-type="text">Verdict</th>
 			</tr></thead>
 			<tbody>
-			<tr th:each="v : ${report.holdings}">
+			<tr th:each="v : ${report.holdingsByProfit()}">
 				<td><img th:if="${logos != null && logos[v.isin()] != null}"
 				         th:src="${logos[v.isin()]}" class="logo" alt=""/><span
 				         th:text="${v.name()}">Name</span></td>
@@ -160,6 +241,24 @@
 				    th:classappend="${v.profitLossPercent().signum() >= 0} ? 'up' : 'down'"
 				    th:text="${#numbers.formatDecimal(v.profitLossPercent(), 1, 'COMMA', 2, 'POINT')} + '%'">—</td>
 				<td th:unless="${v.profitLossPercent() != null}">—</td>
+				<td th:each="w : ${report.windows()}"
+				    th:with="c=${report.pricesFor(v.isin()).change(w.key())},
+				             r=${report.pricesFor(v.isin()).range(w.key())}"
+				    th:attr="data-col=${w.key()}"
+				    th:classappend="${report.isDefaultColumn(w.key())} ? '' : 'off'"
+				    th:title="${c == null} ? 'no history yet'
+				              : (${c.available()} ? 'from ' + ${c.baselineOn()} : ${c.reason()})">
+					<span th:classappend="${c != null and c.available()}
+					       ? (${c.percent().signum() >= 0} ? 'up' : 'down') : ''"
+					      th:text="${c != null and c.available()}
+					               ? ${#numbers.formatDecimal(c.percent(), 1, 'COMMA', 2, 'POINT')} + '%'
+					               : '—'">—</span>
+					<span class="rng" data-range
+					      th:title="${r == null} ? '' : 'low ' + ${r.lowOn()} + ', high ' + ${r.highOn()}"
+					      th:text="${r == null} ? '—'
+					               : ${report.currencySign()} + ${#numbers.formatDecimal(r.low(), 1, 'COMMA', 2, 'POINT')}
+					                 + ' – ' + ${report.currencySign()} + ${#numbers.formatDecimal(r.high(), 1, 'COMMA', 2, 'POINT')}">—</span>
+				</td>
 				<!-- A muted verdict still appears, marked, so suppression never reads as
 				     a rule that did not fire. -->
 				<td th:text="${v.muted()} ? ${v.action()} + ' (muted)' : ${v.action()}">HOLD</td>
@@ -174,28 +273,45 @@
 		<h2>Watchlist <span class="note"
 		    th:text="${#lists.size(report.watchlist)} + ' instruments'"></span></h2>
 		<div class="scroll">
-			<table class="sortable" data-sort="0:text:asc">
+			<table class="sortable">
 				<thead><tr>
 					<th class="sort" data-type="text">Instrument</th>
 					<th class="sort" data-type="num">Price</th>
-					<!-- Absent, not empty. The broker's watchlist response has no previous close,
-					     so without the per-name quote calls this column can only ever be dashes,
-					     and a column of dashes reads as a broken report. -->
-					<th th:if="${watchlistDayChange}" class="sort" data-type="num">Day</th>
+					<!-- Unconditional now. These used to cost one broker quote per name, so the
+					     column was gated on a setting; the price store answers the same question
+					     for nothing, and states why when it cannot. -->
+					<th th:each="w : ${report.windows()}" class="sort" data-type="num"
+					    th:attr="data-col=${w.key()}" th:text="${w.label()}"
+					    th:classappend="${report.isDefaultColumn(w.key())} ? '' : 'off'"
+					    title="observed change, and the observed low–high beneath it">1d</th>
 				</tr></thead>
 				<tbody>
-				<tr th:each="w : ${report.watchlistByDayChange()}">
+				<tr th:each="w : ${report.watchlistByName()}">
 					<td><img th:if="${logos != null && logos[w.isin()] != null}"
 					         th:src="${logos[w.isin()]}" class="logo" alt=""/><span
 					         th:text="${w.name()}">Name</span>
 						<span class="note" th:if="${w.ticker() != null}" th:text="${w.ticker()}"></span></td>
 					<td th:text="${report.currencySign()} + ${#numbers.formatDecimal(w.price(), 1, 'COMMA', 2, 'POINT')}">—</td>
-					<!-- A dash here means this one name could not be quoted, which is worth showing
-					     — unlike a whole column of them, which means the column should not exist. -->
-					<td th:if="${watchlistDayChange and w.dayChangePercent() != null}"
-					    th:classappend="${w.dayChangePercent().signum() >= 0} ? 'up' : 'down'"
-					    th:text="${#numbers.formatDecimal(w.dayChangePercent(), 1, 'COMMA', 2, 'POINT')} + '%'">—</td>
-					<td th:if="${watchlistDayChange and w.dayChangePercent() == null}">—</td>
+					<!-- A dash in one cell means this window has nothing to say for this name, and
+					     the title says which of the two reasons it is. -->
+					<td th:each="win : ${report.windows()}"
+					    th:with="c=${report.pricesFor(w.isin()).change(win.key())},
+					             r=${report.pricesFor(w.isin()).range(win.key())}"
+					    th:attr="data-col=${win.key()}"
+					    th:classappend="${report.isDefaultColumn(win.key())} ? '' : 'off'"
+					    th:title="${c == null} ? 'no history yet'
+					              : (${c.available()} ? 'from ' + ${c.baselineOn()} : ${c.reason()})">
+						<span th:classappend="${c != null and c.available()}
+						       ? (${c.percent().signum() >= 0} ? 'up' : 'down') : ''"
+						      th:text="${c != null and c.available()}
+						               ? ${#numbers.formatDecimal(c.percent(), 1, 'COMMA', 2, 'POINT')} + '%'
+						               : '—'">—</span>
+						<span class="rng" data-range
+						      th:title="${r == null} ? '' : 'low ' + ${r.lowOn()} + ', high ' + ${r.highOn()}"
+						      th:text="${r == null} ? '—'
+						               : ${report.currencySign()} + ${#numbers.formatDecimal(r.low(), 1, 'COMMA', 2, 'POINT')}
+						                 + ' – ' + ${report.currencySign()} + ${#numbers.formatDecimal(r.high(), 1, 'COMMA', 2, 'POINT')}">—</span>
+					</td>
 				</tr>
 				</tbody>
 			</table>
@@ -256,5 +372,6 @@
 	</div>
 </div>
 <th:block th:replace="~{fragments/sorting :: sorting}"></th:block>
+<th:block th:replace="~{fragments/columns :: columns}"></th:block>
 </body>
 </html>

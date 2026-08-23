@@ -3,6 +3,7 @@ package capital.scalable.agent.schedule.service;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -67,6 +68,39 @@ public class MarketHoursService {
 			return new Decision(false, "after the %s close".formatted(this.close));
 		}
 		return new Decision(true, "within market hours");
+	}
+
+	/**
+	 * Whether the exchange trades at all on a given civil day, ignoring the time of day.
+	 *
+	 * <p>Separate from {@link #decide} because the question differs: that one asks whether a cycle
+	 * should run now, this asks which day a price is compared against. Asking {@code decide} at an
+	 * assumed hour would be right only while the configured window contained that hour.
+	 *
+	 * <p>Weekends and configured non-trading days only — the agent holds no holiday calendar, so a
+	 * closed Thursday reads as a trading day with no observations rather than as a non-trading day.
+	 * Callers must treat a missing row as "not comparable", which is what they do anyway.
+	 */
+	public boolean isTradingDay(LocalDate day) {
+		return this.tradingDays.contains(day.getDayOfWeek());
+	}
+
+	/**
+	 * The most recent trading day strictly before {@code from}, or empty if none lies within
+	 * {@code lookBackDays}.
+	 *
+	 * <p>What an overnight gap is measured across. Bounded rather than unbounded so a
+	 * misconfiguration naming no trading days terminates instead of walking backwards forever.
+	 */
+	public Optional<LocalDate> previousTradingDay(LocalDate from,
+			int lookBackDays) {
+		for (int back = 1; back <= lookBackDays; back++) {
+			LocalDate candidate = from.minusDays(back);
+			if (isTradingDay(candidate)) {
+				return Optional.of(candidate);
+			}
+		}
+		return Optional.empty();
 	}
 
 	/**

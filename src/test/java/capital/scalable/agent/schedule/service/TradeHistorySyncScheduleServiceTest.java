@@ -32,6 +32,7 @@ import capital.scalable.agent.broker.repository.TradeHistoryDocumentRepository;
 import capital.scalable.agent.broker.repository.TradeHistoryRepository;
 import capital.scalable.agent.broker.service.TradeEnrichmentService;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
+import capital.scalable.agent.portfolio.service.PriceTopUpService;
 import capital.scalable.agent.engine.model.Trade;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -117,7 +118,7 @@ class TradeHistorySyncScheduleServiceTest {
 		ScClient client = ScClient.live(cli, GUARD, Duration.ofSeconds(5));
 		seedWarm(history);
 
-		new TradeHistorySyncScheduleService(normaliser(history), noEnrichment(), client).sync();
+		new TradeHistorySyncScheduleService(normaliser(history), noEnrichment(), client, mock(PriceTopUpService.class)).sync();
 
 		assertThat(history.cachedBefore(LocalDateTime.parse("2026-09-01T00:00:00")))
 				.extracting(ObservedTrade::txId)
@@ -129,7 +130,7 @@ class TradeHistorySyncScheduleServiceTest {
 	void offlineTickIsANoOp(@TempDir Path dir) {
 		ScClient offline = ScClient.offline(GUARD, dir);
 
-		new TradeHistorySyncScheduleService(normaliser(history), noEnrichment(), offline).sync();
+		new TradeHistorySyncScheduleService(normaliser(history), noEnrichment(), offline, mock(PriceTopUpService.class)).sync();
 
 		assertThat(history.isEmpty()).isTrue();
 	}
@@ -143,7 +144,7 @@ class TradeHistorySyncScheduleServiceTest {
 		ScClient client = ScClient.live(file.toString(), GUARD, Duration.ofSeconds(5));
 		seedWarm(history);
 
-		assertThatCode(() -> new TradeHistorySyncScheduleService(normaliser(history), noEnrichment(), client).sync())
+		assertThatCode(() -> new TradeHistorySyncScheduleService(normaliser(history), noEnrichment(), client, mock(PriceTopUpService.class)).sync())
 				.as("a scheduled task that throws is never rescheduled, which would end syncing "
 						+ "entirely with nothing but a log line to show it happened")
 				.doesNotThrowAnyException();
@@ -166,7 +167,7 @@ class TradeHistorySyncScheduleServiceTest {
 		when(failing.lastReconciled()).thenReturn(Optional.of(Instant.parse("2026-08-17T11:00:00Z")));
 		doThrow(new IllegalStateException("no connection")).when(failing).cache(anyList(), any());
 
-		assertThatCode(() -> new TradeHistorySyncScheduleService(normaliser(failing), noEnrichment(), client).sync())
+		assertThatCode(() -> new TradeHistorySyncScheduleService(normaliser(failing), noEnrichment(), client, mock(PriceTopUpService.class)).sync())
 				.as("a database wobble is not a BrokerException, and must not escape either")
 				.doesNotThrowAnyException();
 	}

@@ -4,6 +4,7 @@ import java.time.LocalTime;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -15,6 +16,7 @@ import capital.scalable.agent.broker.service.NormaliserService;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.reports.model.ReportFindings;
+import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.reports.model.PortfolioReport;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,6 +33,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * day — a fabricated figure rather than a missing one.
  */
 class DayChangeTest {
+
+	/** These tests are about other parts of the brief; the columns only need to exist. */
+	private static final List<PriceWindow> WINDOWS = PriceWindow.from(List.of(1, 7));
+
+	private static final List<String> DEFAULTS = List.of("D1", "D7");
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -226,7 +233,7 @@ class DayChangeTest {
 		PortfolioReport report = new PortfolioReport(LocalDate.of(2026, 8, 9), "EUR",
 				SessionMode.READ_ONLY, "MONITOR", new BigDecimal("1000"), new BigDecimal("10"),
 				new BigDecimal("100"), new BigDecimal("11.1"), List.of(), List.of(), List.of(),
-				ReportFindings.none(), true, LocalTime.NOON, 4, null, null, List.of());
+				ReportFindings.none(), true, LocalTime.NOON, 4, null, null, List.of(), Map.of(), WINDOWS, DEFAULTS);
 
 		assertThat(report.hasDayChange()).isFalse();
 	}

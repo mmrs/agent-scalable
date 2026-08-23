@@ -43,20 +43,9 @@ public class ReportRendererService {
 	 *     logos are presentation, and the report record is what tests and tools assert against.
 	 */
 	public String render(PortfolioReport report, Map<String, String> logos) {
-		return render(report, logos, false);
-	}
-
-	/**
-	 * @param watchlistDayChange whether the watchlist table carries its day-change column. A
-	 *     variable rather than a report field for the same reason as the logos: it is a decision
-	 *     about what to draw, not a finding, and the record is what tests assert against.
-	 */
-	public String render(PortfolioReport report, Map<String, String> logos,
-			boolean watchlistDayChange) {
 		Context context = new Context();
 		context.setVariable("report", report);
 		context.setVariable("logos", logos);
-		context.setVariable("watchlistDayChange", watchlistDayChange);
 		return this.engine.process(PORTFOLIO_TEMPLATE, context);
 	}
 

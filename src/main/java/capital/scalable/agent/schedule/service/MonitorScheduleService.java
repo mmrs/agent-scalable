@@ -14,6 +14,7 @@ import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
+import capital.scalable.agent.portfolio.service.PriceCaptureService;
 import capital.scalable.agent.reports.service.AlertArchiveService;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
 import capital.scalable.agent.schedule.model.Announcement;
@@ -52,6 +53,31 @@ public class MonitorScheduleService {
 
 	public void setJournal(AlertArchiveService journal) {
 		this.journal = journal;
+	}
+
+	/** Optional, exactly as the journal is: unset, a cycle simply records no price bar. */
+	private PriceCaptureService prices;
+
+	public void setPrices(PriceCaptureService prices) {
+		this.prices = prices;
+	}
+
+	/**
+	 * Keeps the day's price bar from the snapshot this cycle already paid for.
+	 *
+	 * <p>Never allowed to fail the cycle. Alerts are the reason the monitor exists and the store is
+	 * a by-product of it; a database hiccup must cost a row of history, not a delivery.
+	 */
+	private void capturePrices(PortfolioService.Snapshot snapshot) {
+		if (Objects.isNull(this.prices)) {
+			return;
+		}
+		try {
+			this.prices.capture(snapshot.holdings(), snapshot.watchlist(), this.clock.instant());
+		}
+		catch (RuntimeException ex) {
+			log.warn("Price capture skipped: {}", ex.getMessage());
+		}
 	}
 
 	// Cron from configuration, clock-aligned so the next run reads off a wall clock; the zone
@@ -164,6 +190,11 @@ public class MonitorScheduleService {
 			this.breaker.trip();
 			throw ex;   // the caller still reports it; this only records that it happened
 		}
+
+		// Straight off the snapshot, before any verdict is formed: the bar records what the market
+		// showed, not what the agent decided about it. A muted instrument still has a price, and a
+		// cycle that announces nothing still saw the day.
+		capturePrices(snapshot);
 
 		// Collected across both callbacks and written once. The cycle announces verdicts and
 		// watchlist moves through separate consumers, and journalling from each produced two

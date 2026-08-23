@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.reports.model.ReportFindings;
+import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.reports.model.PortfolioReport;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,6 +29,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class BriefWatchlistTest {
 
+	/** These tests are about other parts of the brief; the columns only need to exist. */
+	private static final List<PriceWindow> WINDOWS = PriceWindow.from(List.of(1, 7));
+
+	private static final List<String> DEFAULTS = List.of("D1", "D7");
+
 	private static WatchItem watched(String name, String price, String previousClose) {
 		return new WatchItem("US-" + name, name, name.substring(0, 3).toUpperCase(Locale.ROOT),
 				new BigDecimal(price), "EUR", false,
@@ -37,33 +44,36 @@ class BriefWatchlistTest {
 		return new PortfolioReport(LocalDate.of(2026, 8, 9), "EUR", SessionMode.READ_ONLY,
 				"MONITOR", new BigDecimal("1000"), new BigDecimal("10"), new BigDecimal("100"),
 				new BigDecimal("11.1"), List.of(), List.of(), List.of(),
-				ReportFindings.none(), true, LocalTime.NOON, 4, null, null, List.of(watchlist));
+				ReportFindings.none(), true, LocalTime.NOON, 4, null, null, List.of(watchlist), Map.of(), WINDOWS, DEFAULTS);
 	}
 
 	@Test
-	@DisplayName("watched names are ordered by the day's move, weakest first")
-	void orderedByDayChange() {
+	@DisplayName("watched names are ordered alphabetically")
+	void orderedByName() {
+		// A watched name has no position, so no figure ranks it — the reason to look one up is
+		// that you already know which one you want.
 		PortfolioReport report = reportWith(
-				watched("Alpha", "110", "100"),     // +10%
-				watched("Bravo", "90", "100"),      // -10%
-				watched("Delta", "102", "100"));    // +2%
+				watched("Delta", "102", "100"),
+				watched("Alpha", "110", "100"),
+				watched("Bravo", "90", "100"));
 
-		assertThat(report.watchlistByDayChange()).extracting(WatchItem::name)
-				.containsExactly("Bravo", "Delta", "Alpha");
+		assertThat(report.watchlistByName()).extracting(WatchItem::name)
+				.containsExactly("Alpha", "Bravo", "Delta");
 	}
 
 	@Test
-	@DisplayName("a name with no reported move sorts last, not as though it were flat")
-	void unknownSortsLast() {
-		// Treating null as zero would bury a real faller beneath a name nobody has a figure for,
-		// which is the failure that makes an ordered list worse than an unordered one.
+	@DisplayName("the order is the server's, so a viewer that runs no script still gets it")
+	void orderingDoesNotDependOnTheScript() {
+		// The brief is mostly read as an attachment, where no script runs. An order imposed on
+		// load is one only a laptop ever sees, which is how the two came to disagree.
 		PortfolioReport report = reportWith(
-				watched("Alpha", "110", "100"),     // +10%
-				watched("Quiet", "50", null),       // unknown
-				watched("Bravo", "90", "100"));     // -10%
+				watched("zeta", "102", "100"),
+				watched("Alpha", "110", "100"),
+				watched("Quiet", "50", null));
 
-		assertThat(report.watchlistByDayChange()).extracting(WatchItem::name)
-				.containsExactly("Bravo", "Alpha", "Quiet");
+		assertThat(report.watchlistByName()).extracting(WatchItem::name)
+				.as("case is not a reason to sort a name to the end")
+				.containsExactly("Alpha", "Quiet", "zeta");
 	}
 
 	@Test

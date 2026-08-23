@@ -40,17 +40,36 @@ public class SessionTools {
 	/**
 	 * @param mode READ-ONLY, READ-WRITE, UNKNOWN, NOT LOGGED IN, and so on — reported as
 	 *     determined, never softened
+	 * @param usable whether the account can be read at all, stated rather than left to be
+	 *     inferred from {@code mode}
 	 */
-	public record SessionStatus(String mode, String subject, String detail, boolean readOnlyProven) {
+	public record SessionStatus(String mode, String subject, String detail, boolean readOnlyProven,
+			boolean usable) {
 	}
 
+	/**
+	 * Says outright whether the session works, as well as what it permits.
+	 *
+	 * <p>{@code usable} exists because the two questions were being confused. This CLI never
+	 * reports scope, so a healthy session answers UNKNOWN with an empty subject.
+	 *
+	 * <p>On 22.08.2026 a caller read exactly that as "no live session" and told the user to
+	 * re-authenticate, while five broker reads were succeeding either side of it.
+	 *
+	 * <p>UNKNOWN is the ordinary healthy answer here, not a fault. Only NOT LOGGED IN, CLI NOT
+	 * INSTALLED and NOT ALLOWLISTED mean the account cannot be reached.
+	 */
 	@McpTool(name = "get_session_status",
-			description = "The broker session's mode and who it belongs to. Reports UNKNOWN when "
-					+ "the CLI does not expose scope — read-only is never assumed.")
+			description = "The broker session's mode and who it belongs to. `usable` is the field "
+					+ "that says whether the account can be read: true means it works. Mode UNKNOWN "
+					+ "with usable=true is NORMAL and healthy — this CLI does not report scope, so "
+					+ "read-only can never be proven and the subject is often empty. Do NOT read "
+					+ "UNKNOWN, an empty subject, or readOnlyProven=false as a broken or expired "
+					+ "session, and never tell the user to log in unless usable is false.")
 	public SessionStatus getSessionStatus() {
 		SessionModeDetectorService.Status status = this.modes.detect(this.client);
 		return new SessionStatus(status.session().label(), status.subject(), status.detail(),
-				status.session() == SessionMode.READ_ONLY);
+				status.session() == SessionMode.READ_ONLY, status.session().usable());
 	}
 
 	/** What a logout request did, or why it did nothing. */

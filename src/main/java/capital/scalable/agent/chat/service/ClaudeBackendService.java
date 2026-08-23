@@ -86,6 +86,11 @@ public class ClaudeBackendService implements AnswerBackendService {
 			restating the question. This is market context, not investment advice. \
 			Do not write a mode, model or session line — the bot prepends its own, checked one; \
 			starting with 'READ-ONLY' only duplicates it. \
+			The broker session is broken ONLY when get_session_status reports usable=false. \
+			Mode UNKNOWN, an empty subject and readOnlyProven=false are the NORMAL healthy state: \
+			this CLI does not report scope, so read-only can never be proven. Never refuse a \
+			request as 'no live session', and never tell the user to re-authenticate, unless \
+			usable is false or a tool call actually failed. \
 			Formatting: write Markdown, which the bot converts to Telegram's markup. Use **bold** \
 			for the verdict and the figures that matter, short lines, and '- ' bullets when there \
 			is genuinely a list; no headings, no tables, no code fences. Put a bare source URL on \

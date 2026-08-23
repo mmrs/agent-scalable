@@ -1,0 +1,258 @@
+package capital.scalable.agent.portfolio.service;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+import capital.scalable.agent.config.PriceProperties;
+import capital.scalable.agent.engine.model.Decimals;
+import capital.scalable.agent.portfolio.model.PriceBar;
+import capital.scalable.agent.portfolio.model.PriceExtremes;
+import capital.scalable.agent.portfolio.model.PriceWindow;
+import capital.scalable.agent.portfolio.model.WindowChange;
+import capital.scalable.agent.portfolio.repository.PriceHistoryRepository;
+import capital.scalable.agent.schedule.service.MarketHoursService;
+
+import org.springframework.stereotype.Service;
+
+/**
+ * Answers "how far has this moved" over each window, from stored bars alone.
+ *
+ * <p>No broker call, whatever is asked and however many instruments are asked about. That is the
+ * point of the store: the figure a report used to buy one quote per name for now costs a lookup.
+ *
+ * <p>A window is answered only when a baseline at or before its target date exists — never by
+ * reaching forward to the earliest row and pretending it is a year old.
+ *
+ * <p>A window containing a suspected split is refused outright: prices either side of one are on
+ * different scales, so the arithmetic would be wrong by the split ratio while looking ordinary.
+ */
+@Service
+public class PriceWindowService {
+
+	private static final BigDecimal HUNDRED = new BigDecimal("100");
+
+	/**
+	 * How far before the longest window's target the batch read reaches.
+	 *
+	 * <p>A baseline is the newest row at or before its target, which after a gap may sit some days
+	 * earlier. This is how much of a gap the one query tolerates; a baseline older than this reads
+	 * as absent. Not a tunable — it is the read's own shape, and widening it only costs bytes.
+	 */
+	private static final int BASELINE_SLACK_DAYS = 45;
+
+	/** A long weekend and a holiday, the bound on finding the day before this one. */
+	private static final int PRECEDING_DAY_LOOKBACK = 10;
+
+	private final PriceHistoryRepository history;
+
+	private final MarketHoursService hours;
+
+	private final List<PriceWindow> windows;
+
+	private final int defaultColumns;
+
+	public PriceWindowService(PriceHistoryRepository history, MarketHoursService hours,
+			PriceProperties properties) {
+		this.history = history;
+		this.hours = hours;
+		this.windows = PriceWindow.from(properties.changeWindows());
+		this.defaultColumns = properties.defaultColumns();
+	}
+
+	/** The configured columns, in order, with year-to-date last. */
+	public List<PriceWindow> windows() {
+		return this.windows;
+	}
+
+	/** The keys shown before a reader chooses — the front of the configured list. */
+	public List<String> defaultWindowKeys() {
+		return this.windows.stream().limit(this.defaultColumns).map(PriceWindow::key).toList();
+	}
+
+	/**
+	 * How far back one read must reach.
+	 *
+	 * <p>The widest of everything asked for: the longest configured span and year-to-date, which in
+	 * December is nearly a year and in January is nothing.
+	 *
+	 * <p>Plus the slack a baseline needs when its target lands on a day with no row.
+	 */
+	private LocalDate readFrom(LocalDate today) {
+		LocalDate earliest = today;
+		for (PriceWindow window : this.windows) {
+			LocalDate target = window.baselineTarget(today);
+			if (target.isBefore(earliest)) {
+				earliest = target;
+			}
+		}
+		return earliest.minusDays(BASELINE_SLACK_DAYS);
+	}
+
+	/**
+	 * Everything a report needs about one portfolio's prices, in a single query.
+	 *
+	 * @param prices each instrument's current price, by ISIN
+	 */
+	public PriceView viewFor(Map<String, BigDecimal> prices, LocalDate today) {
+		if (prices.isEmpty()) {
+			return PriceView.EMPTY;
+		}
+		Map<String, List<PriceBar>> bars =
+				this.history.between(List.copyOf(prices.keySet()), readFrom(today), today);
+		LocalDate precedingTradingDay =
+				this.hours.previousTradingDay(today, PRECEDING_DAY_LOOKBACK).orElse(null);
+
+		Map<String, List<WindowChange>> changes = new LinkedHashMap<>();
+		Map<String, PriceBar> todays = new LinkedHashMap<>();
+		Map<String, Map<String, PriceExtremes>> ranges = new LinkedHashMap<>();
+		Map<String, BigDecimal> previousCloses = new LinkedHashMap<>();
+
+		prices.forEach((isin, price) -> {
+			List<PriceBar> forIsin = bars.getOrDefault(isin, List.of());
+			changes.put(isin, changesFrom(this.windows, forIsin, price, today));
+			bar(forIsin, today).ifPresent(bar -> todays.put(isin, bar));
+			ranges.put(isin, extremesPerWindow(forIsin, today));
+			// Only when the baseline really is the day before. A row from further back is a
+			// multi-day move, and Holding.dayChangePercent() would present it as one day's with
+			// no date attached — the honest place for it is the DAY column, which names its own.
+			if (Objects.nonNull(precedingTradingDay)) {
+				bar(forIsin, precedingTradingDay)
+						.filter(bar -> positive(bar.close()))
+						.filter(bar -> !hasSuspectedSplitIn(forIsin, bar.date().plusDays(1), today))
+						.ifPresent(bar -> previousCloses.put(isin, bar.close()));
+			}
+		});
+		return new PriceView(Map.copyOf(changes), Map.copyOf(todays), Map.copyOf(ranges),
+				Map.copyOf(previousCloses));
+	}
+
+	/**
+	 * A whole portfolio's answers, read once.
+	 *
+	 * @param previousCloses the preceding trading day's close, present only where that exact day
+	 *     was recorded — what a day-change figure may be built from
+	 */
+	public record PriceView(
+			Map<String, List<WindowChange>> changes,
+			Map<String, PriceBar> today,
+			Map<String, Map<String, PriceExtremes>> extremes,
+			Map<String, BigDecimal> previousCloses) {
+
+		public static final PriceView EMPTY =
+				new PriceView(Map.of(), Map.of(), Map.of(), Map.of());
+
+		public List<WindowChange> changesFor(String isin) {
+			return this.changes.getOrDefault(isin, List.of());
+		}
+
+		/** This instrument's observed range per window, keyed by the window's extremes key. */
+		public Map<String, PriceExtremes> extremesFor(String isin) {
+			return this.extremes.getOrDefault(isin, Map.of());
+		}
+	}
+
+	/**
+	 * The observed high and low over each configured window.
+	 *
+	 * <p>From bars already in hand, so offering a range for every window costs nothing beyond the
+	 * one read the changes needed.
+	 */
+	private Map<String, PriceExtremes> extremesPerWindow(List<PriceBar> bars, LocalDate today) {
+		Map<String, PriceExtremes> out = new LinkedHashMap<>();
+		for (PriceWindow window : this.windows) {
+			// From the day AFTER the baseline. The change measures from that day, so including it
+			// in the range would make "1d range" span yesterday and today — wider than its own
+			// label, and visibly so the morning after a gap.
+			extremesOf(bars, window.baselineTarget(today).plusDays(1), today)
+					.ifPresent(found -> out.put(window.extremesKey(), found));
+		}
+		return Map.copyOf(out);
+	}
+
+
+
+
+	private static List<WindowChange> changesFrom(List<PriceWindow> windows, List<PriceBar> bars,
+			BigDecimal price, LocalDate today) {
+		List<WindowChange> out = new ArrayList<>();
+		for (PriceWindow window : windows) {
+			out.add(changeFrom(bars, price, today, window));
+		}
+		return List.copyOf(out);
+	}
+
+	/**
+	 * One window, decided entirely from bars already in hand.
+	 *
+	 * <p>Pure, so the batched read and a single-instrument lookup cannot drift apart: both call
+	 * this, and it is the only place a window's rules live.
+	 */
+	private static WindowChange changeFrom(List<PriceBar> bars, BigDecimal price, LocalDate today,
+			PriceWindow window) {
+		if (!positive(price)) {
+			// Distinct from having no history: the store may hold a year for this name, and
+			// waiting will never supply a price the broker did not quote.
+			return WindowChange.unavailable(window, WindowChange.Unavailable.NOT_PRICED);
+		}
+		Optional<PriceBar> baseline = latestOnOrBefore(bars, window.baselineTarget(today));
+		if (baseline.isEmpty() || !positive(baseline.get().close())) {
+			return WindowChange.unavailable(window, WindowChange.Unavailable.NO_BASELINE);
+		}
+		PriceBar from = baseline.get();
+
+		// From the day after the baseline: a split recorded ON the baseline day already left that
+		// row's close on the new scale, so comparing to it is sound.
+		if (hasSuspectedSplitIn(bars, from.date().plusDays(1), today)) {
+			return WindowChange.unavailable(window, WindowChange.Unavailable.SUSPECTED_SPLIT);
+		}
+
+		BigDecimal percent = price.subtract(from.close())
+				.divide(from.close(), Decimals.MATH)
+				.multiply(HUNDRED);
+		return WindowChange.of(window, percent, from.close(), from.date());
+	}
+
+	private static Optional<PriceBar> bar(List<PriceBar> bars, LocalDate on) {
+		return bars.stream().filter(bar -> bar.date().equals(on)).findFirst();
+	}
+
+
+	private static Optional<PriceBar> latestOnOrBefore(List<PriceBar> bars, LocalDate target) {
+		return bars.stream().filter(bar -> !bar.date().isAfter(target))
+				.reduce((first, second) -> second);
+	}
+
+	private static boolean hasSuspectedSplitIn(List<PriceBar> bars, LocalDate from, LocalDate to) {
+		return bars.stream()
+				.filter(bar -> !bar.date().isBefore(from) && !bar.date().isAfter(to))
+				.anyMatch(PriceBar::isSuspectedSplit);
+	}
+
+	private static Optional<PriceExtremes> extremesOf(List<PriceBar> bars, LocalDate from,
+			LocalDate to) {
+		List<PriceBar> within = bars.stream()
+				.filter(bar -> !bar.date().isBefore(from) && !bar.date().isAfter(to))
+				.toList();
+		PriceBar highest = within.stream().filter(bar -> Objects.nonNull(bar.high()))
+				.reduce((a, b) -> b.high().compareTo(a.high()) > 0 ? b : a).orElse(null);
+		PriceBar lowest = within.stream().filter(bar -> Objects.nonNull(bar.low()))
+				.reduce((a, b) -> b.low().compareTo(a.low()) < 0 ? b : a).orElse(null);
+		if (Objects.isNull(highest) || Objects.isNull(lowest)) {
+			return Optional.empty();
+		}
+		return Optional.of(new PriceExtremes(highest.high(), highest.date(),
+				lowest.low(), lowest.date()));
+	}
+
+
+
+	private static boolean positive(BigDecimal value) {
+		return Objects.nonNull(value) && value.compareTo(BigDecimal.ZERO) > 0;
+	}
+}
