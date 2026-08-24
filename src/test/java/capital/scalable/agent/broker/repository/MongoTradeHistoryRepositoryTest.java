@@ -47,7 +47,8 @@ class MongoTradeHistoryRepositoryTest {
 		mongo = MongoTestSupport.connectTo(DATABASE);
 		history = new MongoTradeHistoryRepository(
 				mongo.repository(TradeHistoryDocumentRepository.class),
-				mongo.repository(ReconciliationStampDocumentRepository.class));
+				mongo.repository(ReconciliationStampDocumentRepository.class),
+				mongo.template());
 	}
 
 	@AfterAll
@@ -168,22 +169,18 @@ class MongoTradeHistoryRepositoryTest {
 	@DisplayName("an empty collection reports empty, which forces a full page-through")
 	void emptyIsReported() {
 		assertThat(history.isEmpty()).isTrue();
-		assertThat(history.oldestWrite()).isEmpty();
 
 		history.cache(List.of(observed("tx-1", DAY, "10:00:00", "US1", "100")), WRITTEN);
 
 		assertThat(history.isEmpty()).isFalse();
 	}
 
-	@Test
-	@DisplayName("the oldest write is what the age-out is judged by")
-	void oldestWriteIsTheEarliestRow() {
-		history.cache(List.of(observed("tx-1", DAY, "10:00:00", "US1", "100")), WRITTEN);
-		history.cache(List.of(observed("tx-2", DAY, "11:00:00", "US2", "200")),
-				WRITTEN.plusSeconds(3600));
+	/** The broker confirming every candidate is retracted — the pre-verification behaviour. */
+	private static final TradeHistoryRepository.RetractionCheck GONE = txId -> true;
 
-		assertThat(history.oldestWrite()).contains(WRITTEN);
-	}
+	/** The broker confirming nothing is gone, which must leave every candidate in place. */
+	private static final TradeHistoryRepository.RetractionCheck STILL_THERE = txId -> false;
+
 	/** A sale for the enrichment scenarios; the base helper deals in buys. */
 	private static ObservedTrade sale(String txId, String day) {
 		return new ObservedTrade(
@@ -210,6 +207,36 @@ class MongoTradeHistoryRepositoryTest {
 		assertThat(history.unenrichedSettledSales(10))
 				.as("re-observation must not un-enrich the sale")
 				.isEmpty();
+	}
+
+	@Test
+	@DisplayName("a trade missing from the window but still at the broker is kept, not deleted")
+	void aRestatedTradeIsNotDeleted() {
+		// The window is judged on the STORED timestamp, so a trade the broker restates to before
+		// the cutoff sits in the prior slice and is absent from the fresh fetch — which alone is
+		// indistinguishable from a retraction.
+		//
+		// Deleting it loses it for good: it now sits before the window, and no pass fetches it.
+		history.cache(List.of(sale("tx-restated", DAY), sale("tx-live", DAY)), WRITTEN);
+
+		history.replaceWindow(LocalDateTime.parse("2026-08-01T00:00:00"),
+				List.of(sale("tx-live", DAY)), WRITTEN.plusSeconds(60), STILL_THERE);
+
+		assertThat(history.all()).extracting(ObservedTrade::txId)
+				.as("the broker says it exists, so absence from one window proves nothing")
+				.containsExactlyInAnyOrder("tx-restated", "tx-live");
+	}
+
+	@Test
+	@DisplayName("a trade the broker confirms is gone is removed")
+	void aConfirmedRetractionIsDeleted() {
+		// The other half: confirmation is what a delete now rests on, so it must still happen.
+		history.cache(List.of(sale("tx-retracted", DAY), sale("tx-live", DAY)), WRITTEN);
+
+		history.replaceWindow(LocalDateTime.parse("2026-08-01T00:00:00"),
+				List.of(sale("tx-live", DAY)), WRITTEN.plusSeconds(60), GONE);
+
+		assertThat(history.all()).extracting(ObservedTrade::txId).containsExactly("tx-live");
 	}
 
 	@Test
@@ -264,7 +291,7 @@ class MongoTradeHistoryRepositoryTest {
 
 		// The deep pass re-lists tx-live and no longer lists anything else in the window.
 		history.replaceWindow(LocalDateTime.parse("2026-08-01T00:00:00"),
-				List.of(sale("tx-live", DAY)), WRITTEN.plusSeconds(60));
+				List.of(sale("tx-live", DAY)), WRITTEN.plusSeconds(60), GONE);
 
 		assertThat(history.unenrichedSettledSales(10))
 				.as("neither the replaced trade nor the untouched older one lost its enrichment")
@@ -330,7 +357,7 @@ class MongoTradeHistoryRepositoryTest {
 
 		// A truncated fetch: one trade back where four are cached.
 		history.replaceWindow(LocalDateTime.parse("2026-08-01T00:00:00"),
-				List.of(sale("tx-a", DAY)), WRITTEN.plusSeconds(60));
+				List.of(sale("tx-a", DAY)), WRITTEN.plusSeconds(60), GONE);
 
 		assertThat(history.all()).extracting(ObservedTrade::txId)
 				.as("a lost page must not read as three retractions")

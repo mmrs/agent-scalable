@@ -72,6 +72,11 @@ public class EnvelopeReader {
 		String message = text(error, "message");
 		String blob = (code + " " + message).toLowerCase(Locale.ROOT);
 
+		// Exit 0 with a structured code: the CLI answered, and the answer is that the record is
+		// not there. Verified 24.08.2026 — `broker_transaction_not_found` on a bogus id.
+		if (code.contains("not_found")) {
+			throw new BrokerException.NotFound(message);
+		}
 		if (code.contains("rate_limit") || blob.contains("rate limit")) {
 			throw new BrokerException.RateLimited(message.isBlank()
 					? "Wait a few minutes and try again." : message);

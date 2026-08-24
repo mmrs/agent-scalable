@@ -22,6 +22,10 @@ import capital.scalable.agent.broker.model.ObservedTrade;
 import capital.scalable.agent.engine.model.Trade;
 
 import org.springframework.data.domain.Limit;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -43,10 +47,13 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 
 	private final ReconciliationStampDocumentRepository stamps;
 
+	private final MongoTemplate template;
+
 	public MongoTradeHistoryRepository(TradeHistoryDocumentRepository documents,
-			ReconciliationStampDocumentRepository stamps) {
+			ReconciliationStampDocumentRepository stamps, MongoTemplate template) {
 		this.documents = documents;
 		this.stamps = stamps;
+		this.template = template;
 	}
 
 	@Override
@@ -118,14 +125,8 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 	}
 
 	@Override
-	public Optional<Instant> oldestWrite() {
-		return this.documents.findAll().stream()
-				.map(CachedTradeEntity::cachedAt)
-				.min(Comparator.naturalOrder());
-	}
-
-	@Override
-	public void replaceWindow(LocalDateTime from, List<ObservedTrade> trades, Instant at) {
+	public void replaceWindow(LocalDateTime from, List<ObservedTrade> trades, Instant at,
+			RetractionCheck check) {
 		Map<String, CachedTradeEntity> prior = new HashMap<>();
 		this.documents.findByExecutedAtGreaterThanEqual(from)
 				.forEach(entity -> prior.put(entity.id(), entity));
@@ -148,10 +149,20 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 					trades.size(), stale.size(), prior.size());
 			return;
 		}
-		this.documents.deleteAllById(stale);
+		// Confirmed one at a time before deleting. Absence from this window is not absence from
+		// the account: a restated timestamp moves a trade out of the fetch while it still exists,
+		// and deleting it there loses it permanently, since it now sits before the window.
+		//
+		// One call per candidate, which costs nothing in practice — a real retraction is rare
+		// enough that the line below was written to be worth reading.
+		List<String> gone = stale.stream().filter(check::confirmedGone).toList();
+		stale.stream().filter(id -> !gone.contains(id)).forEach(id -> log.info("Trade {} ({}) is absent from the broker's window but still "
+				+ "exists; kept, and its row will follow the restated timestamp.",
+				id, prior.get(id).name()));
+		this.documents.deleteAllById(gone);
 		// Named, not counted: a removal here is a broker retraction, which is rare enough that
 		// each one is worth a line — and the only proof it happened once the row is gone.
-		stale.forEach(id -> log.info("Trade {} ({}) no longer in the broker's window; removed.",
+		gone.forEach(id -> log.info("Trade {} ({}) no longer exists at the broker; removed.",
 				id, prior.get(id).name()));
 	}
 
@@ -183,20 +194,30 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 	public Map<String, BigDecimal> taxByTransaction() {
 		Map<String, BigDecimal> taxes = new HashMap<>();
 		this.documents.findByKindAndEnrichedAtIsNotNull(Trade.Kind.SELL.name())
-				.forEach(sale -> taxes.put(sale.id(),
-						Objects.isNull(sale.taxTotal()) ? BigDecimal.ZERO
-								: sale.taxTotal().bigDecimalValue()));
+				.forEach(sale -> taxes.put(sale.getId(),
+						Objects.isNull(sale.getTaxTotal()) ? BigDecimal.ZERO
+								: sale.getTaxTotal().bigDecimalValue()));
 		return taxes;
 	}
 
 	@Override
 	public void enrich(String id, TaxBreakdown breakdown) {
-		this.documents.findById(id)
-				.map(stored -> stored.enriched(decimal(breakdown.taxTotal()),
-						decimal(breakdown.capitalGainsTax()), decimal(breakdown.solidarityTax()),
-						decimal(breakdown.churchTax()), decimal(breakdown.feeTotal()),
-						breakdown.at()))
-				.ifPresent(this.documents::save);
+		// One update, not a read then a whole-document write. The read-modify-write it replaces
+		// also re-sent every field the detail fetch does not touch, so a sync writing the live
+		// window concurrently could lose its own fresher observation to a stale copy held here.
+		//
+		// Unknown ids are ignored either way: updateFirst matches nothing when the trade has been
+		// reconciled away since the work list was taken.
+		this.template.updateFirst(
+				Query.query(Criteria.where("_id").is(id)),
+				new Update()
+						.set("taxTotal", decimal(breakdown.taxTotal()))
+						.set("capitalGainsTax", decimal(breakdown.capitalGainsTax()))
+						.set("solidarityTax", decimal(breakdown.solidarityTax()))
+						.set("churchTax", decimal(breakdown.churchTax()))
+						.set("feeTotal", decimal(breakdown.feeTotal()))
+						.set("enrichedAt", breakdown.at()),
+				CachedTradeEntity.class);
 	}
 
 	private static CachedTradeEntity toEntity(ObservedTrade observed, Instant at) {

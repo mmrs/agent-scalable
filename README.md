@@ -7,6 +7,24 @@ first saw them at, and pushes alerts to your Mac and/or Telegram.
 
 It never places or cancels an order. It never logs in on your behalf. It monitors and tells you.
 
+## What it does
+
+- **Position-aware verdicts.** Every holding gets SELL / BUY / HOLD against *your* entry
+  price — thresholds are global or per name, and a muted name reports as muted, never as calm.
+- **Intraday monitoring** on a one-minute clock during market hours, with laddered re-alerts:
+  a name that keeps moving speaks again only past progressively tighter gates.
+- **Alerts where you are** — macOS banners with full figures; Telegram redacted by design
+  (percentages and prices, never share counts or amounts).
+- **Two-way Telegram chat**, answered by Claude running against the agent's own tools — every
+  figure from the server, never from the model's memory.
+- **Reports**: the daily portfolio brief with price-window changes, a market brief, and realized
+  P&L from a FIFO ledger — with per-sale withheld tax and, since 08.2026, dividend and interest
+  income with the broker's own gross/withheld figures.
+- **An earnings digest** for the names that report, on your calendar.
+- **Everything asks the broker read-only** through the official `sc` CLI, and the trade history,
+  prices and income it has seen are cached in MongoDB — which also makes the database itself
+  queryable: ad-hoc questions ("what did I pay in tax in 2026?") need no report to exist.
+
 ## Quick start
 
 ```bash

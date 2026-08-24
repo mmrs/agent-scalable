@@ -37,7 +37,8 @@ class RealizedLedgerServiceTest {
 	}
 
 	private Report compute(Trade... trades) {
-		return this.ledger.compute(List.of(trades), "EUR");
+		// Map.of(), stated: these scenarios are about the pairing, not about withholding.
+		return this.ledger.compute(List.of(trades), "EUR", Map.of());
 	}
 
 	@Nested

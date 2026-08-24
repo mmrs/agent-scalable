@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.MongoBackedIT;
 import capital.scalable.agent.chat.entity.ChatAuditEntity;
+import capital.scalable.agent.income.entity.CachedIncomeEntity;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.config.EarningsProperties;
@@ -175,6 +176,37 @@ class SchemaChangelogTest extends MongoBackedIT {
 				.as("an ordinary holding is untouched — a missing flag must never silence a real "
 						+ "reporter")
 				.isTrue();
+	}
+
+	@Test
+	@DisplayName("M013 indexes income on the two fields its readers filter by")
+	void m013IndexesIncomeHistory() {
+		new M013IncomeHistory(this.mongo).changeSet();
+
+		// occurredAt carries the reconciliation window's range read; enrichedAt carries the
+		// work list, which is a null-scan over the whole collection without it.
+		assertThat(indexes(CachedIncomeEntity.COLLECTION))
+				.extracting(index -> index.getString("name"))
+				.contains("income_history_occurred_at", "income_history_enriched_at");
+		assertThat(indexes(CachedIncomeEntity.COLLECTION))
+				.as("income is the fullest per-payment record the agent keeps and it is what a "
+						+ "tax reconciliation reads years later — it must not expire")
+				.noneSatisfy(index -> assertThat(index).containsKey("expireAfterSeconds"));
+	}
+
+	@Test
+	@DisplayName("M014 indexes the two queries that scanned the whole trade collection")
+	void m014IndexesEnrichmentQueries() {
+		new M014TradeHistoryEnrichmentIndexes(this.mongo).changeSet();
+
+		// The work list filters kind + status + enrichedAt and orders by executedAt; the tax join
+		// filters kind + enrichedAt. Both ran as collection scans over every cached trade.
+		assertThat(indexes("trade_history"))
+				.extracting(index -> index.getString("name"))
+				.contains("trade_history_enrichment_work", "trade_history_enriched");
+		assertThat(indexes("trade_history"))
+				.as("trade history is the ledger's own source and must never expire")
+				.noneSatisfy(index -> assertThat(index).containsKey("expireAfterSeconds"));
 	}
 
 	@Test

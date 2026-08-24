@@ -20,6 +20,8 @@ import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.RealertLadderService;
 import capital.scalable.agent.portfolio.service.PriceBackfillService;
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.income.service.IncomeBackfillService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
 import capital.scalable.agent.schedule.service.MonitoringCoverageService;
@@ -58,6 +60,10 @@ public class PortfolioTools {
 	private final RealertLadderService ladder;
 
 	private final PriceBackfillService backfill;
+
+	private final IncomeBackfillService incomeBackfill;
+
+	private final ScClient client;
 
 	/** What a seed run did. */
 	public record BackfillResult(int instruments, int daysWritten, int alreadyHeld, int failed,
@@ -105,6 +111,30 @@ public class PortfolioTools {
 				"Seeded from " + wanted + "; instruments that already hold history were not "
 						+ "asked for, and days already held were left alone.",
 				seeded.problems());
+	}
+
+	/** What one income backfill pass did. */
+	public record IncomeBackfillResult(int fetched, int written, int alreadyHeld, List<String> kinds,
+			String note) {
+	}
+
+	@McpTool(name = "backfill_income_history",
+			description = "Fetches the account's income records — distributions, interest and "
+					+ "standalone tax bookings — reaching back over the whole history, in ONE "
+					+ "filtered broker call. Needed once: the ordinary 10-minute sync already "
+					+ "carries income from the day it started, but never asks for anything older. "
+					+ "Upserts by the broker's transaction id, so running it twice is harmless "
+					+ "and enrichment already attached is kept. Withheld and gross figures are "
+					+ "NOT fetched here — they arrive per record from the enrichment that runs "
+					+ "with each sync tick.")
+	public IncomeBackfillResult backfillIncomeHistory() {
+		IncomeBackfillService.Seeded seeded = this.incomeBackfill.seed(this.client);
+		return new IncomeBackfillResult(seeded.fetched(), seeded.written(), seeded.alreadyHeld(),
+				seeded.kinds(),
+				seeded.written() == 0 && seeded.fetched() > 0
+						? "Every record fetched was already held; nothing changed."
+						: "Records cached. Gross and withheld figures follow from the enrichment "
+								+ "that runs with each sync tick.");
 	}
 
 	/**

@@ -7,6 +7,7 @@ import java.time.LocalTime;
 import java.time.temporal.IsoFields;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +19,7 @@ import java.util.TreeMap;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
+import capital.scalable.agent.income.repository.IncomeHistoryRepository;
 
 /**
  * Realized profit and loss, ready to render.
@@ -39,26 +41,41 @@ public record PnlReport(
 		List<RealizedLedgerService.Unmatched> unmatched,
 		BigDecimal total,
 
+		/**
+		 * Income, kept beside the realized figures and never inside them. A dividend is not a
+		 * capital gain, and one total spanning both matches nothing the broker or a tax form
+		 * states — so nothing above this line is computed from it.
+		 */
+		List<IncomeHistoryRepository.StoredIncome> income,
+
 		/** Broker reads this report cost, stated so the figure above can be judged. */
 		long brokerCalls) {
 
 	public PnlReport {
 		sales = List.copyOf(sales);
 		unmatched = List.copyOf(unmatched);
+		income = List.copyOf(income);
 	}
 
 	/** Without a generation time — the dateline then carries the counts and omits the hour. */
 	public PnlReport(LocalDate date, String currency, SessionMode sessionMode, String agentMode,
 			List<RealizedLedgerService.Sale> sales, List<RealizedLedgerService.Unmatched> unmatched,
 			BigDecimal total) {
-		this(date, null, currency, sessionMode, agentMode, sales, unmatched, total, 0);
+		this(date, null, currency, sessionMode, agentMode, sales, unmatched, total, List.of(), 0);
 	}
 
 	public static PnlReport from(LocalDate date, LocalTime generatedAt,
 			SessionMode sessionMode, String agentMode, RealizedLedgerService.Report report,
 			long brokerCalls) {
+		return from(date, generatedAt, sessionMode, agentMode, report, List.of(), brokerCalls);
+	}
+
+	/** The same, with the income the report reads beside the ledger it reads. */
+	public static PnlReport from(LocalDate date, LocalTime generatedAt,
+			SessionMode sessionMode, String agentMode, RealizedLedgerService.Report report,
+			List<IncomeHistoryRepository.StoredIncome> income, long brokerCalls) {
 		return new PnlReport(date, generatedAt, report.currency(), sessionMode, agentMode,
-				report.sales(), report.unmatched(), report.total(), brokerCalls);
+				report.sales(), report.unmatched(), report.total(), income, brokerCalls);
 	}
 
 	/**
@@ -77,8 +94,24 @@ public record PnlReport(
 		// the whole account — and with caching off the count is the paging, which is the point.
 		String cost = this.brokerCalls <= 0 ? "" : "%d CLI calls · ".formatted(this.brokerCalls);
 		String line = when + cost + "%d sale(s)".formatted(this.sales.size());
-		return this.unmatched.isEmpty() ? line
-				: line + " · %d without a matching purchase".formatted(this.unmatched.size());
+		if (!this.unmatched.isEmpty()) {
+			line += " · %d without a matching purchase".formatted(this.unmatched.size());
+		}
+		if (this.income.isEmpty()) {
+			return line;
+		}
+		// Stated the way unmatched sales are, and for the same reason: a withheld total over 40
+		// of 58 records is a different claim from one over all 58, and the figure alone cannot
+		// say which it is.
+		//
+		// Counted the way the section counts, or the page carries two totals for one thing: the
+		// tax bookings are not income and are named separately here too.
+		String counted = incomeFullyCovered()
+				? " · %d income record(s)".formatted(incomeRecords())
+				: " · %d income record(s), %d of %d with the broker's figures"
+						.formatted(incomeRecords(), enrichedIncome(), coverableIncome());
+		return line + counted + (hasTaxBookings()
+				? " · %d tax booking(s)".formatted(taxBookingRecords()) : "");
 	}
 
 	public String sessionBadge() {
@@ -134,6 +167,310 @@ public record PnlReport(
 			case "CHF" -> "CHF";
 			default -> this.currency;
 		};
+	}
+
+	// ── income ───────────────────────────────────────────────────────────────
+	//
+	// Two tables rather than one, because interest forces it: every interest record and every
+	// tax refund carries no instrument at all, and a by-instrument table holding them would
+	// either sort blank rows among real ones or drop them from a total labelled "income".
+
+	public boolean hasIncome() {
+		return !this.income.isEmpty();
+	}
+
+	/** Income records — what the account was paid. Tax movements are counted separately. */
+	public int incomeRecords() {
+		return (int) earned().count();
+	}
+
+	/** The standalone tax bookings: not income, and reported through the withheld figure. */
+	public long taxBookingRecords() {
+		return inReportCurrency().stream()
+				.filter(stored -> stored.observed().kind().isTaxMovement()).count();
+	}
+
+	public boolean hasTaxBookings() {
+		return taxBookingRecords() > 0;
+	}
+
+	/** What the account was actually paid, in the report's currency. */
+	private java.util.stream.Stream<IncomeHistoryRepository.StoredIncome> earned() {
+		return inReportCurrency().stream()
+				.filter(stored -> !stored.observed().kind().isTaxMovement());
+	}
+
+	/**
+	 * The tax the standalone bookings account for, as withholding.
+	 *
+	 * <p>Sign-flipped: cash leaving is tax taken, and a refund is negative withholding — the
+	 * convention a losing sale's refund already follows in the realized tables.
+	 *
+	 * <p>Nothing is derived that the broker did not state: the kind is what says the amount
+	 * is tax.
+	 */
+	public BigDecimal taxBookingWithheld() {
+		return inReportCurrency().stream()
+				.filter(stored -> stored.observed().kind().isTaxMovement())
+				.map(stored -> zeroIfNull(stored.observed().amount()).negate())
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
+	}
+
+	/** How many carry the broker's figures — the coverage every gross and withheld total states. */
+	public long enrichedIncome() {
+		return this.income.stream().filter(IncomeHistoryRepository.StoredIncome::enriched).count();
+	}
+
+	/**
+	 * Records a detail fetch could ever cover.
+	 *
+	 * <p>The standalone tax bookings are not among them: the broker itemises no gross for a record
+	 * that is itself the tax. Counting them would leave coverage permanently short of complete and
+	 * read as a fetch that keeps failing.
+	 */
+	public long coverableIncome() {
+		return this.income.stream()
+				.filter(stored -> stored.observed().kind().carriesWithholding()).count();
+	}
+
+	public boolean incomeFullyCovered() {
+		return enrichedIncome() == coverableIncome();
+	}
+
+	/**
+	 * Records in the report's own currency — the only ones any total below may add.
+	 *
+	 * <p>Every record observed on this account is EUR, but the broker states a currency per record
+	 * and this page prints one sign. Adding dollars into a euro total is wrong by the exchange
+	 * rate and says nothing about being mixed; converting invents a rate nobody supplied.
+	 *
+	 * <p>So a foreign record is counted and named, never summed.
+	 */
+	private List<IncomeHistoryRepository.StoredIncome> inReportCurrency() {
+		return this.income.stream().filter(this::sameCurrency).toList();
+	}
+
+	private boolean sameCurrency(IncomeHistoryRepository.StoredIncome stored) {
+		String held = stored.observed().currency();
+		// A record with no currency stated is treated as the report's: the broker always states
+		// one, so this is the fixture-shaped case, not a foreign payment in disguise.
+		return Objects.isNull(held) || Objects.isNull(this.currency)
+				|| held.equalsIgnoreCase(this.currency);
+	}
+
+	/** Income the totals leave out because it is in another currency. Normally zero. */
+	public long foreignCurrencyIncome() {
+		return this.income.size() - inReportCurrency().size();
+	}
+
+	public boolean hasForeignCurrencyIncome() {
+		return foreignCurrencyIncome() > 0;
+	}
+
+	/**
+	 * What actually reached the account as income. Known for every record: the broker credits it.
+	 *
+	 * <p>Tax movements are excluded. A refund is cash arriving, but a total labelled income that
+	 * includes one reconciles against nothing the broker calls income.
+	 */
+	public BigDecimal incomeNet() {
+		return earned()
+				.map(stored -> stored.observed().amount())
+				.filter(Objects::nonNull)
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
+	}
+
+	/** Before withholding, over the enriched records only — never derived from the net. */
+	public BigDecimal incomeGross() {
+		return earned().map(IncomeHistoryRepository.StoredIncome::grossAmount)
+				.filter(Objects::nonNull)
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
+	}
+
+	/**
+	 * Everything the tax authority took on income: withheld from the payments themselves, plus
+	 * whatever the standalone bookings charged or refunded. Refunds are negative.
+	 */
+	public BigDecimal incomeWithheld() {
+		return earned().map(IncomeHistoryRepository.StoredIncome::taxAmount)
+				.filter(Objects::nonNull)
+				.reduce(BigDecimal.ZERO, BigDecimal::add)
+				.add(taxBookingWithheld());
+	}
+
+	/**
+	 * One instrument's income, largest net first.
+	 *
+	 * @param covered how many of this name's records carry the broker's figures — zero means the
+	 *     gross and withheld columns are unknown, not none
+	 */
+	public record IncomeByInstrument(String isin, String name, BigDecimal net, BigDecimal gross,
+			BigDecimal withheld, int records, int covered) {
+
+		public boolean covers() {
+			return this.covered > 0;
+		}
+	}
+
+	/** The income the broker attributes to an instrument — dividends, and tax booked against one. */
+	public List<IncomeByInstrument> incomeByInstrument() {
+		Map<String, IncomeByInstrument> totals = new LinkedHashMap<>();
+		for (IncomeHistoryRepository.StoredIncome stored : earned().toList()) {
+			String isin = stored.observed().relatedIsin();
+			if (Objects.isNull(isin)) {
+				continue;
+			}
+			totals.merge(isin, rowFor(isin, stored), PnlReport::mergeInstrument);
+		}
+		List<IncomeByInstrument> out = new ArrayList<>(totals.values());
+		out.sort(Comparator.comparing(IncomeByInstrument::net).reversed());
+		return List.copyOf(out);
+	}
+
+	private static IncomeByInstrument rowFor(String isin,
+			IncomeHistoryRepository.StoredIncome stored) {
+		return new IncomeByInstrument(isin,
+				textOr(stored.observed().name(), isin),
+				zeroIfNull(stored.observed().amount()),
+				zeroIfNull(stored.grossAmount()), zeroIfNull(stored.taxAmount()),
+				1, stored.enriched() ? 1 : 0);
+	}
+
+	private static IncomeByInstrument mergeInstrument(IncomeByInstrument existing,
+			IncomeByInstrument added) {
+		return new IncomeByInstrument(existing.isin(), existing.name(),
+				existing.net().add(added.net()), existing.gross().add(added.gross()),
+				existing.withheld().add(added.withheld()),
+				existing.records() + added.records(), existing.covered() + added.covered());
+	}
+
+	/**
+	 * One kind's income where the broker names no instrument — interest, and tax bookings that
+	 * stand alone.
+	 */
+	public record IncomeByKind(String kind, BigDecimal net, BigDecimal gross, BigDecimal withheld,
+			int records, int covered) {
+
+		public boolean covers() {
+			return this.covered > 0;
+		}
+	}
+
+	/** The other table: what has no instrument to be grouped under, grouped by kind instead. */
+	public List<IncomeByKind> incomeWithoutInstrument() {
+		Map<String, IncomeByKind> totals = new LinkedHashMap<>();
+		for (IncomeHistoryRepository.StoredIncome stored : earned().toList()) {
+			if (Objects.nonNull(stored.observed().relatedIsin())) {
+				continue;
+			}
+			String kind = stored.observed().kind().name();
+			totals.merge(kind, new IncomeByKind(kind, zeroIfNull(stored.observed().amount()),
+							zeroIfNull(stored.grossAmount()), zeroIfNull(stored.taxAmount()),
+							1, stored.enriched() ? 1 : 0),
+					(existing, added) -> new IncomeByKind(existing.kind(),
+							existing.net().add(added.net()), existing.gross().add(added.gross()),
+							existing.withheld().add(added.withheld()),
+							existing.records() + added.records(),
+							existing.covered() + added.covered()));
+		}
+		List<IncomeByKind> out = new ArrayList<>(totals.values());
+		out.sort(Comparator.comparing(IncomeByKind::kind));
+		return List.copyOf(out);
+	}
+
+	/**
+	 * One year's standalone tax bookings of one kind, most recent first.
+	 *
+	 * <p>Not income, so they are not in the two tables above. They are here because the withheld
+	 * column they feed cannot explain itself.
+	 *
+	 * <p>A year showing 2.63 gross and −7.64 withheld reads as an error until the refund behind it
+	 * is findable.
+	 *
+	 * @param amount the cash the broker moved, as the broker states it. The withheld figures invert
+	 *     it; this table does not, so the two can be told apart.
+	 */
+	public record IncomeTaxBooking(int year, String kind, int records, BigDecimal amount) {
+	}
+
+	/** The standalone tax bookings, by year and kind — the itemisation behind the tax figures. */
+	public List<IncomeTaxBooking> incomeTaxBookings() {
+		Map<String, IncomeTaxBooking> totals = new TreeMap<>(Collections.reverseOrder());
+		for (IncomeHistoryRepository.StoredIncome stored : inReportCurrency()) {
+			if (!stored.observed().kind().isTaxMovement()) {
+				continue;
+			}
+			int year = stored.observed().at().getYear();
+			String kind = stored.observed().kind().name();
+			// Keyed year-first so the reverse-ordered map puts the most recent year on top and the
+			// kind only orders within a year.
+			totals.merge(year + "|" + kind,
+					new IncomeTaxBooking(year, kind, 1, zeroIfNull(stored.observed().amount())),
+					(existing, added) -> new IncomeTaxBooking(existing.year(), existing.kind(),
+							existing.records() + added.records(),
+							existing.amount().add(added.amount())));
+		}
+		return List.copyOf(totals.values());
+	}
+
+	/**
+	 * One year's income and the tax on it, most recent first.
+	 *
+	 * <p>The withheld column is the one a tax return is checked against, so it carries both parts:
+	 * what was held back from the payments, and what the standalone bookings charged or refunded in
+	 * that year. {@code net} is income alone — a refund is not something the account earned.
+	 *
+	 * @param taxBookings how many standalone bookings the year's withheld figure includes, so a
+	 *     year made up only of those still renders a tax figure rather than a dash
+	 */
+	public record IncomeByYear(int year, BigDecimal net, BigDecimal gross, BigDecimal withheld,
+			int records, int covered, int taxBookings) {
+
+		/** Whether a gross is known for this year — tax bookings never carry one. */
+		public boolean covers() {
+			return this.covered > 0;
+		}
+
+		public boolean hasWithheld() {
+			return this.covered > 0 || this.taxBookings > 0;
+		}
+	}
+
+	public List<IncomeByYear> incomeByYear() {
+		Map<Integer, IncomeByYear> totals = new TreeMap<>(Collections.reverseOrder());
+		for (IncomeHistoryRepository.StoredIncome stored : inReportCurrency()) {
+			int year = stored.observed().at().getYear();
+			totals.merge(year, yearRow(year, stored),
+					(existing, added) -> new IncomeByYear(existing.year(),
+							existing.net().add(added.net()), existing.gross().add(added.gross()),
+							existing.withheld().add(added.withheld()),
+							existing.records() + added.records(),
+							existing.covered() + added.covered(),
+							existing.taxBookings() + added.taxBookings()));
+		}
+		return List.copyOf(totals.values());
+	}
+
+	private static IncomeByYear yearRow(int year, IncomeHistoryRepository.StoredIncome stored) {
+		BigDecimal amount = zeroIfNull(stored.observed().amount());
+		if (stored.observed().kind().isTaxMovement()) {
+			// Its whole contribution is tax: nothing earned, no gross, and the sign inverted so
+			// cash leaving reads as tax taken.
+			return new IncomeByYear(year, BigDecimal.ZERO, BigDecimal.ZERO, amount.negate(),
+					0, 0, 1);
+		}
+		return new IncomeByYear(year, amount, zeroIfNull(stored.grossAmount()),
+				zeroIfNull(stored.taxAmount()), 1, stored.enriched() ? 1 : 0, 0);
+	}
+
+	private static BigDecimal zeroIfNull(BigDecimal value) {
+		// Only inside a sum, where a missing figure must contribute nothing. What it must never do
+		// is reach a column: the covered count is what says whether the sum means anything.
+		return Objects.isNull(value) ? BigDecimal.ZERO : value;
+	}
+
+	private static String textOr(String value, String fallback) {
+		return Objects.isNull(value) || value.isBlank() ? fallback : value;
 	}
 
 	/**

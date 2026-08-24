@@ -8,7 +8,7 @@ model assembles and a shell interprets; a tool is a typed call with named parame
 that either exists or does not. "Never place an order" stops being a rule about what
 not to type and becomes the absence of anything to call.
 
-Ten of the eighteen carry over a former `./sc-agent` subcommand. A test maps those
+Ten of the 21 carry over a former `./sc-agent` subcommand. A test maps those
 against the retired CLI and fails naming anything claimed but missing, so this list
 cannot quietly shrink.
 
@@ -76,10 +76,52 @@ Sales with no matching purchase in the available history are reported as unmatch
 **never given an invented cost basis** — a total that quietly excluded them would read
 as complete when it is not.
 
+The report also carries an **income** section: distributions, interest and standalone tax
+bookings, with gross, withheld and net. It sits beside the realized figures and never
+inside them — a dividend is not a capital gain, and no total on the page spans both,
+because one that did would match nothing the broker or a tax form states.
+
+Income is two tables rather than one. Distributions group by the instrument that paid
+them; interest carries no instrument at all, so it is reported separately instead of as
+blank rows in a grouping it does not belong to. A third table totals income by year.
+
+Standalone `TAX` and `TAX_RETURN` bookings are **not** counted as income: their amount is
+tax charged or refunded, not a payment received. It is reported through the withheld
+figures instead, sign-inverted so a refund reads as negative withholding — the convention
+a losing sale's refund already follows. The per-year withheld column therefore carries both
+parts, what was held back from the payments and what the bookings charged or refunded, which
+is the figure a tax return is checked against.
+
+Gross and withheld come from the broker's per-transaction detail record and are stated for
+the records that carry one — the section and the dateline say how many of the cached
+records that is, so a withheld total can be judged rather than assumed complete. A record
+whose figures have not been fetched renders a dash, never `0.00`.
+
 The history it reads is the cache the scheduled sync keeps warm — the build itself never
 pages the broker. How fresh that is, and the settings that bound it, are in
 [Scheduling](scheduling.md#trade-history-sync) and
 [Configuration](configuration.md#broker-market-notifications).
+
+### `backfill_price_history`
+
+Seeds the daily price store from the broker's own chart history — one read per
+instrument that has **no** history yet, so adding one name to the watchlist costs one
+call, not one per tracked instrument. Insert-only: a day the monitor already watched is
+never overwritten, and seeded days carry a close only (the chart series has no high or
+low), so the observed range stays empty for them. Daily timeframes only; `force=true`
+re-fetches names that already hold history, which widening the timeframe needs.
+
+### `backfill_income_history`
+
+Fetches income reaching back over the whole account history, in one filtered broker call.
+
+Needed **once**. The sync carries income from the day it started, but its request asks for
+a window and the cold path that paged the full history does not run again on a warm cache,
+so anything older has to be asked for deliberately. Upserts by the broker's transaction id,
+so running it twice is harmless and enrichment already attached is kept.
+
+It fetches the *records*. Their gross and withheld figures follow per record from the
+enrichment that runs with each sync tick, inside that tick's shared detail-read budget.
 
 ### `build_market_report`
 
@@ -147,6 +189,14 @@ means `sc` did not report the scope — and is never softened into `READ-ONLY`.
 Logs out. Present because logging out only ever *reduces* access; there is deliberately
 no counterpart that logs in, and no tool anywhere in the server that could.
 
+### `get_last_earnings_report`
+
+When a followed instrument last reported earnings, with the EPS actual and estimate
+recorded against that date. Answered from the agent's stored calendar, which accumulates
+reporting dates as they pass — so it reaches back only as far as the agent has been
+running, and says so when that is not far enough. That is never a claim the name has not
+reported. A company's earnings, not the agent's own report files.
+
 ### `get_earnings_calendar`
 
 Who reports today and tomorrow among your holdings. Confirmed dates only. This is the
@@ -190,6 +240,19 @@ for a market report and in what shape to hand it back. It lives next to the tool
 feeds so the instructions and the renderer cannot drift apart.
 
 ---
+
+## Asking the database directly
+
+Not a tool of this server, but a capability of the deployment: the same MongoDB the agent
+writes is registered as a read-only MCP server (`mongodb-mcp-server`), so a Claude session can
+query the collections themselves. That is what answers a question no report was built for —
+"what did I pay in tax in 2026", "how many trades settled last week", "which income record is
+still unenriched" — straight from `trade_history`, `income_history`, `price_history` and the
+rest, without anyone writing a tool for it first.
+
+Read-only is enforced at the MCP server (`--readOnly`), so this path can inspect but never
+change state. The collection layout is in [Architecture](architecture.md); the two bounded
+collections and their windows are in [Usage](usage.md).
 
 ## What is deliberately absent
 

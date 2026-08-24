@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
 
@@ -88,8 +89,9 @@ class RealizedParityTest {
 		JsonNode document = MAPPER.readTree(Files.readString(baseline));
 		String scenario = baseline.getFileName().toString();
 
+		// Map.of(): the parity baselines predate withholding and assert the pairing alone.
 		Report report = this.ledger.compute(tradesFrom(document),
-				document.get("currency").asText());
+				document.get("currency").asText(), Map.of());
 
 		JsonNode expectedSales = document.get("sales");
 		assertThat(report.sales()).as("%s: number of realized sales", scenario)

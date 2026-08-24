@@ -62,7 +62,7 @@ class SendReportToChatTest extends BaseIT {
 
 	private ReportTools withDelivery(CapturingDelivery delivery) {
 		return new ReportTools(null, null, this.archive, Clock.systemUTC(), null, null, null, null,
-				delivery);
+				null, delivery);
 	}
 
 	@Test

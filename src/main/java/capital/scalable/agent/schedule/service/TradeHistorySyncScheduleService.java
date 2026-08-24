@@ -7,6 +7,7 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.TradeEnrichmentService;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
+import capital.scalable.agent.income.service.IncomeEnrichmentService;
 import capital.scalable.agent.portfolio.service.PriceTopUpService;
 
 import org.springframework.scheduling.annotation.Scheduled;
@@ -16,9 +17,11 @@ import org.springframework.stereotype.Service;
  * Keeps the trade history cache warm on its own clock, independent of whether anyone has asked
  * for a P&amp;L report.
  *
- * <p>The report only ever reads that cache now — see {@link TradeNormaliserService#cached}. This
- * is the only thing left that writes to it, so how fresh a report can ever be is exactly how
- * often this runs, not how often the report is requested.
+ * <p>The report only ever reads that cache now — see
+ * {@link TradeNormaliserService#cachedForLedger}.
+ *
+ * <p>This is the only thing left that writes to it, so how fresh a report can ever be is exactly
+ * how often this runs, not how often the report is requested.
  */
 @Slf4j
 @Service
@@ -28,6 +31,8 @@ public class TradeHistorySyncScheduleService {
 	private final TradeNormaliserService trades;
 
 	private final TradeEnrichmentService enrichment;
+
+	private final IncomeEnrichmentService incomeEnrichment;
 
 	private final ScClient client;
 
@@ -54,9 +59,22 @@ public class TradeHistorySyncScheduleService {
 			log.info("Trade history synced: {} trade(s) cached", this.trades.fetch(this.client).size());
 			// After the fetch, so a sale that settled this very tick is already eligible. Shares
 			// the tick's rate-limit handling: a refusal ends the batch, not the schedule.
-			int enriched = this.enrichment.enrich(this.client);
-			if (enriched > 0) {
-				log.info("Trade enrichment: {} sale(s) gained their tax breakdown", enriched);
+			TradeEnrichmentService.Spent spent = this.enrichment.enrichSpending(this.client);
+			if (spent.enriched() > 0) {
+				log.info("Trade enrichment: {} sale(s) gained their tax breakdown",
+						spent.enriched());
+			}
+			// What the sales left, not a second budget. One ceiling across both kinds, so adding
+			// income cannot raise what a tick spends on detail reads — the first income drain is
+			// exactly when a doubled ceiling would hurt.
+			//
+			// Off calls SPENT, not sales enriched: a failed detail fetch costs a call and enriches
+			// nothing, so subtracting successes would hand income slots the sales already paid for.
+			int incomeEnriched = this.incomeEnrichment.enrich(this.client,
+					this.enrichment.batch() - spent.calls());
+			if (incomeEnriched > 0) {
+				log.info("Income enrichment: {} record(s) gained their gross and withheld figures",
+						incomeEnriched);
 			}
 			// Last, and a couple of names at a time. This tick shares the one scheduler thread
 			// with the monitor, so a top-up that ran the whole list would stall a cycle — and the

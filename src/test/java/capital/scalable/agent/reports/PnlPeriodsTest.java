@@ -26,7 +26,7 @@ class PnlPeriodsTest {
 	private static RealizedLedgerService.Sale sale(String when, String isin, String name,
 			String proceeds, String cost) {
 		return new RealizedLedgerService.Sale(LocalDate.parse(when), isin, name, new BigDecimal("1"),
-				new BigDecimal(proceeds), new BigDecimal(cost));
+				new BigDecimal(proceeds), new BigDecimal(cost), null);
 	}
 
 	private static PnlReport reportOf(RealizedLedgerService.Sale... sales) {

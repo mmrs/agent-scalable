@@ -171,9 +171,26 @@ agent:
     # Change together with history-sync-interval above, which status wording still reads.
     history-sync-cron: "0 */10 * * * *"
     # How many detail reads a sync tick may spend attaching tax/fee breakdowns to
-    # settled sales. The backfill of existing history takes as many ticks as this
+    # settled sales AND to income records. One ceiling across both, not one each:
+    # trades take slots first and income takes what is left, so a tick's detail
+    # spend does not grow because income exists. Rate limits bit at 97 calls on
+    # 21.08.2026, and the first income drain is exactly when a doubled ceiling
+    # would hurt. The backfill of existing history takes as many ticks as this
     # allows; a rate-limited broker ends the batch and the tick's cool-off owns it.
     enrichment-batch: 5
+    # The cash records counted as income. Everything else the feed carries —
+    # DEPOSIT, WITHDRAWAL, FEE, SWAP_*, TRANSFER_* — is cash movement, not income,
+    # and is dropped exactly as it is today.
+    #
+    # These are also the `--type-filter` values the one-time record backfill asks
+    # for. The 10-minute sync does NOT filter: its call is unfiltered and already
+    # carries these rows, so income costs no extra call per tick.
+    #
+    # Deliberately absent beside this: an income refetch window and an income
+    # reconcile cadence. Income rides `history-refetch-window` and
+    # `reconcile-every` above, which is what makes the shared fetch work. Adding
+    # a second pair here would silently split one sync into two.
+    income-kinds: "DISTRIBUTION,INTEREST,TAX,TAX_RETURN"
     # Set to a directory of recorded envelopes and no `sc` process is ever
     # created. Empty means live.
     fixtures: ""

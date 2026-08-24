@@ -54,11 +54,6 @@ public class RealizedLedgerService {
 			/** Withheld at settlement per the broker's detail record; null until enriched. */
 			BigDecimal tax) {
 
-		public Sale(LocalDate when, String isin, String name, BigDecimal quantity,
-				BigDecimal proceeds, BigDecimal cost) {
-			this(when, isin, name, quantity, proceeds, cost, null);
-		}
-
 		/**
 		 * The gain before withholding — null while the tax is simply not known.
 		 *
@@ -130,15 +125,9 @@ public class RealizedLedgerService {
 
 	/**
 	 * @param trades must be in chronological order; FIFO is meaningless otherwise
-	 */
-	public Report compute(List<Trade> trades, String currency) {
-		return compute(trades, currency, Map.of());
-	}
-
-	/**
-	 * @param taxByTrade withheld tax per sell trade, keyed by the trade instances themselves —
-	 *     an identity map from whoever built the list, because two distinct sales can agree on
-	 *     every field. Sales without an entry stay tax-unknown, never tax-zero.
+	 * @param taxByTrade withheld tax per sell trade, keyed by the trade instances themselves — an
+	 *     identity map, because two distinct sales can agree on every field. A sale with no entry
+	 *     stays tax-unknown, never tax-zero.
 	 */
 	public Report compute(List<Trade> trades, String currency, Map<Trade, BigDecimal> taxByTrade) {
 		Map<String, Deque<Lot>> open = new HashMap<>();

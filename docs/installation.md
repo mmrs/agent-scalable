@@ -117,5 +117,7 @@ database.
   defaults apply; a drop-in under `/etc/systemd/logind.conf.d/` changes it.
 - **Snap applications refuse signals** from some confined AppArmor labels even as root. Stop
   their systemd scope instead of signalling the process.
-- **The MongoDB MCP server is unusable** — every tool is rejected client-side over a JSON Schema
-  draft mismatch. Use `mongosh`.
+- **The MongoDB MCP server briefly rejected every tool** over a JSON Schema draft mismatch
+  (draft-07). Resolved as of 16.08.2026 with no change on our side; it works, and it is the
+  capability behind ad-hoc questions — see [Commands](commands.md#asking-the-database-directly).
+  `mongosh` remains the fallback.

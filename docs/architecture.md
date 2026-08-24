@@ -97,10 +97,10 @@ is whether anything changed.
 
 ### The monitor runs in-process
 
-`@Scheduled` replaces cron, a crontab entry, a pidfile and the lockfile that went with them.
-`scheduleAtFixedRate` guarantees a task never runs beside itself whatever the pool size,
-which is what retires `monitor.lock`. Two *different* schedules could still overlap, so
-anything they share needs its own protection.
+`@Scheduled` replaces a crontab entry, a pidfile and the lockfile that went with them —
+each schedule fires on a clock-aligned cron expression, and a ShedLock per schedule
+guarantees a task never runs beside itself, which is what retires `monitor.lock`. Two
+*different* schedules could still overlap, so anything they share needs its own protection.
 
 ### State that must survive a restart lives in MongoDB
 

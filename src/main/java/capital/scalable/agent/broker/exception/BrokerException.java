@@ -40,6 +40,17 @@ public class BrokerException extends RuntimeException {
 		}
 	}
 
+	/**
+	 * The broker says this record does not exist. Distinct from a failed call: the answer arrived
+	 * and it was "gone", which is the only ground on which a cached row may be deleted.
+	 */
+	public static class NotFound extends BrokerException {
+
+		public NotFound(String detail) {
+			super(detail.isBlank() ? "The broker has no such record." : detail);
+		}
+	}
+
 	/** The broker refused for volume. Distinct from failure: the same call may work later. */
 	public static class RateLimited extends BrokerException {
 

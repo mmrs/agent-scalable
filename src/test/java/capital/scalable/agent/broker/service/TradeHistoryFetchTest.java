@@ -43,7 +43,9 @@ class TradeHistoryFetchTest {
 	private static final String DATABASE = "agent_trade_fetch_test";
 
 	private static final CommandGuard GUARD = new CommandGuard(
-			List.of("login", "logout", "broker trade"), List.of("broker transactions"));
+			List.of("login", "logout", "broker trade"),
+			// The details read is how a deep pass confirms a trade is really gone before deleting.
+			List.of("broker transactions", "broker transaction details"));
 
 	private static MongoTestSupport.Handle mongo;
 
@@ -54,7 +56,8 @@ class TradeHistoryFetchTest {
 		mongo = MongoTestSupport.connectTo(DATABASE);
 		history = new MongoTradeHistoryRepository(
 				mongo.repository(TradeHistoryDocumentRepository.class),
-				mongo.repository(ReconciliationStampDocumentRepository.class));
+				mongo.repository(ReconciliationStampDocumentRepository.class),
+				mongo.template());
 	}
 
 	@AfterAll
@@ -67,6 +70,27 @@ class TradeHistoryFetchTest {
 	@BeforeEach
 	void requireDatabase() {
 		mongo.dropDatabase();
+	}
+
+	/**
+	 * A stub answering the list read with {@code stdout} and the details read with a not-found —
+	 * the shape the CLI returns for a transaction that no longer exists (exit 0, ok false).
+	 */
+	private static String scriptWithRetraction(Path dir, String stdout) throws IOException {
+		Path file = dir.resolve("sc");
+		Files.writeString(file, "#!/bin/sh\n"
+				+ "case \"$2\" in\n"
+				+ "  transaction) cat <<'JSON'\n"
+				+ "{\"ok\": false, \"command\": \"broker.transaction.details\", \"error\": "
+				+ "{\"code\": \"broker_transaction_not_found\", \"message\": \"gone\"}}\n"
+				+ "JSON\n"
+				+ "  ;;\n"
+				+ "  *) cat <<'JSON'\n" + stdout + "\nJSON\n"
+				+ "  ;;\n"
+				+ "esac\n"
+				+ "exit 0\n");
+		Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwxr-xr-x"));
+		return file.toString();
 	}
 
 	private static String script(Path dir, String stdout) throws IOException {
@@ -146,7 +170,8 @@ class TradeHistoryFetchTest {
 		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofDays(2), Duration.ofDays(1),
 				Clock.fixed(Instant.parse("2026-08-17T12:00:00Z"), ZoneOffset.UTC));
 
-		assertThat(normaliser.cached(client)).extracting(Trade::isin).containsExactly("US1");
+		assertThat(normaliser.cachedForLedger(client).trades())
+				.extracting(Trade::isin).containsExactly("US1");
 	}
 
 	@Test
@@ -211,7 +236,10 @@ class TradeHistoryFetchTest {
 				Instant.parse("2026-08-10T00:00:00Z"));
 		// No stamp: owed. The same state a crash between replace and stamp leaves behind, so
 		// this is also the heal-on-next-pass scenario.
-		String cli = script(dir, "{\"ok\": true, \"command\": \"broker.transactions\", "
+		//
+		// The broker confirms the ghost is gone when asked directly, which is now what a delete
+		// rests on: absence from one window alone would only prove the fetch did not mention it.
+		String cli = scriptWithRetraction(dir, "{\"ok\": true, \"command\": \"broker.transactions\", "
 				+ "\"data\": {\"items\": [" + trade("fresh", "2026-08-14T14:00:00Z") + "]}}");
 		ScClient client = ScClient.live(cli, GUARD, Duration.ofSeconds(5));
 

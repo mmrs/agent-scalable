@@ -324,9 +324,11 @@ broker:
   executable: "sc"
   timeout: "30s"
   session-mode-ttl: "5m"
-  history-cache: "60d"
+  history-cache: "30d"
   history-refetch-window: "12h"
   history-sync-interval: "10m"
+  enrichment-batch: 5
+  income-kinds: "DISTRIBUTION,INTEREST,TAX,TAX_RETURN"
   fixtures: ""
 ```
 
@@ -354,6 +356,23 @@ settings bound it:
 Zero disables caching entirely — the sync then has nothing to do and ticks as a no-op,
 and `build_pnl_report` goes back to paging the full history itself on every call, which
 is the one case where it does still talk to the broker directly.
+
+`income-kinds` names the cash records counted as income. That sync tick's call carries **no
+type filter**, so these records already arrive with the trades — income costs no extra
+broker call per tick, and there is deliberately no income refetch window or reconcile
+cadence to set: income rides `history-refetch-window` and `history-cache` above. The list
+is also what the one-time `backfill_income_history` tool asks the broker for, which is the
+only place a type filter is used.
+
+Everything else the feed carries — `DEPOSIT`, `WITHDRAWAL`, `FEE`, `SWAP_*`, `TRANSFER_*` —
+is cash movement rather than income and stays dropped. Adding one here would put it in a
+table headed "income".
+
+`enrichment-batch` is how many per-transaction detail reads one sync tick may spend
+attaching figures: withheld tax and fees to settled sales, and gross and withheld to income
+records. It is **one ceiling across both**, not one each — sales take slots first and income
+takes what is left — so a tick's detail spend does not grow because income exists. Backfill
+of existing history takes as many ticks as this allows.
 
 ```yaml
 market:

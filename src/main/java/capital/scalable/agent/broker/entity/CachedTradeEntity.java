@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import org.bson.types.Decimal128;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
@@ -24,6 +25,12 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * a wrong-typed value fails the load instead of being quietly converted.
  */
 @Document(collection = "trade_history")
+// The enrichment work list and the P&L's tax join both filter on kind and the enrichment stamp,
+// and both ran as collection scans over 1,447 rows. The work-list index carries executedAt too,
+// because that query's ordering is what decides which sales are enriched first.
+@CompoundIndex(name = "trade_history_enrichment_work",
+		def = "{'kind': 1, 'status': 1, 'enrichedAt': 1, 'executedAt': 1}")
+@CompoundIndex(name = "trade_history_enriched", def = "{'kind': 1, 'enrichedAt': 1}")
 public record CachedTradeEntity(
 
 		/** The broker's transaction id. */

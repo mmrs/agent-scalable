@@ -63,14 +63,40 @@ public class TradeEnrichmentService {
 	 */
 	private final Set<String> failed = new HashSet<>();
 
+	/**
+	 * The per-tick detail-read ceiling — shared, not per kind.
+	 *
+	 * <p>Read by the sync so income can take what sales leave: a tick's spend must not grow
+	 * because a second kind of record now wants enriching.
+	 */
+	public int batch() {
+		return this.batch;
+	}
+
+	/**
+	 * What one call did: how many sales gained their figures, and how many detail reads that cost.
+	 *
+	 * <p>The two differ whenever a fetch fails — a failure spends the call and enriches nothing —
+	 * and the caller needs the second number, not the first, to keep a tick's spend inside the
+	 * shared budget.
+	 */
+	public record Spent(int enriched, int calls) {
+	}
+
+	/** How many sales gained their figures. {@link #enrichSpending} also says what it cost. */
 	public int enrich(ScClient client) {
+		return enrichSpending(client).enriched();
+	}
+
+	public Spent enrichSpending(ScClient client) {
 		// Zero is off, the reading every other window in this section gets — and it must be
 		// caught here: a limit of zero reaches Mongo as UNLIMITED, so the "budget" would
 		// become one detail call per unenriched sale in a single tick.
 		if (this.batch <= 0) {
-			return 0;
+			return new Spent(0, 0);
 		}
 		int done = 0;
+		int calls = 0;
 		for (String id : this.history.unenrichedSettledSales(this.batch + this.failed.size())) {
 			if (this.failed.contains(id)) {
 				continue;
@@ -79,6 +105,9 @@ public class TradeEnrichmentService {
 				break;
 			}
 			try {
+				// Counted before the call, not after: a call that throws was still spent, and
+				// the whole point of this figure is what the broker was actually asked for.
+				calls++;
 				JsonNode result = client
 						.run("broker transaction details", Map.of("transaction_id", id))
 						.path("result");
@@ -95,7 +124,7 @@ public class TradeEnrichmentService {
 				log.warn("Enrichment of {} failed; skipped until restart: {}", id, ex.getMessage());
 			}
 		}
-		return done;
+		return new Spent(done, calls);
 	}
 
 	private static TaxBreakdown breakdownOf(String id, JsonNode result, Instant at) {

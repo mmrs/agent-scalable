@@ -71,8 +71,10 @@ transaction history. This figure:
 - Realized figures are settled cash — already net of tax withheld at source. Each sale's
   withholding is stored from the broker's detail record, so the report also states the
   before-withholding gross and per-name/period tax, with the coverage it rests on.
-- Dividend and interest withholding is NOT tracked yet: only sales carry stored tax, so
-  the report's tax total is lower than the broker app's account-wide figure
+- Dividend and interest withholding IS tracked (since 08.2026), with the broker's own
+  gross and withheld per record — but the composed total still ran … under the
+  app's 2026 counters on the real account, in one coherent block that is most likely an
+  execution-date-versus-tax-booking-date difference. Reconcile components, not one total
 - May differ from the annual tax statement (`Jahreskontoauszug`) your broker provides
 
 Use the pnl report to understand your trading activity; use your broker's official
@@ -95,8 +97,10 @@ What that means, precisely:
 - The **high and low are sampled** at the monitor's cadence. A move that both begins and
   ends between two cycles leaves no trace. These are never the exchange's true daily range,
   and the brief labels them observed.
-- **There is no backfill.** History begins the day capture was deployed. Day change works
-  the next day, week change after a week, one-year change after a year — and **2026
+- **Backfill is shallow.** `backfill_price_history` seeds closes from the broker's chart
+  history (daily granularity reaches six months back at most, close only — no range), and
+  observation fills forward from there. One-year change therefore takes months to become
+  available — and **2026
   year-to-date is never available**, because it needs a 31.12.2025 close that no amount of
   running forward can produce. Every unavailable window states its reason rather than
   rendering blank.

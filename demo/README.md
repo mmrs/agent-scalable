@@ -8,7 +8,9 @@ The report screenshots are real output: the server was started with
 `agent.broker.fixtures=tests/fixtures` and the reports built through the actual
 MCP tools. The phone, watch and desktop images are mockups of the delivery
 surfaces, using the exact message texts the parity baselines pin — the words are
-real, the device frames are illustrations.
+real, the device frames are illustrations, rendered from the design canvas that
+now sources them (re-alerts read `+14.0% ← +11.0%` with a `↑3.0` delta line, and
+ATH/ATL mark the price line, matching what the bot actually sends).
 
 ## Alerts
 
@@ -23,10 +25,10 @@ real, the device frames are illustrations.
 ![Telegram chat](telegram-chat.png)
 
 **Two-way chat** (`telegram-chat.png`). Ask a question, get an answer. Every
-reply opens with the checked session badge — CLI session mode and agent mode are
-two different facts and are never merged — and every figure comes from the
-server's tools, never from the model's memory. A muted holding is reported as
-muted, distinguishable from calm.
+figure comes from the server's tools, never from the model's memory, and a muted
+holding is reported as muted, distinguishable from calm. Replies no longer carry a
+mode header (`agent.chat.header` is off — it repeated on every message); briefs,
+alerts and report files carry the checked mode themselves.
 
 ## Earnings digest
 
@@ -49,13 +51,28 @@ flagged `❗HOLDING`, and reported ones with EPS estimate against actual.
 
 ```bash
 ./mvnw package -DskipTests
+docker run -d --rm -p 27017:27017 --name demo-mongo mongo:7.0.28
 java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
+  --spring.profiles.active=dev \
   --agent.broker.fixtures=tests/fixtures \
   --agent.monitor.enabled=false \
-  --mongock.enabled=false \
   --agent.security.token=any-32-character-demo-token-here-x \
-  --spring.profiles.active=none
+  --server.port=8899
 ```
+
+A profile is required (a launch naming none resolves no `MONGO_URI` and stops), and the
+`dev` profile expects the local MongoDB above; the fixture guard rewrites the database to
+`agent-scalable-fixtures`, so a demo run cannot touch live state even against a real URI.
+The screenshots themselves are headless-browser captures at 2x:
+
+```bash
+google-chrome --headless=new --hide-scrollbars --force-device-scale-factor=2 \
+  --window-size=1280,<page-height> --screenshot=out.png "file://$PWD/output.offline/<report>.html"
+```
+
+The 1D/7D change columns show dashes on a fresh fixture run — the price store fills from
+observation, and a throwaway database has observed nothing. That is the honest render, not
+an omission.
 
 Then call `build_portfolio_report`, `build_pnl_report` and `build_market_report`
 through any MCP client. With fixtures set, no `sc` process is ever created and

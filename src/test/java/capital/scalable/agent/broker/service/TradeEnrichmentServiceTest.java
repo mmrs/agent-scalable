@@ -125,4 +125,24 @@ class TradeEnrichmentServiceTest {
 		verify(this.history, never()).enrich(eq("tx-broken"), any());
 		verify(this.history).enrich(eq("tx-0001"), any());
 	}
+
+	@Test
+	@DisplayName("a failed fetch still counts as a call spent")
+	void failuresCountAsCallsSpent() {
+		// The figure the sync divides its shared detail budget by. Counting successes instead
+		// hands income the slots the failures already paid for, and the tick spends past its
+		// ceiling — with two bad sales in a batch of five, five calls become seven.
+		ScClient client = mock(ScClient.class);
+		when(client.run(anyString(), anyMap()))
+				.thenThrow(new BrokerException("details unavailable"));
+		when(this.history.unenrichedSettledSales(5)).thenReturn(List.of("tx-a", "tx-b"));
+
+		TradeEnrichmentService.Spent spent =
+				new TradeEnrichmentService(this.history, CLOCK, 5).enrichSpending(client);
+
+		assertThat(spent.enriched()).isZero();
+		assertThat(spent.calls())
+				.as("two attempts, two calls — spent even though nothing was stored")
+				.isEqualTo(2);
+	}
 }

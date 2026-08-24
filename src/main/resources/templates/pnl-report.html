@@ -316,6 +316,139 @@
 		</div>
 	</div>
 
+	<!-- Income, and deliberately not part of anything above it. A dividend is not a capital
+	     gain: no total on this page spans both, because one that did would match nothing the
+	     broker or a tax form states. -->
+	<h2>Income</h2>
+	<div class="note" th:unless="${report.hasIncome()}">
+		No income records cached. Distributions, interest and standalone tax bookings appear
+		here once the sync has seen them.
+	</div>
+	<div th:if="${report.hasIncome()}">
+		<div class="note">
+			<span th:text="${report.incomeRecords()} + ' record(s)'">0</span><span
+			      th:unless="${report.incomeFullyCovered()}"
+			      th:text="', ' + ${report.enrichedIncome()} + ' of ' + ${report.coverableIncome()} + ' carrying the gross and withheld figures — the two columns below total those only'"></span>.
+			Net is what reached the account. Tax bookings state no gross: they are the tax rather
+			than something withheld from a payment.
+		</div>
+		<!-- Normally absent. Named rather than converted or silently summed: a rate nobody
+		     supplied is an invented number. -->
+		<div class="warnbox" th:if="${report.hasForeignCurrencyIncome()}">
+			<span th:text="${report.foreignCurrencyIncome()} + ' income record(s) are in another currency and are left out of every total below.'"></span>
+		</div>
+
+		<!-- Two tables on purpose. Every interest credit and every tax refund carries no
+		     instrument at all, so a single by-instrument table would either sort blank rows
+		     among real ones or drop them from a total headed "income". -->
+		<h3>By instrument</h3>
+		<div class="scroll">
+			<table>
+				<thead><tr>
+					<th>Instrument</th>
+					<th>Records</th>
+					<th>Gross</th>
+					<th>Tax withheld</th>
+					<th>Net</th>
+				</tr></thead>
+				<tbody>
+				<tr th:each="row : ${report.incomeByInstrument()}">
+					<td><img th:if="${logos != null && logos[row.isin()] != null}"
+					         th:src="${logos[row.isin()]}" class="logo" alt=""/><span
+					         th:text="${row.name()}">Name</span></td>
+					<td th:text="${row.records()}">0</td>
+					<!-- Dash, not 0.00, where no record in the row carries the broker's
+					     figures: unknown and asked-and-none are different claims. -->
+					<td th:text="${row.covers()} ? ${#numbers.formatDecimal(row.gross(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
+					<td th:text="${row.covers()} ? ${#numbers.formatDecimal(row.withheld(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
+					<td th:text="${#numbers.formatDecimal(row.net(), 1, 'COMMA', 2, 'POINT')}">0</td>
+				</tr>
+				<tr th:if="${report.incomeByInstrument().isEmpty()}">
+					<td colspan="5">No income attributed to an instrument.</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<h3>Without an instrument</h3>
+		<div class="scroll">
+			<table>
+				<thead><tr>
+					<th>Kind</th>
+					<th>Records</th>
+					<th>Gross</th>
+					<th>Tax withheld</th>
+					<th>Net</th>
+				</tr></thead>
+				<tbody>
+				<tr th:each="row : ${report.incomeWithoutInstrument()}">
+					<td th:text="${row.kind()}">KIND</td>
+					<td th:text="${row.records()}">0</td>
+					<td th:text="${row.covers()} ? ${#numbers.formatDecimal(row.gross(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
+					<td th:text="${row.covers()} ? ${#numbers.formatDecimal(row.withheld(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
+					<td th:text="${#numbers.formatDecimal(row.net(), 1, 'COMMA', 2, 'POINT')}">0</td>
+				</tr>
+				<tr th:if="${report.incomeWithoutInstrument().isEmpty()}">
+					<td colspan="5">No income without an instrument.</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<h3>Income by year</h3>
+		<div class="scroll">
+			<table>
+				<thead><tr>
+					<th>Year</th>
+					<th>Records</th>
+					<th>Gross</th>
+					<th>Tax withheld</th>
+					<th>Net</th>
+				</tr></thead>
+				<tbody>
+				<tr th:each="row : ${report.incomeByYear()}">
+					<td th:text="${row.year()}">2026</td>
+					<!-- The tax count is shown, not just carried: without it a year holding one
+					     payment and a large refund shows a withheld figure with no visible cause. -->
+					<td th:text="${row.taxBookings() > 0} ? ${row.records()} + ' (+' + ${row.taxBookings()} + ' tax)' : ${row.records()}">0</td>
+					<td th:text="${row.covers()} ? ${#numbers.formatDecimal(row.gross(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
+					<!-- Both parts of the year's tax: withheld from the payments, and whatever the
+					     standalone bookings charged or refunded. The column a return is checked against. -->
+					<td th:text="${row.hasWithheld()} ? ${#numbers.formatDecimal(row.withheld(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
+					<td th:text="${#numbers.formatDecimal(row.net(), 1, 'COMMA', 2, 'POINT')}">0</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+		<h3 th:if="${report.hasTaxBookings()}">Standalone tax bookings</h3>
+		<div class="scroll" th:if="${report.hasTaxBookings()}">
+			<table>
+				<thead><tr>
+					<th>Year</th>
+					<th>Kind</th>
+					<th>Records</th>
+					<th>Amount</th>
+				</tr></thead>
+				<tbody>
+				<tr th:each="row : ${report.incomeTaxBookings()}">
+					<td th:text="${row.year()}">2025</td>
+					<td th:text="${row.kind()}">TAX_RETURN</td>
+					<td th:text="${row.records()}">0</td>
+					<!-- As the broker states it: positive is cash in, so a refund reads positive
+					     here and negative in the withheld columns above. -->
+					<td th:text="${#numbers.formatDecimal(row.amount(), 1, 'COMMA', 2, 'POINT')}">0</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+		<div class="note">
+			Withholding on income is a single figure as the broker states it — not itemised
+			into capital-gains, solidarity and church tax the way a sale's is.
+			<span th:if="${report.hasTaxBookings()}">A tax booking's amount is signed as cash:
+			a refund is positive above and reduces the withheld figures, which are signed as tax.</span>
+		</div>
+	</div>
+
 	<div class="foot">
 		<span>Scalable Portfolio Agent · realized figures from your broker's own trade history</span>
 		<span th:text="${report.currency} + ' · ' + ${#temporals.format(report.date, 'dd MMM yyyy')}">EUR</span>

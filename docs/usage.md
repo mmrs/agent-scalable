@@ -84,10 +84,12 @@ been recorded at all, which is a different answer from a quiet day.
 ## Where it lives
 
 `usage_events` grows without bound, so it carries a TTL — `agent.usage.retention`,
-90 days by default. `chat_audit` is the other bounded collection, on the same
-window (`agent.chat.audit-retention`), so a question and what it cost fall out of
-the database together. Alert state, cycle state and the lot ledger never expire,
-because expiry there would re-fire sent alerts or destroy cost basis.
+90 days by default. Two more collections are bounded the same way: `chat_audit`
+(`agent.chat.audit-retention`, the same window, so a question and what it cost fall
+out of the database together) and `alert_journal` (`agent.reports.journal-retention`).
+Alert state, cycle state and the lot ledger never expire, because expiry there would
+re-fire sent alerts or destroy cost basis — and the histories (`trade_history`,
+`price_history`, `income_history`) grow deliberately: they are the record.
 
 There is no database-less mode to fall back to: the agent requires MongoDB and
 stops at startup without one, so a tally always covers every run rather than

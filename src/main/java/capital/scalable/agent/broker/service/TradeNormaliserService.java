@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -26,7 +27,11 @@ import tools.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.broker.model.ObservedTrade;
+import capital.scalable.agent.income.model.IncomeKind;
+import capital.scalable.agent.income.model.ObservedIncome;
+import capital.scalable.agent.income.repository.IncomeHistoryRepository;
 import capital.scalable.agent.broker.repository.TradeHistoryRepository;
 import capital.scalable.agent.engine.model.Trade;
 
@@ -80,6 +85,15 @@ public class TradeNormaliserService {
 
 	private static final String[] TX_ID = { "id", "transactionId", "reference", "uuid" };
 
+	// The cash discriminator, read only where SIDE resolved nothing. `type` deliberately absent:
+	// it says CASH_TRANSACTION for every cash row, which names a class, not a kind.
+	private static final String[] CASH_TYPE = { "cash_transaction_type", "cashTransactionType" };
+
+	// A cash record's instrument, which is never under `isin` — that field is null on one.
+	private static final String[] RELATED_ISIN = { "related_isin", "relatedIsin", "security.isin" };
+
+	private static final String[] CURRENCY = { "currency" };
+
 	// `result.cursor` is where this broker actually puts it, and it is listed first because every
 	// other spelling is speculative. Its absence ended paging after page one silently: trades still
 	// arrived and only the *oldest* went missing, surfacing as sales with no matching purchase.
@@ -101,6 +115,13 @@ public class TradeNormaliserService {
 
 	/** Optional: absent in tests that only normalise, and switched off for fixture runs. */
 	private TradeHistoryRepository history;
+
+	/**
+	 * The second sink. Optional the same way, and deliberately not a second sync: it is written at
+	 * exactly the points the trade cache is, off exactly the pages the trade cache is written from,
+	 * so the two can never disagree about which window was just read.
+	 */
+	private IncomeHistoryRepository income;
 
 	private Duration historyMaxAge = Duration.ZERO;
 
@@ -136,6 +157,17 @@ public class TradeNormaliserService {
 	}
 
 	/**
+	 * Stores the income the sync already receives.
+	 *
+	 * <p>Separate from {@link #cacheHistoryWith} so income can be off while trades are cached, and
+	 * so the normalising tests keep a repository-free constructor. Unset, income is extracted and
+	 * dropped — which is exactly what happened before this existed.
+	 */
+	public void cacheIncomeWith(IncomeHistoryRepository income) {
+		this.income = income;
+	}
+
+	/**
 	 * The full history, from the cache where a window has closed and from the broker where it
 	 * has not.
 	 *
@@ -151,7 +183,7 @@ public class TradeNormaliserService {
 	 *
 	 * <p>Fixture runs bypass it: a fixture is one recorded envelope per command, and trades
 	 * derived from one must never outlive the run. A report no longer calls this at all — see
-	 * {@link #cached}, which is what it reads.
+	 * {@link #cachedForLedger}, which is what it reads.
 	 */
 	public List<Trade> fetch(ScClient client) {
 		if (Objects.isNull(this.history) || client.isOffline()) {
@@ -184,7 +216,8 @@ public class TradeNormaliserService {
 		// cannot get wrong is worth more than one that is only right while its wiring is.
 		LocalDateTime cutoff =
 				LocalDateTime.ofInstant(now, ZoneOffset.UTC).minus(this.historyRefetchWindow);
-		List<ObservedTrade> fetched = fetchSince(client, cold ? null : cutoff);
+		Harvest harvest = harvestSince(client, cold ? null : cutoff);
+		List<ObservedTrade> fetched = harvest.trades();
 
 		// Every observed trade is kept, not only what is already behind the cut — a warm tick's
 		// own fetch never asks for anything earlier, so the old filter here meant nothing it
@@ -194,6 +227,7 @@ public class TradeNormaliserService {
 		// tick is safe: a trade is saved the moment it is first observed settled, not whenever a
 		// cold rebuild next happens to catch it.
 		this.history.cache(fetched, now);
+		cacheIncome(harvest.income(), now);
 
 		if (cold) {
 			// A cold rebuild saw the whole history, which covers the deep window and then some.
@@ -209,29 +243,20 @@ public class TradeNormaliserService {
 		return sorted(all);
 	}
 
-	/**
-	 * What is already known, with no broker call — a report reads this, a scheduled sync is what
-	 * calls {@link #fetch} to keep it current.
-	 *
-	 * <p>Offline still goes through {@link #fetch}: a fixture is one recorded envelope, not a
-	 * network call worth decoupling from the report that reads it, and caching is not wired up
-	 * there in the first place.
-	 */
-	public List<Trade> cached(ScClient client) {
-		if (Objects.isNull(this.history) || client.isOffline()) {
-			return fetch(client);
-		}
-		return sorted(this.history.all());
-	}
-
 	/** The cache plus its stored taxes, keyed by the very trade instances the list holds. */
 	public record CachedLedger(List<Trade> trades, Map<Trade, BigDecimal> taxes) {
 	}
 
 	/**
-	 * What {@link #cached} answers, with each sale's stored tax alongside — an identity map,
-	 * because two real sales can agree on every field and only the instance ties a figure to
-	 * its own trade.
+	 * What is already known, with no broker call, and each sale's stored tax alongside.
+	 *
+	 * <p>A report reads this; a scheduled sync is what calls {@link #fetch} to keep it current.
+	 * The taxes are an identity map, because two real sales can agree on every field and only the
+	 * instance ties a figure to its own trade.
+	 *
+	 * <p>Offline still goes through {@link #fetch}: a fixture is one recorded envelope, not a
+	 * network call worth decoupling from the report that reads it, and caching is not wired up
+	 * there in the first place.
 	 */
 	public CachedLedger cachedForLedger(ScClient client) {
 		if (Objects.isNull(this.history) || client.isOffline()) {
@@ -252,6 +277,66 @@ public class TradeNormaliserService {
 	/** Whether trade history is being cached at all — false when {@code history-cache} is zero. */
 	public boolean caching() {
 		return Objects.nonNull(this.history);
+	}
+
+	/**
+	 * Whether the broker says this trade is gone, asked before a stale row is deleted.
+	 *
+	 * <p>Only a definitive not-found counts. Every other outcome — a timeout, a rate limit, an
+	 * expired session — keeps the row, because none of them is evidence of anything and the cost
+	 * of guessing wrong is a trade that can never be re-fetched.
+	 */
+	private static boolean confirmedGone(ScClient client, String txId) {
+		try {
+			client.run("broker transaction details", Map.of("transaction_id", txId));
+			return false;
+		}
+		catch (BrokerException.NotFound ex) {
+			return true;
+		}
+		catch (RuntimeException ex) {
+			log.warn("Could not confirm whether trade {} was retracted ({}); keeping it.", txId,
+					ex.getMessage());
+			return false;
+		}
+	}
+
+	/** Writes income when the sink is wired, and does nothing when it is not. */
+	private void cacheIncome(List<ObservedIncome> observed, Instant now) {
+		if (Objects.nonNull(this.income)) {
+			this.income.cache(observed, now);
+		}
+	}
+
+	/**
+	 * Replaces the income slice, with the floor the trade path has for itself.
+	 *
+	 * <p>The trade guard above cannot cover this: an answer can carry trades and still be missing
+	 * income — a fetch truncated after the pages the trades sat on — which reads as every
+	 * distribution in the window being retracted at once.
+	 *
+	 * <p>The repository's own mass-delete refusal does not catch it either: income is sparse, and
+	 * a window holding one record permits deleting that one.
+	 *
+	 * <p>Refusing costs a stale record until the next pass. Accepting costs the record, its
+	 * enrichment, and the detail call that has to be spent again.
+	 */
+	private void replaceIncomeWindow(LocalDateTime from, List<ObservedIncome> window, Instant now) {
+		if (Objects.isNull(this.income)) {
+			return;
+		}
+		// What the window holds, not what the collection holds. Income arrives about twice a
+		// month, so a deep window with none in it is ordinary, and judged against the whole
+		// collection this refuses on every pass and warns daily on a healthy system.
+		//
+		// Both readings refuse when the window itself holds income, so the stored state is the
+		// same either way — what this buys is that the warning means something when it appears.
+		if (window.isEmpty() && this.income.countFrom(from) > 0) {
+			log.warn("Income window replace refused: the broker returned no income for a window "
+					+ "the cache holds; keeping it and retrying next pass.");
+			return;
+		}
+		this.income.replaceWindow(from, window, now);
 	}
 
 	/**
@@ -285,7 +370,11 @@ public class TradeNormaliserService {
 				LocalDateTime.ofInstant(now, ZoneOffset.UTC).minus(this.historyMaxAge);
 		// Trimmed here because the fromTime flag is advisory: ignored, the answer is the whole
 		// history, and the replace below must never delete more than it re-inserts.
-		List<ObservedTrade> window = fetchSince(client, deepCutoff).stream()
+		Harvest harvest = harvestSince(client, deepCutoff);
+		List<ObservedTrade> window = harvest.trades().stream()
+				.filter(observed -> !observed.at().isBefore(deepCutoff))
+				.toList();
+		List<ObservedIncome> incomeWindow = harvest.income().stream()
 				.filter(observed -> !observed.at().isBefore(deepCutoff))
 				.toList();
 		// The floor the warm path's empty-guard provides: a broker that answers nothing for a
@@ -297,7 +386,8 @@ public class TradeNormaliserService {
 					+ "the cache holds; keeping the cache and retrying next tick.");
 			return sorted(this.history.all());
 		}
-		this.history.replaceWindow(deepCutoff, window, now);
+		this.history.replaceWindow(deepCutoff, window, now, id -> confirmedGone(client, id));
+		replaceIncomeWindow(deepCutoff, incomeWindow, now);
 		this.history.stampReconciled(now);
 		log.info("Deep reconciliation: replaced the window from {} with {} trade(s).",
 				deepCutoff, window.size());
@@ -321,8 +411,30 @@ public class TradeNormaliserService {
 	 * the answer is the whole history, which the caller trims by date — slower, never wrong.
 	 */
 	public List<ObservedTrade> fetchSince(ScClient client, LocalDateTime from) {
+		return harvestSince(client, from).trades();
+	}
+
+	/**
+	 * Income of exactly these kinds, asked of the broker rather than filtered here.
+	 *
+	 * <p>The one place a type filter is used. The sync does not need it — its unfiltered call
+	 * already carries income — but a backfill reaching back years does: without the filter it would
+	 * page the entire transaction history to find a few dozen records.
+	 *
+	 * <p>The same walk as every other fetch, so the cursor spelling, the exhaustion rule and the
+	 * deduplication are the ones already proven.
+	 */
+	public List<ObservedIncome> incomeOfKinds(ScClient client, List<String> kinds) {
+		return harvestPages(flags -> {
+			flags.put("type_filter", kinds);
+			return client.run("broker transactions", flags);
+		}, client.isOffline()).income();
+	}
+
+	/** {@link #fetchSince}, keeping the income the same pages carried. */
+	public Harvest harvestSince(ScClient client, LocalDateTime from) {
 		String fromTime = Objects.isNull(from) ? null : from.toInstant(ZoneOffset.UTC).toString();
-		return observedPages(flags -> {
+		return harvestPages(flags -> {
 			if (Objects.nonNull(fromTime)) {
 				flags.put("from_time", fromTime);
 			}
@@ -341,11 +453,28 @@ public class TradeNormaliserService {
 		return sorted(observedPages(source, offline));
 	}
 
+	/** Both streams from one walk: what the ledger consumes, and what the income cache stores. */
+	record Harvest(List<ObservedTrade> trades, List<ObservedIncome> income) {
+	}
+
 	/** The same walk, stopping short of reducing each record to what the engine needs. */
 	List<ObservedTrade> observedPages(Function<Map<String, Object>, JsonNode> source,
 			boolean offline) {
+		return harvestPages(source, offline).trades();
+	}
+
+	/**
+	 * One walk, two streams.
+	 *
+	 * <p>Trades and income come out of the same pages because they came in on the same call — the
+	 * request carries no type filter. A second walk for income would double the paging to sort rows
+	 * that were already sorted here.
+	 */
+	Harvest harvestPages(Function<Map<String, Object>, JsonNode> source, boolean offline) {
 		List<ObservedTrade> all = new ArrayList<>();
+		List<ObservedIncome> allIncome = new ArrayList<>();
 		Set<String> seen = new HashSet<>();
+		Set<String> seenIncome = new HashSet<>();
 		String cursor = null;
 		for (int page = 0; page < MAX_PAGES; page++) {
 			Map<String, Object> flags = new LinkedHashMap<>();
@@ -364,6 +493,13 @@ public class TradeNormaliserService {
 					all.add(extracted);
 				}
 			}
+			// The same guard on the same grounds: an echoed page must not double a distribution,
+			// and a withheld total is reconciled against the broker's own display.
+			for (ObservedIncome extracted : extractIncome(raw)) {
+				if ("?".equals(extracted.txId()) || seenIncome.add(extracted.txId())) {
+					allIncome.add(extracted);
+				}
+			}
 
 			String next = cursorOf(raw);
 			// An unchanged cursor is a terminal page wearing a next-page sign. Following it
@@ -376,7 +512,7 @@ public class TradeNormaliserService {
 			}
 			cursor = next;
 		}
-		return List.copyOf(all);
+		return new Harvest(List.copyOf(all), List.copyOf(allIncome));
 	}
 
 	private static List<ObservedTrade> extract(JsonNode raw) {
@@ -411,6 +547,49 @@ public class TradeNormaliserService {
 					textOr(record, STATUS, "unknown"), false));
 		}
 		return trades;
+	}
+
+	/**
+	 * The income records on this page — the rows {@link #extract} steps over.
+	 *
+	 * <p>Read from the same envelope rather than a filtered call of its own: the request carries no
+	 * type filter, so these arrive whether or not anything wants them, and asking again would buy
+	 * data already in hand.
+	 *
+	 * <p>The discriminator is {@code cash_transaction_type}, consulted only after the trade side
+	 * resolves to nothing. A record that yields a trade can therefore never also yield income.
+	 */
+	private static List<ObservedIncome> extractIncome(JsonNode raw) {
+		List<ObservedIncome> income = new ArrayList<>();
+
+		for (JsonNode record : items(raw)) {
+			if (isTrue(record, "is_cancellation", "isCancellation")) {
+				continue;
+			}
+			if (!COMPLETED.contains(lower(text(record, STATUS)))) {
+				continue;   // a booking that has not happened yet
+			}
+			if (Objects.nonNull(kindOf(lower(text(record, SIDE))))) {
+				continue;   // a trade; the trade path owns it
+			}
+			Optional<IncomeKind> kind = IncomeKind.of(text(record, CASH_TYPE));
+			if (kind.isEmpty()) {
+				continue;   // deposits, withdrawals, fees, transfers — cash movement, not income
+			}
+			String rawWhen = text(record, WHEN);
+			LocalDate when = dateOf(rawWhen);
+			BigDecimal amount = decimal(record, AMOUNT);
+			if (Objects.isNull(when) || Objects.isNull(amount)) {
+				continue;
+			}
+
+			// The instrument stays null where the broker gives none — interest names nothing, and
+			// a guess would attribute income to a holding that never paid it.
+			income.add(new ObservedIncome(textOr(record, TX_ID, "?"), timestampOf(rawWhen, when),
+					kind.get(), textOr(record, STATUS, "unknown"), text(record, RELATED_ISIN),
+					textOr(record, NAME, ""), textOr(record, CURRENCY, "EUR"), amount));
+		}
+		return income;
 	}
 
 	/**

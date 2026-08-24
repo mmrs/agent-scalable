@@ -51,9 +51,6 @@ public interface TradeHistoryRepository {
 	 */
 	void cache(List<ObservedTrade> trades, Instant at);
 
-	/** When the oldest row here was written — the age the cache is judged stale by. */
-	Optional<Instant> oldestWrite();
-
 	/**
 	 * Replaces the slice from {@code from} on with exactly these trades.
 	 *
@@ -63,7 +60,26 @@ public interface TradeHistoryRepository {
 	 * <p>Enrichment is carried over by transaction id before the slice is dropped, so a
 	 * reconciliation never un-enriches. Everything before {@code from} is untouched.
 	 */
-	void replaceWindow(LocalDateTime from, List<ObservedTrade> trades, Instant at);
+	void replaceWindow(LocalDateTime from, List<ObservedTrade> trades, Instant at,
+			RetractionCheck check);
+
+	/**
+	 * Whether a trade the fresh window did not mention has genuinely gone from the broker.
+	 *
+	 * <p>Asked because absence from the window is not absence from the account: a trade whose
+	 * timestamp the broker restates to before the cutoff vanishes from the fetch while still
+	 * existing.
+	 *
+	 * <p>Deleted there it is gone for good — it now sits before the window, so no later pass can
+	 * fetch it. That is a missing sale, or a sale with no purchase, in a ledger nobody doubts.
+	 *
+	 * <p>The safe answer is false. A check that cannot reach the broker must keep the row.
+	 */
+	@FunctionalInterface
+	interface RetractionCheck {
+
+		boolean confirmedGone(String txId);
+	}
 
 	/** When the deep window was last reconciled — absent on a database that never has been. */
 	Optional<Instant> lastReconciled();

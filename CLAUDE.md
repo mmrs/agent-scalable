@@ -141,7 +141,7 @@ Never start production any other way. Both of these have caused outages:
   `reset-failed`.
 
 A deploy is finished when all three are true — check, do not assume: the unit is
-`active (running)`; the log shows `profile is active: "prod"`, `Registered tools: 20`,
+`active (running)`; the log shows `profile is active: "prod"`, `Registered tools: 21`,
 `Chat bridge up`, `Instrument table ready`; and `claude mcp list` reports `scalable` and
 `MongoDB` connected.
 

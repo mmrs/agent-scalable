@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.broker.repository.TradeHistoryRepository;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
+import capital.scalable.agent.income.repository.IncomeHistoryRepository;
 
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Value;
@@ -51,6 +52,34 @@ public class RepositoriesConfiguration {
 			}
 			log.info("Trade history is cached; the last {} stay live on every sync.", refetchWindow);
 			normaliser.cacheHistoryWith(history, maxAge, refetchWindow, reconcileEvery, clock);
+		};
+	}
+
+	/**
+	 * Switches the income sink on, once both halves exist.
+	 *
+	 * <p>Separate from the bean above so income can be off while trades are cached, and wired the
+	 * same way so the normaliser keeps a no-argument constructor.
+	 *
+	 * <p>No window of its own on purpose: income is written off the pages the trade cache is
+	 * written from, so it inherits that cutoff. Giving it one here would be the first step towards
+	 * a second sync.
+	 */
+	@Bean
+	InitializingBean enableIncomeCache(TradeNormaliserService normaliser,
+			IncomeHistoryRepository income,
+			@Value("${agent.broker.history-cache}") Duration maxAge) {
+		return () -> {
+			// Gated on the same setting as the trade cache, because it is the same fetch: with
+			// caching off, fetch() returns before either sink is written, and wiring this anyway
+			// would announce a capability that is off — the failure the line below exists to avoid.
+			if (maxAge.isZero() || maxAge.isNegative()) {
+				log.info("Income caching is off with the trade cache; the sync writes neither.");
+				return;
+			}
+			log.info("Income is cached from the transactions the sync already reads; "
+					+ "no extra broker call.");
+			normaliser.cacheIncomeWith(income);
 		};
 	}
 

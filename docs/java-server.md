@@ -95,7 +95,7 @@ never sees them, and a build-failing test keeps credential shapes out of every t
 
 ## What it exposes
 
-Twenty MCP tools and one prompt. Ten of the tools carry over a terminal subcommand, and
+21 MCP tools and one prompt. Ten of the tools carry over a terminal subcommand, and
 `FeatureSurfaceTest` maps those against the CLI and fails naming anything claimed but missing;
 the other nine — `get_thresholds`, `get_session_status`, `get_background_status`,
 `get_usage_total`, `send_earnings_digest`, `send_sample_alert`, `send_report`,
@@ -132,10 +132,11 @@ the threshold: a position bought at 11.00 and quoted at 12.10 computes as 9.9999
 `BigDecimal` computes it exactly. This is *not* general: non-terminating division still
 rounds, so derived money is compared within a tolerance, never bit-for-bit.
 
-**No cron, no pidfile, no lockfile.** `@Scheduled` runs the monitor in-process.
-`scheduleAtFixedRate` guarantees a task never runs beside itself whatever the pool size — which is
-what retires `monitor.lock`. Two *different* schedules can still overlap, so anything they share
-needs its own protection. There are three: the monitor, the earnings digest that pushes a card
+**No crontab, no pidfile, no lockfile.** `@Scheduled` runs the monitor in-process, on a
+clock-aligned cron expression, and a ShedLock per schedule guarantees a task never runs beside
+itself — which is what retires `monitor.lock`, and holds even against a second instance on the
+same database. Two *different* schedules can still overlap, so anything they share needs its own
+protection. There are three: the monitor, the earnings digest that pushes a card
 per reporter at the configured times, and the trade-history sync (see
 [Scheduling](scheduling.md#trade-history-sync)). The digest keeps no state and writes none,
 which is why it needs nothing beyond its own once-per-slot guard.

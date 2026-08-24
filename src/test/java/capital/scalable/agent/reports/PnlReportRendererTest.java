@@ -30,7 +30,7 @@ class PnlReportRendererTest extends BaseIT {
 	private static RealizedLedgerService.Sale sale(String isin, String name, String day,
 			String proceeds, String cost) {
 		return new RealizedLedgerService.Sale(LocalDate.parse(day), isin, name, new BigDecimal("10"),
-				new BigDecimal(proceeds), new BigDecimal(cost));
+				new BigDecimal(proceeds), new BigDecimal(cost), null);
 	}
 
 	private static PnlReport report(List<RealizedLedgerService.Sale> sales,

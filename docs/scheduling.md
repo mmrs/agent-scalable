@@ -2,23 +2,25 @@
 
 ## There is nothing to schedule
 
-The monitor runs **inside the server**, on a `@Scheduled` fixed rate read from
-`agent.monitor.interval`. Start the server and monitoring starts; stop it and monitoring
-stops.
+The monitor runs **inside the server**, on a clock-aligned cron (`agent.monitor.cron`,
+every minute on the :00 second in the schedule zone) with `agent.monitor.interval` beside
+it as the duration the market-hours math reads — a test fails the build if the two ever
+disagree. Start the server and monitoring starts; stop it and monitoring stops.
 
 That retires a whole apparatus: a crontab entry, a pidfile, a lockfile, and the four
 hundred lines that managed them. It also retires a class of failure that has no
 equivalent here — a scheduled job firing against a binary that has been moved, renamed
 or deleted.
 
-**Cycles cannot overlap.** `scheduleAtFixedRate` guarantees a task never runs beside
-itself whatever the thread pool size, which is what replaces `monitor.lock`. A manual
+**Cycles cannot overlap.** Each schedule carries a ShedLock (`@SchedulerLock`), which is
+what replaces `monitor.lock` — and unlike the old fixed-rate guarantee it also holds if a
+second instance is ever started against the same database. A manual
 `run_monitor_cycle` waits for a scheduled one rather than running alongside it — the two
 read and write the same alert state, and interleaving them would let one overwrite
 readings the other had just taken.
 
 **The earnings digest is the second schedule**, and the same guarantee does not cover
-it: `scheduleAtFixedRate` serialises a task against *itself*, and says nothing about two
+it: a lock serialises a task against *itself*, and says nothing about two
 different schedules. They share nothing that needs protecting — the digest keeps no
 state and writes none — which is why it needs none. It ticks every
 `agent.earnings.tick` and fires on the minute matching a configured slot — or late,
@@ -30,8 +32,9 @@ keeps sixty ticks inside a minute from becoming sixty cards. See
 
 ### Trade history sync
 
-**The third schedule**, and the smallest: `TradeHistorySyncScheduleService` ticks
-every `agent.broker.history-sync-interval` and does one thing — call the same
+**The third schedule**, and the smallest: `TradeHistorySyncScheduleService` fires on
+`agent.broker.history-sync-cron` (every ten minutes, clock-aligned, with
+`history-sync-interval` as the duration status wording reads) and does one thing — call the same
 cache-aware fetch a report used to call itself, so the trade history cache stays warm
 whether or not anyone has asked for a P&L report lately.
 

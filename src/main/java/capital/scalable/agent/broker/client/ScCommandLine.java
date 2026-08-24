@@ -1,6 +1,7 @@
 package capital.scalable.agent.broker.client;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +30,10 @@ public final class ScCommandLine {
 		this.command = command;
 	}
 
-	/** A null value drops the flag; a boolean true adds it bare, false omits it. */
+	/**
+	 * A null value drops the flag; a boolean true adds it bare, false omits it; a collection
+	 * repeats the flag once per element.
+	 */
 	public ScCommandLine flag(String name, Object value) {
 		if (Objects.nonNull(value)) {
 			this.flags.put(name, value);
@@ -51,6 +55,15 @@ public final class ScCommandLine {
 				if (flagOnly) {
 					argv.add(toOption(name));
 				}
+				return;
+			}
+			// A repeatable option: `--type-filter` takes one value and is given several times,
+			// which a joined string would turn into one unrecognised value.
+			if (value instanceof Collection<?> values) {
+				values.forEach(each -> {
+					argv.add(toOption(name));
+					argv.add(String.valueOf(each));
+				});
 				return;
 			}
 			argv.add(toOption(name));

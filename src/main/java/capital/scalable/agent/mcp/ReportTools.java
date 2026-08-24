@@ -23,6 +23,7 @@ import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
+import capital.scalable.agent.income.repository.IncomeHistoryRepository;
 import capital.scalable.agent.market.client.LogoCache;
 import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.portfolio.model.WindowChange;
@@ -66,6 +67,8 @@ public class ReportTools {
 
 	private final TradeNormaliserService trades;
 
+	private final IncomeHistoryRepository income;
+
 	private final RealizedLedgerService ledger;
 
 	private final LogoCache logos;
@@ -85,9 +88,10 @@ public class ReportTools {
 		this.prices = prices;
 	}
 
+	/** Without an income store — the shape a test that only exercises realized figures wants. */
 	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
 			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedgerService ledger) {
-		this(portfolio, renderer, archive, clock, client, trades, ledger, null);
+		this(portfolio, renderer, archive, clock, client, trades, ledger, null, null);
 	}
 
 	/**
@@ -97,13 +101,13 @@ public class ReportTools {
 	 */
 	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
 			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedgerService ledger,
-			LogoCache logos) {
-		this(portfolio, renderer, archive, clock, client, trades, ledger, logos, null);
+			IncomeHistoryRepository income, LogoCache logos) {
+		this(portfolio, renderer, archive, clock, client, trades, ledger, income, logos, null);
 	}
 
 	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
 			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedgerService ledger,
-			LogoCache logos,
+			IncomeHistoryRepository income, LogoCache logos,
 			AlertDeliveryService delivery) {
 		this.portfolio = portfolio;
 		this.renderer = renderer;
@@ -112,8 +116,19 @@ public class ReportTools {
 		this.client = client;
 		this.trades = trades;
 		this.ledger = ledger;
+		this.income = income;
 		this.logos = logos;
 		this.delivery = delivery;
+	}
+
+	/**
+	 * The income the store holds, or none where there is no store.
+	 *
+	 * <p>Optional the way the trade cache is: a report must still build without one, and an empty
+	 * list renders as "no income records" rather than as zeroes that look measured.
+	 */
+	private List<IncomeHistoryRepository.StoredIncome> cachedIncome() {
+		return Objects.isNull(this.income) ? List.of() : this.income.all();
 	}
 
 	/** What became of a report asked for in chat. */
@@ -333,8 +348,10 @@ public class ReportTools {
 		long spent = this.client.invocationCount() - before;
 
 		LocalDate today = LocalDate.now(this.clock);
+		// Read from the store, like the ledger above it: the sync writes income, this reads it, and
+		// no broker call is spent here.
 		PnlReport pnl = PnlReport.from(today, LocalTime.now(this.clock),
-				snapshot.sessionMode(), snapshot.agentMode(), report, spent);
+				snapshot.sessionMode(), snapshot.agentMode(), report, cachedIncome(), spent);
 
 		String path = this.archive
 				.write(ReportArchiveService.Kind.PNL, today, this.renderer.render(pnl, logosFor(pnl)))

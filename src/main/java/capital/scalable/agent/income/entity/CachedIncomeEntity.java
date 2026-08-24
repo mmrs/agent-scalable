@@ -1,0 +1,83 @@
+package capital.scalable.agent.income.entity;
+
+import java.time.Instant;
+import java.time.LocalDateTime;
+
+import org.bson.types.Decimal128;
+
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+
+/**
+ * One income record from the account's cash feed, stored as the broker reported it.
+ *
+ * <p>The broker's own {@code id} is the document id, so writing the same record twice is an upsert
+ * rather than a duplicate — the reason {@code CachedTradeEntity} gives.
+ *
+ * <p>It applies here with less margin: a duplicated distribution inflates a withheld total whose
+ * whole purpose is to be reconciled against the broker's own display.
+ *
+ * <p>{@link #occurredAt} is UTC wall time off the one clock, the same thing the broker's timestamps
+ * are, so the two compare. Income is stamped at midnight of its event date rather than at an hour.
+ *
+ * <p>Tax here is a <em>single</em> figure, unlike a trade's four. The broker does not itemise a cash
+ * record into capital-gains, solidarity and church tax, and a shape with three empty slots would
+ * read as a record whose church tax happened to be missing.
+ *
+ * <p>Net is deliberately not stored. It is {@link #amount}, which the broker credits directly; a
+ * stored copy is one more figure to disagree with the other two after a correction.
+ *
+ * <p>Decimals are {@link Decimal128}, the wire type, for the reason {@code AlertStateEntity} gives:
+ * a wrong-typed value fails the load instead of being quietly converted.
+ */
+@Document(collection = CachedIncomeEntity.COLLECTION)
+public record CachedIncomeEntity(
+
+		/** The broker's transaction id. */
+		@Id String id,
+
+		@Indexed(name = "income_history_occurred_at")
+		LocalDateTime occurredAt,
+
+		/** DISTRIBUTION, INTEREST, TAX or TAX_RETURN — the broker's own cash type. */
+		String kind,
+
+		String status,
+
+		/** The instrument that paid it, or null: interest and tax returns have none. */
+		String relatedIsin,
+
+		/** The broker's description. Empty on interest, which names nothing. */
+		String name,
+
+		String currency,
+
+		/** What reached the account — net of whatever was withheld. */
+		Decimal128 amount,
+
+		/** When this row was written, so a stale cache can be rebuilt rather than trusted. */
+		Instant cachedAt,
+
+		/**
+		 * Before withholding, from the detail record; null means unenriched — never zero, so a
+		 * missing figure cannot pose as "nothing was withheld".
+		 */
+		Decimal128 grossAmount,
+
+		Decimal128 taxAmount,
+
+		/** When the detail record was fetched; null marks the record as awaiting enrichment. */
+		@Indexed(name = "income_history_enriched_at")
+		Instant enrichedAt) {
+
+	public static final String COLLECTION = "income_history";
+
+	/** The same record with the detail record's figures attached. */
+	public CachedIncomeEntity enriched(Decimal128 grossAmount, Decimal128 taxAmount,
+			Instant enrichedAt) {
+		return new CachedIncomeEntity(this.id, this.occurredAt, this.kind, this.status,
+				this.relatedIsin, this.name, this.currency, this.amount, this.cachedAt,
+				grossAmount, taxAmount, enrichedAt);
+	}
+}

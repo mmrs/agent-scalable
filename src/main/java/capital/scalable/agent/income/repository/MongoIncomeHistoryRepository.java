@@ -1,0 +1,166 @@
+package capital.scalable.agent.income.repository;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import lombok.extern.slf4j.Slf4j;
+import org.bson.types.Decimal128;
+
+import capital.scalable.agent.income.entity.CachedIncomeEntity;
+import capital.scalable.agent.income.model.IncomeKind;
+import capital.scalable.agent.income.model.ObservedIncome;
+
+import org.springframework.data.domain.Limit;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Income records in MongoDB, one document each.
+ *
+ * <p>An adapter over {@link IncomeHistoryDocumentRepository}, shaped like
+ * {@code MongoTradeHistoryRepository} because it answers the same questions: the document id is the
+ * broker's transaction id, so the same record written twice is one document.
+ */
+@Slf4j
+@Repository
+public class MongoIncomeHistoryRepository implements IncomeHistoryRepository {
+
+	private final IncomeHistoryDocumentRepository documents;
+
+	public MongoIncomeHistoryRepository(IncomeHistoryDocumentRepository documents) {
+		this.documents = documents;
+	}
+
+	@Override
+	public boolean isEmpty() {
+		return this.documents.count() == 0;
+	}
+
+	@Override
+	public List<StoredIncome> all() {
+		return this.documents.findAllByOrderByOccurredAtAscIdAsc().stream()
+				.map(MongoIncomeHistoryRepository::toStored)
+				.flatMap(Optional::stream)
+				.toList();
+	}
+
+	@Override
+	public long countFrom(LocalDateTime from) {
+		return this.documents.countByOccurredAtGreaterThanEqual(from);
+	}
+
+	@Override
+	public void cache(List<ObservedIncome> income, Instant at) {
+		if (income.isEmpty()) {
+			return;
+		}
+		// A re-observed record must not lose what a detail fetch already attached: the feed
+		// carries no gross, so a plain overwrite would un-enrich the live window on every tick.
+		Map<String, CachedIncomeEntity> prior = new HashMap<>();
+		this.documents.findAllById(income.stream().map(ObservedIncome::txId).toList())
+				.forEach(entity -> prior.put(entity.id(), entity));
+		this.documents.saveAll(income.stream()
+				.map(observed -> keepingEnrichment(toEntity(observed, at), prior.get(observed.txId())))
+				.toList());
+	}
+
+	private static CachedIncomeEntity keepingEnrichment(CachedIncomeEntity fresh,
+			CachedIncomeEntity stored) {
+		if (Objects.isNull(stored) || Objects.isNull(stored.enrichedAt())) {
+			return fresh;
+		}
+		// A restated amount means the stored gross describes a payment that no longer exists as
+		// observed. Dropping the enrichment re-queues one detail read, which beats reporting a
+		// withheld figure against the wrong net.
+		if (decimalChanged(fresh.amount(), stored.amount())) {
+			log.info("Income {} ({}) restated: amount {} -> {}; enrichment dropped for re-fetch.",
+					fresh.id(), fresh.name(), stored.amount(), fresh.amount());
+			return fresh;
+		}
+		return fresh.enriched(stored.grossAmount(), stored.taxAmount(), stored.enrichedAt());
+	}
+
+	private static boolean decimalChanged(Decimal128 fresh, Decimal128 stored) {
+		if (Objects.isNull(fresh) || Objects.isNull(stored)) {
+			return !Objects.equals(fresh, stored);
+		}
+		return fresh.bigDecimalValue().compareTo(stored.bigDecimalValue()) != 0;
+	}
+
+	@Override
+	public void replaceWindow(LocalDateTime from, List<ObservedIncome> income, Instant at) {
+		Map<String, CachedIncomeEntity> prior = new HashMap<>();
+		this.documents.findByOccurredAtGreaterThanEqual(from)
+				.forEach(entity -> prior.put(entity.id(), entity));
+		// Upsert first, delete the stale rows after: a report reading concurrently sees the old
+		// window, the new one, or briefly their union — never a window-sized hole.
+		this.documents.saveAll(income.stream()
+				.map(observed -> keepingEnrichment(toEntity(observed, at), prior.get(observed.txId())))
+				.toList());
+		Set<String> kept = income.stream().map(ObservedIncome::txId).collect(Collectors.toSet());
+		List<String> stale = prior.keySet().stream().filter(id -> !kept.contains(id)).toList();
+		// The trade path's refusal, for the same reason: a fetch that lost pages looks exactly
+		// like the window retracting wholesale, and income is sparse enough that a real
+		// retraction is one record.
+		if (!prior.isEmpty() && stale.size() > Math.max(1, prior.size() / 2)) {
+			log.warn("Window replace kept {} fresh income record(s) but refused to delete {} of "
+					+ "{} cached — a truncated fetch is likelier than that many retractions.",
+					income.size(), stale.size(), prior.size());
+			return;
+		}
+		this.documents.deleteAllById(stale);
+		stale.forEach(id -> log.info("Income {} ({}) no longer in the broker's window; removed.",
+				id, prior.get(id).name()));
+	}
+
+	@Override
+	public List<String> unenriched(int limit) {
+		if (limit <= 0) {
+			return List.of();
+		}
+		return this.documents.findByKindInAndEnrichedAtIsNullOrderByOccurredAtAscIdAsc(
+						IncomeKind.withholdingKinds(), Limit.of(limit))
+				.stream()
+				.map(CachedIncomeEntity::id)
+				.toList();
+	}
+
+	@Override
+	public void enrich(String id, Figures figures) {
+		this.documents.findById(id).ifPresent(stored -> this.documents.save(stored.enriched(
+				decimal(figures.grossAmount()), decimal(figures.taxAmount()), figures.at())));
+	}
+
+	private static CachedIncomeEntity toEntity(ObservedIncome observed, Instant at) {
+		return new CachedIncomeEntity(observed.txId(), observed.at(), observed.kind().name(),
+				observed.status(), observed.relatedIsin(), observed.name(), observed.currency(),
+				decimal(observed.amount()), at, null, null, null);
+	}
+
+	/**
+	 * The stored document as an observation, or empty when its kind is one this agent no longer
+	 * counts as income — a row left by an older allow-list is skipped rather than renamed.
+	 */
+	private static Optional<StoredIncome> toStored(CachedIncomeEntity entity) {
+		return IncomeKind.of(entity.kind()).map(kind -> new StoredIncome(
+				new ObservedIncome(entity.id(), entity.occurredAt(), kind, entity.status(),
+						entity.relatedIsin(), entity.name(), entity.currency(),
+						plain(entity.amount())),
+				plain(entity.grossAmount()), plain(entity.taxAmount()), entity.enrichedAt()));
+	}
+
+	private static Decimal128 decimal(BigDecimal value) {
+		return Objects.isNull(value) ? null : new Decimal128(value);
+	}
+
+	private static BigDecimal plain(Decimal128 value) {
+		return Objects.isNull(value) ? null : value.bigDecimalValue();
+	}
+}
