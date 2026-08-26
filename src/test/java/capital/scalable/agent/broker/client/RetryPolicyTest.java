@@ -76,6 +76,23 @@ class RetryPolicyTest {
 		}
 
 		@Test
+		@DisplayName("a record the broker says is gone stays gone, so it is not retried")
+		void notFoundIsNotRetried() {
+			// The retraction check asks this deliberately: retried, every confirmed retraction
+			// cost three identical calls and two backoff sleeps inside the deep pass.
+			AtomicInteger calls = new AtomicInteger();
+
+			assertThatExceptionOfType(BrokerException.NotFound.class).isThrownBy(() ->
+					policy().execute(() -> {
+						calls.incrementAndGet();
+						throw new BrokerException.NotFound("gone");
+					}));
+
+			assertThat(calls).hasValue(1);
+			assertThat(RetryPolicyTest.this.waits).isEmpty();
+		}
+
+		@Test
 		@DisplayName("a refused command is refused every time, so it is not retried")
 		void forbiddenIsNotRetried() {
 			AtomicInteger calls = new AtomicInteger();

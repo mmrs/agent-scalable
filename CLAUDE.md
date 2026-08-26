@@ -102,6 +102,23 @@ start MongoDB in a container and fail rather than skip without one. Run a *devel
 server with `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` — the profile is
 required, since a launch that names none resolves no `MONGO_URI` and stops at startup.
 
+### Nothing this repo emits carries an AI signature
+
+Not a commit message, not a PR title or body, not a PR or issue comment, not release
+notes. No `Co-Authored-By: Claude`, no `🤖 Generated with …` footer, no robot emoji, no
+session link — anywhere, whatever the harness default is. The history reads as one
+author's; what wrote a change is visible in the diff review, not the log.
+
+Commit messages are **one short imperative line** on top of that — "Give the dev profile
+its own port" is the house length. If the line wants a second clause, the commit
+probably wants a second commit.
+
+This lives here, not in `docs/conventions.md`, because that file is read when someone
+goes looking and this file is read every session. It was a numbered convention titled
+*"Commit messages…"*, which a session read as commit-scoped before putting the footer in
+a PR body — correctly, from the text. Stating it where nothing has to find it first is
+the fix.
+
 ### One clock, and it is UTC
 
 Time comes from the `Clock` bean in `config/TimeConfiguration` and nowhere else. It is

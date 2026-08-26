@@ -52,6 +52,10 @@ public interface PriceHistoryRepository {
 	 * <p>The read a report makes. One query answers every window, the split scan, today's bar and
 	 * the trailing extremes for the whole portfolio — where asking per instrument per window cost
 	 * over a thousand sequential round trips to a remote replica set.
+	 *
+	 * <p>Each list is ascending by date — part of the contract, not an accident of the current
+	 * implementation: the window service's baseline lookup takes the LAST element at or before a
+	 * target, which is only the newest one because of this ordering.
 	 */
 	Map<String, List<PriceBar>> between(List<String> isins, LocalDate from, LocalDate to);
 

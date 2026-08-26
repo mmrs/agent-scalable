@@ -51,7 +51,7 @@ character for character by frozen parity baselines.
 
 | Document | What it covers |
 |---|---|
-| [Getting Started](getting-started.md) | Prerequisites, building the server, first run |
+| [Getting started](getting-started.md) | Prerequisites, building the server, first run |
 | [Installation](installation.md) | The host build: what is installed, why, and the PATH traps |
 | [Configuration](configuration.md) | `application.yaml` reference, profiles, secrets, per-holding overrides |
 | [The Java MCP server](java-server.md) | What it exposes, how it is configured, how it differs from the CLI |
@@ -61,11 +61,11 @@ character for character by frozen parity baselines.
 | [Earnings digest](earnings.md) | Who reports today/tomorrow + last trading day's move, no LLM |
 | [Usage stats](usage.md) | Per-day tally of the cli / api / http calls the agent makes |
 | [Scheduling](scheduling.md) | How the monitor runs, and how the server is supervised |
-| [Safety Model](safety.md) | How trading and login are blocked — the full trust chain |
+| [Safety model](safety.md) | How trading and login are blocked — the full trust chain |
 | [Architecture](architecture.md) | Codebase tour, module responsibilities, design decisions |
 | [Contributing](contributing.md) | Development setup, running tests, fixtures and parity baselines |
 | [Conventions](conventions.md) | How the code is shaped: layer naming, Spring Data, comments, tests |
-| [Limitations](limitations.md) | Honest list of what this tool does not do |
+| [Limitations](limitations.md) | What the agent does not do, and which figures mislead |
 | [Privacy](privacy.md) | Where data lives, what leaves your machine, and the redaction boundary |
 | [Legal & Disclaimer](legal.md) | No investment advice, no affiliation, liability notice |
 

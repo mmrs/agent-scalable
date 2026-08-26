@@ -3,6 +3,7 @@ package capital.scalable.agent.reports.model;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Stream;
 
@@ -82,8 +83,26 @@ public record MarketReport(
 	public record IndexLevel(String name, String level, String changePercent, String note) {
 	}
 
-	/** @param url an item without a source is not reportable */
+	/**
+	 * @param url an item without a source is not reportable. Web links only: the address came
+	 *     from researching the open web, and escaping does not stop a {@code javascript:}
+	 *     scheme — anything else is dropped here, the boundary every template sits behind.
+	 */
 	public record StoryCard(String headline, String summary, String source, String url) {
+
+		public StoryCard {
+			url = webOnly(url);
+		}
+	}
+
+	/** The given address when it is http(s), and null — no link — for every other scheme. */
+	static String webOnly(String url) {
+		if (Objects.isNull(url)) {
+			return null;
+		}
+		String trimmed = url.strip();
+		String scheme = trimmed.toLowerCase(Locale.ROOT);
+		return scheme.startsWith("https://") || scheme.startsWith("http://") ? trimmed : null;
 	}
 
 	/**

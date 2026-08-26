@@ -246,6 +246,11 @@ public record PnlReport(
 	 *
 	 * <p>So a foreign record is counted and named, never summed.
 	 */
+	/**
+	 * Recomputed per call — a record cannot cache it. O(records) each time and the section calls
+	 * it about ten times per render, which at income's real size is nothing; a caller who finds
+	 * this hot should hoist one call, not add a cache here.
+	 */
 	private List<IncomeHistoryRepository.StoredIncome> inReportCurrency() {
 		return this.income.stream().filter(this::sameCurrency).toList();
 	}
@@ -395,22 +400,26 @@ public record PnlReport(
 
 	/** The standalone tax bookings, by year and kind — the itemisation behind the tax figures. */
 	public List<IncomeTaxBooking> incomeTaxBookings() {
-		Map<String, IncomeTaxBooking> totals = new TreeMap<>(Collections.reverseOrder());
+		Map<String, IncomeTaxBooking> totals = new LinkedHashMap<>();
 		for (IncomeHistoryRepository.StoredIncome stored : inReportCurrency()) {
 			if (!stored.observed().kind().isTaxMovement()) {
 				continue;
 			}
 			int year = stored.observed().at().getYear();
 			String kind = stored.observed().kind().name();
-			// Keyed year-first so the reverse-ordered map puts the most recent year on top and the
-			// kind only orders within a year.
 			totals.merge(year + "|" + kind,
 					new IncomeTaxBooking(year, kind, 1, zeroIfNull(stored.observed().amount())),
 					(existing, added) -> new IncomeTaxBooking(existing.year(), existing.kind(),
 							existing.records() + added.records(),
 							existing.amount().add(added.amount())));
 		}
-		return List.copyOf(totals.values());
+		// Stated as a comparator rather than smuggled through a reversed string key, which put
+		// TAX_RETURN before TAX for no reason a reader could find: most recent year first, kinds
+		// alphabetical within it.
+		List<IncomeTaxBooking> out = new ArrayList<>(totals.values());
+		out.sort(Comparator.comparing(IncomeTaxBooking::year).reversed()
+				.thenComparing(IncomeTaxBooking::kind));
+		return List.copyOf(out);
 	}
 
 	/**

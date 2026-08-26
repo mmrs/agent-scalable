@@ -4,6 +4,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.testcontainers.containers.MongoDBContainer;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * one context. A subclass that overrides a property gets its own, which is the cost of needing
  * something different and is worth paying knowingly.
  */
+@Testcontainers
 @SpringBootTest(
 		classes = AgentServerApplication.class,
 		webEnvironment = SpringBootTest.WebEnvironment.MOCK,
@@ -58,39 +60,47 @@ import org.springframework.test.context.DynamicPropertySource;
 		})
 public abstract class BaseIT {
 
-	/**
-	 * The container's address, for every context in this family.
-	 *
-	 * <p>Registered here rather than as a static property because the port is only known once the
-	 * container is up, and it starts on first request.
-	 */
-	@DynamicPropertySource
-	static void mongo(DynamicPropertyRegistry registry) {
-		registry.add("spring.mongodb.uri", BaseIT::mongoConnectionString);
+	private static final MongoDBContainer MONGO =
+			new MongoDBContainer(DockerImageName.parse("mongo:7.0.28"));
+
+	private static RuntimeException failure;
+
+	// Stored rather than rethrown. An exception escaping a static initializer marks the class
+	// erroneous, so only the first test to arrive would carry the cause and every later one would
+	// get a bare NoClassDefFoundError naming its own subclass.
+	static {
+		try {
+			MONGO.start();
+		}
+		catch (RuntimeException | LinkageError ex) {
+			failure = new IllegalStateException(
+					"no test database: Docker has to be running for the database-backed tests, "
+							+ "which do not skip and have no localhost fallback", ex);
+		}
 	}
 
-	private static final Set<String> KEPT_BETWEEN_TESTS = Set.of("instruments", "usage_events");
+	private static MongoDBContainer mongo() {
+		if (failure != null) {
+			throw failure;
+		}
+		return MONGO;
+	}
+
+	@DynamicPropertySource
+	static void mongo(DynamicPropertyRegistry registry) {
+		registry.add("spring.mongodb.uri", () -> mongo().getConnectionString());
+	}
 
 	@Autowired
 	private MongoTemplate database;
 
-	/**
-	 * Every test starts on an empty database.
-	 *
-	 * <p>These contexts used to hold their state in memory, so each got a fresh one for free. They
-	 * share a real database now, and without this a test reads what an earlier one left — which is
-	 * how {@code neverRanIsNotCurrent} began failing on a cycle another test had stamped.
-	 *
-	 * <p>Three are left alone, and neither exclusion is free. {@code instruments} and the mongock
-	 * collections carry migration state resolved at startup, but discovery writes there too
-	 * ({@code PortfolioService} records every ISIN it sees), so rows accumulate across the run.
-	 *
-	 * <p>Tolerable only because the fixtures are fixed; a test asserting a count would not be safe.
-	 *
-	 * <p>{@code usage_events} is subtler: {@code UsageRecorderService} keeps an in-process counter beside
-	 * the durable tally and prefers the durable one whenever it is non-empty, so emptying only the
-	 * durable half makes the count fall mid-test — how {@code UsageIsRecordedTest} started failing.
-	 */
+	// `instruments` and the mongock collections hold migration-seeded state resolved at startup.
+	//
+	// `usage_events` is subtler: UsageRecorderService keeps an in-process counter beside the
+	// durable tally and prefers the durable one whenever it is non-empty, so emptying it makes
+	// the count fall mid-test.
+	private static final Set<String> KEPT_BETWEEN_TESTS = Set.of("instruments", "usage_events");
+
 	@BeforeEach
 	void startFromCleanState() {
 		for (String collection : this.database.getCollectionNames()) {
@@ -100,68 +110,8 @@ public abstract class BaseIT {
 		}
 	}
 
-	/**
-	 * The database the suite runs against, started once and reaped when the JVM exits.
-	 *
-	 * <p>Here rather than in each test because the lifecycle is the thing worth owning in one
-	 * place: a container per class costs more than the tests do, and six copies of "start it, and
-	 * remember to stop it" is five chances to forget.
-	 *
-	 * <p>Testcontainers' own reaper stops it, so nothing has to.
-	 *
-	 * <p>It replaces a hard-coded {@code 127.0.0.1:27017} and a probe in front of every database
-	 * test. The guarantees worth having — alert state surviving a restart, the changelog applying,
-	 * no TTL on durable state — ran only where a database was up, and passed elsewhere untested.
-	 *
-	 * <p>The probe was not uniform either: a test that merely booted the context handed the driver
-	 * an unreachable address, and the driver retries every thirty seconds rather than failing, so
-	 * the suite hung with no indication of why.
-	 *
-	 * <p>Required, not optional: a database-backed test that cannot reach a container fails.
-	 *
-	 * <p>It used to skip and fall back to {@code 127.0.0.1:27017}, which meant the durability
-	 * guarantees went unverified on any machine without Docker while the build stayed green — and,
-	 * worse, that a developer's own local MongoDB could answer instead of the pinned container.
-	 */
-	private static MongoDBContainer mongo;
-
-	private static RuntimeException failure;
-
-	/**
-	 * Started on first request rather than at class load, so a run of only the engine and safety
-	 * suites — neither of which boots a context — pays nothing for Docker.
-	 *
-	 * <p>Every context test now asks, through the property above, and for all of them a container
-	 * that will not start is the test result rather than a skip.
-	 */
-	private static synchronized MongoDBContainer startMongo() {
-		if (mongo != null) {
-			return mongo;
-		}
-		// Remembered, so a Docker that is not there is waited for once rather than once per
-		// database-backed class.
-		if (failure != null) {
-			throw failure;
-		}
-		try {
-			// Pinned. A suite whose database version can change underneath it starts failing on a
-			// day nothing in this repository changed.
-			MongoDBContainer container =
-					new MongoDBContainer(DockerImageName.parse("mongo:7.0.28"));
-			container.start();
-			mongo = container;
-			return mongo;
-		}
-		catch (RuntimeException | LinkageError ex) {
-			failure = new IllegalStateException(
-					"no test database: Docker has to be running for the database-backed tests, "
-							+ "which do not skip and have no localhost fallback", ex);
-			throw failure;
-		}
-	}
-
 	/** The container's own address — no test names a host or a port, and there is no fallback. */
 	public static String mongoConnectionString() {
-		return startMongo().getConnectionString();
+		return mongo().getConnectionString();
 	}
 }

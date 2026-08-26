@@ -18,9 +18,11 @@
 
 	<properties>
 		<java.version>25</java.version>
-		<spring-ai.version>2.0.0</spring-ai.version>
-		<testcontainers.version>1.21.3</testcontainers.version>
-		<shedlock.version>6.6.0</shedlock.version>
+		<spring-ai.version>2.0.1</spring-ai.version>
+		<testcontainers.version>2.0.5</testcontainers.version>
+		<shedlock.version>7.9.0</shedlock.version>
+		<mongock.version>5.5.1</mongock.version>
+		<archunit.version>1.5.0</archunit.version>
 	</properties>
 
 	<dependencies>
@@ -121,19 +123,19 @@
 		</dependency>
 		<dependency>
 			<groupId>org.testcontainers</groupId>
-			<artifactId>mongodb</artifactId>
+			<artifactId>testcontainers-mongodb</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.testcontainers</groupId>
-			<artifactId>junit-jupiter</artifactId>
+			<artifactId>testcontainers-junit-jupiter</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<!-- Enforces the "no threshold literals in code" rule (task 3.7). -->
 		<dependency>
 			<groupId>com.tngtech.archunit</groupId>
 			<artifactId>archunit-junit5</artifactId>
-			<version>1.4.1</version>
+			<version>${archunit.version}</version>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
@@ -143,7 +145,7 @@
 			<dependency>
 				<groupId>io.mongock</groupId>
 				<artifactId>mongock-bom</artifactId>
-				<version>5.5.1</version>
+				<version>${mongock.version}</version>
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>
@@ -183,43 +185,27 @@
 						<path>
 							<groupId>org.projectlombok</groupId>
 							<artifactId>lombok</artifactId>
-							<version>${lombok.version}</version>
 						</path>
 					</annotationProcessorPaths>
 				</configuration>
 			</plugin>
 
 			<!--
-			  The test suite must not be able to reach a real account, and this is the only
-			  layer that can guarantee it.
+			  Activates the `test` profile, so src/test/resources/application-test.yaml loads:
+			  it blanks the chat and market credentials and stops the monitor's timer.
 
-			  On 2026-08-09 it could: a `../secret/dev.yaml` fallback resolved from server/,
-			  where the suite runs, and a test cycle over fixture holdings delivered seven real
-			  Telegram alerts to a real phone. The import path was fixed and a guard test added,
-			  but neither is sufficient on its own — a path can be re-added by someone who needs
-			  it locally, and src/test/resources cannot help either: `spring.config.import`
-			  places an imported secrets file ABOVE it, which was verified by reintroducing the
-			  leak and watching the test properties lose.
-
-			  This is the SECOND lock and it is redundant on purpose. The first is
-			  src/test/resources/application-dev.yaml, which shadows the real profile so the
-			  import does not exist during a test at all — measured by reintroducing the leak
-			  with this block removed, and it held. This block is independent of classpath
-			  ordering, which the shadowing depends on.
-
-			  System properties outrank every config-data source, so these cannot be overridden
-			  by any file on any machine. An individual test that needs a value still sets it
-			  through @SpringBootTest properties, which outrank these in turn.
-
-			  argLine rather than systemPropertyVariables: surefire drops empty-valued entries
-			  from the latter, and blank is the value that matters — a blank token is the chat
-			  bridge's off switch.
+			  spring.profiles.default=test in src/test/resources/application.properties already
+			  does that for Maven and IDE runs alike, verified by emptying this line and running
+			  the suite green. Kept anyway because a system property outranks the environment,
+			  so a stray SPRING_PROFILES_ACTIVE=dev cannot activate the dev profile and import
+			  secret/dev.yaml — the import that delivered seven real Telegram alerts to a real
+			  phone on 2026-08-09.
 			-->
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
-					<argLine>-Dspring.profiles.active=test -DTELEGRAM_BOT_TOKEN= -DTELEGRAM_CHAT_ID= -DFINNHUB_API_KEY=</argLine>
+					<argLine>-Dspring.profiles.active=test</argLine>
 				</configuration>
 			</plugin>
 		</plugins>

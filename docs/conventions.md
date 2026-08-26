@@ -193,8 +193,8 @@ default is preferred over one with a default, so a missing key fails at startup 
 
 Concrete integration tests are named `*IntegrationTest`; the `*IT` suffix is reserved for shared
 base classes (`BaseIT`, `MongoBackedIT`) and fixture-driven suites. The suffix carries no build
-semantics — there is no Failsafe phase, everything runs under `./mvnw test`, and Mongo-backed
-tests skip themselves when Docker is absent rather than being segregated by name.
+semantics — there is no Failsafe phase and everything runs under `./mvnw test`. Mongo-backed
+tests are not segregated by name either; when Docker is absent they fail rather than skip.
 
 Real MongoDB over in-memory repository fakes: a repository double belongs in
 `MongoTestSupport`-backed tests, not a map pretending to be the store — identity and ordering
@@ -246,13 +246,12 @@ Where a claim is load-bearing, pin it rather than trusting the next sweep. §8 d
 thresholds and §6 for paragraph length; a claim the user can act on earns the same treatment, so
 the second copy fails the build the day it appears.
 
-## 11. Commit messages are short, and carry no AI signature
+## 11. Commit style and AI signatures live in `CLAUDE.md`
 
-One short imperative line — "Give the dev profile its own port" is the house length.
-If the line wants a second clause, the commit probably wants a second commit.
-
-No `Co-Authored-By: Claude`, no "Generated with" footer, no robot emoji. The history
-reads as one author's; what wrote a change is visible in the diff review, not the log.
+Moved there on 26.08.2026, and deliberately not restated here. As a numbered convention
+titled "Commit messages…", the no-signature rule read as commit-scoped and a PR body was
+written carrying the footer. A rule about what the repo *emits* belongs in the file every
+session loads, not in one read on the way to something else.
 
 ---
 

@@ -152,9 +152,9 @@ public class MonitorScheduleService {
 	 * directly from an MCP host, so a manual trigger during a scheduled tick ran two cycles at once — and
 	 * the journal is read-modify-persist, so the lost cycle's alerts all fire again next time.
 	 *
-	 * <p>`scheduleAtFixedRate` already serialises the task against itself, which is what
-	 * {@code NoOverlapTest} covers; that guarantee says nothing about a second caller. The Python
-	 * agent takes an exclusive lock on both of its entry points for the same reason.
+	 * <p>The schedule's ShedLock already serialises the scheduled tick against itself — including
+	 * across two instances on one database; that guarantee says nothing about a second caller
+	 * entering here directly. The Python agent locked both of its entry points for the same reason.
 	 */
 	public synchronized MonitorCycleService.Outcome runOnce(boolean force) {
 		// Asked before the snapshot, not after. The snapshot reads a real account, so the old order did four

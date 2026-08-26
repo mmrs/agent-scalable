@@ -243,7 +243,7 @@
 				<td th:unless="${v.profitLossPercent() != null}">—</td>
 				<td th:each="w : ${report.windows()}"
 				    th:with="c=${report.pricesFor(v.isin()).change(w.key())},
-				             r=${report.pricesFor(v.isin()).range(w.key())}"
+				             r=${report.pricesFor(v.isin()).range(w.extremesKey())}"
 				    th:attr="data-col=${w.key()}"
 				    th:classappend="${report.isDefaultColumn(w.key())} ? '' : 'off'"
 				    th:title="${c == null} ? 'no history yet'
@@ -254,8 +254,10 @@
 					               ? ${#numbers.formatDecimal(c.percent(), 1, 'COMMA', 2, 'POINT')} + '%'
 					               : '—'">—</span>
 					<span class="rng" data-range
-					      th:title="${r == null} ? '' : 'low ' + ${r.lowOn()} + ', high ' + ${r.highOn()}"
-					      th:text="${r == null} ? '—'
+					      th:title="${r == null} ? 'no price data for this instrument'
+					                : (${r.available()} ? 'low ' + ${r.lowOn()} + ', high ' + ${r.highOn()}
+					                                    : ${r.reason()})"
+					      th:text="${r == null or !r.available()} ? '—'
 					               : ${report.currencySign()} + ${#numbers.formatDecimal(r.low(), 1, 'COMMA', 2, 'POINT')}
 					                 + ' – ' + ${report.currencySign()} + ${#numbers.formatDecimal(r.high(), 1, 'COMMA', 2, 'POINT')}">—</span>
 				</td>
@@ -296,7 +298,7 @@
 					     the title says which of the two reasons it is. -->
 					<td th:each="win : ${report.windows()}"
 					    th:with="c=${report.pricesFor(w.isin()).change(win.key())},
-					             r=${report.pricesFor(w.isin()).range(win.key())}"
+					             r=${report.pricesFor(w.isin()).range(win.extremesKey())}"
 					    th:attr="data-col=${win.key()}"
 					    th:classappend="${report.isDefaultColumn(win.key())} ? '' : 'off'"
 					    th:title="${c == null} ? 'no history yet'
@@ -307,8 +309,10 @@
 						               ? ${#numbers.formatDecimal(c.percent(), 1, 'COMMA', 2, 'POINT')} + '%'
 						               : '—'">—</span>
 						<span class="rng" data-range
-						      th:title="${r == null} ? '' : 'low ' + ${r.lowOn()} + ', high ' + ${r.highOn()}"
-						      th:text="${r == null} ? '—'
+						      th:title="${r == null} ? 'no price data for this instrument'
+						                : (${r.available()} ? 'low ' + ${r.lowOn()} + ', high ' + ${r.highOn()}
+						                                    : ${r.reason()})"
+						      th:text="${r == null or !r.available()} ? '—'
 						               : ${report.currencySign()} + ${#numbers.formatDecimal(r.low(), 1, 'COMMA', 2, 'POINT')}
 						                 + ' – ' + ${report.currencySign()} + ${#numbers.formatDecimal(r.high(), 1, 'COMMA', 2, 'POINT')}">—</span>
 					</td>

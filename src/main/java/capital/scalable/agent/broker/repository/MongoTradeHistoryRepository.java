@@ -153,8 +153,9 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 		// the account: a restated timestamp moves a trade out of the fetch while it still exists,
 		// and deleting it there loses it permanently, since it now sits before the window.
 		//
-		// One call per candidate, which costs nothing in practice — a real retraction is rare
-		// enough that the line below was written to be worth reading.
+		// One blocking call per candidate, serially. The worst case is bounded twice over: the
+		// mass-delete refusal above caps candidates at half the window's rows, and a real
+		// retraction is rare enough that the line below was written to be worth reading.
 		List<String> gone = stale.stream().filter(check::confirmedGone).toList();
 		stale.stream().filter(id -> !gone.contains(id)).forEach(id -> log.info("Trade {} ({}) is absent from the broker's window but still "
 				+ "exists; kept, and its row will follow the restated timestamp.",
@@ -192,11 +193,20 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 
 	@Override
 	public Map<String, BigDecimal> taxByTransaction() {
+		// Two fields via the template, not a repository projection: Spring Data backs an
+		// interface projection with the entity's own constructor, and a partial document has
+		// nothing for the primitive {@code cancelled} — which failed every read on 25.08.2026.
+		Query query = Query.query(Criteria.where("kind").is(Trade.Kind.SELL.name())
+				.and("enrichedAt").ne(null));
+		query.fields().include("taxTotal");
 		Map<String, BigDecimal> taxes = new HashMap<>();
-		this.documents.findByKindAndEnrichedAtIsNotNull(Trade.Kind.SELL.name())
-				.forEach(sale -> taxes.put(sale.getId(),
-						Objects.isNull(sale.getTaxTotal()) ? BigDecimal.ZERO
-								: sale.getTaxTotal().bigDecimalValue()));
+		this.template.find(query, org.bson.Document.class,
+						this.template.getCollectionName(CachedTradeEntity.class))
+				.forEach(sale -> {
+					Decimal128 tax = sale.get("taxTotal", Decimal128.class);
+					taxes.put(sale.getString("_id"),
+							Objects.isNull(tax) ? BigDecimal.ZERO : tax.bigDecimalValue());
+				});
 		return taxes;
 	}
 

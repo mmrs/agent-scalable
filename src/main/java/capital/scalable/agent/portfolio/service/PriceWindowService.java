@@ -11,6 +11,7 @@ import java.util.Optional;
 
 import capital.scalable.agent.config.PriceProperties;
 import capital.scalable.agent.engine.model.Decimals;
+import capital.scalable.agent.portfolio.model.ObservedRange;
 import capital.scalable.agent.portfolio.model.PriceBar;
 import capital.scalable.agent.portfolio.model.PriceExtremes;
 import capital.scalable.agent.portfolio.model.PriceWindow;
@@ -110,7 +111,7 @@ public class PriceWindowService {
 
 		Map<String, List<WindowChange>> changes = new LinkedHashMap<>();
 		Map<String, PriceBar> todays = new LinkedHashMap<>();
-		Map<String, Map<String, PriceExtremes>> ranges = new LinkedHashMap<>();
+		Map<String, Map<String, ObservedRange>> ranges = new LinkedHashMap<>();
 		Map<String, BigDecimal> previousCloses = new LinkedHashMap<>();
 
 		prices.forEach((isin, price) -> {
@@ -141,7 +142,7 @@ public class PriceWindowService {
 	public record PriceView(
 			Map<String, List<WindowChange>> changes,
 			Map<String, PriceBar> today,
-			Map<String, Map<String, PriceExtremes>> extremes,
+			Map<String, Map<String, ObservedRange>> extremes,
 			Map<String, BigDecimal> previousCloses) {
 
 		public static final PriceView EMPTY =
@@ -152,7 +153,7 @@ public class PriceWindowService {
 		}
 
 		/** This instrument's observed range per window, keyed by the window's extremes key. */
-		public Map<String, PriceExtremes> extremesFor(String isin) {
+		public Map<String, ObservedRange> extremesFor(String isin) {
 			return this.extremes.getOrDefault(isin, Map.of());
 		}
 	}
@@ -162,21 +163,69 @@ public class PriceWindowService {
 	 *
 	 * <p>From bars already in hand, so offering a range for every window costs nothing beyond the
 	 * one read the changes needed.
+	 *
+	 * <p>Offered only where history spans the window. The extremes of whatever happens to be stored
+	 * are not the window's: two days of bars under a "365d range" label read as a year's span, and
+	 * the less history behind it, the more confident the figure looks and the more wrong it is.
+	 *
+	 * <p>Its own test, not the change's, and a stricter one. A change needs a single baseline
+	 * close; a range needs bars carrying a high and a low, which a chart-seeded row does not have.
+	 * A year of seeded closes backs a year's change and contributes nothing to a year's extremes.
+	 *
+	 * <p>A split inside the window is refused on the same grounds the change is: the high and the
+	 * low would come from either side of it, making the span wrong by the split ratio.
 	 */
-	private Map<String, PriceExtremes> extremesPerWindow(List<PriceBar> bars, LocalDate today) {
-		Map<String, PriceExtremes> out = new LinkedHashMap<>();
+	private Map<String, ObservedRange> extremesPerWindow(List<PriceBar> bars, LocalDate today) {
+		Map<String, ObservedRange> out = new LinkedHashMap<>();
 		for (PriceWindow window : this.windows) {
 			// From the day AFTER the baseline. The change measures from that day, so including it
 			// in the range would make "1d range" span yesterday and today — wider than its own
 			// label, and visibly so the morning after a gap.
-			extremesOf(bars, window.baselineTarget(today).plusDays(1), today)
-					.ifPresent(found -> out.put(window.extremesKey(), found));
+			LocalDate from = window.baselineTarget(today).plusDays(1);
+			out.put(window.extremesKey(), rangeOver(bars, from, today));
 		}
 		return Map.copyOf(out);
 	}
 
+	/**
+	 * One window's range, or the reason it has none.
+	 *
+	 * <p>Coverage is asked of the bars that can actually set an extreme, at or before the window's
+	 * own first day — not before it. The 1d window opens today, so the day an instrument is first
+	 * captured backs its 1d range and nothing longer.
+	 *
+	 * <p>What this still tolerates is a gap wholly inside the window: capture running at the span's
+	 * start and again at its end, with nothing between, narrows the range without declining it. The
+	 * dates in the tooltip are what expose that, and they are always the observed ones.
+	 */
+	private static ObservedRange rangeOver(List<PriceBar> bars, LocalDate from, LocalDate to) {
+		// History first, then the split — the order changeFrom asks in. A window with neither has
+		// no range for the plainer of the two reasons, and that is the one to give.
+		List<PriceBar> usable = withExtremes(bars);
+		if (latestOnOrBefore(usable, from).isEmpty()) {
+			return ObservedRange.unavailable(ObservedRange.Unavailable.NOT_ENOUGH_HISTORY);
+		}
+		if (hasSuspectedSplitIn(bars, from, to)) {
+			return ObservedRange.unavailable(ObservedRange.Unavailable.SUSPECTED_SPLIT);
+		}
+		// History reaches the window and nothing was recorded inside it. Saying "not enough
+		// history yet" here would state a shortage this instrument does not have.
+		return extremesOf(bars, from, to).map(ObservedRange::of)
+				.orElseGet(() -> ObservedRange.unavailable(
+						ObservedRange.Unavailable.NOTHING_RECORDED));
+	}
 
-
+	/**
+	 * The bars that can set a high or a low.
+	 *
+	 * <p>A seeded row holds a close and no more, so it backs a change and is invisible to a range.
+	 * Counting it as coverage is what let three captured days render under a "365d range" label.
+	 */
+	private static List<PriceBar> withExtremes(List<PriceBar> bars) {
+		return bars.stream()
+				.filter(bar -> Objects.nonNull(bar.high()) && Objects.nonNull(bar.low()))
+				.toList();
+	}
 
 	private static List<WindowChange> changesFrom(List<PriceWindow> windows, List<PriceBar> bars,
 			BigDecimal price, LocalDate today) {

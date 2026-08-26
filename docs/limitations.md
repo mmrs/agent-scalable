@@ -1,7 +1,7 @@
 # Limitations
 
-This document is an honest account of what the agent does not do, what it cannot
-do, and where its output should be treated with caution.
+Some of these are things the agent was never built to do. Others are figures it
+reports accurately that still do not mean what they look like.
 
 ---
 

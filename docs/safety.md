@@ -1,4 +1,4 @@
-# Safety Model
+# Safety model
 
 The agent is designed so that **trading is impossible by construction**, not merely
 by convention. Multiple independent layers must all fail simultaneously for any

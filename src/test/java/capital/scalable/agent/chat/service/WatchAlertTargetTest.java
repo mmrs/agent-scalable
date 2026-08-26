@@ -48,6 +48,28 @@ class WatchAlertTargetTest {
 	}
 
 	@Test
+	@DisplayName("a fractional gate renders exactly, so both statements of it agree")
+	void fractionalGateIsNotRounded() {
+		// The rung-two up gate is 2.5. Rounded to a whole percent, one alert stated its gate
+		// twice with two different numbers — "🎯 +3%" beside "(gate 2.5)" — and the up ladder's
+		// first two rungs rendered identically, so the line could not say which was in force.
+		assertThat(this.text.forMove(move("323.20", "315.20", "2.6", "2.5")))
+				.contains("🎯 +2.5%")
+				.doesNotContain("🎯 +3%");
+		assertThat(this.text.forMove(move("309.80", "315.20", "-1.8", "1.7")))
+				.contains("🎯 -1.7%");
+	}
+
+	@Test
+	@DisplayName("a whole-number gate keeps its plain spelling")
+	void wholeGateStaysPlain() {
+		// stripTrailingZeros on 10.0 must come out "10", never "1E+1".
+		assertThat(this.text.forMove(move("283.70", "315.20", "-10.0", "10.0")))
+				.contains("🎯 -10%")
+				.doesNotContain("E+");
+	}
+
+	@Test
 	@DisplayName("the move and its anchor still read as before the band was added")
 	void keepsTheMoveLine() {
 		String card = this.text.forMove(move("331.00", "315.20", "5.0", "5.0"));

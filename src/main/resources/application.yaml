@@ -218,10 +218,12 @@ agent:
     telegram-kinds: [SELL, BUY, WATCH, EARNINGS]
 
   notifications:
-    # On, deliberately, since 16.08.2026: the laptop is the machine the user watches, and
-    # the two kinds that ask for a decision are worth interrupting for. Which kinds those
-    # are is `alerts.desktop-kinds` above, not here — this switch is the whole channel.
-    enabled: true
+    # Off since 26.08.2026, at the user's request. It was on from 16.08.2026 on the
+    # reasoning that the laptop is the machine the user watches and a BUY or SELL is
+    # worth interrupting for; Telegram carries those same kinds, so nothing is lost by
+    # silencing the banner. Which kinds would reach it is `alerts.desktop-kinds` above,
+    # not here — this switch is the whole channel.
+    enabled: false
     timeout: "5s"
     # terminal-notifier over osascript when it is installed. This is not cosmetic:
     # an osascript banner is attributed to Script Editor, so it carries that icon

@@ -125,8 +125,11 @@ public class AlertTextService {
 					+ delta.abs().setScale(1, RoundingMode.HALF_UP).toPlainString());
 		}
 		if (Objects.nonNull(threshold)) {
-			BigDecimal whole = threshold.setScale(0, RoundingMode.HALF_UP);
-			third.add("🎯 " + (whole.signum() >= 0 ? "+" : "") + whole.toPlainString() + "%");
+			// Exactly as configured, the way the evidence line already prints it. Rounded to a
+			// whole percent, one alert stated its gate twice with two different numbers on the
+			// fractional rungs, and the up ladder's first two rungs were indistinguishable.
+			BigDecimal exact = threshold.stripTrailingZeros();
+			third.add("🎯 " + (exact.signum() >= 0 ? "+" : "") + exact.toPlainString() + "%");
 		}
 		if (!third.isEmpty()) {
 			text.append('\n').append(String.join("  ", third));

@@ -1,7 +1,7 @@
 # The Java MCP server
 
-Status: **this is the system.** The Python agent it replaced has been retired; what remains
-of it is `tests/fixtures/` and `tests/baselines/`, which the Java suite reads.
+One Spring Boot application exposing the monitor as an MCP server: what it enforces, how it is
+configured, what it exposes and how it is deployed.
 
 ---
 
@@ -31,11 +31,8 @@ The hook is **retained**. MCP adds a clean path; it does not close the Bash one.
 ./mvnw spring-boot:run
 ```
 
-Configuration lives in one place. It used to be a chain — `config/agent.toml` translated by
-a generator into `agent-generated.yaml`, imported so it outranked the hand-maintained
-section — which existed so both systems read one source of truth while running in parallel.
-Deleting that import was the cutover flip, and the generator, the TOML and the two tests
-that policed the chain retired with the Python system.
+Configuration lives in one place. Nothing generates or overrides it at build time, so the
+file you read is the file that binds.
 
 ```
 application.yaml   the agent section: 33 bound keys
@@ -44,21 +41,20 @@ M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on fir
                    and changed after that only through set_instrument_override
 ```
 
-The agent section is deliberately **not** a full conversion of the TOML. The TOML it succeeded held 90 keys; `AgentProperties` and the sections beside it bind 32. CLI invocation and safety settings live under Spring's own
-names (`agent.broker.*`, `agent.security.*`). A key that looks live and is ignored is worse than
-no key.
+Every key the agent section binds is live. `AgentProperties` and the sections beside it hold all
+33 of them, with CLI invocation and safety settings under Spring's own names (`agent.broker.*`,
+`agent.security.*`). A key that looks live and is ignored is worse than no key, which is why the
+count above is pinned by a test rather than left to drift.
 
 `agent.chat.*` is bound separately, by `ChatProperties` — **19 chat keys**, plus the bot token and
-the chat id, which are credentials and carry no default. It is counted apart from the 26 on
-purpose: those 26 were what the retired generator had to reproduce, while the chat settings were
-CLI-side and never passed through it. The tool allow-list differs from the TOML it came from in
-three ways, each deliberate:
+the chat id, which are credentials and carry no default. Counting it apart keeps each number
+vouching for one thing. The chat tool allow-list is worth reading closely, because three of its
+entries are deliberate and easy to undo by accident:
 
-- `chat.claude.extra_args` listed `Bash` so the model could run `./sc-agent` for portfolio
-  figures. Those now come from `mcp__scalable__*`, so `Bash` is gone — there is no route left by
-  which a chat answer can invoke the broker CLI. This depends on the MCP server being registered
-  under the name `scalable` (cutover task 10.6); until it is, chat can research but cannot read
-  the portfolio.
+- `Bash` is absent, so there is no route by which a chat answer can invoke the broker CLI.
+  Portfolio figures come from `mcp__scalable__*` instead, which means the tools depend on the MCP
+  server being registered under the name `scalable` — register it under any other name and chat
+  can still research the open web but cannot read the portfolio.
 - The server's tools are listed **one by one**, not allowed by the `mcp__scalable` prefix. The
   prefix pre-approved everything the server advertises, `end_broker_session` included, which left
   "never log out on your own" resting on the model's own judgement and on a `confirmed` flag the
@@ -119,46 +115,6 @@ to an interactive one — deliberately borrowed rather than reimplemented, since
 perimeter in Java is the kind of work whose subtle failure is the thing this project exists to
 prevent. `ChatPollerService` handles the transport; its formatter is held to the retired one character
 for character by 151 frozen cases.
-
----
-
-## Differences from the Python system, and why
-
-**`_EPSILON` is deleted, not ported.** The Python engine computes
-`(price / avg_cost - 1) * 100` in IEEE-754, where a mathematically exact +10% can land just below
-the threshold: a position bought at 11.00 and quoted at 12.10 computes as 9.999999999999986%, so a
-10% rule does not fire without a fudge factor. (Not every case — 100.00 to 110.00 computes as
-10.000000000000009 and fires without help, which is exactly what makes the bug hard to see.)
-`BigDecimal` computes it exactly. This is *not* general: non-terminating division still
-rounds, so derived money is compared within a tolerance, never bit-for-bit.
-
-**No crontab, no pidfile, no lockfile.** `@Scheduled` runs the monitor in-process, on a
-clock-aligned cron expression, and a ShedLock per schedule guarantees a task never runs beside
-itself — which is what retires `monitor.lock`, and holds even against a second instance on the
-same database. Two *different* schedules can still overlap, so anything they share needs its own
-protection. There are three: the monitor, the earnings digest that pushes a card
-per reporter at the configured times, and the trade-history sync (see
-[Scheduling](scheduling.md#trade-history-sync)). The digest keeps no state and writes none,
-which is why it needs nothing beyond its own once-per-slot guard.
-
-**The server tells its host how to research.** `build_market_report` takes indices, stories and
-earnings as parameters — the server renders and cannot search. The `daily_market_brief` MCP prompt
-(under `prompts/list`) tells the host what to gather and insists on live web search over training
-knowledge, names the two things it must *not* research (`get_portfolio_status` and
-`get_earnings_calendar` are the server's own answers), and prefers an omitted section to an invented
-figure. A brief built from memory is indistinguishable from a correct one, which is the one failure
-nothing downstream can catch.
-
-**Persist before delivering.** `AlertJournalService` records the new alert state *before* anything is
-sent. A save failure means nothing is sent, so the next run sends once rather than twice; the
-reverse ordering turns one failed write into the same alerts every cycle until the store recovers.
-
-**Retention is a TTL index** on usage events, the alert journal and the chat audit only — never on alert state, cycle state
-or the lot ledger, where expiry would re-fire sent alerts, erase the missed-cycle timestamp, or
-destroy FIFO cost basis. `NoTtlOnDurableStateTest` fails the build if one is ever added.
-
-**One platform seam.** `Platform` is the only place the application knows what OS it is on:
-the supervisor descriptor and desktop notifications. No scheduling lives in either.
 
 ---
 

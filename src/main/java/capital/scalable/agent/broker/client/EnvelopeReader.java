@@ -74,7 +74,11 @@ public class EnvelopeReader {
 
 		// Exit 0 with a structured code: the CLI answered, and the answer is that the record is
 		// not there. Verified 24.08.2026 — `broker_transaction_not_found` on a bogus id.
-		if (code.contains("not_found")) {
+		//
+		// The exact code, not the substring family: a delete rests on this classification, and a
+		// future not-found of some OTHER thing — a session, a portfolio — must read as an ordinary
+		// failure that keeps the row, never as proof a trade was retracted.
+		if (code.equals("broker_transaction_not_found")) {
 			throw new BrokerException.NotFound(message);
 		}
 		if (code.contains("rate_limit") || blob.contains("rate limit")) {

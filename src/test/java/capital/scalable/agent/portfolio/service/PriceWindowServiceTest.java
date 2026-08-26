@@ -21,6 +21,7 @@ import capital.scalable.agent.TestGates;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.PriceProperties;
 import capital.scalable.agent.config.VerdictProperties;
+import capital.scalable.agent.portfolio.model.ObservedRange;
 import capital.scalable.agent.portfolio.model.PriceAnomaly;
 import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.portfolio.model.WindowChange;
@@ -111,6 +112,12 @@ class PriceWindowServiceTest {
 				day, Instant.parse("2026-08-19T12:00:00Z"));
 	}
 
+	/** A chart backfill: a close and nothing else, which is all the broker's chart returns. */
+	private static void seed(LocalDate day, String close) {
+		history.seed(ISIN, Map.of(day, new BigDecimal(close)), "EUR",
+				Instant.parse("2026-08-19T12:00:00Z"), "1y");
+	}
+
 	private static void storeShock(LocalDate day, String close) {
 		history.capture(List.of(new PriceHistoryRepository.Observation(ISIN,
 				new BigDecimal(close), "EUR", PriceAnomaly.PRICE_SHOCK, new BigDecimal("0.6"))),
@@ -136,6 +143,11 @@ class PriceWindowServiceTest {
 	/** Every answer for the one instrument, read the way a report reads it. */
 	private static List<WindowChange> changes() {
 		return windows.viewFor(Map.of(ISIN, PRICE), TODAY).changesFor(ISIN);
+	}
+
+	/** Every window's range for the one instrument, keyed as the report looks them up. */
+	private static Map<String, ObservedRange> ranges() {
+		return windows.viewFor(Map.of(ISIN, PRICE), TODAY).extremesFor(ISIN);
 	}
 
 	private WindowChange change(PriceWindow window) {
@@ -292,18 +304,146 @@ class PriceWindowServiceTest {
 	@Test
 	@DisplayName("the trailing year's observed extremes come from the stored bars")
 	void trailingYearExtremes() {
+		store(TODAY.minusYears(1).minusDays(2), "5");   // backs the window, but starts before it
 		store(TODAY.minusMonths(6), "80");
 		store(TODAY.minusMonths(3), "150");
 		store(TODAY.minusDays(1), "100");
-		store(TODAY.minusYears(2), "5");      // outside the year, must not count
 
 		assertThat(windows.viewFor(Map.of(ISIN, PRICE), TODAY).extremesFor(ISIN)
 				.get(year().extremesKey())).satisfies(extremes -> {
+			assertThat(extremes.available()).isTrue();
 			assertThat(extremes.high()).isEqualByComparingTo("150");
 			assertThat(extremes.highOn()).isEqualTo(TODAY.minusMonths(3));
-			assertThat(extremes.low()).isEqualByComparingTo("80");
+			assertThat(extremes.low())
+					.as("the baseline day is before the window opens — it must not set the low")
+					.isEqualByComparingTo("80");
 			assertThat(extremes.lowOn()).isEqualTo(TODAY.minusMonths(6));
 		});
+	}
+
+	@Test
+	@DisplayName("a window longer than the stored history offers no range at all")
+	void tooLittleHistoryDeclinesTheRange() {
+		// What the live brief did for the two days after capture began: every column, out to
+		// "365d range", showed the span of those two days as though it were the year's.
+		store(TODAY.minusDays(1), "100");
+		store(TODAY, "104");
+
+		Map<String, ObservedRange> ranges =
+				windows.viewFor(Map.of(ISIN, PRICE), TODAY).extremesFor(ISIN);
+
+		assertThat(ranges.get(day().extremesKey()).available())
+				.as("one day of history does back a one-day range")
+				.isTrue();
+		assertThat(List.of(week(), month(), year()))
+				.as("two days of bars are not a week, a month or a year")
+				.allSatisfy(window -> assertThat(ranges.get(window.extremesKey()).unavailable())
+						.isEqualTo(ObservedRange.Unavailable.NOT_ENOUGH_HISTORY));
+	}
+
+	@Test
+	@DisplayName("a split inside the window withholds the range, and says which reason it is")
+	void aSplitWithholdsTheRange() {
+		// The high would come from before the split and the low from after it, so the span would
+		// be wrong by the ratio while reading as an ordinary quiet month.
+		store(TODAY.minusDays(40), "900");
+		storeSplit(TODAY.minusDays(20), "100");
+		store(TODAY.minusDays(1), "104");
+
+		ObservedRange month =
+				windows.viewFor(Map.of(ISIN, PRICE), TODAY).extremesFor(ISIN)
+						.get(month().extremesKey());
+
+		assertThat(month.available()).isFalse();
+		assertThat(month.unavailable())
+				.as("history reaches back far enough — this is a refusal, not a wait")
+				.isEqualTo(ObservedRange.Unavailable.SUSPECTED_SPLIT);
+		assertThat(month.reason()).isEqualTo("suspected split in this window");
+		assertThat(month.high()).isNull();
+		assertThat(month.low()).isNull();
+	}
+
+	@Test
+	@DisplayName("the range's two refusals never read alike")
+	void theTwoRefusalsAreDistinguishable() {
+		store(TODAY.minusDays(40), "900");
+		storeSplit(TODAY.minusDays(20), "100");
+
+		Map<String, ObservedRange> ranges =
+				windows.viewFor(Map.of(ISIN, PRICE), TODAY).extremesFor(ISIN);
+
+		assertThat(ranges.get(month().extremesKey()).reason())
+				.isNotEqualTo(ranges.get(year().extremesKey()).reason());
+	}
+
+	@Test
+	@DisplayName("observed history backs the change and the range alike")
+	void theRangeAndTheChangeAgreeOnWhatIsBacked() {
+		store(TODAY.minusDays(40), "90");
+		store(TODAY.minusDays(1), "100");
+
+		Map<String, ObservedRange> ranges = ranges();
+
+		assertThat(change(month()).available()).isTrue();
+		assertThat(ranges.get(month().extremesKey()).available()).isTrue();
+		assertThat(change(year()).unavailable())
+				.isEqualTo(WindowChange.Unavailable.NO_BASELINE);
+		assertThat(ranges.get(year().extremesKey()).unavailable())
+				.isEqualTo(ObservedRange.Unavailable.NOT_ENOUGH_HISTORY);
+	}
+
+	@Test
+	@DisplayName("a seeded close backs the change but never the range")
+	void seededHistoryDoesNotBackARange() {
+		// The live shape after a backfill: a year of chart closes, and capture running for days.
+		// A seeded row holds no high and no low, so it can only ever back the change — counting
+		// it as coverage rendered three captured days under a "365d range" label.
+		seed(TODAY.minusYears(1), "90");
+		seed(TODAY.minusMonths(6), "95");
+		store(TODAY.minusDays(2), "100");
+		store(TODAY.minusDays(1), "104");
+
+		assertThat(change(year()).available())
+				.as("a seeded close is a sound baseline to measure a change from")
+				.isTrue();
+		assertThat(ranges().get(year().extremesKey()).unavailable())
+				.as("two captured days are not the year's observed high and low")
+				.isEqualTo(ObservedRange.Unavailable.NOT_ENOUGH_HISTORY);
+	}
+
+	@Test
+	@DisplayName("the first day of capture already backs that day's own range")
+	void theFirstCapturedDayBacksTheDayRange() {
+		// The 1d window spans today alone, and today's bar holds a real observed high and low.
+		// Demanding a bar from yesterday asks for a day the range never covers.
+		store(TODAY, "104");
+
+		assertThat(ranges().get(day().extremesKey()))
+				.satisfies(range -> {
+					assertThat(range.available()).isTrue();
+					assertThat(range.high()).isEqualByComparingTo("104");
+					assertThat(range.low()).isEqualByComparingTo("104");
+				});
+		assertThat(ranges().get(week().extremesKey()).unavailable())
+				.as("one day is still not a week")
+				.isEqualTo(ObservedRange.Unavailable.NOT_ENOUGH_HISTORY);
+	}
+
+	@Test
+	@DisplayName("nothing recorded inside a window does not read as too little history")
+	void anEmptyWindowIsNotAShortHistory() {
+		// A year of capture behind it, and no bar today — a weekend, or a brief run before the
+		// first cycle. Claiming a shortage of history here names a wait that would never end.
+		store(TODAY.minusYears(1), "90");
+		store(TODAY.minusDays(3), "100");
+
+		assertThat(ranges().get(day().extremesKey()).unavailable())
+				.isEqualTo(ObservedRange.Unavailable.NOTHING_RECORDED);
+		assertThat(ranges().get(day().extremesKey()).reason())
+				.isEqualTo("no prices recorded in this window");
+		assertThat(ranges().get(year().extremesKey()).available())
+				.as("the year itself is well covered")
+				.isTrue();
 	}
 
 	/** A view built for an instrument the broker could not price at all. */

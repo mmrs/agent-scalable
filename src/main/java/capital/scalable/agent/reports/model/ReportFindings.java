@@ -47,8 +47,14 @@ public record ReportFindings(Map<String, InstrumentFindings> byIsin) {
 	}
 
 	/**
-	 * @param url every item is attributable; an item without a source is not reportable
+	 * @param url every item is attributable; an item without a source is not reportable. Web
+	 *     links only, for {@code MarketReport.StoryCard}'s reason: escaping does not stop a
+	 *     {@code javascript:} scheme, so anything else is dropped at this boundary.
 	 */
 	public record NewsItem(String headline, String source, String url) {
+
+		public NewsItem {
+			url = MarketReport.webOnly(url);
+		}
 	}
 }

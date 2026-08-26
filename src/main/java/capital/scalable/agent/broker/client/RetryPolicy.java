@@ -50,6 +50,12 @@ public class RetryPolicy {
 				// A person has to act. Retrying wastes time and hides the real message.
 				throw ex;
 			}
+			catch (BrokerException.NotFound ex) {
+				// The broker answered; the answer is that the record does not exist. Asking again
+				// cannot change that, and the retraction check asks exactly this on purpose —
+				// retried, every confirmed retraction cost three calls to learn one fact.
+				throw ex;
+			}
 			catch (CommandGuard.ForbiddenCommandException ex) {
 				// A refused command is refused every time, by construction.
 				throw ex;

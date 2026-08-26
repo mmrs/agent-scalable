@@ -6,9 +6,9 @@ import java.util.Map;
 import java.util.Objects;
 
 import capital.scalable.agent.engine.model.Decimals;
+import capital.scalable.agent.portfolio.model.ObservedRange;
 import capital.scalable.agent.portfolio.model.PriceAnomaly;
 import capital.scalable.agent.portfolio.model.PriceBar;
-import capital.scalable.agent.portfolio.model.PriceExtremes;
 import capital.scalable.agent.portfolio.model.WindowChange;
 
 /**
@@ -18,12 +18,13 @@ import capital.scalable.agent.portfolio.model.WindowChange;
  * print. The template says so; this type keeps the values.
  *
  * @param today the day's own bar, or null when nothing has been recorded yet today
- * @param trailingYear the observed extremes of the last year, or null when there are none
+ * @param extremes the observed range per window, by the window's extremes key — every configured
+ *     window is present, each either holding a range or naming why it has none
  */
 public record InstrumentPrices(
 		List<WindowChange> changes,
 		PriceBar today,
-		Map<String, PriceExtremes> extremes) {
+		Map<String, ObservedRange> extremes) {
 
 	private static final BigDecimal HUNDRED = new BigDecimal("100");
 
@@ -52,8 +53,8 @@ public record InstrumentPrices(
 		return Objects.nonNull(this.today) && this.today.isSuspectedSplit();
 	}
 
-	/** One window's observed range by its extremes key, or null when the store holds none. */
-	public PriceExtremes range(String key) {
+	/** One window's range by its extremes key, or null when this instrument has none at all. */
+	public ObservedRange range(String key) {
 		return this.extremes.get(key);
 	}
 
@@ -64,9 +65,9 @@ public record InstrumentPrices(
 	 * which is a statement rather than an absence.
 	 */
 	public BigDecimal belowHighPercent(String key, BigDecimal price) {
-		PriceExtremes found = this.extremes.get(key);
-		if (Objects.isNull(found) || Objects.isNull(price) || Objects.isNull(found.high())
-				|| found.high().compareTo(BigDecimal.ZERO) <= 0) {
+		ObservedRange found = this.extremes.get(key);
+		if (Objects.isNull(found) || !found.available() || Objects.isNull(price)
+				|| Objects.isNull(found.high()) || found.high().compareTo(BigDecimal.ZERO) <= 0) {
 			return null;
 		}
 		return price.subtract(found.high()).divide(found.high(), Decimals.MATH).multiply(HUNDRED);

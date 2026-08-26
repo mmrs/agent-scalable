@@ -237,11 +237,10 @@ into it, and `list_reports` finds nothing.
 did the research. The previous system had the same setting with only a skill instruction
 behind it, so the number in configuration and the number in the brief were unrelated.
 
-The brief's day change no longer lives here. It used to be gated on a
-`watchlist-day-change` key, because neither broker response carries a previous close and the
-figure had to be recovered from one quote call per name — roughly ninety extra reads and
-twenty seconds on this account. The price store answers it for nothing, so the setting is
-gone and the column is unconditional. See `prices` below.
+The brief's day change has no setting. Neither broker response carries a previous close, so
+recovering it would cost one quote call per name — roughly ninety extra reads and twenty
+seconds on this account. The price store answers it for nothing instead, so there is nothing
+to gate and the column is always rendered. See `prices` below.
 
 ### `prices`
 
