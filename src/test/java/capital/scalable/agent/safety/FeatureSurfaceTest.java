@@ -35,16 +35,16 @@ class FeatureSurfaceTest extends MonitorFixturesIT {
 	 * Taken from the {@code mcp-server} spec, which took it from the nine subcommands.
 	 */
 	private static final Map<String, String> REQUIRED = new LinkedHashMap<>(Map.of(
-			"status — holdings with a verdict each", "get_portfolio_status",
-			"why — the arithmetic behind one verdict", "explain_verdict",
-			"report portfolio — the brief", "build_portfolio_report",
-			"report list — every report written", "list_reports",
-			"monitor — one intraday cycle", "run_monitor_cycle",
-			"stats — per-day call tally", "get_usage_today",
-			"logout — end the broker session", "end_broker_session",
-			"report pnl — realized profit and loss", "build_pnl_report",
-			"earnings — who reports today", "get_earnings_calendar",
-			"report market — the daily market brief", "build_market_report"));
+			"status — holdings with a verdict each", "portfolio_status",
+			"why — the arithmetic behind one verdict", "portfolio_explain_verdict",
+			"report portfolio — the brief", "report_portfolio",
+			"report list — every report written", "report_list",
+			"monitor — one intraday cycle", "monitor_run_cycle",
+			"stats — per-day call tally", "usage_today",
+			"logout — end the broker session", "broker_session_end",
+			"report pnl — realized profit and loss", "report_pnl",
+			"earnings — who reports today", "earnings_calendar",
+			"report market — the daily market brief", "report_market"));
 
 	/**
 	 * A capability this server does not advertise, and why.

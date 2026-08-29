@@ -246,7 +246,27 @@ Where a claim is load-bearing, pin it rather than trusting the next sweep. §8 d
 thresholds and §6 for paragraph length; a claim the user can act on earns the same treatment, so
 the second copy fails the build the day it appears.
 
-## 11. Commit style and AI signatures live in `CLAUDE.md`
+## 11. A tool is named `module_feature`
+
+The module the tool belongs to first, then what it does: `portfolio_status`, `report_pnl`,
+`reminder_create`. Not `get_`/`set_`/`build_` prefixes — those sorted the surface by verb, so
+the five report tools sat under four different letters and nothing grouped.
+
+A module of more than one word is hyphenated, and the underscore stays the separator between
+module and feature: `broker_session_status`, `broker_session_end`. One character means "still the
+module name", the other means "now the feature".
+
+The module is the one the tool's class already declares — `PortfolioTools`, `ReportTools`,
+`SessionTools` — so the grouping is not invented for the name.
+
+Renaming a tool is a breaking change to a public surface. It has to move together with the chat
+allow-list in `application.yaml`, the `permissions.allow` block in `.claude/settings.json`, the
+skills under `.claude/skills/`, `docs/`, and `FeatureSurfaceTest`'s CLI mapping. The first two are
+CLAUDE.md rule 4 and are the user's to edit.
+
+---
+
+## 12. Commit style and AI signatures live in `CLAUDE.md`
 
 Moved there on 26.08.2026, and deliberately not restated here. As a numbered convention
 titled "Commit messages…", the no-signature rule read as commit-scoped and a PR body was

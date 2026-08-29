@@ -28,6 +28,10 @@ import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.repository.CycleStateRepository;
 import capital.scalable.agent.schedule.repository.ExtremeStateRepository;
 
+import com.mongodb.MongoWriteConcernException;
+import lombok.extern.slf4j.Slf4j;
+
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -46,6 +50,7 @@ import org.springframework.stereotype.Service;
  * </ol>
  */
 @RequiredArgsConstructor
+@Slf4j
 @Service
 public class MonitorCycleService {
 
@@ -184,7 +189,8 @@ public class MonitorCycleService {
 		Map<String, BigDecimal> prices = new HashMap<>();
 		holdings.forEach(holding -> prices.put(holding.isin(), holding.price()));
 		watchlist.forEach(item -> prices.put(item.isin(), item.price()));
-		ExtremeTrackerService.Outcome records = this.extremes.update(this.extremeStore.load(), prices,
+		Map<String, ExtremeTrackerService.Extreme> knownExtremes = this.extremeStore.load();
+		ExtremeTrackerService.Outcome records = this.extremes.update(knownExtremes, prices,
 				now, seeding);
 
 		StatePrunerService.Result pruned = this.pruner.prune(moved.state(), holdings, watchlist);
@@ -195,7 +201,7 @@ public class MonitorCycleService {
 		Set<String> live = new HashSet<>();
 		holdings.forEach(holding -> live.add(holding.isin()));
 		watchlist.forEach(item -> live.add(item.isin()));
-		this.extremeStore.save(this.extremes.prune(records.extremes(), live));
+		persistExtremes(knownExtremes, this.extremes.prune(records.extremes(), live));
 
 		List<Announcement> announcements = gated.emitted().stream().map(verdict -> {
 			ExtremeTrackerService.Flags flags = ExtremeTrackerService.flagsFor(records.flags(), verdict.isin());
@@ -205,10 +211,59 @@ public class MonitorCycleService {
 
 		this.journal.commit(moved.state(), gated.emitted(), announcements, deliver);
 		deliverMoves.accept(moved.moves());
-		this.cycles.recordCompleted(now);
+		recordCompleted(now);
 
 		return new Outcome(true, force && !decision.shouldRun() ? "forced" : decision.reason(),
 				verdicts.size(), gated.emitted().size(), missed, moved.moves().size(),
 				pruned.total());
 	}
+
+	/**
+	 * A record the replica set could not confirm must not cost the whole cycle.
+	 *
+	 * <p>On 27.08.2026 a shared Atlas cluster timed out replicating this write and the exception
+	 * took the cycle with it — verdicts and alerts both lost to a write the primary had already
+	 * applied. A write concern timeout is a missing acknowledgement, not a missing write.
+	 *
+	 * <p>Only that one failure is swallowed. This runs before anything is delivered, so a store
+	 * that is genuinely unreachable must still stop the cycle here.
+	 *
+	 * <p>Extremes decorate an alert with 🔺/🔻; the alert itself is worth more than the
+	 * decoration, and the next cycle rewrites them anyway.
+	 */
+	private void persistExtremes(Map<String, ExtremeTrackerService.Extreme> previous,
+			Map<String, ExtremeTrackerService.Extreme> next) {
+		try {
+			this.extremeStore.save(previous, next);
+		}
+		catch (DataAccessException ex) {
+			if (!(ex.getCause() instanceof MongoWriteConcernException)) {
+				throw ex;
+			}
+			log.warn("Extremes were written but not confirmed by the replica set; "
+					+ "the cycle continues and the next one rewrites them.", ex);
+		}
+	}
+
+	/**
+	 * The cycle's receipt, and the last thing it writes. Never throws, for the same reason
+	 * {@code AlertArchiveService#append} does not: the alerts have already gone out by the time
+	 * this runs, so failing here achieves nothing except making the next run look overdue.
+	 *
+	 * <p>On 27.08.2026 a write concern timeout here was reported as a failed cycle, and the
+	 * MONITOR DOWN and RECOVERED pair that followed described an outage that never happened.
+	 *
+	 * <p>Losing the stamp costs a stale {@code lastCompleted} that the next cycle overwrites. A
+	 * store that is really gone still fails loudly — on the read at the top of the next cycle.
+	 */
+	private void recordCompleted(Instant now) {
+		try {
+			this.cycles.recordCompleted(now);
+		}
+		catch (RuntimeException ex) {
+			log.warn("Could not stamp the cycle as completed ({}). Its work was still done and "
+					+ "delivered; the next cycle stamps a fresh time.", ex.getMessage());
+		}
+	}
+
 }

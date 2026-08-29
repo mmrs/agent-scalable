@@ -23,6 +23,8 @@ import capital.scalable.agent.schedule.repository.AlertStateDocumentRepository;
 import capital.scalable.agent.schedule.repository.MongoAlertStateRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -163,5 +165,60 @@ class AlertJournalServiceTest {
 				}));
 
 		assertThat(repository.load().last(new AlertKey("US0378331005", AlertKey.Kind.SELL))).isPresent();
+	}
+
+	/**
+	 * The persist-first rule protects a delivery. With no delivery there is nothing to protect.
+	 *
+	 * <p>On 27.08.2026 a replication timeout on a housekeeping write stopped two monitor cycles
+	 * and raised MONITOR DOWN, reporting that it "could not record 0 alert(s) before sending".
+	 */
+	@Test
+	@DisplayName("a failed save with nothing to send does not stop the cycle")
+	void aQuietCycleSurvivesAFailedSave() {
+		AlertStateRepository failing = new AlertStateRepository() {
+
+			@Override
+			public AlertState load() {
+				return AlertState.empty();
+			}
+
+			@Override
+			public void save(AlertState state) {
+				throw new IllegalStateException("waiting for replication timed out");
+			}
+		};
+		List<String> delivered = new ArrayList<>();
+
+		assertThatCode(() -> new AlertJournalService(failing)
+				.commit(AlertState.empty(), List.of(), List.<String>of(), delivered::addAll))
+				.as("nothing was due to be sent, so nothing could have been sent twice")
+				.doesNotThrowAnyException();
+		assertThat(delivered).isEmpty();
+	}
+
+	@Test
+	@DisplayName("a failed save with something to send still stops, and sends nothing")
+	void aFailedSaveStillGuardsARealDelivery() {
+		AlertStateRepository failing = new AlertStateRepository() {
+
+			@Override
+			public AlertState load() {
+				return AlertState.empty();
+			}
+
+			@Override
+			public void save(AlertState state) {
+				throw new IllegalStateException("waiting for replication timed out");
+			}
+		};
+		List<String> delivered = new ArrayList<>();
+
+		assertThatThrownBy(() -> new AlertJournalService(failing)
+				.commit(AlertState.empty(), List.of(), List.of("an alert"), delivered::addAll))
+				.isInstanceOf(StoreUnavailableException.class);
+		assertThat(delivered)
+				.as("sending before recording would repeat it every cycle")
+				.isEmpty();
 	}
 }

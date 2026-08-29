@@ -43,7 +43,7 @@ Scalable does — in fact `sc broker holdings`/`watchlist` don't return a ticker
 field at all, so **every** instrument the bot checks needs a symbol mapping. The
 mappings live in the `instruments` MongoDB collection (seeded by migration 002
 from its own inline list — a migration's data is frozen — and edited per name
-through the `set_instrument_override` tool), and since 14.08.2026 they largely
+through the `instrument_override` tool), and since 14.08.2026 they largely
 maintain themselves: when a snapshot
 first sees an ISIN the table does not cover, discovery asks Finnhub's ISIN search
 for the symbol — an exact identity lookup, never a name guess — and stores the
@@ -92,7 +92,7 @@ chat or nowhere.
 
 There is nothing to start or stop. The schedule runs in-process (see
 [Scheduling](scheduling.md)); `agent.earnings.enabled: false` removes it. The same
-question can also be asked on demand with `get_earnings_calendar`, which answers
+question can also be asked on demand with `earnings_calendar`, which answers
 for held instruments only and sends nothing.
 
 ## Horizon: today vs. tomorrow

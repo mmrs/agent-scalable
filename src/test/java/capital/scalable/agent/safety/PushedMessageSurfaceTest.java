@@ -104,7 +104,7 @@ class PushedMessageSurfaceTest {
 	private static final Map<String, String> OUTSTANDING = Map.of(
 			"earnings digest — who reports today",
 			"`scripts/runners/earnings.py` pushes it via `Alert.from_earnings`; the port has the "
-					+ "`get_earnings_calendar` tool but nothing that sends the digest unasked");
+					+ "`earnings_calendar` tool but nothing that sends the digest unasked");
 
 	private static Verdict verdict() {
 		return new Verdict("US0378331005", "Apple", "AAPL", Action.SELL, false,

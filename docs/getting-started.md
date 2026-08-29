@@ -27,7 +27,7 @@ cannot. If it passes, everything below is a configuration problem rather than a 
 
 Before connecting a real account, run the server against synthetic fixtures. **Launch
 from the repository root**, not from the application: the report output directory is relative,
-and from the wrong directory the reports land somewhere `list_reports` will not look.
+and from the wrong directory the reports land somewhere `report_list` will not look.
 
 ```bash
 java -jar target/agent-server-0.0.1-SNAPSHOT.jar \

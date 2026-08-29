@@ -70,11 +70,11 @@ A reply is the answer and nothing else:
 - **No header block.** `agent.chat.header` is `false`: replies used to open with
   CLI session, agent mode and model, which repeated unchanged on every message.
   The mode is still stated where it is acted on — briefs, alerts and reports each
-  stamp it themselves, and `get_session_status` answers on demand. See
+  stamp it themselves, and `broker_session_status` answers on demand. See
   [Modes](safety.md).
 - **Turning it back on.** Set `agent.chat.header: true`. The block is built by the
   bot, not the model: the session mode comes from the session-mode detector — the
-  same check `get_session_status` reports — so it is a *checked* badge, never an
+  same check `broker_session_status` reports — so it is a *checked* badge, never an
   assumed one. A session that cannot be confirmed reads `UNKNOWN ⚠️`, and a
   fixture run adds `🧪 Data: fixtures — not live`. To keep a burst of questions
   from re-running `sc whoami` each time, the check is cached for
@@ -244,7 +244,7 @@ for watching how much of your plan the bot is using.
 
    In production the server runs as the systemd user unit instead.
 
-   Logs: the server's own output. `get_background_status` reports every part at once.
+   Logs: the server's own output. `background_status` reports every part at once.
 
 If a question needs headless permission flags for read-only tools to run
 unattended, add them to `chat.claude.extra_args` — no code change. Keep the
@@ -271,4 +271,4 @@ worth knowing about, because both produced a useless reply in practice:
 - **Ignores strangers.** Message the bot from a different Telegram account → no
   reply; the log records the rejected chat id.
 - **Answers the real thing.** *"how am I doing?"* returns a concise, redacted
-  answer that states the session and agent mode, and matches `get_session_status`.
+  answer that states the session and agent mode, and matches `broker_session_status`.

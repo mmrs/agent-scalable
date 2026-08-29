@@ -1,0 +1,43 @@
+{
+ "ok": true,
+ "command": "broker.transaction.details",
+ "data": {
+  "account_id": "acct_0000000000000000",
+  "portfolio_id": "pf_00000000000000000",
+  "resolution": {
+   "account": "EXPLICIT_SINGLE",
+   "portfolio": "EXPLICIT_SINGLE"
+  },
+  "result": {
+   "account_id": "acct_0000000000000000",
+   "portfolio_id": "pf_00000000000000000",
+   "id": "tx-9003",
+   "transaction_reference": "SCALFIXTURE9003",
+   "type": "CASH_TRANSACTION",
+   "detail_type": "cash",
+   "detail_typename": "BrokerCashTransaction",
+   "currency": "EUR",
+   "is_cancellation": false,
+   "is_pending": false,
+   "last_event_datetime": "2025-07-04T00:00:00.000Z",
+   "linked_transaction_ids": [],
+   "cash": {
+    "amount": 3.96,
+    "cash_transaction_type": "DISTRIBUTION",
+    "description": "Apple",
+    "sddi_details": null,
+    "tax_details": {
+     "gross_amount": 5.38,
+     "tax_amount": 1.42
+    }
+   },
+   "security": {
+    "isin": "US0378331005",
+    "name": "Apple",
+    "security_type": "STOCK"
+   },
+   "security_trade": null,
+   "documents": []
+  }
+ }
+}

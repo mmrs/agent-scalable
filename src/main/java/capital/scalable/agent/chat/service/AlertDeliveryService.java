@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import lombok.extern.slf4j.Slf4j;
@@ -45,6 +46,27 @@ public class AlertDeliveryService {
 	 * which truncates — rather than only once the message is opened.
 	 */
 	static final String TEST_MARKER = "🧪 TEST alert";
+
+	/**
+	 * What became of one reminder.
+	 *
+	 * <p>Three outcomes rather than a count, because two of them used to look identical: a channel
+	 * deliberately not carrying reminders and a send that threw both reported "nothing sent".
+	 *
+	 * <p>A caller retrying failures therefore retried a configuration decision every minute for
+	 * the whole grace window.
+	 */
+	public enum Delivery {
+
+		/** Reached the user, on either channel. */
+		SENT,
+
+		/** Deliberately not carried: unrouted, offline, unconfigured or unauthorised chat. */
+		SUPPRESSED,
+
+		/** Tried and threw. Worth retrying while the window is open. */
+		FAILED
+	}
 
 	/** What a delivery attempt achieved. */
 	public record Result(int sent, int failed) {
@@ -246,6 +268,36 @@ public class AlertDeliveryService {
 	}
 
 	/**
+	 * Something the user asked to be told, at the moment they asked to be told it.
+	 *
+	 * <p>Routed on its own kind, so a channel can carry reminders without the daily digest. The
+	 * text arrives already built and already honest about lateness, delivery count and a moved
+	 * date — this only decides where it goes.
+	 *
+	 * @param banner the desktop form, or null to leave the laptop out of it
+	 */
+	public Delivery deliverReminder(String text, LocalAlertTextService.Banner banner) {
+		boolean toDesktop = Objects.nonNull(banner)
+				&& this.routing.desktop().contains(AlertKind.REMINDER);
+		if (toDesktop) {
+			notifyDesktop(banner);
+		}
+		if (!this.routing.telegram().contains(AlertKind.REMINDER)
+				|| this.offline || !this.telegram.isConfigured()
+				|| !this.authorisation.decide(this.chatId).authorised()) {
+			// A banner the user saw is a delivery, even with Telegram out of the picture.
+			return toDesktop ? Delivery.SENT : Delivery.SUPPRESSED;
+		}
+		try {
+			sendAlert(text);
+			return Delivery.SENT;
+		}
+		catch (RuntimeException ex) {
+			return Delivery.FAILED;
+		}
+	}
+
+	/**
 	 * The digest's "nothing today", sent rather than merely logged.
 	 *
 	 * <p>Silence is ambiguous: an empty calendar, a broker read that failed, a scheduler that slept
@@ -309,7 +361,7 @@ public class AlertDeliveryService {
 		try {
 			sendAlert("⚠️ <b>Earnings coverage lost</b>\n"
 					+ "No earnings data can be fetched for: " + escaped(symbols)
-					+ "\nSet a symbol the provider serves with <code>set_instrument_override</code>"
+					+ "\nSet a symbol the provider serves with <code>instrument_override</code>"
 					+ " — a US-listed line usually works where a home-exchange one does not.");
 			return new Result(1, 0);
 		}

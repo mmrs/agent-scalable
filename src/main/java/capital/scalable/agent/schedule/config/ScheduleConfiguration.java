@@ -58,6 +58,8 @@ import capital.scalable.agent.schedule.service.MarketHoursService;
 import capital.scalable.agent.schedule.service.MonitorCycleService;
 import capital.scalable.agent.schedule.service.MonitorScheduleService;
 import capital.scalable.agent.schedule.service.RateLimitBreakerService;
+import capital.scalable.agent.reminders.repository.ReminderRepository;
+import capital.scalable.agent.schedule.service.ReminderScheduleService;
 import capital.scalable.agent.schedule.service.TradeHistorySyncScheduleService;
 import capital.scalable.agent.usage.model.UsageKind;
 import capital.scalable.agent.usage.repository.MongoUsageEventRepository;
@@ -124,7 +126,8 @@ public class ScheduleConfiguration {
 	ApplicationRunner bootTicks(ObjectProvider<EarningsCalendarScheduleService> calendar,
 			ObjectProvider<TradeHistorySyncScheduleService> sync,
 			ObjectProvider<EarningsScheduleService> earnings,
-			ObjectProvider<MonitorScheduleService> monitor) {
+			ObjectProvider<MonitorScheduleService> monitor,
+			ObjectProvider<ReminderScheduleService> reminders) {
 		return args -> {
 			// Calendar before the digest tick, sync before the monitor: each later tick reads
 			// what an earlier one warms.
@@ -132,6 +135,9 @@ public class ScheduleConfiguration {
 			bootTick("trade history sync", sync, TradeHistorySyncScheduleService::sync);
 			bootTick("earnings tick", earnings, EarningsScheduleService::tick);
 			bootTick("monitor cycle", monitor, MonitorScheduleService::runScheduledCycle);
+			// Last, and after the calendar: a reminder resolves against dates the sweep above
+			// has just warmed, and a restart inside a grace window must not lose the one it owes.
+			bootTick("reminder evaluation", reminders, ReminderScheduleService::evaluate);
 		};
 	}
 
@@ -198,7 +204,7 @@ public class ScheduleConfiguration {
 	 * a real brokerage account. Anything that boots this application without meaning to monitor —
 	 * a test, a one-shot render — sets this false.
 	 *
-	 * <p>Note that this also withdraws {@code run_monitor_cycle}, which is built from this
+	 * <p>Note that this also withdraws {@code monitor_run_cycle}, which is built from this
 	 * bean: with the schedule off there is no manual trigger either. Every other capability is
 	 * unaffected.
 	 */
@@ -346,10 +352,12 @@ public class ScheduleConfiguration {
 			@Value("${agent.broker.history-sync-interval}") Duration historySyncInterval,
 			EarningsCalendarRepository calendar,
 			// Optional providers: the status read must degrade to "cannot tell", never fail.
-			ObjectProvider<SessionModeDetectorService> modes, ObjectProvider<ScClient> scClient) {
+			ObjectProvider<SessionModeDetectorService> modes, ObjectProvider<ScClient> scClient,
+			ObjectProvider<ReminderScheduleService> reminderSchedule,
+			ReminderRepository reminders) {
 		return new BackgroundStatusService(supervisor, chatPoller, telegram, finance,
 				earningsSchedule, reports.root(), monitorEnabled, trades, calendar,
-				historySyncInterval, modes, scClient);
+				historySyncInterval, modes, scClient, reminderSchedule, reminders);
 	}
 
 }

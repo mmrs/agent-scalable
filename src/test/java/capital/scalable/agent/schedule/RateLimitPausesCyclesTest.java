@@ -266,7 +266,7 @@ class RateLimitPausesCyclesTest {
 	@Test
 	@DisplayName("a refusal starts the cool-off wherever it happened, not only on the schedule")
 	void aRefusalTripsTheBreaker() {
-		// `run_monitor_cycle` reaches runOnce straight from an MCP host. Tripping only in the
+		// `monitor_run_cycle` reaches runOnce straight from an MCP host. Tripping only in the
 		// scheduled caller left a chat-triggered cycle able to be refused over and over with the
 		// cool-off none the wiser — the pressing-harder this exists to stop.
 		MovableClock clock = new MovableClock(OPEN.toInstant());

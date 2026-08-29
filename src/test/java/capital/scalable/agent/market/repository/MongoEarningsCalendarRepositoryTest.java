@@ -348,4 +348,32 @@ class MongoEarningsCalendarRepositoryTest {
 	void unknownSymbolResolvesToNothing() {
 		assertThat(calendar.isinForSymbol("NOPE")).isEmpty();
 	}
+
+	/**
+	 * The boundary the derived query turns on.
+	 *
+	 * <p>Written as a strictly-after query, this excluded a report dated today — so a reminder led
+	 * by zero days, owed at a time on the reporting date itself, became unresolvable the moment
+	 * that date arrived and was never delivered. Once a quarter, in silence.
+	 *
+	 * <p>The services that use it were tested against a stubbed port, so only a test against the
+	 * real query could see it.
+	 */
+	@Test
+	@DisplayName("the soonest report includes one dated on the day asked about")
+	void earliestAfterIncludesTheDayItself() {
+		LocalDate today = LocalDate.of(2026, 11, 30);
+		calendar.upsert(List.of(
+				entry("OKTA", today, "0.95", null),
+				entry("OKTA", LocalDate.of(2027, 3, 2), "1.05", null)));
+
+		assertThat(calendar.earliestAfter("ISIN-OKTA", today))
+				.as("a zero-day lead is owed on the reporting date, so that date must resolve")
+				.hasValueSatisfying(found -> assertThat(found.date()).isEqualTo(today));
+
+		assertThat(calendar.earliestAfter("ISIN-OKTA", today.plusDays(1)))
+				.as("once the day has passed, the next one is the answer")
+				.hasValueSatisfying(found ->
+						assertThat(found.date()).isEqualTo(LocalDate.of(2027, 3, 2)));
+	}
 }

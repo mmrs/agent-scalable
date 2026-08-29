@@ -99,7 +99,7 @@ class SafetyPerimeterTest extends BaseIT {
 			assertThat(names).as("no MCP tools found — the absence checks prove nothing")
 					.isNotEmpty();
 			// And it must be finding the real annotated tools, not some incidental method.
-			assertThat(names).as("advertised tools: %s", names).contains("get_thresholds");
+			assertThat(names).as("advertised tools: %s", names).contains("threshold_list");
 			System.out.println("[safety] advertised MCP tools: " + names);
 		}
 

@@ -27,7 +27,7 @@ public class ThresholdTools {
 		this.properties = properties;
 	}
 
-	@McpTool(name = "get_thresholds",
+	@McpTool(name = "threshold_list",
 			description = "The configured sell/buy thresholds and re-alert gates the verdict "
 					+ "engine judges holdings against. Reads configuration only — no broker "
 					+ "session required.")

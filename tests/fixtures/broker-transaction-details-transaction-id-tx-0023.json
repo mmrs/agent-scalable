@@ -1,0 +1,67 @@
+{
+ "ok": true,
+ "command": "broker.transaction.details",
+ "data": {
+  "account_id": "acct_0000000000000000",
+  "portfolio_id": "pf_00000000000000000",
+  "resolution": {
+   "account": "EXPLICIT_SINGLE",
+   "portfolio": "EXPLICIT_SINGLE"
+  },
+  "result": {
+   "account_id": "acct_0000000000000000",
+   "portfolio_id": "pf_00000000000000000",
+   "id": "tx-0023",
+   "transaction_reference": "SCALFIXTURE0023",
+   "type": "SECURITY_TRANSACTION",
+   "detail_type": "security_trade",
+   "detail_typename": "BrokerSecurityTransaction",
+   "currency": "EUR",
+   "is_cancellation": false,
+   "is_pending": false,
+   "last_event_datetime": "2025-04-22T15:41:02.000Z",
+   "linked_transaction_ids": [],
+   "security": {
+    "isin": "IE00BK5BQT80",
+    "name": "Vanguard FTSE All-World",
+    "security_type": "STOCK"
+   },
+   "security_trade": {
+    "aggregated_transaction_taxes": {
+     "capital_gains_tax": 310.7,
+     "church_tax": null,
+     "financial_transaction_tax": null,
+     "solidarity_tax": 17.09,
+     "source_tax": null,
+     "total_tax": 327.79
+    },
+    "average_price": 121.3,
+    "fee": null,
+    "finalisation_reason": "FILLED",
+    "is_cancellation_requested": false,
+    "limit_price": null,
+    "number_of_shares": {
+     "filled": 60,
+     "total": 60
+    },
+    "order_kind": "SINGLE",
+    "side": "SELL",
+    "status": "FINAL_FILL",
+    "stop_price": null,
+    "taxes": null,
+    "total_amount": 6950.21,
+    "trade_transaction_amounts": {
+     "crypto_spread_fee": null,
+     "market_valuation": 7278.0,
+     "tax_amount": 327.79,
+     "transaction_fee": null,
+     "venue_fee": null
+    },
+    "trading_venue": "SEIX",
+    "trailing_stop_info": null,
+    "transactional_fee": null,
+    "valid_until": "2026-04-22T21:00:00.000Z"
+   }
+  }
+ }
+}

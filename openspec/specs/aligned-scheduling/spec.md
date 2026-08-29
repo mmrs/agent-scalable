@@ -10,9 +10,9 @@ ticker can ever execute concurrently, even if a second instance appears.
 ### Requirement: Tickers fire on configured cron expressions in the civil zone
 
 Each background ticker — the monitor cycle, the trade-history sync, the earnings digest tick,
-and the earnings calendar sweep — SHALL fire according to a cron expression declared in
-configuration, evaluated in the configured market-hours zone. No firing time is derived from
-process start.
+the earnings calendar sweep, and the reminder tick — SHALL fire according to a cron expression
+declared in configuration, evaluated in the configured market-hours zone. No firing time is
+derived from process start.
 
 #### Scenario: Sync lands on the boundary
 
@@ -25,6 +25,13 @@ process start.
 - **WHEN** the application restarts between two boundaries
 - **THEN** the next firing of every ticker is the next boundary, not an interval measured
   from boot — and no ticker fires between startup and its next boundary
+
+#### Scenario: A reminder is owed while the process is restarting
+
+- **WHEN** a reminder falls due during a restart
+- **THEN** the reminder tick's next firing is its next boundary, and the reminder is delivered
+  or recorded as missed by that firing according to its own grace period — not replayed from a
+  schedule computed before the restart
 
 ### Requirement: Cadence stays in configuration only
 
@@ -64,3 +71,25 @@ already derive it from state.
 - **WHEN** the application is down across three sync boundaries
 - **THEN** the first sync after startup runs once and covers the gap through its refetch
   window, and no catch-up firings occur
+
+### Requirement: Every ticker has a thread of its own
+
+The scheduler SHALL provide at least as many threads as there are tickers, so that no ticker's
+run can be delayed by another's. Adding a ticker SHALL raise that provision with it.
+
+This is stated because it has failed: on 21.08.2026 the monitor's one-minute cycle queued behind
+the ten-minute trade-history sync on a shared pool and missed 18 consecutive cycles, taking every
+price capture inside them with it. A ticker that cannot start on time is indistinguishable from
+one that is not configured.
+
+#### Scenario: A slow ticker does not delay a fast one
+
+- **WHEN** a long-running ticker is executing and a one-minute ticker's boundary arrives
+- **THEN** the one-minute ticker runs at its boundary rather than waiting for the long-running
+  one to finish
+
+#### Scenario: A ticker is added
+
+- **WHEN** a new ticker is introduced
+- **THEN** the scheduler's thread provision covers it, and a provision that no longer covers
+  every ticker fails the build rather than silently queueing them

@@ -51,14 +51,14 @@ public class InstrumentTools {
 			String reason) {
 	}
 
-	@McpTool(name = "set_instrument_override",
+	@McpTool(name = "instrument_override",
 			description = "Mute or unmute one holding or watched name, give it its own sell/buy "
 					+ "threshold, or correct the symbol its earnings and news are looked up under. "
 					+ "Stored, so it applies on every machine and needs no restart. Takes effect on "
 					+ "the next monitor cycle. Cannot change global thresholds or any safety "
 					+ "setting — those are edited by hand, deliberately.")
 	public OverrideApplied setInstrumentOverride(
-			@McpToolParam(description = "The instrument's ISIN, as get_portfolio_status reports it")
+			@McpToolParam(description = "The instrument's ISIN, as portfolio_status reports it")
 			String isin,
 
 			@McpToolParam(description = "true silences it: it still gets a verdict and still appears "
@@ -142,7 +142,7 @@ public class InstrumentTools {
 		String trimmed = StringUtils.hasText(isin) ? isin.strip().toUpperCase(Locale.ROOT) : "";
 		if (!trimmed.matches("[A-Z]{2}[A-Z0-9]{9}[0-9]")) {
 			throw new IllegalArgumentException(("'%s' is not an ISIN. Use the isin field from "
-					+ "get_portfolio_status, not a name or a ticker. Nothing was changed.")
+					+ "portfolio_status, not a name or a ticker. Nothing was changed.")
 					.formatted(isin));
 		}
 		return trimmed;

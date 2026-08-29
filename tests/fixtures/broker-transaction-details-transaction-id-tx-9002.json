@@ -1,0 +1,43 @@
+{
+ "ok": true,
+ "command": "broker.transaction.details",
+ "data": {
+  "account_id": "acct_0000000000000000",
+  "portfolio_id": "pf_00000000000000000",
+  "resolution": {
+   "account": "EXPLICIT_SINGLE",
+   "portfolio": "EXPLICIT_SINGLE"
+  },
+  "result": {
+   "account_id": "acct_0000000000000000",
+   "portfolio_id": "pf_00000000000000000",
+   "id": "tx-9002",
+   "transaction_reference": "SCALFIXTURE9002",
+   "type": "CASH_TRANSACTION",
+   "detail_type": "cash",
+   "detail_typename": "BrokerCashTransaction",
+   "currency": "EUR",
+   "is_cancellation": false,
+   "is_pending": false,
+   "last_event_datetime": "2026-03-14T00:00:00.000Z",
+   "linked_transaction_ids": [],
+   "cash": {
+    "amount": 12.8,
+    "cash_transaction_type": "DISTRIBUTION",
+    "description": "Vanguard FTSE All-World",
+    "sddi_details": null,
+    "tax_details": {
+     "gross_amount": 17.39,
+     "tax_amount": 4.59
+    }
+   },
+   "security": {
+    "isin": "IE00BK5BQT80",
+    "name": "Vanguard FTSE All-World",
+    "security_type": "STOCK"
+   },
+   "security_trade": null,
+   "documents": []
+  }
+ }
+}

@@ -17,5 +17,17 @@ public enum AlertKind {
 	WATCH,
 
 	/** The earnings digest, including its "nothing today" line. */
-	EARNINGS
+	EARNINGS,
+
+	/**
+	 * Something the user asked to be told, ahead of an event they chose.
+	 *
+	 * <p>Its own kind rather than {@link #EARNINGS}, though most reminders wait on a report: a
+	 * channel may want the reminders it asked for without the daily digest, or the reverse, and one
+	 * kind for both makes that impossible.
+	 *
+	 * <p>The only kind here that is not rule-driven. The text is the user's own and the agent's
+	 * sole judgement is whether it is still in time to be worth sending.
+	 */
+	REMINDER
 }

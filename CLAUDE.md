@@ -27,7 +27,7 @@ sc login --local-read-only
 Logging **out** is the mirror image and is allowed, because it only ever reduces
 access — but only when the user explicitly asks for it. Never as cleanup, never as a
 side effect, never on your own initiative. The one route is the server's
-`end_broker_session` tool, and `confirmed=true` means the user actually said so in
+`broker_session_end` tool, and `confirmed=true` means the user actually said so in
 this conversation — it is never set on your own judgement.
 
 **3. Never invent a number.** Every figure shown to the user comes from the server's
@@ -60,7 +60,7 @@ digest and the Telegram chat bridge running in-process.
   (`ThresholdsAreNeverHardcodedTest`) enforces that no module reintroduces a literal.
   Per-instrument settings — mutes, per-name sell/buy lines, market-data symbols —
   live in the `instruments` MongoDB collection instead, seeded by migration 002 and
-  changed only through the `set_instrument_override` tool.
+  changed only through the `instrument_override` tool.
 - Packages by domain: `broker`, `engine`, `market`, `chat`, `reports`, `schedule`,
   `mcp`, `migration`, `security`, `portfolio`, `platform`, `config`, `usage`.
   Domains layer inside as `entity/`, `repository/`, `service/`, `client/`, `model/`,
@@ -77,7 +77,7 @@ digest and the Telegram chat bridge running in-process.
   monitor cycle already holds. **It costs no broker call**, which is the whole point: a
   brief used to buy one `broker quote` per tracked name (97 CLI calls, and rate limits on
   21.08.2026) and now reads the store instead. Capture is gated on the market session per
-  observation, not on the schedule, so `run_monitor_cycle`, a boot tick or a future cadence
+  observation, not on the schedule, so `monitor_run_cycle`, a boot tick or a future cadence
   change cannot make an after-hours price into a day's close.
 - `<domain>/repository/` — Spring Data document repositories over `snake_case`
   collections. MongoDB is required: there are no in-memory fallbacks, and a missing
@@ -96,6 +96,15 @@ Before claiming anything works:
 ```bash
 ./mvnw test
 ```
+
+A tool shell does not read the profile lines that set `JAVA_HOME`, so prefix it:
+
+```bash
+export JAVA_HOME=$HOME/.sdkman/candidates/java/current
+```
+
+Without it `./mvnw` stops at *"JAVA_HOME is not defined correctly"* — and piped into
+`tail`, that still exits 0, so a suite that never ran reads as one that passed.
 
 No broker session is required, but a running Docker daemon is: the database-backed tests
 start MongoDB in a container and fail rather than skip without one. Run a *development*
@@ -157,8 +166,23 @@ Never start production any other way. Both of these have caused outages:
   `enable` then fails with *"is transient or generated"*. Clear it with `stop` then
   `reset-failed`.
 
+**Never `./mvnw package` while production is running.** The live JVM loads classes lazily
+from `target/agent-server-…​.jar`, so replacing that file leaves it reading a deleted inode:
+everything already in memory keeps working, and the first use of any not-yet-loaded class
+dies with `NoClassDefFoundError`. On 27.08.2026 a screenshot capture rebuilt the jar three
+times under the running server and took the chat poller down.
+
+What makes it worse than it sounds: the casualty is often **logback itself**
+(`ch/qos/logback/core/status/ErrorStatus`), so the failure cannot be logged. `journalctl`
+stays clean, every startup marker still reads healthy, and the only thing that knows is
+`background_status`, which reports it from memory. Confirm it by looking for `(deleted)` in
+`ls -l /proc/<pid>/fd`. The cure is a restart; there is no partial recovery.
+
+`./mvnw test` is safe — it writes `target/classes`, not the jar. Build a jar only with the
+unit stopped, or to a throwaway directory.
+
 A deploy is finished when all three are true — check, do not assume: the unit is
-`active (running)`; the log shows `profile is active: "prod"`, `Registered tools: 21`,
+`active (running)`; the log shows `profile is active: "prod"`, `Registered tools: 24`,
 `Chat bridge up`, `Instrument table ready`; and `claude mcp list` reports `scalable` and
 `MongoDB` connected.
 

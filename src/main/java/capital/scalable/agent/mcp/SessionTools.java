@@ -59,7 +59,7 @@ public class SessionTools {
 	 * <p>UNKNOWN is the ordinary healthy answer here, not a fault. Only NOT LOGGED IN, CLI NOT
 	 * INSTALLED and NOT ALLOWLISTED mean the account cannot be reached.
 	 */
-	@McpTool(name = "get_session_status",
+	@McpTool(name = "broker_session_status",
 			description = "The broker session's mode and who it belongs to. `usable` is the field "
 					+ "that says whether the account can be read: true means it works. Mode UNKNOWN "
 					+ "with usable=true is NORMAL and healthy — this CLI does not report scope, so "
@@ -76,7 +76,7 @@ public class SessionTools {
 	public record LogoutResult(boolean loggedOut, String message) {
 	}
 
-	@McpTool(name = "end_broker_session",
+	@McpTool(name = "broker_session_end",
 			description = "Ends the local broker session. Only ever call this when the user has "
 					+ "explicitly asked to log out — never as cleanup, never after an error, never "
 					+ "on your own initiative. Set confirmed=true only if the user actually said so.")

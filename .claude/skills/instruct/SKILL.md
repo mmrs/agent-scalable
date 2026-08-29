@@ -10,7 +10,7 @@ change, and apply it once they agree.
 
 ## Three destinations
 
-**One holding or watched name → the `set_instrument_override` tool.** Muting, unmuting, a
+**One holding or watched name → the `instrument_override` tool.** Muting, unmuting, a
 per-name sell or buy line, or a wrong market-data symbol. This is a stored change: it applies
 on every machine, needs no restart, and takes effect on the next monitor cycle. Four fields are
 writable — `muted`, `sellProfitPct`, `buyDipPct`, `financeSymbol` — and a `reason` is required,
@@ -59,7 +59,7 @@ ISIN. "Take profit at 8% everywhere" → `agent.verdict.sell-profit-pct` from it
 to 8.0. If the instruction is ambiguous about scope — one holding or all of them — ask before
 writing.
 
-Get the ISIN and the current values from `get_portfolio_status`. Never guess either; the tool
+Get the ISIN and the current values from `portfolio_status`. Never guess either; the tool
 refuses anything that is not an ISIN, so a name or a ticker will simply fail.
 
 ### 2. Show the change and the consequence
@@ -72,7 +72,7 @@ the Apple SELL to HOLD" is the information they need to decide — a bare diff i
 For one instrument, call the tool. Pass the user's own sentence as `reason`:
 
 ```
-set_instrument_override(isin="US0378331005", sellProfitPct=25, reason="only tell me to sell Apple above 25%")
+instrument_override(isin="US0378331005", sellProfitPct=25, reason="only tell me to sell Apple above 25%")
 ```
 
 Pass `expectedVersion` when you are changing a row you just read and the answer matters — the
@@ -91,6 +91,6 @@ The tool returns the effective settings after the write. Report those. If they a
 asked for, say so — that is the case worth catching, and it is the reason the tool answers with
 values rather than "ok".
 
-A global change still needs the old verification: restart, then call `get_portfolio_status` and
+A global change still needs the old verification: restart, then call `portfolio_status` and
 check the changed verdict is what you promised. A typo'd YAML key does not error; it silently
 does nothing.

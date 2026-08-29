@@ -14,7 +14,7 @@ import capital.scalable.agent.usage.service.UsageRecorderService;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The confirmation on {@code end_broker_session} actually refuses.
+ * The confirmation on {@code broker_session_end} actually refuses.
  *
  * <p>{@link SessionTools} has always claimed this class pinned the behaviour. It did not exist —
  * found by calling the running server's {@code tools/list}, seeing logout on the advertised

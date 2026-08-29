@@ -33,7 +33,7 @@ public class MongockConfiguration {
 	@Bean
 	ConnectionDriver connectionDriver(MongoClient mongoClient) {
 		val driver = MongoSync4Driver.withDefaultLock(mongoClient, this.databaseName);
-		driver.setWriteConcern(WriteConcern.MAJORITY.withJournal(true).withWTimeout(5,
+		driver.setWriteConcern(WriteConcern.MAJORITY.withJournal(true).withWTimeout(15,
 				TimeUnit.SECONDS));
 		driver.setReadConcern(ReadConcern.MAJORITY);
 		driver.setReadPreference(ReadPreference.primary());

@@ -48,7 +48,7 @@ public class MonitorTools {
 	public record CycleResult(boolean ran, String reason, int evaluated, int alerted, long missed) {
 	}
 
-	@McpTool(name = "run_monitor_cycle",
+	@McpTool(name = "monitor_run_cycle",
 			description = "Runs one monitoring cycle now: reads holdings, computes verdicts, and "
 					+ "alerts only on what has moved since the last alert. Outside market hours it "
 					+ "skips and says why, unless force is set.")
@@ -72,14 +72,14 @@ public class MonitorTools {
 	 * built from invented numbers would prove the formatting and lie about everything else, and
 	 * would be the one message on the phone that cannot be trusted.
 	 *
-	 * <p>It records no alert state, which is what separates it from {@code run_monitor_cycle}. A forced
+	 * <p>It records no alert state, which is what separates it from {@code monitor_run_cycle}. A forced
 	 * cycle delivers every holding that has moved <em>and commits that it has spoken</em>, so using one to
 	 * check formatting spends the real alerts: the next genuine cycle would find nothing new to say.
 	 */
-	@McpTool(name = "send_sample_alert",
+	@McpTool(name = "monitor_sample_alert",
 			description = "Sends ONE verdict alert to the configured chat, built from a holding's "
 					+ "real current reading, to check delivery and formatting end to end. Records "
-					+ "no alert state, so it never suppresses a real alert. Use run_monitor_cycle "
+					+ "no alert state, so it never suppresses a real alert. Use monitor_run_cycle "
 					+ "to alert on everything that has actually moved.")
 	public SampleAlert sendSampleAlert(
 			@McpToolParam(description = "ISIN of the holding to use; omitted picks one that is "

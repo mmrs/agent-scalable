@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 /**
  * The browsable archive page.
  *
- * <p>Kept alongside {@code list_reports} rather than replaced by it: the tool answers the question
+ * <p>Kept alongside {@code report_list} rather than replaced by it: the tool answers the question
  * as data for the agent, the page answers it for a person with a bookmark.
  *
  * <p>The behaviour worth pinning is that writing a report always refreshes the page — an index

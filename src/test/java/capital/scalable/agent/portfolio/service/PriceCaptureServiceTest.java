@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The close is the last price observed inside a session — and that must hold whatever the cadence.
  *
- * <p>Cycles reach capture from more than the cron: {@code run_monitor_cycle} is callable at any
+ * <p>Cycles reach capture from more than the cron: {@code monitor_run_cycle} is callable at any
  * hour, a boot tick fires whenever the process restarts, and a forced cycle bypasses the breaker.
  *
  * <p>These pin the definition rather than any property of a one-minute schedule, so changing how

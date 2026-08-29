@@ -109,7 +109,7 @@ public class ChatConfiguration {
 	}
 
 	/**
-	 * The poller's supervisor, exposed so {@code get_background_status} can report on it.
+	 * The poller's supervisor, exposed so {@code background_status} can report on it.
 	 *
 	 * <p>Present whether or not the bridge runs — a caller asking whether the bot is working needs
 	 * an answer in the case where it is not, and a missing bean is not one.

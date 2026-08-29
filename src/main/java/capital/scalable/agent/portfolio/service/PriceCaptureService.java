@@ -31,7 +31,7 @@ import org.springframework.stereotype.Service;
  * <p>The close is <em>the last price observed inside that day's market session</em>, enforced here
  * rather than assumed from the schedule.
  *
- * <p>Cycles reach this from more than the cron: {@code run_monitor_cycle} is callable at any hour, a
+ * <p>Cycles reach this from more than the cron: {@code monitor_run_cycle} is callable at any hour, a
  * boot tick fires on every restart, and a forced cycle bypasses the breaker. Any of those at two in
  * the morning would otherwise overwrite the previous session's close.
  *

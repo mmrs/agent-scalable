@@ -135,7 +135,7 @@ public class ReportTools {
 	public record SentReport(String kind, String file, int sent, int failed, String reason) {
 	}
 
-	@McpTool(name = "send_report",
+	@McpTool(name = "report_send",
 			description = "Sends an already-built report to the configured chat as an HTML file. "
 					+ "Names a kind — portfolio, pnl or market — and sends that kind's newest "
 					+ "report, or the one for a given date. Build the report first if none exists; "
@@ -328,7 +328,7 @@ public class ReportTools {
 			String grossBeforeWithholding, String knownTax, long enrichedSales) {
 	}
 
-	@McpTool(name = "build_pnl_report",
+	@McpTool(name = "report_pnl",
 			description = "Writes the realized profit-and-loss report: every sale matched FIFO "
 					+ "against the oldest open purchases. Amounts are settled cash — net of the "
 					+ "tax the broker withheld at settlement; the stored per-sale tax makes the "
@@ -385,7 +385,7 @@ public class ReportTools {
 	public record BuiltMarket(String path, int sections) {
 	}
 
-	@McpTool(name = "build_market_report",
+	@McpTool(name = "report_market",
 			description = "Writes the daily market brief from research you supply: indices, core "
 					+ "stocks, what is moving markets, watchlist news, sentiment and upcoming "
 					+ "earnings. Nothing here is computed by the server — supply only what you "
@@ -454,7 +454,7 @@ public class ReportTools {
 	public record BuiltReport(String path, String type, int holdings, boolean researchIncluded) {
 	}
 
-	@McpTool(name = "build_portfolio_report",
+	@McpTool(name = "report_portfolio",
 			description = "Writes the portfolio brief to disk and returns its path. Figures come "
 					+ "from the engine; supply research only for news and earnings dates. Omit "
 					+ "research entirely and the brief still renders, stating the omission.")
@@ -504,7 +504,7 @@ public class ReportTools {
 	public record StoredReport(String type, String name, String path, String modified) {
 	}
 
-	@McpTool(name = "list_reports",
+	@McpTool(name = "report_list",
 			description = "Every report written so far, newest first, by type.")
 	public List<StoredReport> listReports() {
 		return Arrays.stream(ReportArchiveService.Kind.values())

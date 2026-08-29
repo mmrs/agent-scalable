@@ -38,7 +38,7 @@ file you read is the file that binds.
 application.yaml   the agent section: 33 bound keys
                    + every secret declared as ${VARIABLE}, no values
 M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
-                   and changed after that only through set_instrument_override
+                   and changed after that only through instrument_override
 ```
 
 Every key the agent section binds is live. `AgentProperties` and the sections beside it hold all
@@ -56,7 +56,7 @@ entries are deliberate and easy to undo by accident:
   server being registered under the name `scalable` — register it under any other name and chat
   can still research the open web but cannot read the portfolio.
 - The server's tools are listed **one by one**, not allowed by the `mcp__scalable` prefix. The
-  prefix pre-approved everything the server advertises, `end_broker_session` included, which left
+  prefix pre-approved everything the server advertises, `broker_session_end` included, which left
   "never log out on your own" resting on the model's own judgement and on a `confirmed` flag the
   same model sets. `ChatCannotEndTheSessionTest` fails the build if the prefix or the tool
   reappears in the list.
@@ -84,30 +84,38 @@ never sees them, and a build-failing test keeps credential shapes out of every t
 | `server.address` | Must be a loopback address. A non-loopback value refuses to start, naming the address. |
 | `agent.broker.fixtures` | When set, no `sc` process is ever created; recorded envelopes are read instead. |
 | `agent.monitor.enabled` | `false` disables the scheduled cycle. Everything else keeps working. |
-| `agent.reports.output-dir` | Where briefs are written **and read back from**. Relative, so it resolves against the working directory: start the server from the repository root, or it writes beside the real archive and `list_reports` returns nothing while the files sit elsewhere. |
+| `agent.reports.output-dir` | Where briefs are written **and read back from**. Relative, so it resolves against the working directory: start the server from the repository root, or it writes beside the real archive and `report_list` returns nothing while the files sit elsewhere. |
 | `spring.mongodb.uri` | The database. Note the prefix — Spring Boot 4 binds `spring.mongodb`, not `spring.data.mongodb`, which now carries only gridfs and index settings. Set under the old name it binds nothing and the driver quietly uses localhost. |
 
 ---
 
 ## What it exposes
 
-21 MCP tools and one prompt. Ten of the tools carry over a terminal subcommand, and
+24 MCP tools and one prompt. Ten of the tools carry over a terminal subcommand, and
 `FeatureSurfaceTest` maps those against the CLI and fails naming anything claimed but missing;
-the other nine — `get_thresholds`, `get_session_status`, `get_background_status`,
-`get_usage_total`, `send_earnings_digest`, `send_sample_alert`, `send_report`,
-`get_last_earnings_report` and `set_instrument_override` — answer questions the CLI never had a
-command for. `set_instrument_override` is the only one
-that writes anything: a mute, a per-name threshold or a corrected market-data symbol, all
-per-instrument, with no path from it to a safety setting.
+the other fourteen — `threshold_list`, `broker_session_status`, `background_status`,
+`usage_total`, `earnings_digest_send`, `monitor_sample_alert`, `report_send`,
+`earnings_last_report`, `instrument_override`, `reminder_create`, `reminder_list`,
+`reminder_stop`, `portfolio_backfill_income` and `portfolio_backfill_prices` — answer questions the
+CLI never had a command for.
 
-- `get_portfolio_status`, `explain_verdict` — holdings and the arithmetic behind a verdict
-- `build_portfolio_report`, `build_pnl_report`, `build_market_report`, `list_reports`,
-  `send_report` — the last sends a built report to the chat as a file, by kind rather
+Five of them write. `instrument_override` sets a mute, a per-name threshold or a corrected
+market-data symbol, all per-instrument; `reminder_create` and `reminder_stop` record and withdraw
+messages the agent sends back to the user. None of those three reaches a safety setting or the
+broker.
+
+The two backfills are the exception worth stating: they write to the agent's own store like the
+rest, but they get what they write by reading the broker — income history and chart history — so
+they are the only writes here that cost a broker call.
+
+- `portfolio_status`, `portfolio_explain_verdict` — holdings and the arithmetic behind a verdict
+- `report_portfolio`, `report_pnl`, `report_market`, `report_list`,
+  `report_send` — the last sends a built report to the chat as a file, by kind rather
   than by path, so a chat answer cannot name an arbitrary file to upload
-- `run_monitor_cycle`, `send_sample_alert`, `get_background_status`
-- `get_session_status`, `end_broker_session`
-- `get_thresholds`, `get_usage_today`, `get_usage_total`, `get_earnings_calendar`,
-  `get_last_earnings_report`, `send_earnings_digest`
+- `monitor_run_cycle`, `monitor_sample_alert`, `background_status`
+- `broker_session_status`, `broker_session_end`
+- `threshold_list`, `usage_today`, `usage_total`, `earnings_calendar`,
+  `earnings_last_report`, `earnings_digest_send`
 
 **The chat bridge is built and runs in this server.** It answers by running `claude -p` inside
 the repository, so `CLAUDE.md`, the skills and the hook apply to a chat answer exactly as they do

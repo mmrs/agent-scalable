@@ -45,7 +45,7 @@ an unpriced answer must be distinguishable from no answer at all.
 
 ## See the rollup
 
-Ask for `get_usage_today`:
+Ask for `usage_today`:
 
 ```json
 {
@@ -62,7 +62,7 @@ are already there, and a counter would answer only the question it was
 incremented for — this way the same log can be re-sliced by feature, by model or
 by hour afterwards.
 
-`get_usage_total` is the same rollup over every day held, and reports the span it
+`usage_total` is the same rollup over every day held, and reports the span it
 covers rather than claiming to be a lifetime figure:
 
 ```json

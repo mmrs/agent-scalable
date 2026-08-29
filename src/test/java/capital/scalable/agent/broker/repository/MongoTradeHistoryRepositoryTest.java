@@ -304,7 +304,7 @@ class MongoTradeHistoryRepositoryTest {
 	@DisplayName("the tax join serves enriched sales, asked-and-none as zero, and skips the rest")
 	void taxJoinServesEnrichedSales() {
 		// The projection behind this read fetches two fields of a document whose entity has a
-		// primitive — a partial mapping crash here took build_pnl_report down on 25.08.2026.
+		// primitive — a partial mapping crash here took report_pnl down on 25.08.2026.
 		history.cache(List.of(sale("tx-taxed", DAY), sale("tx-raw", DAY),
 				sale("tx-none", "2026-08-10")), WRITTEN);
 		history.enrich("tx-taxed", breakdown());

@@ -8,6 +8,8 @@ import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.stereotype.Service;
 
 /**
@@ -19,6 +21,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>An unreadable store stops the cycle rather than reading as "nothing was ever alerted".
  */
+@Slf4j
 @Service
 public class AlertJournalService {
 
@@ -45,8 +48,18 @@ public class AlertJournalService {
 	/**
 	 * Persist first, deliver second.
 	 *
+	 * <p>The rule has force only when there is something to deliver. A quiet cycle still writes
+	 * its readings, and a failure there used to stop the cycle.
+	 *
+	 * <p>It said so as "could not record 0 alert(s) before sending" — nothing was going to be
+	 * sent, so nothing could have been sent twice.
+	 *
+	 * <p>A shared Atlas cluster timing out produced exactly that on 27.08.2026: two cycles
+	 * stopped and a MONITOR DOWN notice, for a housekeeping write.
+	 *
 	 * @param deliver invoked only after the new state is safely stored
-	 * @throws StoreUnavailableException if the state cannot be saved — {@code deliver} is not run
+	 * @throws StoreUnavailableException if the state cannot be saved and there was something to
+	 *     deliver — {@code deliver} is then not run
 	 */
 	public <T> void commit(AlertState state, List<Verdict> emitted, List<T> announcements,
 			Consumer<List<T>> deliver) {
@@ -54,9 +67,17 @@ public class AlertJournalService {
 			this.repository.save(state);
 		}
 		catch (RuntimeException ex) {
-			throw new StoreUnavailableException("Could not record " + emitted.size()
-					+ " alert(s) before sending. Nothing was sent — sending first would repeat "
-					+ "these every cycle until the store recovers.", ex);
+			if (!announcements.isEmpty()) {
+				throw new StoreUnavailableException("Could not record " + emitted.size()
+						+ " alert(s) before sending. Nothing was sent — sending first would repeat "
+						+ "these every cycle until the store recovers.", ex);
+			}
+			// Nothing to send, so nothing can be sent twice. The readings are rewritten by the
+			// next cycle; stopping this one would cost the whole cycle for a write with no
+			// message behind it.
+			log.warn("Alert state was not recorded this cycle; nothing was due to be sent, and "
+					+ "the next cycle rewrites it.", ex);
+			return;
 		}
 		deliver.accept(announcements);
 	}

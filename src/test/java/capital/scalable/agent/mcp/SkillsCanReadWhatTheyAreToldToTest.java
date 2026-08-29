@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A skill that reads a field must be reading a field that exists.
  *
  * <p>Written after finding that two staged skills instruct the model to take the {@code watchlist}
- * from {@code get_portfolio_status}, which did not return one.
+ * from {@code portfolio_status}, which did not return one.
  *
  * <p>Nothing would have reported it: the skill activates on cutover day, the model finds no such
  * field, and the answer covers only the holdings — complete-looking, and quietly missing every
@@ -75,7 +75,7 @@ class SkillsCanReadWhatTheyAreToldToTest {
 		int examined = 0;
 
 		for (Path skill : skills()) {
-			Matcher named = Pattern.compile("`([a-z][a-z_]{3,})`").matcher(Files.readString(skill));
+			Matcher named = Pattern.compile("`([a-z][a-z_-]{3,})`").matcher(Files.readString(skill));
 			while (named.find()) {
 				String candidate = named.group(1);
 				if (!candidate.contains("_") || NOT_AN_API.contains(candidate)) {
@@ -112,7 +112,7 @@ class SkillsCanReadWhatTheyAreToldToTest {
 		// A substring check on source manufactures reassurance; the record's own shape cannot be
 		// satisfied by a coincidence.
 		assertThat(PortfolioTools.PortfolioStatus.class.getRecordComponents())
-				.as("get_portfolio_status must return a component named exactly 'watchlist'")
+				.as("portfolio_status must return a component named exactly 'watchlist'")
 				.anySatisfy(component -> {
 					assertThat(component.getName()).isEqualTo("watchlist");
 					assertThat(component.getType()).isEqualTo(List.class);

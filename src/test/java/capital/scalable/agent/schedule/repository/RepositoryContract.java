@@ -39,7 +39,7 @@ public abstract class RepositoryContract {
 	void extremesRoundTrip() {
 		ExtremeStateRepository repository = extremeState();
 		Instant when = Instant.parse("2026-08-10T10:00:00Z");
-		repository.save(Map.of("US1", new ExtremeTrackerService.Extreme(
+		repository.save(Map.of(), Map.of("US1", new ExtremeTrackerService.Extreme(
 				new BigDecimal("150.10"), when, new BigDecimal("98.7"), when)));
 
 		var loaded = repository.load();
@@ -56,8 +56,9 @@ public abstract class RepositoryContract {
 		Instant when = Instant.parse("2026-08-10T10:00:00Z");
 		var record = new ExtremeTrackerService.Extreme(
 				BigDecimal.ONE, when, BigDecimal.ONE, when);
-		repository.save(Map.of("A", record, "B", record));
-		repository.save(Map.of("A", record));
+		Map<String, ExtremeTrackerService.Extreme> both = Map.of("A", record, "B", record);
+		repository.save(Map.of(), both);
+		repository.save(both, Map.of("A", record));
 
 		assertThat(repository.load()).containsOnlyKeys("A");
 	}

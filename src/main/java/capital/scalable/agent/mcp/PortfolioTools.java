@@ -70,7 +70,7 @@ public class PortfolioTools {
 			String note, List<String> problems) {
 	}
 
-	@McpTool(name = "backfill_price_history",
+	@McpTool(name = "portfolio_backfill_prices",
 			description = "Seeds the daily price store from the broker's own chart history, one "
 					+ "read per instrument that has NO history yet — so after adding one name to "
 					+ "the watchlist this costs one call, not one per tracked instrument. "
@@ -118,7 +118,7 @@ public class PortfolioTools {
 			String note) {
 	}
 
-	@McpTool(name = "backfill_income_history",
+	@McpTool(name = "portfolio_backfill_income",
 			description = "Fetches the account's income records — distributions, interest and "
 					+ "standalone tax bookings — reaching back over the whole history, in ONE "
 					+ "filtered broker call. Needed once: the ordinary 10-minute sync already "
@@ -262,7 +262,7 @@ public class PortfolioTools {
 			String monitoringSummary) {
 	}
 
-	@McpTool(name = "get_portfolio_status",
+	@McpTool(name = "portfolio_status",
 			description = "Current holdings with a verdict for each — SELL, BUY or HOLD — against "
 					+ "the configured thresholds. Read-only. Includes the broker session mode and "
 					+ "any position that could not be evaluated.")
@@ -287,7 +287,7 @@ public class PortfolioTools {
 				cover.summary());
 	}
 
-	@McpTool(name = "explain_verdict",
+	@McpTool(name = "portfolio_explain_verdict",
 			description = "Why one holding is SELL, BUY or HOLD: its cost basis, current price, "
 					+ "the thresholds that applied, and how far it is from the line that matters.")
 	public HoldingVerdict explainVerdict(

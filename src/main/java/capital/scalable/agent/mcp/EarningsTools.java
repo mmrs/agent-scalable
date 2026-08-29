@@ -106,7 +106,7 @@ public class EarningsTools {
 			String earliestDateHeld) {
 	}
 
-	@McpTool(name = "get_earnings_calendar",
+	@McpTool(name = "earnings_calendar",
 			description = "Which followed instruments report earnings over a date range — holdings "
 					+ "and, when watchlist coverage is enabled, watched names too. Defaults to "
 					+ "today; pass from/to for any span, such as next week. Answered from the "
@@ -188,7 +188,7 @@ public class EarningsTools {
 				coveredFrom, uncovered, neverReportingSymbols(marker), List.copyOf(hits));
 	}
 
-	@McpTool(name = "get_last_earnings_report",
+	@McpTool(name = "earnings_last_report",
 			description = "When a followed instrument last reported earnings, with the EPS actual "
 					+ "and estimate recorded against that date. Answered from the agent's stored "
 					+ "calendar, which accumulates reporting dates as they pass — so it reaches "
@@ -396,15 +396,15 @@ public class EarningsTools {
 	}
 
 	/**
-	 * The manual counterpart to the schedule, as {@code run_monitor_cycle} is to the monitor.
+	 * The manual counterpart to the schedule, as {@code monitor_run_cycle} is to the monitor.
 	 *
-	 * <p>Unlike {@code get_earnings_calendar} above, this <b>sends</b>: a card per reporter to the
+	 * <p>Unlike {@code earnings_calendar} above, this <b>sends</b>: a card per reporter to the
 	 * configured chat and the desktop. It exists because the schedule can only answer for the horizon the
 	 * clock is currently in, and "what reports tomorrow?" is worth asking before 23:45.
 	 */
-	@McpTool(name = "send_earnings_digest",
+	@McpTool(name = "earnings_digest_send",
 			description = "Pushes the earnings digest to the configured chat now, for today or "
-					+ "tomorrow. This SENDS messages — use get_earnings_calendar to read the same "
+					+ "tomorrow. This SENDS messages — use earnings_calendar to read the same "
 					+ "information without delivering anything.")
 	public DigestSent sendEarningsDigest(
 			@McpToolParam(description = "\"today\" or \"tomorrow\"", required = true)

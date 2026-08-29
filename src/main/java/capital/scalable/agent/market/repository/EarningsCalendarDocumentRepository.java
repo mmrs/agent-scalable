@@ -37,6 +37,18 @@ public interface EarningsCalendarDocumentRepository
 	Optional<EarningsCalendarEntity> findFirstByIsinAndDateLessThanEqualOrderByDateDesc(
 			String isin, LocalDate day);
 
+	/**
+	 * The mirror of the above: the soonest report not yet behind us.
+	 *
+	 * <p>On or after the day asked about, <em>not</em> strictly after. A reminder led by zero days
+	 * is owed on the reporting date itself, and excluding that date made it unresolvable from the
+	 * moment it arrived — such a reminder was never owed at all, silently, every quarter.
+	 *
+	 * <p>A report already spoken for is filtered by the caller's own record of it, not here.
+	 */
+	Optional<EarningsCalendarEntity> findFirstByIsinAndDateGreaterThanEqualOrderByDateAsc(
+			String isin, LocalDate day);
+
 	/** Any row carrying this symbol, so a caller's ticker can be resolved to the instrument. */
 	Optional<EarningsCalendarEntity> findFirstBySymbol(String symbol);
 

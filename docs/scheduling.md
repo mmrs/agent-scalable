@@ -15,7 +15,7 @@ or deleted.
 **Cycles cannot overlap.** Each schedule carries a ShedLock (`@SchedulerLock`), which is
 what replaces `monitor.lock` — and unlike the old fixed-rate guarantee it also holds if a
 second instance is ever started against the same database. A manual
-`run_monitor_cycle` waits for a scheduled one rather than running alongside it — the two
+`monitor_run_cycle` waits for a scheduled one rather than running alongside it — the two
 read and write the same alert state, and interleaving them would let one overwrite
 readings the other had just taken.
 
@@ -38,7 +38,7 @@ keeps sixty ticks inside a minute from becoming sixty cards. See
 cache-aware fetch a report used to call itself, so the trade history cache stays warm
 whether or not anyone has asked for a P&L report lately.
 
-`build_pnl_report` no longer talks to the broker at all; it only reads what this sync
+`report_pnl` no longer talks to the broker at all; it only reads what this sync
 last wrote. That split exists because the fetch used to run inline inside the report
 request, which meant a report nobody had asked for in a while could silently miss a
 trade that aged out of the live window between two requests — see
@@ -116,7 +116,7 @@ at boot rather than at login; without it nothing monitors until somebody logs in
 
 Whatever supervises it, the working directory must be the repository root.
 `agent.reports.output-dir` is relative: launched from anywhere else, reports land beside
-the real archive rather than in it, and `list_reports` returns nothing while the files sit
+the real archive rather than in it, and `report_list` returns nothing while the files sit
 somewhere else entirely.
 
 The same applies to `secret/`: the profile files import `./secret/dev.yaml`, one candidate
@@ -151,10 +151,10 @@ a weekend is not an outage and a missed trading day is.
 The failure that matters is not a crash — it is a monitor that stopped quietly while
 everything else kept answering.
 
-- **`get_portfolio_status`** carries `monitoringCurrent` and a sentence saying how
+- **`portfolio_status`** carries `monitoringCurrent` and a sentence saying how
   current the figures are. It is computed from the stored last-cycle timestamp, so it is
   answerable *while* the monitor is down.
-- **`get_background_status`** reports the monitor, the earnings digest, report output, the
+- **`background_status`** reports the monitor, the earnings digest, report output, the
   chat poller, market data and the trade-history sync, each with whether it is configured
   and why it is in that state, so "off" is never ambiguous.
 - **A deployment announces itself to the chat, on the prod profile only.** One message when

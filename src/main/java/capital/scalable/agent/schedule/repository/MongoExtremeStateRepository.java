@@ -3,6 +3,7 @@ package capital.scalable.agent.schedule.repository;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.schedule.entity.ExtremeStateEntity;
@@ -35,11 +36,22 @@ public class MongoExtremeStateRepository implements ExtremeStateRepository {
 	}
 
 	@Override
-	public void save(Map<String, ExtremeTrackerService.Extreme> extremes) {
-		List<ExtremeStateEntity> entities = extremes.entrySet().stream()
+	public void save(Map<String, ExtremeTrackerService.Extreme> previous,
+			Map<String, ExtremeTrackerService.Extreme> next) {
+		// Only what moved. A record is rare by nature, so on almost every cycle this writes
+		// nothing at all — where it used to write one document per tracked instrument, once a
+		// minute, and time out waiting for a shared cluster to replicate them.
+		List<ExtremeStateEntity> changed = next.entrySet().stream()
+				.filter(entry -> !Objects.equals(previous.get(entry.getKey()), entry.getValue()))
 				.map(entry -> ExtremeStateEntity.of(entry.getKey(), entry.getValue()))
 				.toList();
-		this.documents.saveAll(entities);
-		this.documents.deleteByIsinNotIn(extremes.keySet());
+		if (!changed.isEmpty()) {
+			this.documents.saveAll(changed);
+		}
+		// Forgetting is part of saving, but only when something has actually left: the delete
+		// matched nothing on every quiet cycle and still cost a round trip.
+		if (!previous.keySet().equals(next.keySet())) {
+			this.documents.deleteByIsinNotIn(next.keySet());
+		}
 	}
 }

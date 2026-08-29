@@ -16,6 +16,13 @@ public interface ExtremeStateRepository {
 	/** Everything known, empty on a fresh install. */
 	Map<String, ExtremeTrackerService.Extreme> load();
 
-	/** Replaces the known set with this one; an ISIN absent here is forgotten. */
-	void save(Map<String, ExtremeTrackerService.Extreme> extremes);
+	/**
+	 * Replaces the known set with this one; an ISIN absent from {@code next} is forgotten.
+	 *
+	 * <p>Takes what was loaded as well, so an unchanged extreme costs no write. Most cycles move
+	 * nothing: a record is by definition rare, and rewriting every instrument every minute was
+	 * what pushed a shared Atlas cluster past its replication timeout.
+	 */
+	void save(Map<String, ExtremeTrackerService.Extreme> previous,
+			Map<String, ExtremeTrackerService.Extreme> next);
 }

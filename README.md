@@ -21,6 +21,10 @@ It never places or cancels an order. It never logs in on your behalf. It monitor
   P&L from a FIFO ledger — with per-sale withheld tax and, since 08.2026, dividend and interest
   income with the broker's own gross/withheld figures.
 - **An earnings digest** for the names that report, on your calendar.
+- **Reminders in your own words** — "wanted to buy near the earnings date" comes back as a
+  card the trading day before the report (or an hour before the US close), with your note
+  verbatim and a price snapshot. Created and stopped from chat; a moved reporting date or a
+  late card says so on the card itself.
 - **Everything asks the broker read-only** through the official `sc` CLI, and the trade history,
   prices and income it has seen are cached in MongoDB — which also makes the database itself
   queryable: ad-hoc questions ("what did I pay in tax in 2026?") need no report to exist.
@@ -56,8 +60,8 @@ startup rather than running stateless. See
 ## What it looks like
 
 Alerts on the phone, watch and desktop, the two-way Telegram chat, the earnings
-digest and the rendered reports — all shown in [`demo/`](demo/README.md), built
-entirely from fixture data.
+digest, reminder cards and the rendered reports — all shown in
+[`demo/`](demo/README.md), built entirely from fixture data.
 
 ## Documentation
 

@@ -13,7 +13,7 @@ secret/dev.yaml, secret/prod.yaml          the variable values — git-ignored
 ```
 
 The instrument table is not a file: it lives in the `instruments` MongoDB collection,
-seeded by migration 002 and changed through the `set_instrument_override` tool.
+seeded by migration 002 and changed through the `instrument_override` tool.
 
 `application.yaml` declares **everything the application reads**, including each secret
 as a bare `${VARIABLE}` with no value. The profile files gate: dev points at a local
@@ -231,7 +231,7 @@ reports:
 
 `output-dir` is relative to the working directory, so **start the server from the
 repository root**. Launched from anywhere else it writes beside the real archive rather than
-into it, and `list_reports` finds nothing.
+into it, and `report_list` finds nothing.
 
 `max-news-per-instrument` is enforced when the report is built, not requested of whoever
 did the research. The previous system had the same setting with only a skill instruction
@@ -312,7 +312,7 @@ no route to the broker CLI at all.
 
 The server's own tools are named individually rather than allowed by the `mcp__scalable`
 prefix. A prefix grants every tool the server advertises — including
-`end_broker_session`, which ends a session only you can re-establish — so a chat answer
+`broker_session_end`, which ends a session only you can re-establish — so a chat answer
 could have logged you out on its own judgement alone. Adding a new tool now takes a
 deliberate line here, which is the trade being made.
 
@@ -335,7 +335,7 @@ broker:
 offline mode.
 
 Trade history has its own schedule, separate from the monitor and the earnings digest —
-see [Scheduling](scheduling.md#trade-history-sync). With caching on, `build_pnl_report`
+see [Scheduling](scheduling.md#trade-history-sync). With caching on, `report_pnl`
 only ever reads what that sync last wrote; it never calls the broker itself. Three
 settings bound it:
 
@@ -353,14 +353,14 @@ settings bound it:
   after it was already cached.
 
 Zero disables caching entirely — the sync then has nothing to do and ticks as a no-op,
-and `build_pnl_report` goes back to paging the full history itself on every call, which
+and `report_pnl` goes back to paging the full history itself on every call, which
 is the one case where it does still talk to the broker directly.
 
 `income-kinds` names the cash records counted as income. That sync tick's call carries **no
 type filter**, so these records already arrive with the trades — income costs no extra
 broker call per tick, and there is deliberately no income refetch window or reconcile
 cadence to set: income rides `history-refetch-window` and `history-cache` above. The list
-is also what the one-time `backfill_income_history` tool asks the broker for, which is the
+is also what the one-time `portfolio_backfill_income` tool asks the broker for, which is the
 only place a type filter is used.
 
 Everything else the feed carries — `DEPOSIT`, `WITHDRAWAL`, `FEE`, `SWAP_*`, `TRANSFER_*` —
@@ -408,11 +408,11 @@ The 78-row shipped table is seeded once by migration 002; after that there are t
 write paths. Discovery records any ISIN a snapshot sees that the table does not
 cover, resolving its market-data symbol by exact ISIN lookup when a Finnhub key is
 set (see [earnings.md](earnings.md)). Everything a person changes goes through the
-`set_instrument_override` tool — a mute, a per-name sell or buy line, or a
+`instrument_override` tool — a mute, a per-name sell or buy line, or a
 corrected market-data symbol, stored with the sentence that asked for it:
 
 ```
-set_instrument_override(isin="US0378331005", sellProfitPct=25,
+instrument_override(isin="US0378331005", sellProfitPct=25,
     reason="only tell me to sell Apple above 25%")
 ```
 
@@ -439,7 +439,7 @@ Spring binding **silently ignores an unknown key** where the previous TOML loade
 it. So restart and verify rather than assuming:
 
 1. Restart the server and confirm it starts.
-2. Call `get_thresholds` and check the value is what you wrote.
-3. Call `get_portfolio_status` and check the verdict changed the way you expected.
+2. Call `threshold_list` and check the value is what you wrote.
+3. Call `portfolio_status` and check the verdict changed the way you expected.
 
 A typo will not error. This check is the only thing that catches it.

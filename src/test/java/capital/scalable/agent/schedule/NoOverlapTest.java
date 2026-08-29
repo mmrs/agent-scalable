@@ -120,7 +120,7 @@ class NoOverlapTest {
 	@Test
 	@DisplayName("the manual entry point is serialised with the scheduled one")
 	void manualTriggerIsSerialisedWithTheSchedule() throws Exception {
-		// The gap the two cases above do not cover. `run_monitor_cycle` reaches `runOnce` directly
+		// The gap the two cases above do not cover. `monitor_run_cycle` reaches `runOnce` directly
 		// from an MCP host, so the scheduler's serial guarantee — which covers a task against
 		// itself — says nothing about a second caller.
 		//

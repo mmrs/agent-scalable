@@ -83,7 +83,7 @@ expired the agent prints the command to run and stops:
 sc login --local-read-only
 ```
 
-**Logging out** only ever reduces access, so it stays available: `end_broker_session`.
+**Logging out** only ever reduces access, so it stays available: `broker_session_end`.
 It is never called automatically, never as cleanup, and never as a side effect of
 anything else. `SessionTerminatorService` is the only class that can do it, and nothing else in
 the server references it.

@@ -30,7 +30,7 @@ public class BotTools {
 
 	private final BackgroundStatusService status;
 
-	@McpTool(name = "get_background_status",
+	@McpTool(name = "background_status",
 			description = "What the agent's background work is doing: the scheduled monitor, the "
 					+ "earnings digest, report output, the chat poller, and market data. Read-only — "
 					+ "these start and stop with the server, not through a tool.")

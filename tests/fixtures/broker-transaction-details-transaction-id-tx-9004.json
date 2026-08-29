@@ -1,0 +1,36 @@
+{
+ "ok": true,
+ "command": "broker.transaction.details",
+ "data": {
+  "account_id": "acct_0000000000000000",
+  "portfolio_id": "pf_00000000000000000",
+  "resolution": {
+   "account": "EXPLICIT_SINGLE",
+   "portfolio": "EXPLICIT_SINGLE"
+  },
+  "result": {
+   "account_id": "acct_0000000000000000",
+   "portfolio_id": "pf_00000000000000000",
+   "id": "tx-9004",
+   "transaction_reference": "SCALFIXTURE9004",
+   "type": "CASH_TRANSACTION",
+   "detail_type": "cash",
+   "detail_typename": "BrokerCashTransaction",
+   "currency": "EUR",
+   "is_cancellation": false,
+   "is_pending": false,
+   "last_event_datetime": "2026-04-01T00:00:00.000Z",
+   "linked_transaction_ids": [],
+   "cash": {
+    "amount": 3.39,
+    "cash_transaction_type": "INTEREST",
+    "description": "Interest",
+    "sddi_details": null,
+    "tax_details": null
+   },
+   "security": null,
+   "security_trade": null,
+   "documents": []
+  }
+ }
+}

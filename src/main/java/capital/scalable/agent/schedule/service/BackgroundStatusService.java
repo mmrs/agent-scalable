@@ -17,6 +17,7 @@ import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
+import capital.scalable.agent.reminders.repository.ReminderRepository;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -24,7 +25,7 @@ import org.springframework.beans.factory.ObjectProvider;
 /**
  * What each piece of background work is doing, in one place.
  *
- * <p>Read by the {@code get_background_status} tool and by the notice sent on deployment. Both
+ * <p>Read by the {@code background_status} tool and by the notice sent on deployment. Both
  * asking the same object is the point: a start-up message claiming a component is fine while the
  * tool reports it broken would make both untrustworthy, and the two were written a month apart.
  *
@@ -70,6 +71,10 @@ public class BackgroundStatusService {
 	private final ObjectProvider<SessionModeDetectorService> modes;
 
 	private final ObjectProvider<ScClient> client;
+
+	private final ObjectProvider<ReminderScheduleService> reminderSchedule;
+
+	private final ReminderRepository reminders;
 
 	/**
 	 * Whether the broker session can be read at all.
@@ -131,7 +136,29 @@ public class BackgroundStatusService {
 								: "no API key, so earnings and quotes are unavailable"),
 				new Component("trade-history", true, caching && broker,
 						broker ? tradeHistoryDetail(caching) : sessionFault),
+				reminders(),
 				earningsCoverage());
+	}
+
+	/**
+	 * What the user has asked to be told, and whether anything is still waiting to tell it.
+	 *
+	 * <p>Configured is not a dependency check here: reminders need nothing outside the agent's own
+	 * database, so the only way this is not working is the ticker being switched off.
+	 *
+	 * <p>The pending count is the detail worth having. A reminder nobody can see is one the user
+	 * cannot tell from a feature that quietly stopped.
+	 */
+	private Component reminders() {
+		boolean scheduled = Objects.nonNull(this.reminderSchedule.getIfAvailable());
+		if (!scheduled) {
+			return new Component("reminders", false, true,
+					"disabled by configuration; nothing recorded will be delivered");
+		}
+		long pending = this.reminders.pending().size();
+		return new Component("reminders", true, true, pending == 0
+				? "evaluated every tick; nothing is waiting"
+				: "evaluated every tick; " + pending + " waiting to be delivered");
 	}
 
 	/**
@@ -168,7 +195,7 @@ public class BackgroundStatusService {
 
 	/**
 	 * A report reads only what this last wrote — see {@code TradeHistorySyncScheduleService}. Off
-	 * is a real, supported mode, not a failure: {@code build_pnl_report} pages the broker itself
+	 * is a real, supported mode, not a failure: {@code report_pnl} pages the broker itself
 	 * instead, the same as before this schedule existed.
 	 */
 	private String tradeHistoryDetail(boolean caching) {

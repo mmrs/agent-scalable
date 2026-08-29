@@ -22,10 +22,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Being enumerated by the safety and feature-surface scans is not the same as being called —
  * those establish that a tool exists and that it is not named after a forbidden verb.
  *
- * <p>{@code run_monitor_cycle} is the manual trigger for a cycle, so a host can ask for one
+ * <p>{@code monitor_run_cycle} is the manual trigger for a cycle, so a host can ask for one
  * outside the schedule.
  *
- * <p>{@code build_market_report} needs live research and cannot run on fixtures, which makes "it
+ * <p>{@code report_market} needs live research and cannot run on fixtures, which makes "it
  * refuses" the only behaviour worth pinning — a tool that fails obscurely instead of saying why
  * is a tool a host will retry.
  */

@@ -22,7 +22,7 @@ import capital.scalable.agent.config.repository.MongoInstrumentRepository;
  * in the refused list for ever — noise nobody can act on, in the one list that exists to say where
  * coverage is genuinely missing.
  *
- * <p>Deliberately a migration rather than a field on {@code set_instrument_override}: a parameter
+ * <p>Deliberately a migration rather than a field on {@code instrument_override}: a parameter
  * there widens what the chat model may change on a real account, and
  * {@code InstrumentToolsTest.cannotReachASafetySetting} exists to make that a deliberate decision.
  *

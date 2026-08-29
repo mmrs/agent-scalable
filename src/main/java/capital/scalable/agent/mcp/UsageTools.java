@@ -53,7 +53,7 @@ public class UsageTools {
 			long cacheWriteTokens, double costUsd) {
 	}
 
-	@McpTool(name = "get_usage_total",
+	@McpTool(name = "usage_total",
 			description = "Outbound calls and model spend summed over every day still recorded, with "
 					+ "the first and last day it covers. Bounded by the usage journal's retention "
 					+ "window, so it is the total since firstDay rather than since installation.")
@@ -68,7 +68,7 @@ public class UsageTools {
 				spend.cacheWriteTokens(), spend.costUsd());
 	}
 
-	@McpTool(name = "get_usage_today",
+	@McpTool(name = "usage_today",
 			description = "Outbound calls made today, by kind: broker CLI, model, and other HTTP — "
 					+ "plus what the model calls consumed in tokens and dollars.")
 	public UsageToday getUsageToday() {

@@ -3,6 +3,8 @@ package capital.scalable.agent;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
+import com.github.dockerjava.api.model.Ulimit;
+
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
@@ -60,8 +62,21 @@ import org.springframework.test.context.DynamicPropertySource;
 		})
 public abstract class BaseIT {
 
+	/**
+	 * The suite's one database, with a file-descriptor limit mongod can actually work under.
+	 *
+	 * <p>Docker's default soft {@code nofile} is 1024; mongod asks for 64000. Every WiredTiger
+	 * collection is a file, and the suite's databases together crossed it.
+	 *
+	 * <p>{@code __wt_open} then failed inside collection creation, WiredTiger panicked, and mongod
+	 * aborted with exit 14 mid-suite.
+	 *
+	 * <p>It presents as unrelated tests timing out on connection, which is why it is named here.
+	 */
 	private static final MongoDBContainer MONGO =
-			new MongoDBContainer(DockerImageName.parse("mongo:7.0.28"));
+			new MongoDBContainer(DockerImageName.parse("mongo:7.0.28"))
+					.withCreateContainerCmdModifier(cmd -> cmd.getHostConfig()
+							.withUlimits(new Ulimit[] {new Ulimit("nofile", 64000L, 64000L)}));
 
 	private static RuntimeException failure;
 

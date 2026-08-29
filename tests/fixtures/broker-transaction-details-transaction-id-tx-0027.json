@@ -1,0 +1,67 @@
+{
+ "ok": true,
+ "command": "broker.transaction.details",
+ "data": {
+  "account_id": "acct_0000000000000000",
+  "portfolio_id": "pf_00000000000000000",
+  "resolution": {
+   "account": "EXPLICIT_SINGLE",
+   "portfolio": "EXPLICIT_SINGLE"
+  },
+  "result": {
+   "account_id": "acct_0000000000000000",
+   "portfolio_id": "pf_00000000000000000",
+   "id": "tx-0027",
+   "transaction_reference": "SCALFIXTURE0027",
+   "type": "SECURITY_TRANSACTION",
+   "detail_type": "security_trade",
+   "detail_typename": "BrokerSecurityTransaction",
+   "currency": "EUR",
+   "is_cancellation": false,
+   "is_pending": false,
+   "last_event_datetime": "2026-05-20T11:26:55.000Z",
+   "linked_transaction_ids": [],
+   "security": {
+    "isin": "US5951121038",
+    "name": "Micron Technology",
+    "security_type": "STOCK"
+   },
+   "security_trade": {
+    "aggregated_transaction_taxes": {
+     "capital_gains_tax": -229.5,
+     "church_tax": null,
+     "financial_transaction_tax": null,
+     "solidarity_tax": -12.62,
+     "source_tax": null,
+     "total_tax": -242.12
+    },
+    "average_price": 131.6,
+    "fee": null,
+    "finalisation_reason": "FILLED",
+    "is_cancellation_requested": false,
+    "limit_price": null,
+    "number_of_shares": {
+     "filled": 25,
+     "total": 25
+    },
+    "order_kind": "SINGLE",
+    "side": "SELL",
+    "status": "FINAL_FILL",
+    "stop_price": null,
+    "taxes": null,
+    "total_amount": 3532.12,
+    "trade_transaction_amounts": {
+     "crypto_spread_fee": null,
+     "market_valuation": 3290.0,
+     "tax_amount": -242.12,
+     "transaction_fee": null,
+     "venue_fee": null
+    },
+    "trading_venue": "SEIX",
+    "trailing_stop_info": null,
+    "transactional_fee": null,
+    "valid_until": "2027-05-20T21:00:00.000Z"
+   }
+  }
+ }
+}

@@ -1,6 +1,6 @@
 ---
 name: portfolio-report
-description: Build the enriched daily portfolio brief — the deterministic Scalable report plus recent news and earnings dates per holding. Use for "portfolio report", "portfolio brief with news", "generate my portfolio report", "what's the news on my holdings". For quick numbers only, the `build_portfolio_report` tool with no research is enough and needs no skill.
+description: Build the enriched daily portfolio brief — the deterministic Scalable report plus recent news and earnings dates per holding. Use for "portfolio report", "portfolio brief with news", "generate my portfolio report", "what's the news on my holdings". For quick numbers only, the `report_portfolio` tool with no research is enough and needs no skill.
 ---
 
 # Build the enriched portfolio brief
@@ -11,7 +11,7 @@ already in the deterministic report, and the server renders it.
 
 ## Steps
 
-1. **Get the holdings.** Call `get_portfolio_status`. Its `verdicts` list (each with
+1. **Get the holdings.** Call `portfolio_status`. Its `verdicts` list (each with
    `isin`, `name`, `ticker`, `researchSymbol`) — plus the `watchlist` — is your single
    source of truth for what to research. Search on `researchSymbol`, not `ticker`: the
    broker supplies no ticker for most of this account, and `researchSymbol` falls back
@@ -29,7 +29,7 @@ already in the deterministic report, and the server renders it.
      next-report dates; there is no last-earnings column in this system.)
    Batch tickers per query to keep searches down. Every news item needs a source URL.
 
-3. **Build.** Call `build_portfolio_report` with a `research` list:
+3. **Build.** Call `report_portfolio` with a `research` list:
    ```json
    [{"isin": "US0378331005",
      "news": [{"headline": "Beat Q3 estimates, guided higher",
@@ -40,7 +40,7 @@ already in the deterministic report, and the server renders it.
    without a `url` is not reportable — the tool's own contract says so.
 
 4. **Deliver.** The result carries `path`, and the file in `output/` is the deliverable —
-   never a text rendering of it. Answering over Telegram, send it with `send_report`
+   never a text rendering of it. Answering over Telegram, send it with `report_send`
    (`kind: "portfolio"`), which delivers the newest of that kind; otherwise share the
    path with `SendUserFile`. Add a one-sentence summary. Do not email or post it anywhere.
 

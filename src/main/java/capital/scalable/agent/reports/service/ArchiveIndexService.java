@@ -20,7 +20,7 @@ import org.springframework.util.StringUtils;
 /**
  * A browsable page listing everything the agent has written.
  *
- * <p>{@code list_reports} answers the same question as data, which is the right shape for a model
+ * <p>{@code report_list} answers the same question as data, which is the right shape for a model
  * and the wrong shape for a person with a bookmark. Both are kept deliberately: the tool is how the
  * agent finds a report, this is how the user does, and neither substitutes for the other.
  *

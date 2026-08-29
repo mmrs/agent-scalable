@@ -16,6 +16,7 @@ import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
+import capital.scalable.agent.reminders.repository.ReminderRepository;
 import capital.scalable.agent.schedule.service.BackgroundStatusService.Component;
 import capital.scalable.agent.schedule.service.EarningsScheduleService;
 
@@ -37,6 +38,13 @@ class BackgroundStatusServiceTest {
 
 	/** An ObjectProvider over one value, or none. */
 	@SuppressWarnings("unchecked")
+	/** No reminders recorded — these cases are about the other components. */
+	private static ReminderRepository noReminders() {
+		ReminderRepository empty = mock(ReminderRepository.class);
+		when(empty.pending()).thenReturn(List.of());
+		return empty;
+	}
+
 	private static <T> ObjectProvider<T> provider(T value) {
 		ObjectProvider<T> provider = mock(ObjectProvider.class);
 		when(provider.getIfAvailable()).thenReturn(value);
@@ -70,7 +78,7 @@ class BackgroundStatusServiceTest {
 		return new BackgroundStatusService(provider(supervisor), provider(chat), telegram(true),
 				new FinanceClient(hasKey ? "key" : "", Duration.ofSeconds(1), Duration.ZERO),
 				provider(earnings), reports, true, cachingTrades(), mock(EarningsCalendarRepository.class), Duration.ofHours(1),
-				provider(null), provider(null));
+				provider(null), provider(null), provider(null), noReminders());
 	}
 
 	private static EarningsScheduleService scheduled() {
@@ -191,7 +199,7 @@ class BackgroundStatusServiceTest {
 				provider(poller(true, "")), telegram(true),
 				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
 				reports, true, uncached, mock(EarningsCalendarRepository.class), Duration.ofHours(1),
-				provider(null), provider(null));
+				provider(null), provider(null), provider(null), noReminders());
 
 		Component tradeHistory = named(service.components(), "trade-history");
 		assertThat(tradeHistory.isOperational()).isFalse();
@@ -217,9 +225,47 @@ class BackgroundStatusServiceTest {
 				provider(poller(true, "")), telegram(true),
 				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
 				reports, true, cachingTrades(), mock(EarningsCalendarRepository.class), interval,
-				provider(null), provider(null));
+				provider(null), provider(null), provider(null), noReminders());
 
 		String detail = named(service.components(), "trade-history").detail();
 		return detail.substring("ticks every ".length(), detail.indexOf(" to keep"));
+	}
+
+	/**
+	 * A reminder nobody can see is one the user cannot tell from a feature that quietly stopped.
+	 *
+	 * <p>Written because the ticker shipped without appearing here at all, and the only way that
+	 * surfaced was the user reading the status and noticing the absence.
+	 */
+	private static BackgroundStatusService withReminders(Path reports,
+			ReminderScheduleService schedule, int pending) {
+		ReminderRepository repository = mock(ReminderRepository.class);
+		when(repository.pending()).thenReturn(java.util.Collections.nCopies(pending, null));
+		return new BackgroundStatusService(provider(null), provider(poller(true, "")),
+				telegram(true), new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO),
+				provider(null), reports, true, cachingTrades(),
+				mock(EarningsCalendarRepository.class), Duration.ofHours(1),
+				provider(null), provider(null), provider(schedule), repository);
+	}
+
+	@Test
+	@DisplayName("reminders are reported, with how many are still waiting")
+	void remindersAreReported(@TempDir Path reports) {
+		Component reminders = named(withReminders(reports,
+				mock(ReminderScheduleService.class), 2).components(), "reminders");
+
+		assertThat(reminders.isOperational()).isTrue();
+		assertThat(reminders.detail())
+				.as("the count is the half a reader can act on")
+				.contains("2 waiting");
+	}
+
+	@Test
+	@DisplayName("a switched-off reminder ticker says so rather than going missing")
+	void aDisabledTickerIsStillReported(@TempDir Path reports) {
+		Component reminders = named(withReminders(reports, null, 0).components(), "reminders");
+
+		assertThat(reminders.enabled()).isFalse();
+		assertThat(reminders.detail()).contains("disabled by configuration");
 	}
 }

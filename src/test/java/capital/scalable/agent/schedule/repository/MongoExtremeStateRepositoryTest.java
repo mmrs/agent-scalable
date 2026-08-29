@@ -83,7 +83,7 @@ class MongoExtremeStateRepositoryTest {
 	@Test
 	@DisplayName("figures are stored as strings — a price never round-trips through a double")
 	void figuresStayStrings() {
-		extremes.save(Map.of("US0378331005", extreme("241.573", "198.20")));
+		extremes.save(Map.of(), Map.of("US0378331005", extreme("241.573", "198.20")));
 
 		Document stored = mongo.template().getCollection(ExtremeStateEntity.COLLECTION)
 				.find(new Document("_id", "US0378331005")).first();
@@ -94,10 +94,11 @@ class MongoExtremeStateRepositoryTest {
 	@Test
 	@DisplayName("forgetting is part of saving")
 	void saveForgetsWhatIsAbsent() {
-		extremes.save(Map.of(
+		Map<String, ExtremeTrackerService.Extreme> both = Map.of(
 				"US0378331005", extreme("241.573", "198.20"),
-				"US4581401001", extreme("35.10", "18.84")));
-		extremes.save(Map.of("US0378331005", extreme("242.00", "198.20")));
+				"US4581401001", extreme("35.10", "18.84"));
+		extremes.save(Map.of(), both);
+		extremes.save(both, Map.of("US0378331005", extreme("242.00", "198.20")));
 
 		Map<String, ExtremeTrackerService.Extreme> restored = extremes.load();
 		assertThat(restored).containsOnlyKeys("US0378331005");
@@ -108,12 +109,68 @@ class MongoExtremeStateRepositoryTest {
 	@DisplayName("a half-known extreme survives the round trip with its gaps intact")
 	void nullsSurvive() {
 		Instant now = Instant.parse("2026-08-12T09:00:00Z");
-		extremes.save(Map.of("US0378331005",
+		extremes.save(Map.of(), Map.of("US0378331005",
 				new ExtremeTrackerService.Extreme(new BigDecimal("241.573"), now, null, null)));
 
 		ExtremeTrackerService.Extreme restored = extremes.load().get("US0378331005");
 		assertThat(restored.high()).isEqualTo(new BigDecimal("241.573"));
 		assertThat(restored.low()).as("an absent low must not come back as zero").isNull();
 		assertThat(restored.whenLow()).isNull();
+	}
+
+	/**
+	 * A record is rare; rewriting every instrument every minute was not.
+	 *
+	 * <p>On 27.08.2026 that write timed out replicating on a shared Atlas cluster and took a whole
+	 * monitor cycle with it — verdicts, alerts and price capture — for a write the primary had
+	 * already applied.
+	 */
+	@Test
+	@DisplayName("an unchanged extreme costs no write")
+	void unchangedExtremesAreNotRewritten() {
+		Map<String, ExtremeTrackerService.Extreme> held =
+				Map.of("US0378331005", extreme("241.573", "198.20"));
+		extremes.save(Map.of(), held);
+
+		Document before = mongo.template().getCollection(ExtremeStateEntity.COLLECTION)
+				.find(new Document("_id", "US0378331005")).first();
+		assertThat(before).isNotNull();
+
+		// The same map again: nothing moved, so nothing may be written.
+		mongo.template().getCollection(ExtremeStateEntity.COLLECTION).updateOne(
+				new Document("_id", "US0378331005"),
+				new Document("$set", new Document("high", "SENTINEL")));
+		extremes.save(held, held);
+
+		Document after = mongo.template().getCollection(ExtremeStateEntity.COLLECTION)
+				.find(new Document("_id", "US0378331005")).first();
+		assertThat(after).isNotNull();
+		assertThat(after.get("high"))
+				.as("a rewrite would have restored the real figure over the sentinel")
+				.isEqualTo("SENTINEL");
+	}
+
+	@Test
+	@DisplayName("a moved extreme is written, and only it")
+	void onlyTheMovedExtremeIsWritten() {
+		Map<String, ExtremeTrackerService.Extreme> before = Map.of(
+				"US0378331005", extreme("241.573", "198.20"),
+				"US4581401001", extreme("35.10", "18.84"));
+		extremes.save(Map.of(), before);
+
+		mongo.template().getCollection(ExtremeStateEntity.COLLECTION).updateOne(
+				new Document("_id", "US4581401001"),
+				new Document("$set", new Document("high", "SENTINEL")));
+
+		extremes.save(before, Map.of(
+				"US0378331005", extreme("999.00", "198.20"),
+				"US4581401001", extreme("35.10", "18.84")));
+
+		var collection = mongo.template().getCollection(ExtremeStateEntity.COLLECTION);
+		assertThat(collection.find(new Document("_id", "US0378331005")).first().get("high"))
+				.isEqualTo("999.00");
+		assertThat(collection.find(new Document("_id", "US4581401001")).first().get("high"))
+				.as("untouched, so never rewritten")
+				.isEqualTo("SENTINEL");
 	}
 }

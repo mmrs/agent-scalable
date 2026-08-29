@@ -47,6 +47,14 @@ import capital.scalable.agent.schedule.repository.MongoAlertStateRepository;
 import capital.scalable.agent.schedule.repository.MongoCycleStateRepository;
 import capital.scalable.agent.schedule.repository.MongoExtremeStateRepository;
 
+import com.mongodb.MongoWriteConcernException;
+import com.mongodb.ServerAddress;
+import com.mongodb.bulk.WriteConcernError;
+import org.bson.BsonDocument;
+
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.data.mongodb.UncategorizedMongoDbException;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
@@ -268,6 +276,73 @@ class MonitorCycleServiceTest {
 	}
 
 	@Test
+	@DisplayName("a receipt the replica set never confirms still leaves the cycle complete")
+	void unconfirmedReceiptCompletesTheCycle() {
+		// The primary applied the write; only the majority acknowledgement ran out of time. This is
+		// the last thing a cycle does, so throwing here would report an outage over work already
+		// delivered — which is exactly what happened on 27.08.2026.
+		CycleStateRepository unconfirmed = mock(CycleStateRepository.class);
+		doThrow(replicationTimedOut()).when(unconfirmed).recordCompleted(any());
+		List<Verdict> delivered = new ArrayList<>();
+		MonitorCycleService cycle = cycleRecordingWith(unconfirmed);
+
+		// The first cycle only seeds the alert state; the second is the one with something to say.
+		cycle.run(berlin("2026-08-07T10:00:00"), List.of(holding("120")), List.of(),
+				list -> delivered.addAll(list.stream().map(Announcement::verdict).toList()),
+				moves -> { }, false);
+		MonitorCycleService.Outcome outcome = cycle.run(berlin("2026-08-07T10:01:00"),
+				List.of(holding("125")), List.of(),
+				list -> delivered.addAll(list.stream().map(Announcement::verdict).toList()),
+				moves -> { }, false);
+
+		assertThat(outcome.ran()).isTrue();
+		assertThat(delivered).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("an unreachable store at the receipt still leaves the cycle complete")
+	void receiptFailureDoesNotUndoDeliveredWork() {
+		// Not only the unconfirmed write. The receipt is stamped after the alerts have gone out, so
+		// any failure here would report an outage over work the user has already received.
+		CycleStateRepository failing = mock(CycleStateRepository.class);
+		doThrow(new DataAccessResourceFailureException("connection refused"))
+				.when(failing).recordCompleted(any());
+		List<Verdict> delivered = new ArrayList<>();
+		MonitorCycleService cycle = cycleRecordingWith(failing);
+
+		cycle.run(berlin("2026-08-07T10:00:00"), List.of(holding("120")), List.of(),
+				list -> delivered.addAll(list.stream().map(Announcement::verdict).toList()),
+				moves -> { }, false);
+		MonitorCycleService.Outcome outcome = cycle.run(berlin("2026-08-07T10:01:00"),
+				List.of(holding("125")), List.of(),
+				list -> delivered.addAll(list.stream().map(Announcement::verdict).toList()),
+				moves -> { }, false);
+
+		assertThat(outcome.ran()).isTrue();
+		assertThat(delivered).hasSize(1);
+	}
+
+	/** The cycle with one particular receipt store, every other collaborator real. */
+	private static MonitorCycleService cycleRecordingWith(CycleStateRepository cycles) {
+		return new MonitorCycleService(new MarketHoursService(PROPERTIES), new VerdictEngineService(),
+				new RealertGateService(new RealertLadderService()), new WatchBandService(new RealertLadderService()),
+				new StatePrunerService(),
+				new ExtremeTrackerService(),
+				new AlertJournalService(alertState), cycles,
+				extremeState, PROPERTIES,
+				InstrumentSettings.of());
+	}
+
+	/** What a shared Atlas cluster throws when majority acknowledgement runs out of time. */
+	private static UncategorizedMongoDbException replicationTimedOut() {
+		return new UncategorizedMongoDbException("waiting for replication timed out",
+				new MongoWriteConcernException(
+						new WriteConcernError(64, "WriteConcernFailed",
+								"waiting for replication timed out", new BsonDocument()),
+						new ServerAddress()));
+	}
+
+	@Test
 	@DisplayName("a gap since the last cycle is reported")
 	void reportsMissedCycles() {
 		Fixture f = fixture();
@@ -415,7 +490,7 @@ class MonitorCycleServiceTest {
 	@Test
 	@DisplayName("a muted holding never alerts through the scheduled cycle")
 	void mutedHoldingNeverAlerts() {
-		// The snapshot path applied the mute and the cycle did not, so `get_portfolio_status`
+		// The snapshot path applied the mute and the cycle did not, so `portfolio_status`
 		// showed a holding as muted while the monitor kept alerting it at the global line —
 		// the exact inversion of "a muted rule must never read as a rule that did not trigger".
 		Fixture f = fixtureWith(new AgentProperties.InstrumentProperties(

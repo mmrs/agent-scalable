@@ -47,7 +47,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 4
+        size: 5
 
   ai:
     mcp:
@@ -109,7 +109,7 @@ agent:
     # per cycle, so this is cheap either way. It does not apply to an empty table,
     # which is re-read on every lookup until it is not. The rows are seeded by
     # migration M002SeedInstruments and changed after that only through
-    # set_instrument_override.
+    # instrument_override.
     refresh: "30s"
 
   # ── Scheduler-wide settings ─────────────────────────────────────────────────
@@ -215,7 +215,7 @@ agent:
   # user asked for is not something to filter.
   alerts:
     desktop-kinds: [BUY, SELL]
-    telegram-kinds: [SELL, BUY, WATCH, EARNINGS]
+    telegram-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]
 
   notifications:
     # Off since 26.08.2026, at the user's request. It was on from 16.08.2026 on the
@@ -235,8 +235,43 @@ agent:
     # Banner sound: a macOS name such as Ping, Glass or Hero. Empty is silent.
     sound: "default"
 
+  # Things the user asked to be told, ahead of an event they chose. Unlike every
+  # other alert here, nothing about a reminder is rule-driven: the text is theirs,
+  # and the agent's only judgement is whether it is still in time to be useful.
+  reminders:
+    enabled: true
+    # How long after falling due a reminder may still go out, marked late.
+    # Past this it is recorded as missed and nothing is sent — a card warning you
+    # about a report that has already happened is a record of a miss, not a prompt,
+    # and it arrives looking exactly like a live one.
+    # Eight hours covers a slow boot, a failed first launch and a restart; it
+    # cannot span a lead and the report it leads.
+    grace: "8h"
+    # How often the schedule asks which reminders are owed. Cheap: one indexed read
+    # of pending rows, and nothing else unless something is due. The same tick-and-
+    # decide shape the digest and the calendar sweep use, and for the same reason —
+    # a timer restarts with the process and either re-fires or drifts.
+    tick: "1m"
+    # The tick's firing times: every minute on the :00 second, in the schedule zone.
+    # Change together with `tick` above, which the interval check still reads.
+    cron: "0 * * * * *"
+    # The two leads a reminder can be given, counted in TRADING days back from the
+    # reporting date. One day before a Monday report is the preceding Friday, not
+    # the Sunday — nothing has traded since Friday, so a Sunday card would carry
+    # Friday's prices while reading as the state of play.
+    # For planning: early on the day before, with the whole of it left to decide in.
+    morning-before:
+      days-before: 1
+      at: "08:00"
+    # For acting: the report's own day, an hour before the US close at 22:00 Berlin.
+    # The digest's last slot is 22:45, which is after it — that slot can only say
+    # what happened, which is why this exists.
+    before-close:
+      days-before: 0
+      at: "21:00"
+
   # The calendar bot: who reports today, pushed rather than asked for.
-  # `get_earnings_calendar` answers the same question on request; this is the
+  # `earnings_calendar` answers the same question on request; this is the
   # half that arrives without being asked, which is the only half that can tell
   # you something before you already knew it.
   earnings:
@@ -277,7 +312,7 @@ agent:
     # Append the holding's unrealized % to the card. Held names only: a
     # watchlist name has no cost basis for one to be measured against.
     include-portfolio-pnl: true
-    # The locally held calendar the digest and `get_earnings_calendar` both read.
+    # The locally held calendar the digest and `earnings_calendar` both read.
     # Nothing here is asked of the provider on demand: a question is answered from
     # this store or not at all, which is what makes an answer instant instead of a
     # ~90s scan that no client waits out.
@@ -426,7 +461,7 @@ agent:
     # entire intraday round trip can happen between two looks. A slow drift would
     # still be caught eventually; a spike would simply never exist.
     # The cost is broker read volume: four read-only CLI calls per cycle, which is
-    # the large majority of everything the agent does. See `get_usage_today`.
+    # the large majority of everything the agent does. See `usage_today`.
     # Separate knob, easily confused with this one: how FAR something must move
     # before it speaks is [verdict] for holdings and [monitor.watch] for watchlist
     # names. This setting is only how OFTEN the agent looks.
@@ -539,7 +574,7 @@ agent:
       #
       # The server's tools are listed ONE BY ONE rather than allowed by the
       # `mcp__scalable` prefix, and the omission is the reason: the prefix
-      # pre-approved every tool this server advertises, `end_broker_session`
+      # pre-approved every tool this server advertises, `broker_session_end`
       # among them. That left "never log out on your own" resting on the model's
       # own judgement and on a `confirmed` flag the same model sets — for the one
       # action that costs access the user has to re-establish in person. A chat
@@ -554,23 +589,36 @@ agent:
         - "ToolSearch"
         - "WebSearch"
         - "WebFetch"
-        - "mcp__scalable__get_portfolio_status"
-        - "mcp__scalable__explain_verdict"
-        - "mcp__scalable__get_thresholds"
-        - "mcp__scalable__get_earnings_calendar"
-        - "mcp__scalable__get_session_status"
-        - "mcp__scalable__get_background_status"
-        - "mcp__scalable__get_usage_today"
-        - "mcp__scalable__get_usage_total"
-        - "mcp__scalable__list_reports"
-        - "mcp__scalable__send_report"
-        - "mcp__scalable__build_portfolio_report"
-        - "mcp__scalable__build_pnl_report"
-        - "mcp__scalable__build_market_report"
-        - "mcp__scalable__run_monitor_cycle"
-        # The only tool here that writes: four per-instrument fields, with no route
-        # to a global threshold or a safety setting. Added by hand, 11.08.2026.
-        - "mcp__scalable__set_instrument_override"
+        - "mcp__scalable__portfolio_status"
+        - "mcp__scalable__portfolio_explain_verdict"
+        - "mcp__scalable__threshold_list"
+        - "mcp__scalable__earnings_calendar"
+        - "mcp__scalable__broker_session_status"
+        - "mcp__scalable__background_status"
+        - "mcp__scalable__usage_today"
+        - "mcp__scalable__usage_total"
+        - "mcp__scalable__report_list"
+        - "mcp__scalable__report_send"
+        - "mcp__scalable__report_portfolio"
+        - "mcp__scalable__report_pnl"
+        - "mcp__scalable__report_market"
+        - "mcp__scalable__monitor_run_cycle"
+        # Writes four per-instrument fields, with no route to a global threshold or a
+        # safety setting. Added by hand, 11.08.2026.
+        - "mcp__scalable__instrument_override"
+        # Reminders, added 27.08.2026 on the user's explicit grant for that turn.
+        #
+        # `reminder_list` reads. The other two write, and they are the second and third
+        # write tools chat has ever had: a sentence in Telegram can now create and stop
+        # reminders in this agent's own database.
+        #
+        # Contained by what a reminder is. It sends the user a message at a time they
+        # chose and can do nothing else — no order, no session, no threshold, no config.
+        # The perimeter rules 1 and 2 protect are untouched, and still enforced by
+        # CommandGuard and SafetyPerimeterTest rather than by this list.
+        - "mcp__scalable__reminder_list"
+        - "mcp__scalable__reminder_create"
+        - "mcp__scalable__reminder_stop"
 
   usage:
     # How long the usage journal is kept. It gains roughly one document per
@@ -587,7 +635,7 @@ agent:
     # Both gate the change from the ANCHOR to the current price, in percent.
     # After a name alerts at €100, up = [5] speaks again at €105 and down = [5] at
     # €95 — measured from €100 either way, since that is where the anchor now sits.
-    # Global only: there is no per-instrument watch band. set_instrument_override
+    # Global only: there is no per-instrument watch band. instrument_override
     # writes muted, sellProfitPct, buyDipPct and financeSymbol and nothing else, so
     # narrowing one name means the global value or a mute.
     #
@@ -655,7 +703,7 @@ agent:
     # off by default — a range is a second question about the same span, and wanting
     # both for every window at once is rare.
     default-columns: 2
-    # How long backfill_price_history waits between instruments.
+    # How long portfolio_backfill_prices waits between instruments.
     #
     # It is the only pacing on the broker path. agent.market.min-request-interval
     # throttles the market-data provider, not sc; a broker call is otherwise issued as
@@ -695,7 +743,7 @@ agent:
   reports:
     # Relative to the working directory, so the server must be started from the
     # repository root — launched from server/ it writes to server/output/ instead,
-    # beside the real archive rather than into it, and list_reports finds nothing.
+    # beside the real archive rather than into it, and report_list finds nothing.
     # How long the alert journal is kept. Declared on AlertJournalEntity and applied by
     # migration M007; changing it later means authoring a new M00N migration, because a
     # live index cannot be re-created with different options.

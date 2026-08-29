@@ -18,7 +18,7 @@
 # The timer, not the bean.
 #
 # Four contexts set agent.monitor.enabled=true, and three of them only want the schedule
-# BEAN to exist — `run_monitor_cycle` is conditional on it, so they cannot assert the tool
+# BEAN to exist — `monitor_run_cycle` is conditional on it, so they cannot assert the tool
 # is advertised without it. None of them wants a one-minute timer running over fixture
 # holdings for the length of the suite, which is what they were getting, and what
 # delivered seven alerts on 2026-08-09.
@@ -40,6 +40,19 @@ agent:
   # calls runIfDue() with an explicit time.
   earnings:
     tick: "24h"
+
+  # Third of the same. The reminder evaluator keeps its bean and loses its timer.
+  #
+  # This one is a cron rather than an interval, so the expression is what has to move: a
+  # date that cannot arrive during a run. Left at its production one-minute cadence it was
+  # the only ticker still firing inside the suite, reading and writing while BaseIT drops
+  # collections between tests — the race panicked WiredTiger inside collection creation,
+  # mongod aborted mid-suite with exit 14, and every later database test failed to connect
+  # to a server that was no longer there.
+  #
+  # A test that wants an evaluation calls the service directly with an explicit clock.
+  reminders:
+    cron: "0 0 0 1 1 *"
 
   # The credential blanks below (TELEGRAM_BOT_TOKEN etc.) lose to a real environment
   # variable — env outranks config data — which surefire's argLine corrects for Maven

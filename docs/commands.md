@@ -16,7 +16,7 @@ cannot quietly shrink.
 
 ## Reading the portfolio
 
-### `get_portfolio_status`
+### `portfolio_status`
 
 Every holding with its verdict — SELL, BUY or HOLD — against the configured
 thresholds. Also the broker session mode, the watchlist, and any position that could
@@ -37,7 +37,7 @@ Two fields deserve attention because nothing else reports them:
 Muted holdings appear with `muted: true` and `actionable: false`. Suppression is
 reported alongside the action so a silenced rule never reads as one that did not fire.
 
-### `explain_verdict`
+### `portfolio_explain_verdict`
 
 The full arithmetic behind one holding: quantity, average cost, current price,
 profit/loss absolute and percent, the sell and buy trigger prices, and how far it is
@@ -45,7 +45,7 @@ from the line that matters. Takes an ISIN, a ticker, or part of the name.
 
 Not found is stated rather than answered with a guess about a different holding.
 
-### `get_thresholds`
+### `threshold_list`
 
 What the engine is currently applying, including per-instrument overrides. Answers a
 question the CLI never had a command for: "what rules are actually in force right now."
@@ -54,7 +54,7 @@ question the CLI never had a command for: "what rules are actually in force righ
 
 ## Reports
 
-### `build_portfolio_report`
+### `report_portfolio`
 
 The daily brief: every holding with cost basis, price, P/L and verdict; a "what to look
 at" section; the watchlist ordered by the day's move; and the day-change row. Takes
@@ -65,7 +65,7 @@ That split is deliberate. The server cannot search the web, so it cannot silentl
 invent a headline; whoever calls it does the research and the server renders exactly
 what it was handed, capped at the configured number of items per instrument.
 
-### `build_pnl_report`
+### `report_pnl`
 
 Realized profit and loss from a FIFO ledger over your trade history, pairing each sale
 against the oldest still-open lots. By instrument with proceeds and cost, and over time —
@@ -102,7 +102,7 @@ pages the broker. How fresh that is, and the settings that bound it, are in
 [Scheduling](scheduling.md#trade-history-sync) and
 [Configuration](configuration.md#broker-market-notifications).
 
-### `backfill_price_history`
+### `portfolio_backfill_prices`
 
 Seeds the daily price store from the broker's own chart history — one read per
 instrument that has **no** history yet, so adding one name to the watchlist costs one
@@ -111,7 +111,7 @@ never overwritten, and seeded days carry a close only (the chart series has no h
 low), so the observed range stays empty for them. Daily timeframes only; `force=true`
 re-fetches names that already hold history, which widening the timeframe needs.
 
-### `backfill_income_history`
+### `portfolio_backfill_income`
 
 Fetches income reaching back over the whole account history, in one filtered broker call.
 
@@ -123,17 +123,17 @@ so running it twice is harmless and enrichment already attached is kept.
 It fetches the *records*. Their gross and withheld figures follow per record from the
 enrichment that runs with each sync tick, inside that tick's shared detail-read budget.
 
-### `build_market_report`
+### `report_market`
 
 Indices, mega-caps, what is moving markets, watchlist news, sentiment, upcoming
 earnings. Same split as the brief: the caller researches, the server renders. See the
 `daily_market_brief` prompt below, which tells a host exactly what to gather.
 
-### `list_reports`
+### `report_list`
 
 Every report written so far, newest first, by type.
 
-### `send_report`
+### `report_send`
 
 Sends an already-built report — the newest of a kind, or a given date's — to the
 configured chat as an HTML file. It only sends what is already on disk; build first.
@@ -142,13 +142,13 @@ configured chat as an HTML file. It only sends what is already on disk; build fi
 
 ## Monitoring
 
-### `run_monitor_cycle`
+### `monitor_run_cycle`
 
 Forces a cycle now rather than waiting for the schedule. Returns what it evaluated and
 what it announced. Cycles never overlap — a manual run waits for a scheduled one to
 finish, because both read and write the same alert state.
 
-### `get_background_status`
+### `background_status`
 
 What the background work is doing: the scheduled monitor, the earnings digest, report
 output, the chat poller, market data. Each says whether it is switched on, whether it has
@@ -162,13 +162,13 @@ Deliberately read-only. There is no start or stop here: that would recreate the 
 lifecycle the migration removed, and would let a model silence monitoring — a decision
 for whoever runs the machine, through the supervisor.
 
-### `get_usage_today`
+### `usage_today`
 
 The day's tally of outbound calls, by kind — plus the tokens and dollars the model
 calls consumed. Broker reads dominate the count, which is why the number is worth
 seeing. See [Usage stats](usage.md).
 
-### `get_usage_total`
+### `usage_total`
 
 The same tally summed over every day still recorded, with the first and last day it
 covers. The span is reported rather than assumed: `usage_events` expires on
@@ -179,17 +179,17 @@ installation.
 
 ## Session and earnings
 
-### `get_session_status`
+### `broker_session_status`
 
 The broker session mode, checked rather than assumed. `UNKNOWN` is a real answer — it
 means `sc` did not report the scope — and is never softened into `READ-ONLY`.
 
-### `end_broker_session`
+### `broker_session_end`
 
 Logs out. Present because logging out only ever *reduces* access; there is deliberately
 no counterpart that logs in, and no tool anywhere in the server that could.
 
-### `get_last_earnings_report`
+### `earnings_last_report`
 
 When a followed instrument last reported earnings, with the EPS actual and estimate
 recorded against that date. Answered from the agent's stored calendar, which accumulates
@@ -197,18 +197,18 @@ reporting dates as they pass — so it reaches back only as far as the agent has
 running, and says so when that is not far enough. That is never a claim the name has not
 reported. A company's earnings, not the agent's own report files.
 
-### `get_earnings_calendar`
+### `earnings_calendar`
 
 Who reports today and tomorrow among your holdings. Confirmed dates only. This is the
 on-demand half; the scheduled digest that pushes a card per reporter is described in
 [Earnings](earnings.md).
 
-### `send_earnings_digest`
+### `earnings_digest_send`
 
 Runs the earnings digest now and delivers it, rather than waiting for the scheduled
 slot. Same pass, same cards, on demand.
 
-### `send_sample_alert`
+### `monitor_sample_alert`
 
 Sends one verdict alert built from a holding's real current reading, so the wiring —
 Telegram token, chat id, desktop notifier — can be proven end to end without waiting
@@ -220,7 +220,7 @@ marked as a sample.
 
 ## Changing what the agent knows
 
-### `set_instrument_override`
+### `instrument_override`
 
 The server's one write path: mute or unmute one holding or watched name, give it its
 own sell or buy line, or correct the symbol its earnings are looked up under. Stored in

@@ -33,13 +33,13 @@ that is `portfolio-report` or `market-report`.)
 
 If the question is about *the user's own* holdings ("any news on my stuff", "what's
 moving in my portfolio"), get the instrument set fresh — never guess what they hold:
-call `get_portfolio_status` and use the **`researchSymbol`** from its `verdicts` and
+call `portfolio_status` and use the **`researchSymbol`** from its `verdicts` and
 `watchlist`. That is the field to search on: the broker supplies no `ticker` for most of
 this account, and `researchSymbol` falls back through the configured instrument table, so
 it carries PLTR where `ticker` is null. Use `name` only when both are absent. Research
 only names that appear there.
 
-For "who reports soon", `get_earnings_calendar` is the server's own answer — use it
+For "who reports soon", `earnings_calendar` is the server's own answer — use it
 rather than searching, then research the *news* around those names if asked.
 
 ## Rules

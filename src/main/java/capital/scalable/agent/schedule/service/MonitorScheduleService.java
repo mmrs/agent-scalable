@@ -148,7 +148,7 @@ public class MonitorScheduleService {
 	/**
 	 * One cycle, also used by an explicit manual run.
 	 *
-	 * <p>Synchronised because the scheduler is not the only caller. `run_monitor_cycle` reaches this
+	 * <p>Synchronised because the scheduler is not the only caller. `monitor_run_cycle` reaches this
 	 * directly from an MCP host, so a manual trigger during a scheduled tick ran two cycles at once — and
 	 * the journal is read-modify-persist, so the lost cycle's alerts all fire again next time.
 	 *
@@ -180,7 +180,7 @@ public class MonitorScheduleService {
 		}
 
 		// Tripped here rather than in the scheduled caller, because the scheduler is not the only
-		// one who can be refused: `run_monitor_cycle` reaches this straight from an MCP host, and a
+		// one who can be refused: `monitor_run_cycle` reaches this straight from an MCP host, and a
 		// refusal there left the cool-off unaware and the next tick reading again.
 		PortfolioService.Snapshot snapshot;
 		try {

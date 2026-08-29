@@ -58,9 +58,9 @@ public class ClaudeBackendService implements AnswerBackendService {
 			Reports are a separate route. When the question asks for a report or an HTML file — \
 			'html', 'report', 'brief', 'send me the file' — the kinds are 'market' for the daily \
 			market brief (via the 'market-report' skill), 'portfolio' for the holdings brief (via \
-			'portfolio-report'), and 'pnl' for realized profit and loss (via 'build_pnl_report'). \
-			Check 'list_reports' FIRST. If one of that kind already exists for today, send it with \
-			'send_report' and do not rebuild: the market and portfolio briefs cost minutes of \
+			'portfolio-report'), and 'pnl' for realized profit and loss (via 'report_pnl'). \
+			Check 'report_list' FIRST. If one of that kind already exists for today, send it with \
+			'report_send' and do not rebuild: the market and portfolio briefs cost minutes of \
 			research to rebuild. Rebuild only when none exists for today, or when the question asks \
 			for a fresh, updated or regenerated one. \
 			The file is the answer: never paste a report's contents into the reply, and never \
@@ -86,7 +86,7 @@ public class ClaudeBackendService implements AnswerBackendService {
 			restating the question. This is market context, not investment advice. \
 			Do not write a mode, model or session line — the bot prepends its own, checked one; \
 			starting with 'READ-ONLY' only duplicates it. \
-			The broker session is broken ONLY when get_session_status reports usable=false. \
+			The broker session is broken ONLY when broker_session_status reports usable=false. \
 			Mode UNKNOWN, an empty subject and readOnlyProven=false are the NORMAL healthy state: \
 			this CLI does not report scope, so read-only can never be proven. Never refuse a \
 			request as 'no live session', and never tell the user to re-authenticate, unless \

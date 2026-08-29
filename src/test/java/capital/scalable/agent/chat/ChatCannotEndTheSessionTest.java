@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Written after a session was lost with no way to tell how. The tools passed to the headless
  * model were allowed by the bare {@code mcp__scalable} prefix, which pre-approves every tool this
- * server advertises — {@code end_broker_session} included.
+ * server advertises — {@code broker_session_end} included.
  *
  * <p>That left "never log out on your own" resting on the model's own judgement plus a
  * {@code confirmed} flag the same model sets, for the one action whose cost is access the user has
@@ -42,13 +42,13 @@ class ChatCannotEndTheSessionTest extends BaseIT {
 		assertThat(allowed)
 				.as("the bare prefix allows every tool the server advertises, logout among them")
 				.doesNotContain("mcp__scalable");
-		assertThat(allowed).doesNotContain("mcp__scalable__end_broker_session");
+		assertThat(allowed).doesNotContain("mcp__scalable__broker_session_end");
 
 		// Any entry that is a prefix of the logout tool's name would allow it just as the bare
 		// one did — "mcp__scalable__end" reads like a truncation and behaves like a grant.
 		assertThat(allowed)
 				.filteredOn(entry -> entry.startsWith("mcp__")
-						&& "mcp__scalable__end_broker_session".startsWith(entry))
+						&& "mcp__scalable__broker_session_end".startsWith(entry))
 				.as("no entry may be a prefix of the logout tool")
 				.isEmpty();
 	}
@@ -64,6 +64,6 @@ class ChatCannotEndTheSessionTest extends BaseIT {
 		String shipped = Files.readString(Path.of("src/main/resources/application.yaml"));
 
 		assertThat(shipped).doesNotContain("\"mcp__scalable\"");
-		assertThat(shipped).doesNotContain("\"mcp__scalable__end_broker_session\"");
+		assertThat(shipped).doesNotContain("\"mcp__scalable__broker_session_end\"");
 	}
 }

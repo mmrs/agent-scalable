@@ -41,14 +41,26 @@ alerts and report files carry the checked mode themselves.
 at the configured slots: pending reporters with the last close move, held names
 flagged `❗HOLDING`, and reported ones with EPS estimate against actual.
 
+## Reminders
+
+![Reminders](reminders.png)
+
+**Reminder cards** (`reminders.png`). Things you asked to be told, in your own
+words — the note comes back verbatim, attributed to the day you wrote it, with a
+price snapshot from the store (named as observed, never implied to be live). The
+card admits its own standing: the second one's reporting date moved and it says
+from where; a late card and the last of a series say so too. Reminders reach
+Telegram only — `telegram-kinds` carries `REMINDER`, the desktop banner list does
+not. Both cards read exactly as `ReminderCardTest` pins them.
+
 ## Reports
 
 | | |
 | --- | --- |
-| ![Portfolio brief](report-portfolio-brief.png) | **Portfolio brief** (`report-portfolio-brief.png`). Built by `build_portfolio_report`: totals, every holding with its verdict and the arithmetic behind it, and the watchlist. The session badge on top is checked, not assumed. |
-| ![Realized P&L](report-realized-pnl.png) | **Realized P&L** (`report-realized-pnl.png`). Built by `build_pnl_report` from the broker's own transaction history — FIFO, each sale paired against the oldest still-open buys. |
-| ![Market report](report-market-daily.png) | **Daily market report** (`report-market-daily.png`). Built by `build_market_report`; the host researches, the server renders — it cannot invent a headline. |
-| ![Archive](report-archive-index.png) | **Report archive** (`report-archive-index.png`). Every report written so far, browsable; the same list `list_reports` answers as data. |
+| ![Portfolio brief](report-portfolio-brief.png) | **Portfolio brief** (`report-portfolio-brief.png`). Built by `report_portfolio`: totals, every holding with its verdict and the arithmetic behind it, and the watchlist. The session badge on top is checked, not assumed. |
+| ![Realized P&L](report-realized-pnl.png) | **Realized P&L** (`report-realized-pnl.png`). Built by `report_pnl` from the broker's own transaction history — FIFO, each sale paired against the oldest still-open buys. |
+| ![Market report](report-market-daily.png) | **Daily market report** (`report-market-daily.png`). Built by `report_market`; the host researches, the server renders — it cannot invent a headline. |
+| ![Archive](report-archive-index.png) | **Report archive** (`report-archive-index.png`). Every report written so far, browsable; the same list `report_list` answers as data. |
 
 ## Editing the mockups
 
@@ -105,7 +117,15 @@ The 1D/7D change columns show dashes on a fresh fixture run — the price store 
 observation, and a throwaway database has observed nothing. That is the honest render, not
 an omission.
 
-Then call `build_portfolio_report`, `build_pnl_report` and `build_market_report`
+The P&L's **Tax withheld** column and its income table are empty for a related reason, and
+also not an omission: fixture state is files only, by decision. A fixture run keeps no trade
+cache — `TradeNormaliserService.fetch` and `cachedForLedger` both bypass it when the client
+is offline, so trades derived from one recorded envelope never outlive the run — and
+enrichment fills tax by writing that cache. The figures are in the fixtures regardless: every
+settled sale has its own `broker-transaction-details-transaction-id-*.json`, including a
+negative loss-pot refund. They are simply not read on this path.
+
+Then call `report_portfolio`, `report_pnl` and `report_market`
 through any MCP client. With fixtures set, no `sc` process is ever created and
 reports land in an `.offline` directory beside the configured output, so a demo
 run can never touch the live archive.

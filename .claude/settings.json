@@ -32,17 +32,17 @@
       "Bash(python3 -m unittest:*)",
       "Bash(python3 scripts/:*)",
       "Bash(python3 tests/:*)",
-      "mcp__scalable__get_portfolio_status",
-      "mcp__scalable__explain_verdict",
-      "mcp__scalable__get_thresholds",
-      "mcp__scalable__get_session_status",
-      "mcp__scalable__get_background_status",
-      "mcp__scalable__get_usage_today",
-      "mcp__scalable__get_earnings_calendar",
-      "mcp__scalable__list_reports",
-      "mcp__scalable__build_portfolio_report",
-      "mcp__scalable__build_pnl_report",
-      "mcp__scalable__build_market_report"
+      "mcp__scalable__portfolio_status",
+      "mcp__scalable__portfolio_explain_verdict",
+      "mcp__scalable__threshold_list",
+      "mcp__scalable__broker_session_status",
+      "mcp__scalable__background_status",
+      "mcp__scalable__usage_today",
+      "mcp__scalable__earnings_calendar",
+      "mcp__scalable__report_list",
+      "mcp__scalable__report_portfolio",
+      "mcp__scalable__report_pnl",
+      "mcp__scalable__report_market"
     ],
     "deny": [
       "Bash(sc broker trade:*)",
@@ -60,7 +60,10 @@
       "mcp__scalable__broker_trade",
       "mcp__scalable__place_order",
       "mcp__scalable__login",
-      "mcp__scalable__installation_code"
+      "mcp__scalable__installation_code",
+      "mcp__scalable__broker_order_place",
+      "mcp__scalable__broker_login",
+      "mcp__scalable__broker_installation_code"
     ],
     "ask": []
   }

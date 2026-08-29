@@ -25,9 +25,12 @@ class BotToolsTest extends BaseIT {
 		assertThat(this.tools.getBackgroundStatus()).extracting(Component::name)
 				// earnings-coverage is separate from earnings on purpose: the schedule can be
 				// running perfectly while the provider refuses some of the instruments it sweeps.
+				//
+				// Exact rather than "contains": a ticker that ships without appearing here is
+				// invisible, and the reminder one did exactly that until someone read the status.
 				.containsExactlyInAnyOrder("monitor", "earnings", "earnings-coverage",
 						"reports", "chat", "market-data",
-						"trade-history");
+						"trade-history", "reminders");
 	}
 
 	@Test

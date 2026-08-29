@@ -72,6 +72,14 @@ public interface EarningsCalendarRepository {
 	 */
 	Optional<Entry> latestOnOrBefore(String isin, LocalDate day);
 
+	/**
+	 * The soonest report on or after a day — what "the next one" resolves to.
+	 *
+	 * <p>Empty is "cannot say yet", never "never": a sweep withdraws projections as they shift, and
+	 * an unfollowed name stops being swept at all.
+	 */
+	Optional<Entry> earliestAfter(String isin, LocalDate day);
+
 	/** The instrument a stored symbol belongs to, so a caller's ticker resolves to its history. */
 	Optional<String> isinForSymbol(String symbol);
 

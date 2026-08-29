@@ -27,7 +27,7 @@ java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
 and it is enforced at the client rather than by remembering to pass a flag.
 
 The root matters because `agent.reports.output-dir` is relative. Launched from anywhere else,
-reports land beside that directory instead of in the archive, and `list_reports` finds nothing —
+reports land beside that directory instead of in the archive, and `report_list` finds nothing —
 it is not an error, just a quietly empty answer.
 
 ## The test suite cannot reach a real account
@@ -41,7 +41,7 @@ Telegram alerts to a real phone.
   of `secret/dev.yaml` is never read, at any path.
 - `src/test/resources/application-test.yaml` supplies blank credentials, a local database
   and a 24-hour monitor interval. The interval is deliberate: several contexts enable the
-  monitor because `run_monitor_cycle` is conditional on it, and none of them wants a
+  monitor because `monitor_run_cycle` is conditional on it, and none of them wants a
   one-minute timer running over fixtures for the length of the suite.
 - `TestsDoNotReadRealSecretsTest` fails the build if a bot token, market key or hosted
   database URI is ever in scope.

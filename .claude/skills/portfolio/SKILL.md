@@ -12,12 +12,12 @@ and explain it — never to compute a figure yourself.
 
 | Question | Tool |
 |---|---|
-| Where do I stand? | `get_portfolio_status` |
-| Why this verdict? How far from the line? | `explain_verdict` with the ticker, ISIN or name |
-| A full HTML brief (numbers only) | `build_portfolio_report` |
+| Where do I stand? | `portfolio_status` |
+| Why this verdict? How far from the line? | `portfolio_explain_verdict` with the ticker, ISIN or name |
+| A full HTML brief (numbers only) | `report_portfolio` |
 | A brief with news + earnings dates | invoke the `portfolio-report` skill |
 
-`explain_verdict` is the important one: it returns the average cost, current price,
+`portfolio_explain_verdict` is the important one: it returns the average cost, current price,
 profit/loss, the **sell line** and **buy line** (`sellAt` / `buyAt` — the prices at which
 the verdict would flip), and `distancePercent` toward the nearer line — that is where
 "2.8 pts past the sell line" comes from. An empty or ambiguous instrument is refused;
@@ -25,7 +25,7 @@ relay the refusal rather than guessing which holding was meant.
 
 ## Reading the status
 
-`get_portfolio_status` returns typed fields, not prose. Three of them are not optional
+`portfolio_status` returns typed fields, not prose. Three of them are not optional
 to relay:
 
 - **`monitoringCurrent` / `monitoringSummary`** — whether the figures are current. If
@@ -47,7 +47,7 @@ Each holding gets one verdict from its blended average cost:
 
 Global thresholds live in the `agent:` section of `src/main/resources/application.yaml`;
 per-instrument overrides and mutes are rows in the `instruments` MongoDB collection,
-written through the `set_instrument_override` tool.
+written through the `instrument_override` tool.
 
 ## Rules
 
@@ -57,7 +57,7 @@ written through the `set_instrument_override` tool.
 - **Report unavailability explicitly.** A holding with no cost basis is HOLD because it
   cannot be judged, not because it passed.
 - **Never trade. Never log in.** See CLAUDE.md. The server exposes no trading tool and
-  no login tool, and that is load-bearing, not an omission. `end_broker_session` exists
+  no login tool, and that is load-bearing, not an omission. `broker_session_end` exists
   and only ever reduces access — call it with `confirmed=true` only when the user
   explicitly asked to log out in this conversation, never as cleanup. If the session is
   stale, print the login command for the user to run themselves, and stop.

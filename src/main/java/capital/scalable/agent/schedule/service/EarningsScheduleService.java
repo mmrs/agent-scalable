@@ -19,7 +19,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 /**
  * Pushes the earnings digest to Telegram at the configured times, as the retired system did.
  *
- * <p>The replacement had only {@code get_earnings_calendar}, which answers when asked. A digest you
+ * <p>The replacement had only {@code earnings_calendar}, which answers when asked. A digest you
  * have to ask for is one you ask for after you already knew, so this restores the push.
  *
  * <p>Times are a list, which no {@code @Scheduled} expression can express, so this ticks every minute

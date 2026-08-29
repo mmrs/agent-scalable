@@ -12,7 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The tally was built, tested and never called — {@code get_usage_today} reported zero whatever
+ * The tally was built, tested and never called — {@code usage_today} reported zero whatever
  * the agent did. A counter that always reads zero is worse than none: it looks like an answer.
  */
 class UsageIsRecordedTest extends BaseIT {

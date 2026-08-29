@@ -120,7 +120,7 @@ corrupts behaviour rather than reclaiming space.
 
 ### The server renders; the host researches
 
-`build_portfolio_report` and `build_market_report` take news and earnings as parameters. The
+`report_portfolio` and `report_market` take news and earnings as parameters. The
 server cannot search the web, so it cannot invent a headline; the caller researches and the
 server renders exactly what it was handed, capped at the configured number of items per
 instrument. The `daily_market_brief` prompt lives beside the tool it feeds so instructions

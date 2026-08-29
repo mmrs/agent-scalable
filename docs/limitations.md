@@ -33,7 +33,7 @@ The verdict is computed from the blended average cost that Scalable Capital's
 - May differ from German tax cost basis (Anschaffungskosten) in specific edge
   cases involving corporate actions, rights issues, or transfers
 
-If the broker's average cost is wrong, the verdict will be wrong. Use `explain_verdict`
+If the broker's average cost is wrong, the verdict will be wrong. Use `portfolio_explain_verdict`
 to see the exact numbers being used.
 
 ---
@@ -63,7 +63,7 @@ not mean you should sell.
 
 ## Realized P/L is not a tax statement
 
-`build_pnl_report` computes FIFO realized gains from the broker's
+`report_pnl` computes FIFO realized gains from the broker's
 transaction history. This figure:
 
 - Is not your taxable gain under German law (Abgeltungsteuer applies different
@@ -97,7 +97,7 @@ What that means, precisely:
 - The **high and low are sampled** at the monitor's cadence. A move that both begins and
   ends between two cycles leaves no trace. These are never the exchange's true daily range,
   and the brief labels them observed.
-- **Backfill is shallow.** `backfill_price_history` seeds closes from the broker's chart
+- **Backfill is shallow.** `portfolio_backfill_prices` seeds closes from the broker's chart
   history (daily granularity reaches six months back at most, close only — no range), and
   observation fills forward from there. One-year change therefore takes months to become
   available — and **2026

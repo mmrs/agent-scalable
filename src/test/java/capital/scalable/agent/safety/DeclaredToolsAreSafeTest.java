@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>{@code SafetyPerimeterTest} enumerates tools from the running application context, so it only
  * ever sees what that test's configuration happens to register.
  *
- * <p>Two surfaces already differ for exactly this reason — {@code run_monitor_cycle} appears in
+ * <p>Two surfaces already differ for exactly this reason — {@code monitor_run_cycle} appears in
  * the feature-surface test and not in the safety one, because the monitor is disabled there.
  *
  * <p>A tool declared behind any condition the test does not satisfy is therefore never checked at
@@ -84,23 +84,26 @@ class DeclaredToolsAreSafeTest {
 	void patternMatchesRealDeclarations() {
 		// Guards the guard, including the multi-line form every real tool here uses.
 		String declaration = """
-				@McpTool(name = "get_portfolio_status",
+				@McpTool(name = "portfolio_status",
 						description = "Current holdings ...")
 				""";
 
 		Matcher matcher = TOOL_NAME.matcher(declaration);
 		assertThat(matcher.find()).isTrue();
-		assertThat(matcher.group(1)).isEqualTo("get_portfolio_status");
+		assertThat(matcher.group(1)).isEqualTo("portfolio_status");
 	}
 
 	@Test
 	@DisplayName("the one tool with a side effect is the session one, and it is named plainly")
 	void logoutRemainsTheOnlyStatefulTool() throws IOException {
-		// end_broker_session only reduces access, so it is permitted — but it must keep saying so
+		// broker_session_end only reduces access, so it is permitted — but it must keep saying so
 		// in its name rather than hiding behind something vague.
+		// Named rather than pattern-matched. The old filter leaned on a "get_" prefix.
+		//
+		// Listing them is the assertion — a third has to be added here deliberately.
 		assertThat(declaredToolNames())
-				.filteredOn(name -> name.contains("session") && !name.startsWith("get_"))
-				.containsExactly("end_broker_session");
+				.filteredOn(name -> name.contains("session"))
+				.containsExactlyInAnyOrder("broker_session_status", "broker_session_end");
 	}
 
 	private static List<String> declaredToolNames() throws IOException {

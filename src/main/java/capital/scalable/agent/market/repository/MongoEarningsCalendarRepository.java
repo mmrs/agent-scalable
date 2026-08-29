@@ -57,6 +57,12 @@ public class MongoEarningsCalendarRepository implements EarningsCalendarReposito
 	}
 
 	@Override
+	public Optional<Entry> earliestAfter(String isin, LocalDate day) {
+		return this.entries.findFirstByIsinAndDateGreaterThanEqualOrderByDateAsc(isin, day)
+				.map(MongoEarningsCalendarRepository::toEntry);
+	}
+
+	@Override
 	public Optional<String> isinForSymbol(String symbol) {
 		return this.entries.findFirstBySymbol(symbol).map(EarningsCalendarEntity::isin);
 	}

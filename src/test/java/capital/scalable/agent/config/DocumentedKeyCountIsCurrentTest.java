@@ -99,7 +99,7 @@ class DocumentedKeyCountIsCurrentTest {
 				.filter(p -> p.toString().endsWith(".java"))
 				.flatMap(p -> {
 					try {
-						return Pattern.compile("@McpTool\\(name = \"([a-z_]+)\"")
+						return Pattern.compile("@McpTool\\(name = \"([a-z_-]+)\"")
 								.matcher(Files.readString(p)).results();
 					}
 					catch (IOException ex) {
