@@ -103,16 +103,16 @@ Every value below lives under `agent:` in `application.yaml`.
 ```yaml
 verdict:
   sell-profit-pct: 5.0        # up ≥ this % vs avg cost → SELL
-  buy-dip-pct: -10.0          # down ≤ this % vs avg cost → BUY
-  min-abs-gain: 50.0          # ignore a SELL worth less than this
+  buy-dip-pct: -7.0           # down ≤ this % vs avg cost → BUY
+  min-abs-gain: 25.0          # ignore a SELL worth less than this
   realert:
     sell:
-      up: [1.0]               # each list is a ladder — see below
-      down: [0.8]
+      up: [1.2, 1.0, 0.8, 0.6, 0.5, 0.7]   # each list is a ladder — see below
+      down: [0.9, 0.7, 0.6, 0.5]
     buy:
-      up: [2.0]
-      down: [3.0]
-    run-reset-retrace-pct: 40
+      up: [2.0, 1.5, 1.0]
+      down: [3.0, 2.0, 1.5, 1.2, 1.7]
+    run-reset-retrace-pct: 50
 ```
 
 The re-alert gate is **pure movement, no clock**. After a holding alerts at reading V it
@@ -130,13 +130,14 @@ cycle, silently. Never by time. The ladders are tuned against `monitor.interval`
 retuning one means rethinking the other.
 
 `min-abs-gain` suppresses a small SELL and deliberately does **not** touch a small BUY: a
-€10 gain is noise, a dip worth averaging down into is not.
+handful of euros of gain is noise, a dip worth averaging down into is not.
 
 ### `monitor` — how often it looks
 
 ```yaml
 monitor:
   interval: "1m"
+  rate-limit-cool-off: "15m"
 ```
 
 One-minute polling is deliberate, not a leftover test setting. Cadence decides what the
@@ -147,14 +148,19 @@ looks.
 
 The cost is broker read volume, which is the large majority of everything the agent does.
 
+`rate-limit-cool-off` is how long the monitor stops entirely once the broker refuses a read,
+and it is not the interval's window: `interval` is how often to look when looking is allowed,
+this is how long to stop when it is not. Without it being refused made the agent press
+harder — 5299 broker calls on 13.08.2026, and the monitor down.
+
 ### `watch` — the watchlist band
 
 ```yaml
 watch:
   enabled: true
-  up: [3.0]
-  down: [5.0]
-  run-reset-retrace-pct: 40
+  up: [3.0, 2.5, 2.0, 1.7]
+  down: [5.0, 4.0, 3.0, 2.5]
+  run-reset-retrace-pct: 50
 ```
 
 A watched name has no cost basis, so the only thing sayable about it is that it moved.
@@ -167,12 +173,36 @@ in percent of the price; the retrace here measures price travel.
 ```yaml
 alerts:
   desktop-kinds: [BUY, SELL]
-  telegram-kinds: [SELL, BUY, WATCH, EARNINGS]
+  telegram-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]
 ```
 
 A kind reaches a channel only if named for it; an empty list is a deliberately quiet
 channel, and both lists are required. On-request messages — samples, reports, health
 notices — bypass this. See [Alerts](alerts.md#per-channel-kinds).
+
+### `reminders` — what the user asked to be told
+
+```yaml
+reminders:
+  enabled: true
+  grace: "8h"
+  tick: "1m"
+  morning-before:
+    days-before: 1
+    at: "08:00"
+  before-close:
+    days-before: 0
+    at: "21:00"
+```
+
+The two **leads** a `reminder_create` call picks between by name, each a number of
+trading days before the anchor and a time of day in `market-hours.zone`. A reminder may
+override either per name; these are what it inherits when it does not.
+
+`grace` is how late a card may still be delivered after its slot passed — a schedule that
+was down over the slot minute delivers rather than dropping, and the card says it is late.
+Past that it is recorded as missed instead, because a reminder for an event that has
+already happened is worse than none.
 
 ### `market-hours`
 
@@ -227,6 +257,9 @@ ever added.
 reports:
   output-dir: "output"
   max-news-per-instrument: 2
+  portfolio-filename: "yyyyMMdd' - Portfolio Brief.html'"
+  pnl-filename: "yyyyMMdd' - Realized P&L.html'"
+  market-filename: "yyyyMMdd' - Daily Stock Report.html'"
 ```
 
 `output-dir` is relative to the working directory, so **start the server from the
@@ -236,6 +269,11 @@ into it, and `report_list` finds nothing.
 `max-news-per-instrument` is enforced when the report is built, not requested of whoever
 did the research. The previous system had the same setting with only a skill instruction
 behind it, so the number in configuration and the number in the brief were unrelated.
+
+The three filename patterns are date formats, so the day a report was written is in its own
+name and a directory sorts chronologically. Changing one changes what
+`report_list` and the `/market-report` skill's `latest_report()` glob for, which is why the
+pattern lives here rather than in three places.
 
 The brief's day change has no setting. Neither broker response carries a previous close, so
 recovering it would cost one quote call per name — roughly ninety extra reads and twenty
@@ -249,6 +287,12 @@ prices:
   enabled: true
   implausible-move-pct: 35
   split-ratio-tolerance: 0.03
+  change-windows: [1, 7, 30, 90, 180, 365]
+  default-columns: 2
+  backfill-timeframe: "6m"
+  backfill-batch: 5
+  backfill-pause: "1s"
+  backfill-coverage-pct: 90
 ```
 
 The daily price bar the monitor records for every held and watched name. It costs **no**
@@ -272,6 +316,23 @@ surfaces it. A 4-for-1 split and a 75% collapse are the same size; only the shap
 ratio separates them, and an exact split ratio is deliberately read as a split — withholding
 figures beats publishing a −75% year that may never have happened.
 
+`change-windows` is the set of look-back spans, in days, the brief can offer. Year-to-date is
+always offered alongside them and is deliberately not in the list: it measures from 31
+December, which no number of days expresses, and 365 here is a **rolling** year — a different
+figure in every month but January. `default-columns` is how many of those windows a brief
+shows unasked; every window also offers an observed high/low range, off by default, because a
+range is a second question about the same span.
+
+The four `backfill-*` settings govern the one-time seed and the top-up behind
+`portfolio_backfill_prices`. `backfill-timeframe` is how far back to reach, `backfill-batch`
+how many names per broker call, and `backfill-pause` the wait between calls — it costs only
+wall time, and only for a job run by hand, since the seed runs on the request thread rather
+than the scheduler's, so a slow one cannot delay a cycle. `backfill-coverage-pct` is the share
+of expected days a name must reach to count as covered; it sits below 100 because the expected
+count comes from calendar days — 180 days is 128 weekdays, the broker returns 127, and the
+difference is exchange holidays the agent keeps no calendar of. Zero timeframe switches the
+top-up off; the seed tool stays available either way.
+
 ### `chat`
 
 ```yaml
@@ -283,6 +344,13 @@ chat:
   expire-replies-after: "0s"
   session-window: "8h"
   audit: true
+  poll-timeout: "30s"
+  answer-timeout: "10m"
+  reply-timeout: "10s"
+  error-backoff: "5s"
+  max-error-backoff: "5m"
+  send-retries: 2
+  send-retry-backoff: "3s"
 ```
 
 `redact` omits euro amounts and share counts from replies, the way alerts are redacted —
@@ -305,6 +373,20 @@ audit log; any other failure is final on the first attempt, since it would fail 
 too. Switching `redact` severs the stored conversation — a transcript written under the
 old posture is never resumed under the new one.
 
+The timeouts are three different waits. `poll-timeout` is the long-poll held open against
+Telegram; `answer-timeout` is how long one question may take, set at `10m` because a report
+rebuild researches the web before rendering and outlived `5m` on 14.08.2026 — and because the
+poller takes one question at a time, it is also how long a wedged run blocks the next;
+`reply-timeout` is the much shorter wait on the send itself.
+
+`error-backoff` and `max-error-backoff` are the growing wait while the bridge keeps failing,
+so a Telegram outage is not retried every five seconds for its whole duration.
+
+`send-retries` and `send-retry-backoff` apply to **file** sends only. Text sends are
+deliberately not retried: a 504 there may mean the message did arrive, and a duplicate alert
+is worse than a missing one, while a duplicate report file is only a nuisance. That asymmetry
+is the point of the setting.
+
 `claude.extra-args` is the tool allow-list passed to `claude -p`. `--allowedTools` is
 variadic and **must stay last** — it swallows every token after it. `Bash` is
 deliberately absent: portfolio figures come from `mcp__scalable__*`, so a chat answer has
@@ -323,16 +405,36 @@ broker:
   executable: "sc"
   timeout: "30s"
   session-mode-ttl: "5m"
+  session-file: "${user.home}/.config/scalable-cli/session.json"
   history-cache: "30d"
+  reconcile-every: "24h"
   history-refetch-window: "12h"
   history-sync-interval: "10m"
+  retry-attempts: 3
+  retry-backoff: "2s"
+  retry-multiplier: 4
   enrichment-batch: 5
   income-kinds: "DISTRIBUTION,INTEREST,TAX,TAX_RETURN"
   fixtures: ""
 ```
 
+The three `retry-*` settings wrap a broker read. The multiplier makes the wait grow between
+attempts, so a rate-limited window is backed off rather than hammered — the per-read
+counterpart to `monitor.rate-limit-cool-off`, which stops the whole cycle.
+
 `fixtures` set to a directory means **no `sc` process is ever created**. That is the
 offline mode.
+
+`session-file` is where the session badge gets its answer. No `sc` command reports the scope
+of a session — the CLI says it once, at sign-in — so the mode recorded in that file is the
+only evidence there is, and without it every artifact could only ever read
+`SC SESSION UNKNOWN`. What the CLI reports still wins where it reports anything; the file is
+consulted only where it does not.
+
+The file also holds the broker tokens, so exactly one class opens it,
+`SessionFileModeService`, and it takes only the mode string — a test fails the build if any
+other production class so much as names the path. Set it empty to switch the probe off, which
+the test profile does so no test reads a real session; the badge then falls back to UNKNOWN.
 
 Trade history has its own schedule, separate from the monitor and the earnings digest —
 see [Scheduling](scheduling.md#trade-history-sync). With caching on, `report_pnl`
@@ -351,6 +453,9 @@ settings bound it:
 - `history-cache` is the age at which the whole cache is rebuilt from scratch, for the
   one thing a sliding window cannot catch: an OLD trade cancelled or corrected long
   after it was already cached.
+- `reconcile-every` is how much time must pass between those rebuilds. It is a stamp in
+  the database rather than a timer, so a deploy neither re-runs a pass already done nor
+  pushes the next one out. Zero switches the deep pass off entirely.
 
 Zero disables caching entirely — the sync then has nothing to do and ticks as a no-op,
 and `report_pnl` goes back to paging the full history itself on every call, which
@@ -386,6 +491,20 @@ tail of the pass hits the provider's per-minute cap and those reporters silently
 vanish from the digest.
 
 ```yaml
+notifications:
+  enabled: false
+  timeout: "5s"
+  prefer-terminal-notifier: true
+  sender: "com.apple.Terminal"
+  sound: "default"
+```
+
+`enabled` is the whole desktop-banner channel, and it ships **off** — silenced on
+26.08.2026 at the user's request, since Telegram already carries the same kinds. *Which*
+kinds would reach it is `alerts.desktop-kinds`, not here. The remaining keys are macOS
+only: the Linux notifier takes none of them. See [Alerts](alerts.md).
+
+```yaml
 reports:
   logos-enabled: true
   logo-url-template: "https://assets.parqet.com/logos/isin/{isin}"
@@ -400,6 +519,31 @@ render. Fixture runs never fetch; a missing logo is simply omitted, never a brok
 image.
 
 ---
+
+### `earnings.calendar`, `schedule`
+
+```yaml
+earnings:
+  calendar:
+    settle-back: "7d"
+    stale-after: "36h"
+schedule:
+  lock-at-most-for: "15m"
+```
+
+`settle-back` is how far back a sweep revisits entries first stored as pending, so a date
+that has since reported stops reading as scheduled. It must be shorter than the calendar's
+retention — a settle-back reaching past it would re-fetch rows already pruned and churn them
+in and out — and startup refuses a value that does not hold.
+
+`stale-after` is how long a stored calendar stays trusted before `earnings_calendar` calls it
+stale. Only the **full** sweep sets the clock it is measured against: a near refresh verifies
+three symbols, and letting that mark the whole calendar fresh would let a sweep failing for
+days hide behind it.
+
+`lock-at-most-for` is the ShedLock ceiling — how long a tick's lock may outlive a crashed
+holder before the schedule frees itself. Above the slowest cycle, below two sync boundaries.
+Per-ticker overrides are the optional keys named on each `@SchedulerLock`.
 
 ## Per-holding overrides
 

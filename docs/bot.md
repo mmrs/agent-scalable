@@ -49,11 +49,12 @@ a real brokerage account — so it is deliberately locked down:
    `ScClient` allow-list rejects it a second time. Ask the bot to trade and it
    refuses, pointing you at the Scalable app. **Verify this yourself before
    leaving the bot running** (see below).
-3. **Redacted by default.** Replies carry percentages, names, actions, market
-   price and dates — no position value, cost basis, or share counts — matching
-   how alerts are redacted. Telegram is not end-to-end encrypted; market price is
-   public data and safe. Flip `chat.redact = false` to include full figures in
-   your private chat.
+3. **Redaction, off by default.** `chat.redact` ships `false`, so replies carry
+   full figures — position value, cost basis and share counts included. Set it
+   `true` and replies are cut back to percentages, names, actions, market price
+   and dates, matching how alerts are redacted. Telegram is not end-to-end
+   encrypted, which is the reason the switch exists; alerts themselves are
+   redacted regardless of it.
 
 ---
 
@@ -247,7 +248,7 @@ for watching how much of your plan the bot is using.
    Logs: the server's own output. `background_status` reports every part at once.
 
 If a question needs headless permission flags for read-only tools to run
-unattended, add them to `chat.claude.extra_args` — no code change. Keep the
+unattended, add them to `chat.claude.extra-args` — no code change. Keep the
 block-trading hook in place; it denies trades regardless of permission mode.
 
 The standing prompt in ``ClaudeBackendService`` also fixes two failure modes
@@ -270,5 +271,8 @@ worth knowing about, because both produced a useless reply in practice:
   headless child, not just the wrapper.
 - **Ignores strangers.** Message the bot from a different Telegram account → no
   reply; the log records the rejected chat id.
-- **Answers the real thing.** *"how am I doing?"* returns a concise, redacted
-  answer that states the session and agent mode, and matches `broker_session_status`.
+- **Answers the real thing.** *"how am I doing?"* returns a concise answer whose
+  figures match `broker_session_status` and `portfolio_status`. Whether amounts are
+  redacted follows `agent.chat.redact` (shipped **false**), and chat replies carry no
+  session-mode header by design — `agent.chat.header` is off, and the reports they
+  deliver state the mode themselves. Do not read a missing header as a fault.

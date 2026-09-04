@@ -177,9 +177,9 @@ public class FinanceClient {
 			if (Objects.isNull(date)) {
 				continue;
 			}
-			BigDecimal actual = decimal(row, "epsActual");
+			BigDecimal actual = decimalAllowingZero(row, "epsActual");
 			entries.add(new Earnings(symbol, date, Objects.nonNull(actual),
-					decimal(row, "epsEstimate"), actual));
+					decimalAllowingZero(row, "epsEstimate"), actual));
 		}
 		return List.copyOf(entries);
 	}
@@ -289,12 +289,21 @@ public class FinanceClient {
 	}
 
 	private static BigDecimal decimal(JsonNode node, String field) {
+		BigDecimal decimal = decimalAllowingZero(node, field);
+		// Finnhub returns 0 for an unknown symbol rather than an error or a null.
+		return Objects.nonNull(decimal) && decimal.compareTo(BigDecimal.ZERO) == 0
+				? null : decimal;
+	}
+
+	/**
+	 * For fields where zero is a value, not an absence. A break-even quarter's actual EPS is
+	 * exactly 0.00, and mapping it to null left the report never marked as out.
+	 */
+	private static BigDecimal decimalAllowingZero(JsonNode node, String field) {
 		JsonNode value = Objects.isNull(node) ? null : node.get(field);
 		if (Objects.isNull(value) || value.isNull() || !value.isNumber()) {
 			return null;
 		}
-		BigDecimal decimal = new BigDecimal(value.asText());
-		// Finnhub returns 0 for an unknown symbol rather than an error or a null.
-		return decimal.compareTo(BigDecimal.ZERO) == 0 ? null : decimal;
+		return new BigDecimal(value.asText());
 	}
 }

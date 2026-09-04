@@ -122,16 +122,19 @@ the repository, so `CLAUDE.md`, the skills and the hook apply to a chat answer e
 to an interactive one — deliberately borrowed rather than reimplemented, since re-creating that
 perimeter in Java is the kind of work whose subtle failure is the thing this project exists to
 prevent. `ChatPollerService` handles the transport; its formatter is held to the retired one character
-for character by 151 frozen cases.
+for character by 37 frozen cases.
 
 ---
 
 ## Deployment
 
-Local only. `sc` is a closed beta with **per-installation** allow-listing, and it reads its
-credential from the OS keyring — so a container has neither, and a second machine needs its own
-approval emailed to Scalable. Task 1.1 verified `sc` can reach the keychain from a **LaunchAgent**
-(not a LaunchDaemon, which runs outside the user session).
+Local only. `sc` 1.0.0 gates CLI access per account — enabled by hand in the Scalable app under
+**Profile > Security > Agentic Investing** — and keeps the session as a machine-bound file under
+`~/.config/scalable-cli/`. A container has neither, and a second machine needs its own supervised
+sign-in. The backend is set to `file` rather than the OS keyring on purpose: a unit that starts at
+boot has no graphical session to unlock a keyring with, and reading the file works in both worlds.
+On macOS that still means a **LaunchAgent** and not a LaunchDaemon, which runs outside the user
+session and never sees that directory.
 
 `SupervisorDescriptorService` generates launchd and systemd definitions from one definition — the
 server runs on macOS and Linux only, and any other host renders instructions to start it by

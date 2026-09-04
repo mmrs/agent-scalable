@@ -5,9 +5,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.Optional;
 
 import lombok.extern.slf4j.Slf4j;
@@ -126,13 +128,17 @@ public class PriceCaptureService {
 	 */
 	private static List<Priced> priced(List<Holding> holdings, List<WatchItem> watchlist) {
 		List<Priced> out = new ArrayList<>();
+		Set<String> taken = new HashSet<>();
 		for (Holding held : holdings) {
-			if (!held.staleQuote() && positive(held.price())) {
+			if (!held.staleQuote() && positive(held.price()) && taken.add(held.isin())) {
 				out.add(new Priced(held.isin(), held.price(), held.currency()));
 			}
 		}
+		// A held-and-watched name contributes one bar, the holding's. Both reads carry a price
+		// and they can disagree by a tick; writing both made the stored close whichever landed
+		// last, a coin toss the day-change column then reported.
 		for (WatchItem watched : watchlist) {
-			if (!watched.staleQuote() && positive(watched.price())) {
+			if (!watched.staleQuote() && positive(watched.price()) && taken.add(watched.isin())) {
 				out.add(new Priced(watched.isin(), watched.price(), watched.currency()));
 			}
 		}

@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -203,7 +204,7 @@ public class MonitorScheduleService {
 		List<WatchBandService.Move> moved = new ArrayList<>();
 
 		MonitorCycleService.Outcome outcome = this.cycle.run(this.clock.instant(), snapshot.holdings(),
-				snapshot.watchlist(),
+				snapshot.watchlist(), Set.copyOf(snapshot.unpricedIsins()),
 				announcements -> {
 					this.delivery.deliver(announcements);
 					announced.addAll(announcements);

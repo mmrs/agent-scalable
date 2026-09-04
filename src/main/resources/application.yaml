@@ -33,9 +33,9 @@ spring:
   # doing — 18 and 16 consecutive cycles missed on 21.08.2026, and every price
   # capture inside them lost with no record that a cycle was ever due.
   #
-  # Four because there are four @Scheduled methods: monitor, earnings digest,
-  # trade-history sync and the earnings calendar sweep. Adding a fifth job without
-  # raising this reintroduces the queueing for that job.
+  # Five because there are five @Scheduled methods: monitor, earnings digest,
+  # trade-history sync, the earnings calendar sweep and reminders. Adding a sixth job
+  # without raising this reintroduces the queueing for that job.
   #
   # The cost is real and worth stating: the monitor and the trade-history sync both
   # call the broker, and nothing paces broker calls across threads — the retry in
@@ -84,7 +84,7 @@ server:
 
 # ── Agent configuration ──────────────────────────────────────────────────────
 # Hand-maintained here, merged from the former agent.yaml. Not a dump of
-# the TOML it succeeded: that file held 90 keys and this server binds 22 plus the
+# the TOML it succeeded: that file held 90 keys and this server binds 33 plus the
 # instrument table; CLI/chat/alert-channel settings live elsewhere or nowhere on
 # purpose. Values are written as the server needs them ("1m", "90d", full
 # DayOfWeek names). This section is now the single source of truth: the TOML
@@ -131,6 +131,15 @@ agent:
     timeout: "30s"
     # How long a session-mode answer is reused before asking again.
     session-mode-ttl: "5m"
+    # Where `sc` keeps its session, read for exactly one string: the scope it recorded when the
+    # session was created. The CLI states that scope once, to a human, and no command reports it
+    # afterwards — every response is an {ok, command, data} envelope with no scope field — so
+    # without this the badge could only ever say UNKNOWN.
+    #
+    # The file also holds the tokens, which is why SessionFileModeService is the only class
+    # allowed to open it and returns nothing else. Empty switches the probe off and the badge
+    # falls back to UNKNOWN, which is what a machine with no CLI installed already sees.
+    session-file: "${user.home}/.config/scalable-cli/session.json"
     # Retry around a broker read. The multiplier makes the wait grow between attempts,
     # so a rate-limited window is backed off rather than hammered.
     retry-attempts: 3
@@ -420,10 +429,15 @@ agent:
       # The one ladder that got quieter is sell.up — the case where doing nothing is
       # working out.
       sell:
-        up: [1.2, 1.0, 0.8, 0.6, 0.5]
+        # The trailing 0.7 loosens the floor rather than holding it: rungs 0-4 are
+        # unchanged, and only a run of five or more consecutive rises reaches it. A
+        # SELL that has climbed that many times in a row is working out, so past that
+        # depth it is asked for 0.7pp of travel to speak again instead of 0.5.
+        up: [1.2, 1.0, 0.8, 0.6, 0.5, 0.7]
         # Was the constant [0.8]. A SELL giving profit back is the move worth
-        # escalating on, and this floor meets sell.up's, so the two directions are
-        # symmetric at depth rather than a climb being twice as loud as a slide.
+        # escalating on, so this floor stays at 0.5 where sell.up's now trails up to
+        # 0.7 — deliberately asymmetric at depth: a confirmed slide is heard on
+        # smaller moves than a confirmed climb.
         #
         # Four rungs to sell.up's five, so the floor arrives a fire sooner in the
         # direction that has less room: a slide ends at sell-profit-pct, which is
@@ -435,11 +449,14 @@ agent:
         # costs 3.5pp, which only a dip alerted at -10.5% or deeper ever has. Below
         # that this ladder is inert and rung 0 is the whole story.
         up: [2.0, 1.5, 1.0]
-        # The floor stays 1.2 where the other three go lower. This is the one
-        # direction nothing terminates — a deepening dip keeps its standing however
-        # far it falls — and gates are per-instrument with no portfolio-wide budget,
-        # so a broad drawdown walks every holding down its own ladder at once.
-        down: [3.0, 2.0, 1.5, 1.2]
+        # The highest floor of the four, and now a trailing one: rungs 0-3 are
+        # unchanged, and a run of four or more consecutive deepenings is asked for
+        # 1.7pp rather than 1.2. This is the one direction nothing terminates — a
+        # deepening dip keeps its standing however far it falls — and gates are
+        # per-instrument with no portfolio-wide budget, so a broad drawdown walks
+        # every holding down its own ladder at once. The trailing rung is what keeps
+        # that from getting louder the longer the drawdown lasts.
+        down: [3.0, 2.0, 1.5, 1.2, 1.7]
       # A streak also ends when the reading gives back this percent of its travel —
       # travel measured from the streak's start to the furthest reading seen since,
       # sub-gate readings included (the trailing-stop convention). Checked every cycle,

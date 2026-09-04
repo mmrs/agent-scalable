@@ -129,6 +129,16 @@ public class MonitorCycleService {
 	public Outcome run(Instant now, List<Holding> holdings, List<WatchItem> watchlist,
 			Consumer<List<Announcement>> deliver, Consumer<List<WatchBandService.Move>> deliverMoves,
 			boolean force) {
+		return run(now, holdings, watchlist, Set.of(), deliver, deliverMoves, force);
+	}
+
+	/**
+	 * @param unpriced ISINs the broker named without a price this cycle — kept out of every prune,
+	 *     because a name that is present-but-unpriced is not a name that is gone
+	 */
+	public Outcome run(Instant now, List<Holding> holdings, List<WatchItem> watchlist,
+			Set<String> unpriced, Consumer<List<Announcement>> deliver,
+			Consumer<List<WatchBandService.Move>> deliverMoves, boolean force) {
 		long missed = this.marketHours.missedCycles(this.cycles.lastCompleted(), now);
 
 		MarketHoursService.Decision decision = this.marketHours.decide(now);
@@ -193,7 +203,8 @@ public class MonitorCycleService {
 		ExtremeTrackerService.Outcome records = this.extremes.update(knownExtremes, prices,
 				now, seeding);
 
-		StatePrunerService.Result pruned = this.pruner.prune(moved.state(), holdings, watchlist);
+		StatePrunerService.Result pruned = this.pruner.prune(moved.state(), holdings, watchlist,
+				unpriced);
 
 		// Pruned against the same live set as the alert state, then persisted BEFORE anything is delivered —
 		// the same ordering argument the journal makes. Not housekeeping: an instrument sold last year
@@ -201,6 +212,7 @@ public class MonitorCycleService {
 		Set<String> live = new HashSet<>();
 		holdings.forEach(holding -> live.add(holding.isin()));
 		watchlist.forEach(item -> live.add(item.isin()));
+		live.addAll(unpriced);
 		persistExtremes(knownExtremes, this.extremes.prune(records.extremes(), live));
 
 		List<Announcement> announcements = gated.emitted().stream().map(verdict -> {

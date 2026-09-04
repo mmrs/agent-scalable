@@ -22,6 +22,7 @@ import capital.scalable.agent.market.service.EarningsCalendarSweepService;
 import capital.scalable.agent.schedule.model.EarningsHit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * When the digest fires, and — more importantly — when it does not.
@@ -72,9 +73,15 @@ class EarningsScheduleServiceTest {
 			this.hits = hits;
 		}
 
+		private int failuresToThrow;
+
 		@Override
 		public Pass run(LocalDate today, LocalTime now) {
 			this.passes++;
+			if (this.failuresToThrow > 0) {
+				this.failuresToThrow--;
+				throw new IllegalStateException("snapshot unavailable");
+			}
 			return this.evaluated ? new Pass(this.hits, 1, "today", "ok")
 					: new Pass(List.of(), 0, "today", "the stored earnings calendar has not been "
 							+ "swept yet", false);
@@ -154,6 +161,26 @@ class EarningsScheduleServiceTest {
 
 		assertThat(fired).isTrue();
 		assertThat(digest.passes).isEqualTo(1);
+		assertThat(delivery.delivered).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("a transient failure gives the slot back, so the next tick retries it")
+	void aFailedSlotIsRetried() {
+		CountingDigest digest = new CountingDigest(List.of(hit()));
+		digest.failuresToThrow = 1;
+		CapturingDelivery delivery = new CapturingDelivery();
+		EarningsScheduleService schedule = schedule(digest, delivery,
+				settings(true, List.of(LocalTime.of(7, 30)), List.of(DayOfWeek.MONDAY)));
+
+		// The 07:30 pass throws — consumed-before-run, this lost the whole day's digest to one
+		// transient snapshot failure, indistinguishable on the phone from a quiet day.
+		assertThatExceptionOfType(IllegalStateException.class)
+				.isThrownBy(() -> schedule.runIfDue(at("2026-08-10", 7, 30, 0)));
+
+		assertThat(schedule.runIfDue(at("2026-08-10", 7, 31, 0)))
+				.as("the slot was handed back, so the next minute retries it").isTrue();
+		assertThat(digest.passes).isEqualTo(2);
 		assertThat(delivery.delivered).hasSize(1);
 	}
 

@@ -5,7 +5,8 @@ built on top of the official [`sc` CLI](https://github.com/ScalableCapital/scala
 
 It gives each of your holdings a single verdict — **SELL / BUY / HOLD** — from the
 blended average cost the broker reports, watches your watchlist for price moves against
-the level you first saw them at, and pushes alerts to your desktop and/or Telegram.
+a rolling anchor — the last level it told you about, not where you first saw it — and
+pushes alerts to your desktop and/or Telegram.
 It never places, cancels or modifies an order, and never logs in on your behalf.
 
 ---
@@ -77,10 +78,14 @@ character for character by frozen parity baselines.
 src/main/java/…/agent/
   broker/                     ← the only code that runs `sc`; allow-listed reads only
   engine/                     ← pure, deterministic rule engine
+  portfolio/                  ← the snapshot and the daily price store
+  income/                     ← distributions, interest, tax bookings
+  market/                     ← market data, logos, the earnings calendar
+  reminders/                  ← what you asked to be told, and when
   chat/                       ← Telegram, both directions
   mcp/                        ← the tools a host can call
   reports/                    ← the three rendered documents
-  schedule/                   ← the in-process monitor
+  schedule/                   ← the five in-process schedules
   migration/                  ← Mongock change units
 src/main/resources/
   application.yaml            ← every tunable and every declared secret variable

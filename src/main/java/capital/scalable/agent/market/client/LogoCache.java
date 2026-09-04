@@ -121,6 +121,11 @@ public class LogoCache {
 		try {
 			HttpResponse<InputStream> response =
 					this.http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+			if (response.statusCode() == 429 || response.statusCode() / 100 == 5) {
+				// The source did not answer the question; caching this as "no logo" makes a
+				// one-minute outage permanent for every name asked during it.
+				return Attempt.UNREACHABLE;
+			}
 			if (response.statusCode() / 100 != 2) {
 				return Attempt.ABSENT;   // the source answered, and the answer is "no logo"
 			}

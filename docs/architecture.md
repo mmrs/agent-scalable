@@ -6,10 +6,14 @@
 src/main/java/capital/scalable/agent/
   broker/     the only code that runs `sc` — allow-listed reads, nothing else
   engine/     pure rule engine: verdicts, re-alert gate, watch bands, FIFO ledger
+  portfolio/  the snapshot, the daily price bar and the windows read off it
+  income/     distributions, interest and the tax bookings beside them
+  market/     the market-data client, the logo cache, the earnings calendar store
+  reminders/  what the user asked to be told, and when it comes due
   chat/       Telegram in both directions, and the text each audience gets
-  mcp/        the eighteen tools and one prompt a host can call
+  mcp/        the twenty-four MCP tools and one prompt a host can call
   reports/    the three rendered documents and the archive they live in
-  schedule/   the in-process monitor, market hours, coverage, health
+  schedule/   the in-process schedules, market hours, coverage, health
   migration/  Mongock M00N change units applying entity-declared indexes
   security/   bearer token, loopback guard, prod database guard
   config/     every tunable, bound and validated in one place

@@ -7,14 +7,19 @@ be added without touching the monitor loop.
 Each channel has its own `kinds` list so you can control which alert kinds it
 receives. The desktop might carry everything; Telegram might take SELL only.
 
-There are four kinds, produced by two different bots:
+There are five kinds, produced by three different schedules:
 
 | Kind | Subject | Fires when | Produced by |
 |---|---|---|---|
 | `sell` | a holding | P&L clears `agent.verdict.sell-profit-pct` | monitor |
 | `buy` | a holding | P&L falls past `agent.verdict.buy-dip-pct` | monitor |
 | `watch` | a watchlist name | its reading moves past `agent.watch`'s band | monitor |
-| `earnings` | either | the name reports today | calendar |
+| `earnings` | either | the name reports today | earnings digest |
+| `reminder` | either | a reminder you created comes due | reminders |
+
+`reminder` is the one kind that is not rule-driven: the text is the user's own, and the
+agent's only judgement is whether it is still in time to be worth sending. See
+[Tools → Reminders](commands.md#reminders).
 
 `sell`, `buy` and `watch` share one card layout — price, current reading, a
 reference to compare it against, and the line crossed — but what fills the
@@ -23,11 +28,11 @@ reference line differs. A holding shows its previous percentage reading
 anything against, so it shows the anchor price instead (`← €12.30`, the price
 it last had something to say at), and skips the redundant "change since"
 line a holding card carries below it (see
-[Configuration](configuration.md#monitor)).
+[Configuration](configuration.md#monitor--how-often-it-looks)).
 
 Any of the three also carries a 🔺/🔻 marker right after the price on line 1 when
 that price is a new high/low since tracking began — not a true all-time figure, see
-[Configuration](configuration.md#monitor). Extreme tracking always runs and has no
+[Configuration](configuration.md#monitor--how-often-it-looks). Extreme tracking always runs and has no
 switch. The marker never fires an alert on its own; it only decorates a
 `sell`/`buy`/`watch` alert that was already going out.
 
@@ -35,14 +40,16 @@ switch. The marker never fires an alert on its own; it only decorates a
 
 ## macOS banners
 
-Enabled by default. No setup required.
+**Off in the shipped configuration** — silenced on 26.08.2026 at the user's request,
+since Telegram already carries the same two kinds. Turn the channel back on with
+`agent.notifications.enabled`; nothing else is needed.
 
 ```yaml
 alerts:
   desktop-kinds: [BUY, SELL]
 
 notifications:
-  enabled: true
+  enabled: false              # true turns the whole banner channel on
   timeout: "5s"
   prefer-terminal-notifier: true
   sender: "com.apple.Terminal"
@@ -190,7 +197,7 @@ Each channel independently controls which alert kinds it receives, under
 ```yaml
 alerts:
   desktop-kinds: [BUY, SELL]                    # banners: both decision kinds
-  telegram-kinds: [SELL, BUY, WATCH, EARNINGS]  # the phone gets everything
+  telegram-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]   # the phone gets everything
 ```
 
 A kind reaches a channel **only** if named for it — there is no inherited default,

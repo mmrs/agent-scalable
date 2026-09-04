@@ -16,7 +16,7 @@ The `sc` CLI is not available on Windows natively. macOS and Linux are the
 supported platforms; Windows users can run the agent under WSL (Windows
 Subsystem for Linux), which is the recommended path.
 
-The keychain session that `sc login` creates is **machine-bound**. You cannot run
+The session that `sc login` creates is **machine-bound**. You cannot run
 the agent in a cloud environment or on a remote server against a local account —
 the broker rejects authentication from unrecognised machines.
 
@@ -162,11 +162,13 @@ What remains is the `sc` CLI itself, which has no native Windows build. So the a
 under **WSL** on Windows, and that is a broker constraint rather than an agent one. Native
 Windows is untested.
 
-## The session badge cannot always be trusted to say READ-ONLY
+## The session badge reports a declaration, not a broker grant
 
-`sc` does not always report the *scope* of a session. When it does not, every artifact reads
-`SC SESSION UNKNOWN` — never `READ-ONLY`, because a badge claiming a guarantee nobody
-verified is worse than no badge.
+`sc` reports the *scope* of a session in no command's output. The badge instead reads the scope
+the session recorded at sign-in, so `READ-ONLY` means the CLI was told to refuse writes and does
+— the token behind it is unchanged. Where nothing declares a scope, every artifact reads
+`SC SESSION UNKNOWN` rather than guessing, because a badge claiming a guarantee nobody verified
+is worse than no badge.
 
 This is a limitation of what can be *known*, not of what is enforced: orders are blocked by
 the command allow-list regardless of what the badge says.

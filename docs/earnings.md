@@ -1,7 +1,7 @@
 # Earnings digest (who reports today/tomorrow, and how it moved)
 
-A second schedule, alongside the [monitor](scheduling.md) and the
-[chat bridge](bot.md). No model, no tokens — like the monitor, it is a handful of
+One of the server's five in-process schedules, alongside the
+[monitor](scheduling.md). No model, no tokens — like the monitor, it is a handful of
 read-only calls and a rule, not a conversation. Three times a day it checks your
 held and watched tickers for two things Scalable's own alerts don't cover:
 

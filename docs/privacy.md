@@ -16,7 +16,7 @@ The agent reads three things from your broker account:
 
 All of this comes from the `sc` CLI on your local machine. The agent never
 connects to Scalable Capital's API directly; `sc` manages the session and the
-keychain credential.
+credential file behind it.
 
 ---
 
@@ -24,7 +24,7 @@ keychain credential.
 
 | What | Where | Leaves the machine? |
 |---|---|---|
-| Broker session / credentials | OS keychain — managed entirely by `sc` | No |
+| Broker session / credentials | `~/.config/scalable-cli/session.json`, mode 0600 — managed entirely by `sc` | No |
 | Alert state — per-ISIN readings | MongoDB | **Yes**, when the database is hosted — see below |
 | Cycle clock | MongoDB | **Yes**, same |
 | Usage tallies | MongoDB | **Yes**, same |
@@ -33,15 +33,19 @@ keychain credential.
 | Alert journal — full readings | MongoDB (`alert_journal`) | **Yes**, when the database is hosted — kept 365 days, then deleted by TTL |
 | Chat transcript — full Q&A | MongoDB (`chat_audit`) | **Yes**, when the database is hosted — kept 90 days, then deleted by TTL |
 | Trade history — settled transactions, with prices and amounts | MongoDB (`trade_history`) | **Yes**, when the database is hosted — no TTL; the ledger needs the full history |
+| Income history — distributions, interest, tax bookings | MongoDB (`income_history`) | **Yes**, when the database is hosted — no TTL; it is the record |
+| Price history — the observed daily bar per instrument | MongoDB (`price_history`) | **Yes**, when the database is hosted — no TTL; an unobserved day cannot be re-fetched |
+| Reminders — your own note, verbatim | MongoDB (`reminders`) | **Yes**, when the database is hosted — no TTL; it is deleted when you stop it |
+| Instrument table — mutes, per-name lines, market-data symbols | MongoDB (`instruments`) | **Yes**, when the database is hosted — settings, not readings |
 | Logo cache | `data/logos/` (git-ignored) | Images stay local; the **ISIN** goes out once per instrument to fetch them — see §4 |
 | Credentials | `secret/{dev,prod}.yaml` (git-ignored) | No |
 
 Nothing in `data/`, `output/` or `secret/` is committed. `.gitignore` enforces it, and a
 build-failing test keeps credential shapes out of every tracked configuration file.
 
-### Why seven of those rows leave the machine
+### Why most of those rows leave the machine
 
-Seven rows above go to a hosted database, deliberately and with the owner's agreement, for
+Every `MongoDB` row above goes to a hosted database, deliberately and with the owner's agreement, for
 two reasons. The everyday one is that this state must **survive a restart**: the
 server is redeployed, and alert state that lived in the process would mean every
 open position announcing itself again on the next boot — a burst of alerts caused by
@@ -58,17 +62,23 @@ losing what it already said.
 | Alert journal — full readings | MongoDB Atlas | What explains an alert months later. Kept 365 days, then deleted by TTL. |
 | Chat transcript — full Q&A | MongoDB Atlas | The record of what was asked and answered. Kept 90 days, then deleted by TTL. |
 | Trade history — settled transactions | MongoDB Atlas | What the FIFO ledger pairs a sale against. Kept indefinitely: a purchase from four years ago still names a realized gain today. |
+| Income history | MongoDB Atlas | Distributions, interest and the tax withheld against them. Kept indefinitely, for the same reason. |
+| Price history | MongoDB Atlas | The observed daily bar behind every window figure. Kept indefinitely — nothing can re-fetch a day the agent did not watch. |
+| Reminders, instrument table | MongoDB Atlas | What you asked to be told, and the per-name settings the engine applies. Yours to delete. |
 
-**What that means in plain terms.** Atlas will hold **per-instrument profit-and-loss
-readings keyed by ISIN, and the settled trade history behind them** — enough to
-reconstruct what is held, what it cost, and how it has moved. It is a managed database with authentication and TLS, reached over a
+**What that means in plain terms.** Atlas holds **per-instrument profit-and-loss
+readings keyed by ISIN, the settled trade history behind them, the income paid on them
+and the observed daily prices** — enough to reconstruct what is held, what it cost, and
+how it has moved. It is a managed database with authentication and TLS, reached over a
 credentialed connection string, and the agent is the only client. That is a real
 change from "nothing leaves the machine", and it is the price of the portability.
 
 **What deliberately does not move**, though it easily could have:
 
-- **The broker credential.** It stays in the OS keychain, managed by `sc`. Nothing
-  in this project ever reads it.
+- **The broker credential.** It stays in `sc`'s own config directory at mode 0600, managed
+  by `sc`. One class opens that file — `SessionFileModeService`, for the single word naming
+  the session's scope — and takes nothing else out of it: the tokens beside it are never
+  returned, logged or reported, and a test pins it as the only reader in the codebase.
 - **Holdings snapshots and rendered reports.** Local files. Nothing needs them
   elsewhere.
 The chat transcript is **not** on that list. The full text of every question and
@@ -76,16 +86,9 @@ answer lives in the hosted `chat_audit` collection, expiring after 90 days — t
 fullest text the agent stores, and worth stating out loud because it is the
 easiest row to assume stayed local.
 
-**This supersedes design decision D10**, which committed to local-only deployment.
-D10 was right for a single machine and wrong for two; the trade was made with the
-consequence above understood, not overlooked.
-
----
-
-> **Note (2026-08-09).** Two corrections worth keeping, because both were wrong in a way a
-> reader would have trusted. This table once named `data/holdings_*.json`, `data/lots.json`
-> and `data/emitted_*.json` — none had existed for some time, and there is no lot-ledger file
-> at all, since realized P/L is recomputed from broker transactions on every run.
+**This supersedes the project's earlier local-only commitment**, which was right for a
+single machine and wrong for two. The trade was made with the consequence above
+understood, not overlooked.
 
 ## What leaves your machine
 
@@ -143,9 +146,6 @@ is cleared, which means the disclosure happens once per instrument rather than p
 — but it does happen. Set `agent.reports.logos-enabled: false` to stop it entirely; the
 briefs render without logos.
 
-*(Corrected 2026-08-09: this section previously named Clearbit and said only a ticker
-symbol was sent. Neither matched the configuration.)*
-
 ### 5. `sc` reads → Scalable Capital's servers
 
 Every broker read (`sc broker holdings`, `sc broker transactions`, etc.) makes
@@ -157,15 +157,15 @@ own terms of service and privacy policy.
 
 ## What never leaves your machine
 
-- Your broker credentials (held in the OS keychain by `sc`)
-- Position sizes, cost basis, and P/L amounts — unless the Telegram bot is
-  enabled and `chat.redact = false`
+- Your broker credentials (held by `sc` in `~/.config/scalable-cli/`, mode 0600)
 - Generated HTML reports (`output/`) — local only
-- Holdings snapshots — local only, in both systems
+- Holdings snapshots — local only
 
-After the migration, usage stats are the one item that leaves this list: they move
-to the hosted database along with alert state and the cycle clock. Nothing else on
-it changes. See "After the migration" above for what that covers and why.
+Position sizes, cost basis and P/L amounts are the exception worth naming rather than
+listing here: they are **not** confined to the machine. They reach the hosted database
+as alert state and trade history (the table above), and they reach Telegram and
+Anthropic only if the bot is enabled with `chat.redact = false`. What never crosses to
+Telegram in an *alert* is the amount and the share count, whatever `chat.redact` says.
 
 ---
 

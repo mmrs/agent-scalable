@@ -92,7 +92,6 @@ public class ScClient {
 		// Before anything else, and before any process exists.
 		this.guard.check(command);
 
-		this.invocations.incrementAndGet();
 		this.usage.accept(command, isOffline());
 
 		ScCommandLine line = new ScCommandLine(this.executable, command);
@@ -100,8 +99,17 @@ public class ScClient {
 
 		// Retried here rather than inside execute(), so a fixture read — which cannot fail
 		// transiently — is not needlessly wrapped.
-		return Objects.nonNull(this.fixtures) ? readFixture(command, flags)
-				: this.retries.execute(() -> execute(line));
+		//
+		// The count is taken inside the retry: rate limits are spent by processes, not intents,
+		// and counting once under retries hid a third of the calls a bad window actually made.
+		if (Objects.nonNull(this.fixtures)) {
+			this.invocations.incrementAndGet();
+			return readFixture(command, flags);
+		}
+		return this.retries.execute(() -> {
+			this.invocations.incrementAndGet();
+			return execute(line);
+		});
 	}
 
 	public JsonNode run(String command) {

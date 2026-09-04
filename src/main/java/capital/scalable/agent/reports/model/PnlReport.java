@@ -378,8 +378,11 @@ public record PnlReport(
 							existing.records() + added.records(),
 							existing.covered() + added.covered()));
 		}
+		// Largest first, as every other income table on the page: a reader comparing two of them
+		// should not have to notice that one is ordered by name instead. Kind breaks a tie.
 		List<IncomeByKind> out = new ArrayList<>(totals.values());
-		out.sort(Comparator.comparing(IncomeByKind::kind));
+		out.sort(Comparator.comparing(IncomeByKind::net).reversed()
+				.thenComparing(IncomeByKind::kind));
 		return List.copyOf(out);
 	}
 

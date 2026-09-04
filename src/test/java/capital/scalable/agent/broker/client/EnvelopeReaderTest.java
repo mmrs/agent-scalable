@@ -92,6 +92,21 @@ class EnvelopeReaderTest {
 					EnvelopeReaderTest.this.reader.read("whoami", failure("", message), 0));
 		}
 
+		@ParameterizedTest
+		@ValueSource(strings = {
+				"request 84012 failed upstream",
+				"order value 1401.50 rejected",
+				"took 4013ms and timed out" })
+		@DisplayName("three digits inside a longer number are not a 401")
+		void digitsInsideANumberAreNotA401(String message) {
+			// "401" as a bare substring classified any error carrying those digits — a request
+			// id, an amount — as an expired session, which is never retried and tells the user
+			// to log in while the session is healthy.
+			assertThatExceptionOfType(BrokerException.class).isThrownBy(() ->
+							EnvelopeReaderTest.this.reader.read("whoami", failure("", message), 1))
+					.isNotInstanceOf(BrokerException.SessionExpired.class);
+		}
+
 		@Test
 		@DisplayName("an un-allow-listed installation is its own failure, not an expired session")
 		void notAllowListed() {
@@ -137,13 +152,16 @@ class EnvelopeReaderTest {
 		}
 
 		@Test
-		@DisplayName("allow-listing guidance names the address a human must write to")
-		void namesTheAllowListAddress() {
+		@DisplayName("allow-listing guidance names the step a human must take")
+		void namesTheAllowListStep() {
 			assertThatExceptionOfType(BrokerException.NotAllowListed.class).isThrownBy(() ->
 					EnvelopeReaderTest.this.reader.read("whoami",
 							failure("not_allowlisted", "nope"), 20))
+					// The remedy is a toggle in the app, not an email to a beta programme: the
+					// address, and the command that produced the code it wanted, are both gone.
 					.satisfies(ex -> assertThat(ex.getMessage())
-							.contains("cli.beta@scalable.capital"));
+							.contains("Agentic Investing")
+							.doesNotContain("cli.beta@scalable.capital"));
 		}
 	}
 }

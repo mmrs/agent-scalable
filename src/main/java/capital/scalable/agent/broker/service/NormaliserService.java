@@ -29,7 +29,17 @@ import org.springframework.stereotype.Service;
 public class NormaliserService {
 
 	/** What was read, and what could not be. */
-	public record Result(List<Holding> holdings, List<String> issues) {
+	public record Result(List<Holding> holdings, List<String> issues,
+			/** Named but unpriced this response — present, so absence must not be read as sold. */
+			List<String> unpricedIsins) {
+
+		public Result(List<Holding> holdings, List<String> issues) {
+			this(holdings, issues, List.of());
+		}
+	}
+
+	/** The watchlist read's counterpart to {@link Result}: what it saw, and what it could not price. */
+	public record WatchResult(List<WatchItem> items, List<String> unpricedIsins) {
 	}
 
 	private static final List<String> ITEM_CONTAINERS =
@@ -72,6 +82,7 @@ public class NormaliserService {
 	public Result normaliseHoldings(JsonNode raw, String baseCurrency) {
 		List<Holding> holdings = new ArrayList<>();
 		List<String> issues = new ArrayList<>();
+		List<String> unpriced = new ArrayList<>();
 
 		for (JsonNode record : items(raw)) {
 			String isin = text(record, ISIN, "?");
@@ -94,6 +105,9 @@ public class NormaliserService {
 				issues.add("%s (%s): %s units held but the broker reports no price or valuation "
 						.formatted(name, isin, quantity.stripTrailingZeros().toPlainString())
 						+ "— excluded from all signals.");
+				if (!"?".equals(isin)) {
+					unpriced.add(isin);
+				}
 				continue;
 			}
 
@@ -104,7 +118,7 @@ public class NormaliserService {
 					// frozen quote as a close. Verdicts still ignore it, as they always have.
 					flag(record, STALE)));
 		}
-		return new Result(List.copyOf(holdings), List.copyOf(issues));
+		return new Result(List.copyOf(holdings), List.copyOf(issues), List.copyOf(unpriced));
 	}
 
 	/**
@@ -129,21 +143,29 @@ public class NormaliserService {
 	}
 
 	public List<WatchItem> normaliseWatchlist(JsonNode raw, String baseCurrency) {
+		return watchlistOf(raw, baseCurrency).items();
+	}
+
+	public WatchResult watchlistOf(JsonNode raw, String baseCurrency) {
 		List<WatchItem> out = new ArrayList<>();
+		List<String> unpriced = new ArrayList<>();
 		for (JsonNode record : items(raw)) {
 			String isin = text(record, ISIN, "?");
 			BigDecimal price = decimal(record, PRICE);
 			if (Objects.isNull(price)) {
 				// Noise, not an error: a watchlist row the broker cannot price cannot be watched,
 				// and downstream a null price is a render crash, not a dash — the brief template
-				// formats it unconditionally.
+				// formats it unconditionally. Still SEEN: the name must not be pruned as removed.
+				if (!"?".equals(isin)) {
+					unpriced.add(isin);
+				}
 				continue;
 			}
 			out.add(new WatchItem(isin, text(record, NAME, isin), textOrNull(record, TICKER),
 					price, text(record, CURRENCY, baseCurrency), flag(record, STALE),
 					previousClose(record, price)));
 		}
-		return List.copyOf(out);
+		return new WatchResult(List.copyOf(out), List.copyOf(unpriced));
 	}
 
 	private static Iterable<JsonNode> items(JsonNode raw) {

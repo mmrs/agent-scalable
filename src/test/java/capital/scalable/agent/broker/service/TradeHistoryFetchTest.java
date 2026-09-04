@@ -30,6 +30,7 @@ import capital.scalable.agent.broker.repository.MongoTradeHistoryRepository;
 import capital.scalable.agent.broker.repository.ReconciliationStampDocumentRepository;
 import capital.scalable.agent.broker.repository.TradeHistoryDocumentRepository;
 import capital.scalable.agent.engine.model.Trade;
+import capital.scalable.agent.engine.service.RealizedLedgerService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -172,6 +173,84 @@ class TradeHistoryFetchTest {
 
 		assertThat(normaliser.cachedForLedger(client).trades())
 				.extracting(Trade::isin).containsExactly("US1");
+	}
+
+	@Test
+	@DisplayName("the ledger is handed trades oldest-first, whatever order they were cached in")
+	void theLedgerIsHandedTradesInOrder(@TempDir Path dir) throws IOException {
+		// The pages the broker returns are not newest-first, so what reaches the cache is in no
+		// order at all. FIFO is meaningless on an unsorted list, and it fails silently: the sale
+		// matches whichever lot happens to be first and reports a cost nobody paid.
+		Path file = dir.resolve("sc");
+		Files.writeString(file, "#!/bin/sh\nexit 1\n");
+		Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwxr-xr-x"));
+		ScClient client = ScClient.live(file.toString(), GUARD, Duration.ofSeconds(5));
+
+		// Cached deliberately scrambled: the dear lot first, then the sale, then the cheap lot
+		// that FIFO must actually consume.
+		history.cache(List.of(
+				observed("2026-06-05T10:00:00", Trade.Kind.BUY, "10", "-500", "a-dear"),
+				observed("2026-07-01T10:00:00", Trade.Kind.SELL, "10", "600", "b-exit"),
+				observed("2026-01-05T10:00:00", Trade.Kind.BUY, "10", "-100", "c-cheap")),
+				Instant.parse("2026-01-01T00:00:00Z"));
+
+		TradeNormaliserService normaliser = new TradeNormaliserService();
+		normaliser.cacheHistoryWith(history, Duration.ofDays(3650), Duration.ofDays(2),
+				Duration.ofDays(1),
+				Clock.fixed(Instant.parse("2026-07-02T12:00:00Z"), ZoneOffset.UTC));
+
+		TradeNormaliserService.CachedLedger cached = normaliser.cachedForLedger(client);
+		assertThat(cached.trades()).extracting(Trade::when)
+				.as("RealizedLedgerService documents this ordering as its precondition")
+				.containsExactly(LocalDate.parse("2026-01-05"), LocalDate.parse("2026-06-05"),
+						LocalDate.parse("2026-07-01"));
+
+		RealizedLedgerService.Report report = new RealizedLedgerService()
+				.compute(cached.trades(), "EUR", cached.taxes());
+		assertThat(report.sales()).singleElement().satisfies(sale -> {
+			assertThat(sale.cost()).as("the cheap lot is the oldest, so it is the one sold")
+					.isEqualByComparingTo("100");
+			assertThat(sale.gain()).isEqualByComparingTo("500");
+		});
+	}
+
+	@Test
+	@DisplayName("on an exactly equal timestamp the buy sorts before the sell")
+	void aTiedTimestampPutsTheBuyFirst(@TempDir Path dir) throws IOException {
+		// Two date-only records of a same-day round trip both land on midnight. Broken by
+		// transaction id alone, a sell whose id sorts below its buy's reached FIFO first and
+		// was reported as unmatched — a real, documented gain missing from realized P/L.
+		Path file = dir.resolve("sc");
+		Files.writeString(file, "#!/bin/sh\nexit 1\n");
+		Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwxr-xr-x"));
+		ScClient client = ScClient.live(file.toString(), GUARD, Duration.ofSeconds(5));
+
+		history.cache(List.of(
+				observed("2026-06-05T00:00:00", Trade.Kind.SELL, "10", "600", "a-sell"),
+				observed("2026-06-05T00:00:00", Trade.Kind.BUY, "10", "-500", "z-buy")),
+				Instant.parse("2026-06-01T00:00:00Z"));
+
+		TradeNormaliserService normaliser = new TradeNormaliserService();
+		normaliser.cacheHistoryWith(history, Duration.ofDays(3650), Duration.ofDays(2),
+				Duration.ofDays(1),
+				Clock.fixed(Instant.parse("2026-07-02T12:00:00Z"), ZoneOffset.UTC));
+
+		TradeNormaliserService.CachedLedger cached = normaliser.cachedForLedger(client);
+		RealizedLedgerService.Report report = new RealizedLedgerService()
+				.compute(cached.trades(), "EUR", cached.taxes());
+
+		assertThat(report.unmatched()).as("the buy was there to be consumed").isEmpty();
+		assertThat(report.sales()).singleElement()
+				.satisfies(sale -> assertThat(sale.gain()).isEqualByComparingTo("100"));
+	}
+
+	private static ObservedTrade observed(String at, Trade.Kind kind, String quantity,
+			String amount, String txId) {
+		LocalDateTime when = LocalDateTime.parse(at);
+		return new ObservedTrade(
+				new Trade(when.toLocalDate(), "US1", "US1", kind, new BigDecimal(quantity),
+						new BigDecimal(amount)),
+				when, txId, "settled", false);
 	}
 
 	@Test

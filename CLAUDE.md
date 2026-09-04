@@ -24,6 +24,10 @@ own supervised action. When a session is stale, print the command and stop:
 sc login --local-read-only
 ```
 
+Account-level access is the user's too. Version 1.0.0 retired `installation-code` and
+gates the CLI behind a toggle in the Scalable app — Profile > Security > Agentic
+Investing. Name it when a sign-in fails for that reason; never do more than name it.
+
 Logging **out** is the mirror image and is allowed, because it only ever reduces
 access — but only when the user explicitly asks for it. Never as cleanup, never as a
 side effect, never on your own initiative. The one route is the server's
@@ -61,8 +65,9 @@ digest and the Telegram chat bridge running in-process.
   Per-instrument settings — mutes, per-name sell/buy lines, market-data symbols —
   live in the `instruments` MongoDB collection instead, seeded by migration 002 and
   changed only through the `instrument_override` tool.
-- Packages by domain: `broker`, `engine`, `market`, `chat`, `reports`, `schedule`,
-  `mcp`, `migration`, `security`, `portfolio`, `platform`, `config`, `usage`.
+- Packages by domain: `broker`, `engine`, `market`, `chat`, `income`, `reminders`,
+  `reports`, `schedule`, `mcp`, `migration`, `security`, `portfolio`, `platform`,
+  `config`, `usage`.
   Domains layer inside as `entity/`, `repository/`, `service/`, `client/`, `model/`,
   `config/` — the shape `docs/conventions.md` defines and names.
 - `broker/client/ScClient` — the only place that shells out to `sc`. Allow-listed
@@ -83,6 +88,15 @@ digest and the Telegram chat bridge running in-process.
   collections. MongoDB is required: there are no in-memory fallbacks, and a missing
   collection ends the launch naming the bean. A fixture run writes to a
   `<database>-fixtures` database of its own, so it can never reach live state.
+
+  The database is **`agent-scalable`**, named only in `application.yaml`
+  (`spring.data.mongodb.database`) — neither `MONGO_URI` nor the MongoDB MCP's
+  `MDB_MCP_CONNECTION_STRING` carries a path segment, so nothing defaults it. Every
+  MCP `find`/`count` must pass it, and a query against a database that does not exist
+  returns an empty result rather than an error — identical to a real query that matched
+  nothing. On 04.09.2026 a guessed `agent` produced four confident "not found" answers
+  in a row. Call `list-databases` first; a zero from an unverified name is unproven,
+  not evidence.
 
 ## Working here
 
@@ -185,6 +199,14 @@ A deploy is finished when all three are true — check, do not assume: the unit 
 `active (running)`; the log shows `profile is active: "prod"`, `Registered tools: 24`,
 `Chat bridge up`, `Instrument table ready`; and `claude mcp list` reports `scalable` and
 `MongoDB` connected.
+
+`Instrument table ready` is the last of those and can trail the others by minutes. The boot
+ticks in `ScheduleConfiguration.bootTicks` — calendar sweep, history sync, earnings, one
+monitor cycle, reminders — run synchronously on the main thread as an `ApplicationRunner`,
+and `ApplicationReadyEvent`, which logs that marker, fires only after all five return. On
+29.08.2026 a sweep of 82 symbols held it 93 seconds behind `Chat bridge up`. Three markers
+and a missing fourth is a deploy still finishing, not a failed one — `jstack <pid>` on the
+`main` thread names the tick in flight.
 
 `AGENT_TOKEN` holds the **bare** token, as `secret/prod.yaml` stores it — `.mcp.json`
 supplies the word `Bearer` itself. A value carrying its own prefix expands to

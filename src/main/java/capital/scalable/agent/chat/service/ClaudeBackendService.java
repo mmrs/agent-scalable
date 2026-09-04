@@ -87,8 +87,8 @@ public class ClaudeBackendService implements AnswerBackendService {
 			Do not write a mode, model or session line — the bot prepends its own, checked one; \
 			starting with 'READ-ONLY' only duplicates it. \
 			The broker session is broken ONLY when broker_session_status reports usable=false. \
-			Mode UNKNOWN, an empty subject and readOnlyProven=false are the NORMAL healthy state: \
-			this CLI does not report scope, so read-only can never be proven. Never refuse a \
+			Mode UNKNOWN, an empty subject and readOnlyProven=false are a NORMAL healthy state, \
+			not a fault: no `sc` command reports scope. Never refuse a \
 			request as 'no live session', and never tell the user to re-authenticate, unless \
 			usable is false or a tool call actually failed. \
 			Formatting: write Markdown, which the bot converts to Telegram's markup. Use **bold** \

@@ -13,15 +13,28 @@ import capital.scalable.agent.broker.model.SessionMode;
 /**
  * Works out what the broker session actually permits.
  *
- * <p>Never assumes. If the CLI answers but says nothing about scope, the answer is
- * {@link SessionMode#UNKNOWN} — reporting READ-ONLY there would claim a guarantee nobody checked,
- * and that badge appears on every artifact the agent produces.
+ * <p>Never assumes. Two sources in order: what the CLI reports, then — only where it reports
+ * nothing — the scope the session file records as declared at sign-in.
+ *
+ * <p>Where neither answers, the answer is {@link SessionMode#UNKNOWN}. Reporting READ-ONLY there
+ * would claim a guarantee nobody checked, and that badge appears on every artifact.
  *
  * <p>The distinction between "the CLI has nothing to say about scope" and "the call failed"
  * matters to the user, because only one of them is worth investigating. An amber badge that can
  * never clear trains the eye to skip amber badges.
  */
 public class SessionModeDetectorService {
+
+	private final SessionFileModeService sessionFile;
+
+	/** Sees only what the CLI says — the shape a run with no session file on disk has. */
+	public SessionModeDetectorService() {
+		this(SessionFileModeService.disabled());
+	}
+
+	public SessionModeDetectorService(SessionFileModeService sessionFile) {
+		this.sessionFile = sessionFile;
+	}
 
 	/**
 	 * Discard any remembered answer.
@@ -48,6 +61,16 @@ public class SessionModeDetectorService {
 	private static final List<String> WRITE_SCOPE_HINTS =
 			List.of("trade", "write", "order", "execute");
 
+	/**
+	 * Read-only, on the strength of what the session declares rather than what the broker grants.
+	 *
+	 * <p>Worth stating in full wherever the badge is explained: the CLI was told to refuse writes
+	 * and does, but the token behind it is unchanged, so this is the client's own constraint.
+	 */
+	public static final String DECLARED_READ_ONLY =
+			"declared read-only at sign-in, recorded in `sc`'s session file and enforced by the "
+					+ "CLI binary. Not a broker-side scope — no `sc` command reports one.";
+
 	/** The CLI answered; it simply does not report scope. Distinct from a failed call. */
 	public static final String NO_SCOPE_REPORTED =
 			"`sc` does not report session scope — read-only cannot be proven here. "
@@ -61,7 +84,10 @@ public class SessionModeDetectorService {
 
 	public Status detect(ScClient client) {
 		try {
-			return fromWhoami(client.run("whoami"));
+			Status reported = fromWhoami(client.run("whoami"));
+			// The CLI's own answer always wins. The file is consulted only where there is none, so
+			// an `sc` that starts reporting scope takes precedence here without a change.
+			return reported.session() == SessionMode.UNKNOWN ? fromSessionFile(reported) : reported;
 		}
 		catch (BrokerException.SessionExpired ex) {
 			return new Status(SessionMode.NOT_LOGGED_IN, null, ex.getMessage());
@@ -80,8 +106,27 @@ public class SessionModeDetectorService {
 		}
 	}
 
+	/**
+	 * The scope the session declares on disk, where the CLI's output had none.
+	 *
+	 * <p>Only the read-only declaration is recognised. A session that can write stays UNKNOWN
+	 * rather than being badged READ-WRITE from a string this project has never seen.
+	 *
+	 * <p>The write side of that vocabulary is unobserved, and guessing it would stamp a wrong
+	 * badge on every artifact rather than an honest "not known".
+	 */
+	private Status fromSessionFile(Status reported) {
+		String declared = this.sessionFile.declaredMode();
+		boolean readOnly = declared.contains("read")
+				&& (declared.contains("only") || declared.endsWith("ro"))
+				&& WRITE_SCOPE_HINTS.stream().noneMatch(declared::contains);
+		return readOnly
+				? new Status(SessionMode.READ_ONLY, reported.subject(), DECLARED_READ_ONLY)
+				: reported;
+	}
+
 	Status fromWhoami(JsonNode payload) {
-		String subject = text(payload, "subject", "user", "userId", "sub", "email", "name");
+		String subject = subjectOf(payload);
 
 		Boolean readOnly = bool(payload, READ_ONLY_PATHS);
 		if (Objects.nonNull(readOnly)) {
@@ -117,6 +162,24 @@ public class SessionModeDetectorService {
 		}
 
 		return new Status(SessionMode.UNKNOWN, subject, NO_SCOPE_REPORTED);
+	}
+
+	/**
+	 * Who the session belongs to, flat spellings first.
+	 *
+	 * <p>1.0.0 nests the person under {@code result.personOverview}, which no flat probe reaches —
+	 * so the subject was blank on every badge. The name is assembled from its parts because the
+	 * CLI no longer reports one ready-made, and falls back to the id, which is at least an answer.
+	 */
+	private static String subjectOf(JsonNode payload) {
+		String flat = text(payload, "subject", "user", "userId", "sub", "email", "name");
+		if (!flat.isBlank()) {
+			return flat;
+		}
+		String first = text(payload, "result.personOverview.personalDetails.firstName");
+		String last = text(payload, "result.personOverview.personalDetails.lastName");
+		String name = (first + " " + last).strip();
+		return name.isBlank() ? text(payload, "result.personOverview.id") : name;
 	}
 
 	private static JsonNode at(JsonNode root, List<String> paths) {

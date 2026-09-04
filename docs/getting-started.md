@@ -8,8 +8,8 @@
 | **Scalable Capital CLI (`sc`)** | All broker reads | [github.com/ScalableCapital/scalable-cli](https://github.com/ScalableCapital/scalable-cli) |
 | **MongoDB** | All agent state | Local for development; a hosted cluster for real use. Required — the agent has no in-memory mode, so it will not start without one. |
 | **Claude CLI (`claude`)** | Telegram answers | [claude.ai/code](https://claude.ai/code) — requires a Claude subscription |
-| **`terminal-notifier`** | Desktop banners on macOS (optional) | `brew install terminal-notifier` |
-| **Telegram bot token + chat id** | Telegram alerts and Q&A (optional) | [Alerts → Telegram setup](alerts.md#telegram-push-notifications) |
+| **`terminal-notifier`** | Desktop banners on macOS (optional; the channel ships off) | `brew install terminal-notifier` |
+| **Telegram bot token + chat id** | Telegram alerts and Q&A (optional) | [Alerts → Telegram](alerts.md#telegram) |
 
 ## Build it
 
@@ -43,6 +43,10 @@ real portfolio information.
 
 ## Connect your account
 
+`sc` 1.0.0 gates CLI access per account. Open the Scalable app, go to **Profile > Security >
+Agentic Investing** and enable it there first; without that the sign-in below cannot complete.
+That toggle is yours alone, as is everything on this page.
+
 Authentication is always a supervised, human-initiated step. The agent will never run
 `sc login` for you — not to set up, not to recover from an expired session.
 
@@ -50,13 +54,20 @@ Authentication is always a supervised, human-initiated step. The agent will neve
 sc login --local-read-only
 ```
 
-The keychain session this creates is machine-bound. Repeat it when the session expires;
-the agent will say `NOT LOGGED IN` rather than guess.
+The session this creates is written to `~/.config/scalable-cli/session.json` (mode 0600) and is
+machine-bound. Repeat it when the session expires — or after replacing the `sc` binary, which
+drops it — and the agent will say `NOT LOGGED IN` rather than guess.
 
-One thing worth knowing: `sc` does not always report the *scope* of a session. When it
-does not, every artifact is stamped `SC SESSION UNKNOWN` rather than `READ-ONLY`. That
-is deliberate — a badge claiming read-only when nothing verified it is worse than no
-badge. Orders are blocked by the command allow-list regardless of what the badge says.
+One thing worth knowing: **no `sc` command reports the *scope* of a session.** The sign-in
+prints `Local read-only mode is active for this session.` once, and the session file records
+`mode: local_read_only`; every later command answers in an `{ok, command, data}` envelope that
+says nothing about scope. That file is where the agent reads it, so signing in with the flag
+above stamps `SC SESSION READ-ONLY` on every artifact — meaning the CLI was told to refuse writes
+and does, not that the broker narrowed the token.
+
+Sign in without it and nothing declares a scope, so the badge reads `SC SESSION UNKNOWN` rather
+than guessing: a badge claiming read-only when nothing verified it is worse than no badge. Orders
+are blocked by the command allow-list regardless of what the badge says.
 
 ## Configure it
 
@@ -66,8 +77,8 @@ Thresholds live in `src/main/resources/application.yaml`:
 agent:
   verdict:
     sell-profit-pct: 5.0      # up ≥ this % vs avg cost → SELL
-    buy-dip-pct: -10.0        # down ≤ this % vs avg cost → BUY
-    min-abs-gain: 50.0        # ignore a SELL worth less than this (€)
+    buy-dip-pct: -7.0         # down ≤ this % vs avg cost → BUY
+    min-abs-gain: 25.0        # ignore a SELL worth less than this (€)
 ```
 
 Credentials do **not** go there. Every secret is declared in `application.yaml` as a
@@ -94,13 +105,11 @@ Once it works, hand it to a supervisor rather than a terminal — a run tied to 
 dies with the shell. See [Scheduling](scheduling.md); on this machine that is already
 done, and the deployed form is in [CLAUDE.md](../CLAUDE.md).
 
-Two lines in the startup log are worth reading rather than skimming:
-
-- `Alert state is persisted to MongoDB` says the repository is the database-backed one.
-  It does **not** say the database answered — it appears verbatim against a hostname
-  that does not resolve, because the driver connects lazily.
-- `Retention: usage_events expires after 90 days.` **does** mean the database answered,
-  because applying that index is the first operation that actually talks to it.
+One caution about reading the startup log: the Mongo driver connects lazily, so lines
+logged while beans are wired do not prove the database answered. The markers that do are
+the boot-tick ones — `Instrument table ready` fires only after the seed migration and the
+synchronous boot ticks have actually read and written the store. The full set of markers
+a healthy launch shows is in [CLAUDE.md](../CLAUDE.md) under Deploying.
 
 The monitor then runs itself on the configured interval during market hours. There is no
 scheduler to install: the JVM keeps its own time. The supervisor above only starts the
@@ -108,6 +117,7 @@ process and restarts it if it dies — supervision rather than timing.
 
 ## Set up alerts (optional)
 
-Desktop banners need no setup; they are raised whenever a cycle announces something, and
-they do not depend on Telegram being configured. For Telegram push notifications and
-two-way questions, follow [Alerts](alerts.md) and [Telegram bot](bot.md).
+Desktop banners need no setup beyond turning the channel on — it ships off
+(`agent.notifications.enabled: false`), since Telegram carries the same kinds. For
+Telegram push notifications and two-way questions, follow [Alerts](alerts.md) and
+[Telegram bot](bot.md).

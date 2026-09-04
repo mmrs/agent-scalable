@@ -3,6 +3,7 @@ package capital.scalable.agent.engine.service;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -64,6 +65,27 @@ class StatePrunerServiceTest {
 				.as("a pruned key takes its streak with it").isEmpty();
 		assertThat(state.run(new AlertKey(HELD, AlertKey.Kind.SELL)))
 				.as("a live key keeps its streak").isPresent();
+	}
+
+	@Test
+	@DisplayName("a present-but-unpriced name keeps its readings, its anchor and its streak")
+	void unpricedIsNotGone() {
+		AlertState state = populated();
+		state.recordRun(new AlertKey(SOLD, AlertKey.Kind.SELL),
+				new Run(Run.Direction.UP, 3, new BigDecimal("5"), new BigDecimal("8")));
+
+		// SOLD and DROPPED arrive named but without a price this cycle. The lists are non-empty,
+		// so the blip guard never fires — only the unpriced set can save their state.
+		StatePrunerService.Result pruned = this.pruner.prune(state,
+				List.of(holding(HELD)), List.of(watched(WATCHED)), Set.of(SOLD, DROPPED));
+
+		assertThat(pruned.total()).isZero();
+		assertThat(state.last(new AlertKey(SOLD, AlertKey.Kind.SELL)))
+				.as("the realert baseline survives a one-cycle quote blip").isPresent();
+		assertThat(state.run(new AlertKey(SOLD, AlertKey.Kind.SELL))).isPresent();
+		assertThat(state.last(AlertKey.watchAnchor(DROPPED)))
+				.as("the watch anchor survives, so the move stays measured from where it was")
+				.isPresent();
 	}
 
 	@Test

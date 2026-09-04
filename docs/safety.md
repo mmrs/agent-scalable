@@ -11,7 +11,10 @@ write operation to reach the broker.
 ### Layer 1 — Broker CLI flag
 
 `sc login --local-read-only` tells the Scalable Capital CLI itself to reject all
-write operations. This constraint lives outside this project entirely.
+write operations. This constraint lives outside this project entirely. The sign-in prints
+`Local read-only mode is active for this session.` and the session file records
+`mode: local_read_only` — but no later `sc` command surfaces either, so the badge below reads
+that declaration out of the session file rather than out of any command's output.
 
 ### Layer 2 — Broker configuration
 
@@ -22,8 +25,8 @@ at the CLI configuration level, independently of the login flag.
 
 The layer that replaced a rule with an absence, and the reason the migration happened.
 
-The MCP server declares eighteen tools. None places, cancels or modifies an order; none
-establishes a session. There is no command string to assemble and nothing to intercept,
+The server declares twenty-four MCP tools. None places, cancels or modifies an order;
+none establishes a session. There is no command string to assemble and nothing to intercept,
 because there is nothing to call.
 
 `SafetyPerimeterTest` enumerates every declared tool and fails if a trading or login
@@ -131,10 +134,15 @@ Every artifact — brief, alert, chat reply — carries:
 - **SC SESSION** — `READ-ONLY`, `READ-WRITE`, `NOT LOGGED IN`, or `UNKNOWN`
 - **AGENT** — `MONITOR`, which is the only mode there is
 
-`UNKNOWN` is a real answer, not a placeholder for one. It appears when the CLI succeeded
-but said nothing about scope, and it is **never** softened into `READ-ONLY`: a badge
-claiming a guarantee nobody verified is worse than no badge. Orders are blocked by the
-allow-list regardless of what the badge says, and the badge says so.
+`READ-ONLY` means the session file records the scope declared at sign-in, which the CLI
+enforces. It is the client's constraint rather than the broker's — the token itself is
+unchanged — and it is read from that file because no `sc` command reports scope at all.
+
+`UNKNOWN` is a real answer, not a placeholder for one. It appears when nothing declared a
+scope — no session file to read, or a mode this project has never seen — and it is **never**
+softened into `READ-ONLY`: a badge claiming a guarantee nobody verified is worse than no
+badge. Orders are blocked by the allow-list regardless of what the badge says, and the badge
+says so.
 
 The mode is also cached briefly and **invalidated when the session changes**, so a badge
 cannot outlive the session it describes.
@@ -156,7 +164,7 @@ DENIED = login, logout, installation-code,
 
 ALLOWED = capabilities, whoami, broker overview, broker holdings,
           broker watchlist, broker quote, broker transactions,
-          broker cash-breakdown, broker chart
+          broker transaction details, broker cash-breakdown, broker chart
 ```
 
 The allow-list **is the entire reachable broker surface**, and every entry is a read.
@@ -170,8 +178,17 @@ account, even though it moves no money.
 ## What remains off-limits to automation
 
 `ConfigWriteGuard` refuses writes to the safety settings, the agent mode and the command
-lists, in code. `.claude/settings.json` and `CLAUDE.md` are off-limits to the `/instruct`
-skill and to any automated path. Only the user changes those, by hand, deliberately.
+lists, in code. `.claude/settings.json`, the guard lists in `PortfolioConfiguration` and the
+chat tool allow-list in `application.yaml` are off-limits to any automated path: only the
+user changes those, by hand, deliberately.
+
+`CLAUDE.md` is off-limits to `/instruct` too, and that is a narrower rule than it looks.
+The file is ordinarily editable — a session that learns something about running this system
+is meant to write it there. What `/instruct` must not do is reach it from a sentence typed
+in chat, because the skill's whole purpose is turning plain language into a stored change,
+and the one file that states the limits is the one file that path may not rewrite. The four
+absolute rules are stricter still: they are the user's alone by any route, proposed and
+never applied.
 
 This was the fourth absolute rule, and before the migration it was the one with **no
 enforcement at all** — prose asking politely. It is now a class that says no.

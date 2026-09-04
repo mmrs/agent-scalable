@@ -31,7 +31,7 @@ handles multiple versions better than either.
 |---|---|---|---|
 | **JDK** | 26.0.2-amzn | SDKMAN | Everything. The build targets Java 25 (`<java.version>25</java.version>`), so a newer JDK compiles against the older release — that is expected, not drift. |
 | **Maven** | 3.9.11, wrapper only | `./mvnw` downloads it | The build. There is deliberately **no system `mvn`**; the wrapper pins the version. |
-| **`sc` CLI** | 0.6.0 | manual, `~/.local/bin` | Every broker read. Not on brew. |
+| **`sc` CLI** | 1.0.0 | manual, `~/.local/bin` | Every broker read. Not on brew *here* — the `ScalableCapital/tap` formula is macOS-only, so Linux installs by hand. Replacing the binary drops the stored session, so an upgrade always costs a supervised sign-in — see [Connect your account](getting-started.md). |
 | **`claude` CLI** | 2.1.224 | Homebrew | The Telegram chat backend answers by running `claude -p`. |
 | **Docker engine** | 28.5.2, service enabled | apt (Docker's own repo) | The test suite and the local dev database. |
 | **mongosh** | 2.10.0 | apt | Inspecting Atlas and local databases by hand. |
@@ -39,7 +39,7 @@ handles multiple versions better than either.
 | **git** | 2.53.0 | apt | — |
 | **node** | 26.7.0 | Homebrew | Tooling only; the server itself needs none. |
 | **python3** | 3.14.7 | Homebrew / pyenv | Hooks — `.claude/hooks/block-trading.py` runs on every Bash command. |
-| **openspec** | — | Homebrew | Optional; backs the `opsx` skills. |
+| **openspec** | 1.9.0 | npm, global | Optional; backs the `opsx` skills. Not a brew formula — `npm i -g @fission-ai/openspec` links it into Homebrew's node prefix, which is why it sits under `/home/linuxbrew`. |
 
 **There is no MongoDB server installed locally.** `mongosh` is a client. The dev database runs
 as a container (see below), and production is Atlas.

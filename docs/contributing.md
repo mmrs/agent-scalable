@@ -19,9 +19,14 @@ From the **repository root**:
 
 ```bash
 java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
+  --spring.profiles.active=dev \
   --agent.broker.fixtures=tests/fixtures \
-  --agent.monitor.enabled=false
+  --agent.monitor.enabled=false \
+  --agent.security.token=any-token-of-at-least-32-characters
 ```
+
+The profile is not optional — a launch naming none resolves no `MONGO_URI` and stops at
+startup — and `dev` expects the local MongoDB container the README starts.
 
 `agent.broker.fixtures` set means no `sc` process is ever created. That is the offline mode,
 and it is enforced at the client rather than by remembering to pass a flag.
@@ -55,9 +60,9 @@ makes the difference visible in review.
 
 Two directories outlive everything else in `tests/`, and both are load-bearing.
 
-**`tests/fixtures/`** — 30 recorded broker envelopes in the exact shape `sc` returns.
-Fixtures in a shape the CLI never emits are worse than none: the suite goes green while the
-live path is broken.
+**`tests/fixtures/`** — 40 recorded broker envelopes in the exact shape `sc` returns, plus
+three market-data ones under `finance/`. Fixtures in a shape the CLI never emits are worse
+than none: the suite goes green while the live path is broken.
 
 **`tests/baselines/`** — 20 frozen outputs from the retired Python implementation: verdicts,
 realized P/L, alert text, session modes, watch bands, chat formatting. Every parity test

@@ -17,8 +17,11 @@
 	// the digits have to be recovered before they can be compared. A cell holding no number sorts
 	// as -Infinity rather than as zero, which would file it among the small values instead of at
 	// the end — "unknown" is not "none".
+	// data-value wins where a cell's text carries more than the figure: "3 (+1 tax)" strips to 31,
+	// which sorts a small year above a large one.
 	function cellNumber(cell) {
-		var value = parseFloat(cell.textContent.replace(/[^0-9.\-]/g, ""));
+		var raw = cell.dataset.value === undefined ? cell.textContent : cell.dataset.value;
+		var value = parseFloat(String(raw).replace(/[^0-9.\-]/g, ""));
 		return isNaN(value) ? -Infinity : value;
 	}
 

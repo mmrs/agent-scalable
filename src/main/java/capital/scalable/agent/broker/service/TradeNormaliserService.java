@@ -150,6 +150,11 @@ public class TradeNormaliserService {
 			Duration refetchWindow, Duration reconcileEvery, Clock clock) {
 		this.history = history;
 		this.historyMaxAge = maxAge;
+		if (refetchWindow.compareTo(MIN_REFETCH_WINDOW) < 0) {
+			log.warn("history-refetch-window {} is below the {} floor and is clamped to it — the "
+					+ "startup summary reports the configured value, this is the one in force.",
+					refetchWindow, MIN_REFETCH_WINDOW);
+		}
 		this.historyRefetchWindow = refetchWindow.compareTo(MIN_REFETCH_WINDOW) < 0
 				? MIN_REFETCH_WINDOW : refetchWindow;
 		this.reconcileEvery = reconcileEvery;
@@ -484,7 +489,6 @@ public class TradeNormaliserService {
 			}
 			JsonNode raw = source.apply(flags);
 
-			boolean empty = !items(raw).iterator().hasNext();
 			for (ObservedTrade extracted : extract(raw)) {
 				// Deduplicated by transaction id: a server that echoes a page — same cursor, or
 				// overlapping pages — must not multiply the ledger's totals. "?" means the feed
@@ -505,9 +509,12 @@ public class TradeNormaliserService {
 			// An unchanged cursor is a terminal page wearing a next-page sign. Following it
 			// re-fetches the same page forever.
 			//
+			// An empty page with a FRESH cursor is followed: a filtered read can return one
+			// mid-stream, and stopping there silently truncates everything older.
+			//
 			// Nothing else ends this loop early. Stopping on reaching data already held needs the
 			// feed to be ordered, and it is not: that assumption cost 8 of 700 sales.
-			if (Objects.isNull(next) || next.equals(cursor) || empty || offline) {
+			if (Objects.isNull(next) || next.equals(cursor) || offline) {
 				break;
 			}
 			cursor = next;
@@ -598,8 +605,13 @@ public class TradeNormaliserService {
 	 * sale whose buy sits unspent. Date-only sorting left that to whatever order the broker returned.
 	 */
 	private static List<Trade> sorted(List<ObservedTrade> trades) {
+		// Buys before sells on an exactly equal timestamp — two date-only records of a same-day
+		// round trip both land on midnight, and breaking that tie by transaction id lets the sell
+		// sort first, which FIFO reads as a sale with no lot to consume.
 		return trades.stream()
-				.sorted(Comparator.comparing(ObservedTrade::at).thenComparing(ObservedTrade::txId))
+				.sorted(Comparator.comparing(ObservedTrade::at)
+						.thenComparing(observed -> observed.trade().kind() == Trade.Kind.SELL ? 1 : 0)
+						.thenComparing(ObservedTrade::txId))
 				.map(ObservedTrade::trade)
 				.toList();
 	}

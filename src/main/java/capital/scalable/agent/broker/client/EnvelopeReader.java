@@ -3,6 +3,7 @@ package capital.scalable.agent.broker.client;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -31,7 +32,14 @@ public class EnvelopeReader {
 	private static final List<String> SESSION_MARKERS = List.of(
 			"no active session", "not logged in", "unauthorized", "unauthenticated",
 			"token expired", "session expired", "token refresh", "please log in",
-			"re-authenticate", "invalid_grant", "401");
+			"re-authenticate", "invalid_grant");
+
+	/**
+	 * The status code as its own token only. As a bare substring it matched any error whose text
+	 * happened to contain those three digits — a request id, an amount — and a transient failure
+	 * misclassified as an expired session is never retried and tells the user to log in.
+	 */
+	private static final Pattern HTTP_401 = Pattern.compile("(?<![0-9])401(?![0-9])");
 
 	private static final List<String> NOT_ALLOW_LISTED_MARKERS = List.of(
 			"allowlist", "allow-listed", "allow listed", "installation code", "not_allowlisted");
@@ -88,7 +96,8 @@ public class EnvelopeReader {
 		if (NOT_ALLOW_LISTED_MARKERS.stream().anyMatch(blob::contains)) {
 			throw new BrokerException.NotAllowListed();
 		}
-		if (SESSION_CODES.contains(code) || SESSION_MARKERS.stream().anyMatch(blob::contains)) {
+		if (SESSION_CODES.contains(code) || SESSION_MARKERS.stream().anyMatch(blob::contains)
+				|| HTTP_401.matcher(blob).find()) {
 			throw new BrokerException.SessionExpired();
 		}
 		return new BrokerException("`sc " + command + "` failed (exit " + exitCode + "): "

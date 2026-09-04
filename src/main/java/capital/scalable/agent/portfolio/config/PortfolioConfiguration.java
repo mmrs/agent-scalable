@@ -9,6 +9,7 @@ import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.broker.client.RetryPolicy;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.CachedSessionModeService;
+import capital.scalable.agent.broker.service.SessionFileModeService;
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.config.FixtureRun;
 import capital.scalable.agent.usage.model.UsageKind;
@@ -55,8 +56,11 @@ public class PortfolioConfiguration {
 	@Bean
 	SessionModeDetectorService sessionModeDetector(
 			@Value("${agent.broker.session-mode-ttl}") Duration ttl,
+			@Value("${agent.broker.session-file}") String sessionFile,
 			Clock clock) {
-		return new CachedSessionModeService(new SessionModeDetectorService(), ttl, clock);
+		SessionFileModeService declared = sessionFile.isBlank() ? SessionFileModeService.disabled()
+				: new SessionFileModeService(Path.of(sessionFile));
+		return new CachedSessionModeService(new SessionModeDetectorService(declared), ttl, clock);
 	}
 
 	/**

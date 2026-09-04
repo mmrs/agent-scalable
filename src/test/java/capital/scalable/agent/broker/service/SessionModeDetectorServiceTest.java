@@ -1,5 +1,7 @@
 package capital.scalable.agent.broker.service;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -7,6 +9,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
@@ -104,6 +107,80 @@ class SessionModeDetectorServiceTest {
 		void subjectSurvives() {
 			assertThat(from("{\"name\": \"Test Person\"}").subject())
 					.isEqualTo("Test Person");
+		}
+	}
+
+	@Nested
+	@DisplayName("when only the session file knows the scope")
+	class Declared {
+
+		@TempDir
+		private Path directory;
+
+		private SessionModeDetectorService.Status detectWith(String json) throws IOException {
+			Path file = Files.writeString(this.directory.resolve("session.json"), json);
+			return new SessionModeDetectorService(new SessionFileModeService(file))
+					.detect(ScClient.offline(new CommandGuard(List.of(), List.of("whoami")),
+							Path.of("tests", "fixtures").toAbsolutePath().normalize()));
+		}
+
+		@Test
+		@DisplayName("a declared read-only session is badged READ_ONLY")
+		void declaredReadOnly() throws IOException {
+			// The shipped whoami fixture reports no scope, as every `sc` response does, so this
+			// badge can only have come from the file.
+			SessionModeDetectorService.Status status =
+					detectWith("{\"mode\": \"local_read_only\"}");
+
+			assertThat(status.session()).isEqualTo(SessionMode.READ_ONLY);
+			assertThat(status.detail()).isEqualTo(SessionModeDetectorService.DECLARED_READ_ONLY);
+		}
+
+		@Test
+		@DisplayName("the badge says the constraint is the CLI's, not the broker's")
+		void detailNamesItsSource() throws IOException {
+			// A READ-ONLY badge that reads as a broker guarantee would overstate what was checked:
+			// the token is unchanged and it is the binary that refuses to write.
+			assertThat(detectWith("{\"mode\": \"local_read_only\"}").detail())
+					.contains("Not a broker-side scope");
+		}
+
+		@Test
+		@DisplayName("an unrecognised mode stays UNKNOWN rather than guessing read-write")
+		void unknownVocabularyStaysUnknown() throws IOException {
+			// The write side of this vocabulary has never been observed. Badging READ-WRITE from a
+			// guess would put a wrong claim on every artifact instead of an honest "not known".
+			SessionModeDetectorService.Status status = detectWith("{\"mode\": \"full\"}");
+
+			assertThat(status.session()).isEqualTo(SessionMode.UNKNOWN);
+			assertThat(status.detail()).isEqualTo(SessionModeDetectorService.NO_SCOPE_REPORTED);
+		}
+
+		@Test
+		@DisplayName("a mode naming a write verb is never read as read-only")
+		void writeVerbVetoes() throws IOException {
+			assertThat(detectWith("{\"mode\": \"read_only_plus_trade\"}").session())
+					.isEqualTo(SessionMode.UNKNOWN);
+		}
+
+		@Test
+		@DisplayName("an absent session file leaves the badge UNKNOWN")
+		void absentFile() {
+			SessionModeDetectorService.Status status =
+					new SessionModeDetectorService(
+							new SessionFileModeService(this.directory.resolve("absent.json")))
+							.detect(ScClient.offline(new CommandGuard(List.of(), List.of("whoami")),
+									Path.of("tests", "fixtures").toAbsolutePath().normalize()));
+
+			assertThat(status.session()).isEqualTo(SessionMode.UNKNOWN);
+		}
+
+		@Test
+		@DisplayName("the subject survives the file answering for the scope")
+		void subjectSurvives() throws IOException {
+			// 1.0.0 nests the person, and the flat probes missed it — every badge lost its name.
+			assertThat(detectWith("{\"mode\": \"local_read_only\"}").subject())
+					.isEqualTo("Fixture User");
 		}
 	}
 

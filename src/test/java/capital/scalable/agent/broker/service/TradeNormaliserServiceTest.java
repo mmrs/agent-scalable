@@ -188,12 +188,16 @@ class TradeNormaliserServiceTest {
 	void emptyPageEndsTheLoop() {
 		List<Map<String, Object>> requested = new ArrayList<>();
 
+		// An empty page with a FRESH cursor is followed — a filtered read can return one
+		// mid-stream, and stopping there silently truncated everything older. The walk ends
+		// on the unchanged cursor, exactly as a non-empty terminal page does.
 		this.normaliser.fetchPages(flags -> {
 			requested.add(flags);
 			return json("{\"items\": [], \"nextCursor\": \"forever\"}");
 		}, false);
 
-		assertThat(requested).hasSize(1);
+		assertThat(requested).hasSize(2);
+		assertThat(requested.get(1)).containsEntry("cursor", "forever");
 	}
 
 	@Test

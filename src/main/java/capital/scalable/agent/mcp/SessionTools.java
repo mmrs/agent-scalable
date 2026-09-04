@@ -50,8 +50,9 @@ public class SessionTools {
 	/**
 	 * Says outright whether the session works, as well as what it permits.
 	 *
-	 * <p>{@code usable} exists because the two questions were being confused. This CLI never
-	 * reports scope, so a healthy session answers UNKNOWN with an empty subject.
+	 * <p>{@code usable} exists because the two questions were being confused. No {@code sc}
+	 * command reports scope, so a healthy session answers READ-ONLY where the session file
+	 * records the scope it was created with, and UNKNOWN where nothing declares one.
 	 *
 	 * <p>On 22.08.2026 a caller read exactly that as "no live session" and told the user to
 	 * re-authenticate, while five broker reads were succeeding either side of it.
@@ -61,11 +62,12 @@ public class SessionTools {
 	 */
 	@McpTool(name = "broker_session_status",
 			description = "The broker session's mode and who it belongs to. `usable` is the field "
-					+ "that says whether the account can be read: true means it works. Mode UNKNOWN "
-					+ "with usable=true is NORMAL and healthy — this CLI does not report scope, so "
-					+ "read-only can never be proven and the subject is often empty. Do NOT read "
-					+ "UNKNOWN, an empty subject, or readOnlyProven=false as a broken or expired "
-					+ "session, and never tell the user to log in unless usable is false.")
+					+ "that says whether the account can be read: true means it works. READ-ONLY "
+					+ "means the session declared that scope when it was created and the CLI enforces "
+					+ "it. Mode UNKNOWN with usable=true is equally NORMAL and healthy — no `sc` "
+					+ "command reports scope, so nothing declared one. Do NOT read UNKNOWN, an empty "
+					+ "subject, or readOnlyProven=false as a broken or expired session, and never "
+					+ "tell the user to log in unless usable is false.")
 	public SessionStatus getSessionStatus() {
 		SessionModeDetectorService.Status status = this.modes.detect(this.client);
 		return new SessionStatus(status.session().label(), status.subject(), status.detail(),

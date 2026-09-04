@@ -47,7 +47,16 @@ public class PortfolioService {
 			BigDecimal totalValue,
 			BigDecimal cash,
 			/** Broker reads this snapshot cost, which a brief states so the figure can be judged. */
-			long brokerCalls) {
+			long brokerCalls,
+			/** Named but unpriced in this read — seen, so pruning must not read them as removed. */
+			List<String> unpricedIsins) {
+
+		public Snapshot(SessionMode sessionMode, String agentMode, String currency,
+				List<Verdict> verdicts, List<Holding> holdings, List<WatchItem> watchlist,
+				List<String> issues, BigDecimal totalValue, BigDecimal cash, long brokerCalls) {
+			this(sessionMode, agentMode, currency, verdicts, holdings, watchlist, issues,
+					totalValue, cash, brokerCalls, List.of());
+		}
 
 		/**
 		 * Market value of the priced holdings alone, excluding cash.
@@ -217,8 +226,9 @@ public class PortfolioService {
 
 		// The watchlist is read too: these are instruments the user asked to be told about, and
 		// a monitor that silently ignored them would drop a capability without any error.
-		List<WatchItem> watchlist = this.normaliser
-				.normaliseWatchlist(this.client.run("broker watchlist"), this.currency);
+		NormaliserService.WatchResult watched = this.normaliser
+				.watchlistOf(this.client.run("broker watchlist"), this.currency);
+		List<WatchItem> watchlist = watched.items();
 
 		// Every ISIN this read touched, so an instrument nothing knows about becomes a row somebody
 		// can see. Holdings included, not only watched names: a holding with no market-data symbol is
@@ -228,11 +238,13 @@ public class PortfolioService {
 		watchlist.forEach(item -> seen.add(item.isin()));
 		this.instruments.observe(seen);
 
+		List<String> unpriced = new ArrayList<>(positions.unpricedIsins());
+		unpriced.addAll(watched.unpricedIsins());
 		return new Snapshot(mode.session(), agentMode(), this.currency,
 				verdicts, positions.holdings(), watchlist, positions.issues(),
 				decimalAt(overview, "result", "valuation", "total"),
 				decimalAt(cashBreakdown, "result", "cash_balance"),
-				this.client.invocationCount() - before);
+				this.client.invocationCount() - before, List.copyOf(unpriced));
 	}
 
 	/**

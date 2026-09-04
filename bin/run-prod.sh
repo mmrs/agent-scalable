@@ -60,8 +60,16 @@ if [ ! -f "$SECRETS" ]; then
 fi
 
 # Flat KEY: "value" lines only, which is the shape prod.yaml has. Anything else
-# in the file is ignored rather than guessed at.
-eval "$(sed -n 's/^\([A-Z_][A-Z_]*\): *"\(.*\)"$/export \1="\2"/p' "$SECRETS")"
+# in the file is ignored rather than guessed at. Values are assigned, never eval'd:
+# eval re-parsed each value through the shell, so a secret containing $(...) or
+# backticks would have been EXECUTED by the launcher that exists to protect it.
+while IFS= read -r assignment; do
+	key="${assignment%%:*}"
+	value="${assignment#*: }"
+	value="${value#\"}"
+	value="${value%\"}"
+	export "$key=$value"
+done < <(grep -E '^[A-Z_]+: ".*"$' "$SECRETS")
 
 for required in MONGO_URI AGENT_TOKEN; do
 	if [ -z "${!required:-}" ]; then

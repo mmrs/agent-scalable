@@ -26,6 +26,14 @@
 # A day-long interval keeps the bean and removes the timer: nothing fires inside a test
 # run. A test that wants a cycle calls runOnce() explicitly, which ignores this entirely.
 agent:
+  # No test may read the developer's real broker session. The base profile points this at
+  # `sc`'s own session file so the badge can report the scope declared at sign-in; empty here
+  # switches that probe off, and every test that asks for a mode gets the same UNKNOWN a
+  # machine with no CLI would. A test that wants the probe builds the reader itself, with a
+  # file it wrote to a temp directory.
+  broker:
+    session-file: ""
+
   # The desktop channel's off switch. Telegram is silenced below by a blank token; this
   # channel had no equivalent, so every integration test that delivered an alert popped a
   # real banner on the developer's screen — fixture SELLs included.

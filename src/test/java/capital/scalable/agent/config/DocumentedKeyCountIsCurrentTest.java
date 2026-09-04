@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -88,33 +90,85 @@ class DocumentedKeyCountIsCurrentTest {
 	}
 
 	@Test
-	@DisplayName("docs/java-server.md states the number of tools that are actually advertised")
+	@DisplayName("every doc stating a tool count states the number actually advertised")
 	void documentedToolCountMatches() throws IOException {
 		// The same rot as the key count, and it had already happened: the doc said ten while
 		// thirteen were advertised, because ten is the number that carry over a CLI subcommand and
 		// three answer questions the CLI never had.
 		//
 		// A specific number is believed precisely because it is specific.
-		long declared = Files.walk(Path.of("src/main/java/capital/scalable/agent/mcp"))
-				.filter(p -> p.toString().endsWith(".java"))
-				.flatMap(p -> {
-					try {
-						return Pattern.compile("@McpTool\\(name = \"([a-z_-]+)\"")
-								.matcher(Files.readString(p)).results();
-					}
-					catch (IOException ex) {
-						throw new UncheckedIOException(ex);
-					}
-				})
-				.map(m -> m.group(1)).distinct().count();
+		//
+		// Every doc, not just DOC: pinning one site let commands.md, safety.md and
+		// architecture.md sit at "eighteen" through six tool additions, each of them read as
+		// current because nothing said otherwise.
+		long declared = declaredTools();
+		List<Path> stale = new ArrayList<>();
 
-		Matcher documented = Pattern.compile("(\\w+) MCP tools").matcher(Files.readString(DOC));
-		assertThat(documented.find()).as("the doc must state a tool count").isTrue();
-		assertThat(documented.group(1).toLowerCase(Locale.ROOT))
-				.as("docs/java-server.md says %s MCP tools; %s are declared",
-						documented.group(1), declared)
-				.isEqualTo(numberWord(declared));
+		for (Path doc : docsStatingAToolCount()) {
+			Matcher documented = Pattern.compile("([\\w-]+) MCP tools").matcher(Files.readString(doc));
+			while (documented.find()) {
+				String said = documented.group(1).toLowerCase(Locale.ROOT);
+				// "the MCP tools" is prose, not a claim about how many. Only a token that is
+				// already a number is held to being the right one — the alternative is a rule
+				// that forbids the phrase in a sentence that never counted anything.
+				if (!isNumber(said)) {
+					continue;
+				}
+				if (!said.equals(numberWord(declared)) && !said.equals(String.valueOf(declared))) {
+					stale.add(doc);
+				}
+			}
+		}
+
+		assertThat(stale)
+				.as("%s tools are declared; these docs say otherwise. The count is written as "
+						+ "\"%s MCP tools\" or \"%s MCP tools\".",
+						declared, declared, numberWord(declared))
+				.isEmpty();
 	}
+
+	/**
+	 * Only the docs that already commit to a number. A doc with no count is not obliged to grow
+	 * one, and a rule that demanded it would be answered by deleting the sentence.
+	 */
+	private static List<Path> docsStatingAToolCount() throws IOException {
+		try (var docs = Files.walk(Path.of("docs"))) {
+			List<Path> stating = new ArrayList<>();
+			for (Path doc : docs.filter(p -> p.toString().endsWith(".md")).toList()) {
+				if (Files.readString(doc).contains(" MCP tools")) {
+					stating.add(doc);
+				}
+			}
+			assertThat(stating).as("no doc states a tool count at all — the check is vacuous")
+					.isNotEmpty();
+			return stating;
+		}
+	}
+
+	private static long declaredTools() throws IOException {
+		try (var sources = Files.walk(Path.of("src/main/java/capital/scalable/agent/mcp"))) {
+			return sources.filter(p -> p.toString().endsWith(".java"))
+					.flatMap(p -> {
+						try {
+							return Pattern.compile("@McpTool\\(name = \"([a-z_-]+)\"")
+									.matcher(Files.readString(p)).results();
+						}
+						catch (IOException ex) {
+							throw new UncheckedIOException(ex);
+						}
+					})
+					.map(m -> m.group(1)).distinct().count();
+		}
+	}
+
+	private static boolean isNumber(String token) {
+		return token.matches("\\d+") || NUMBER_WORDS.contains(token);
+	}
+
+	private static final List<String> NUMBER_WORDS = List.of(
+			"ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+			"seventeen", "eighteen", "nineteen", "twenty", "twenty-one", "twenty-two",
+			"twenty-three", "twenty-four", "twenty-five", "twenty-six");
 
 	private static String numberWord(long n) {
 		return switch ((int) n) {
@@ -129,6 +183,12 @@ class DocumentedKeyCountIsCurrentTest {
 			case 18 -> "eighteen";
 			case 19 -> "nineteen";
 			case 20 -> "twenty";
+			case 21 -> "twenty-one";
+			case 22 -> "twenty-two";
+			case 23 -> "twenty-three";
+			case 24 -> "twenty-four";
+			case 25 -> "twenty-five";
+			case 26 -> "twenty-six";
 			// Falls through to digits rather than guessing: a doc that says "18" and a count that
 			// says 18 still agree, which is the property being checked.
 			default -> String.valueOf(n);

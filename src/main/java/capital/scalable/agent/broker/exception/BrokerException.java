@@ -30,13 +30,13 @@ public class BrokerException extends RuntimeException {
 		}
 	}
 
-	/** The broker does not recognise this installation yet; a human must request allow-listing. */
+	/** The account has not enabled CLI access; a human must turn it on in the Scalable app. */
 	public static class NotAllowListed extends BrokerException {
 
 		public NotAllowListed() {
-			super("This installation is not allow-listed yet. Email your installation code "
-					+ "(`sc installation-code`) to cli.beta@scalable.capital with subject "
-					+ "'Scalable CLI Allowlisting'.");
+			super("This account has not enabled CLI access. Open the Scalable app, go to "
+					+ "Profile > Security > Agentic Investing and enable it there, then sign in "
+					+ "again yourself. The agent will do neither for you.");
 		}
 	}
 
@@ -66,8 +66,10 @@ public class BrokerException extends RuntimeException {
 	public static class NotInstalled extends BrokerException {
 
 		public NotInstalled(String executable, Throwable cause) {
-			super("`" + executable + "` is not on PATH. Install it with:\n"
+			super("`" + executable + "` is not on PATH. On macOS:\n"
 					+ "  brew tap ScalableCapital/tap && brew install scalable-cli\n"
+					+ "That formula is macOS-only — elsewhere take the tarball from\n"
+					+ "  https://github.com/ScalableCapital/scalable-cli/releases\n"
 					+ "then `sc login --local-read-only`.", cause);
 		}
 	}

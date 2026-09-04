@@ -343,13 +343,13 @@
 		     among real ones or drop them from a total headed "income". -->
 		<h3>By instrument</h3>
 		<div class="scroll">
-			<table>
+			<table class="sortable" data-sort="4:num:desc">
 				<thead><tr>
-					<th>Instrument</th>
-					<th>Records</th>
-					<th>Gross</th>
-					<th>Tax withheld</th>
-					<th>Net</th>
+					<th class="sort" data-type="text">Instrument</th>
+					<th class="sort" data-type="num">Records</th>
+					<th class="sort" data-type="num">Gross</th>
+					<th class="sort" data-type="num">Tax withheld</th>
+					<th class="sort" data-type="num">Net</th>
 				</tr></thead>
 				<tbody>
 				<tr th:each="row : ${report.incomeByInstrument()}">
@@ -372,13 +372,13 @@
 
 		<h3>Without an instrument</h3>
 		<div class="scroll">
-			<table>
+			<table class="sortable" data-sort="4:num:desc">
 				<thead><tr>
-					<th>Kind</th>
-					<th>Records</th>
-					<th>Gross</th>
-					<th>Tax withheld</th>
-					<th>Net</th>
+					<th class="sort" data-type="text">Kind</th>
+					<th class="sort" data-type="num">Records</th>
+					<th class="sort" data-type="num">Gross</th>
+					<th class="sort" data-type="num">Tax withheld</th>
+					<th class="sort" data-type="num">Net</th>
 				</tr></thead>
 				<tbody>
 				<tr th:each="row : ${report.incomeWithoutInstrument()}">
@@ -397,20 +397,21 @@
 
 		<h3>Income by year</h3>
 		<div class="scroll">
-			<table>
+			<table class="sortable" data-sort="0:num:desc">
 				<thead><tr>
-					<th>Year</th>
-					<th>Records</th>
-					<th>Gross</th>
-					<th>Tax withheld</th>
-					<th>Net</th>
+					<th class="sort" data-type="num">Year</th>
+					<th class="sort" data-type="num">Records</th>
+					<th class="sort" data-type="num">Gross</th>
+					<th class="sort" data-type="num">Tax withheld</th>
+					<th class="sort" data-type="num">Net</th>
 				</tr></thead>
 				<tbody>
 				<tr th:each="row : ${report.incomeByYear()}">
 					<td th:text="${row.year()}">2026</td>
 					<!-- The tax count is shown, not just carried: without it a year holding one
 					     payment and a large refund shows a withheld figure with no visible cause. -->
-					<td th:text="${row.taxBookings() > 0} ? ${row.records()} + ' (+' + ${row.taxBookings()} + ' tax)' : ${row.records()}">0</td>
+					<td th:attr="data-value=${row.records()}"
+					    th:text="${row.taxBookings() > 0} ? ${row.records()} + ' (+' + ${row.taxBookings()} + ' tax)' : ${row.records()}">0</td>
 					<td th:text="${row.covers()} ? ${#numbers.formatDecimal(row.gross(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
 					<!-- Both parts of the year's tax: withheld from the payments, and whatever the
 					     standalone bookings charged or refunded. The column a return is checked against. -->
@@ -422,12 +423,12 @@
 		</div>
 		<h3 th:if="${report.hasTaxBookings()}">Standalone tax bookings</h3>
 		<div class="scroll" th:if="${report.hasTaxBookings()}">
-			<table>
+			<table class="sortable" data-sort="0:num:desc">
 				<thead><tr>
-					<th>Year</th>
-					<th>Kind</th>
-					<th>Records</th>
-					<th>Amount</th>
+					<th class="sort" data-type="num">Year</th>
+					<th class="sort" data-type="text">Kind</th>
+					<th class="sort" data-type="num">Records</th>
+					<th class="sort" data-type="num">Amount</th>
 				</tr></thead>
 				<tbody>
 				<tr th:each="row : ${report.incomeTaxBookings()}">
@@ -545,9 +546,13 @@ function table(data) {
 }
 
 function draw() {
-	const data = rows();
+	const visible = rows();
 	const chart = el("chart");
-	table(data);
+	table(visible);
+	// The tables read newest-first; a time axis reads left to right, so the chart plots the same
+	// rows oldest-first. Sorted by key rather than reversed: the keys are zero-padded and sort as
+	// text in true order within a grouping, so this does not depend on the order the engine sent.
+	const data = [...visible].sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 	if (!data.length) {
 		chart.innerHTML = '<p class="note">No sales in this range.</p>';
 		return;

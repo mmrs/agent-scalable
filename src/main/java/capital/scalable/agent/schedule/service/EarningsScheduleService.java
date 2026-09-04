@@ -105,6 +105,7 @@ public class EarningsScheduleService {
 	 */
 	synchronized boolean runIfDue(ZonedDateTime now) {
 		ZonedDateTime previous = this.lastTick;
+		ZonedDateTime firedBefore = this.lastFired;
 		this.lastTick = now;
 
 		if (!this.properties.isEnabled()) {
@@ -155,7 +156,23 @@ public class EarningsScheduleService {
 					+ "what the last sweep stored.", ex.getClass().getSimpleName(), ex.getMessage());
 		}
 
-		EarningsDigestService.Pass pass = this.digest.run(now.toLocalDate(), now.toLocalTime());
+		// A throw past this point gives the slot back: the tick state is rolled back so the
+		// next minute finds the slot still reachable and retries.
+		//
+		// Consuming it first meant one transient snapshot failure at 08:00 cost the whole day's
+		// digest — indistinguishable, on the phone, from a quiet day.
+		EarningsDigestService.Pass pass;
+		try {
+			pass = this.digest.run(now.toLocalDate(), now.toLocalTime());
+		}
+		catch (RuntimeException ex) {
+			// Just before the slot, not the raw previous: a failure on the very first tick would
+			// otherwise roll back to null and re-enter first-tick semantics, whose exact-minute
+			// guard eats the retry.
+			this.lastTick = Objects.isNull(previous) ? due.minusSeconds(1) : previous;
+			this.lastFired = firedBefore;
+			throw ex;
+		}
 		if (!pass.evaluated()) {
 			// Nothing is sent. "No earnings today" is a claim about the day, and this pass could
 			// not look — on a fresh deploy the boot sweep is still running, and announcing an

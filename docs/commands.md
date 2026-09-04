@@ -1,6 +1,6 @@
 # Tools
 
-There is no command line any more. The agent exposes **eighteen MCP tools and one
+There is no command line any more. The agent exposes **twenty-four MCP tools and one
 prompt**, and you reach them by asking — in Claude, or over Telegram.
 
 That is the substantive change, not a cosmetic one. A CLI subcommand is a string a
@@ -8,7 +8,7 @@ model assembles and a shell interprets; a tool is a typed call with named parame
 that either exists or does not. "Never place an order" stops being a rule about what
 not to type and becomes the absence of anything to call.
 
-Ten of the 21 carry over a former `./sc-agent` subcommand. A test maps those
+Ten of the twenty-four carry over a former `./sc-agent` subcommand. A test maps those
 against the retired CLI and fails naming anything claimed but missing, so this list
 cannot quietly shrink.
 
@@ -81,9 +81,10 @@ bookings, with gross, withheld and net. It sits beside the realized figures and 
 inside them — a dividend is not a capital gain, and no total on the page spans both,
 because one that did would match nothing the broker or a tax form states.
 
-Income is two tables rather than one. Distributions group by the instrument that paid
+Income is four tables rather than one. Distributions group by the instrument that paid
 them; interest carries no instrument at all, so it is reported separately instead of as
-blank rows in a grouping it does not belong to. A third table totals income by year.
+blank rows in a grouping it does not belong to. A third table totals income by year, and a
+fourth itemises the standalone tax bookings described below.
 
 Standalone `TAX` and `TAX_RETURN` bookings are **not** counted as income: their amount is
 tax charged or refunded, not a payment received. It is reported through the withheld
@@ -91,6 +92,11 @@ figures instead, sign-inverted so a refund reads as negative withholding — the
 a losing sale's refund already follows. The per-year withheld column therefore carries both
 parts, what was held back from the payments and what the bookings charged or refunded, which
 is the figure a tax return is checked against.
+
+Every table on the page is click-sortable, and each opens on a default declared beside it
+rather than on whatever order the engine emitted: money tables largest-first, year tables
+newest-first. The default is what a reader with no script running sees, so the server's own
+ordering matches it.
 
 Gross and withheld come from the broker's per-transaction detail record and are stated for
 the records that carry one — the section and the dateline say how many of the cached
@@ -151,8 +157,8 @@ finish, because both read and write the same alert state.
 ### `background_status`
 
 What the background work is doing: the scheduled monitor, the earnings digest, report
-output, the chat poller, market data. Each says whether it is switched on, whether it has
-what it needs, and why it is in that state.
+output, the chat poller, market data, the trade-history sync and reminders. Each says
+whether it is switched on, whether it has what it needs, and why it is in that state.
 
 The same reading is sent to the chat once when a prod deployment comes up — see
 [Scheduling](scheduling.md). Tool and notice share one service deliberately, so a
@@ -181,8 +187,10 @@ installation.
 
 ### `broker_session_status`
 
-The broker session mode, checked rather than assumed. `UNKNOWN` is a real answer — it
-means `sc` did not report the scope — and is never softened into `READ-ONLY`.
+The broker session mode, checked rather than assumed. `READ-ONLY` means the session declared
+that scope at sign-in and the CLI enforces it; no `sc` command reports scope, so that is where it
+is read from. `UNKNOWN` is a real answer — nothing declared one — and is never softened into
+`READ-ONLY`.
 
 ### `broker_session_end`
 
@@ -215,6 +223,39 @@ Telegram token, chat id, desktop notifier — can be proven end to end without w
 for a threshold to trip. It records no alert state, so it never suppresses a real
 alert; a supplied previous reading makes the card partly synthetic, and that part is
 marked as a sample.
+
+---
+
+## Reminders
+
+Things you asked to be told, in your own words, ahead of an event you chose. The note
+comes back verbatim; the agent's only judgement is whether it is still in time to be
+worth sending. `REMINDER` is its own alert kind, and on the shipped configuration it
+reaches Telegram only.
+
+### `reminder_create`
+
+Records a reminder against an instrument, anchored either to its next earnings report
+or to a date you name. `lead` picks `morning-before` (the trading day before the
+report) or `before-close` (the report's own day, while a session is still open);
+`daysBefore` and `atTime` override the lead's own day count and time when neither
+preset fits. Without `maxTimes` it repeats at every future report until stopped; a
+named date is delivered once and cannot repeat.
+
+It sends a message and nothing else. It places no order and changes no threshold.
+
+### `reminder_list`
+
+Every reminder recorded, with the date its anchor currently resolves to, deliveries
+made against its limit, and whether it has ever missed its window. Spent and cancelled
+ones are included, so a reminder that stopped is distinguishable from one that was
+never created.
+
+### `reminder_stop`
+
+Ends a reminder so it is never delivered again — the only thing that stops one set to
+repeat. Named `stop` rather than `cancel` because the safety perimeter forbids a tool
+whose name carries an order verb.
 
 ---
 

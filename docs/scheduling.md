@@ -19,7 +19,7 @@ second instance is ever started against the same database. A manual
 read and write the same alert state, and interleaving them would let one overwrite
 readings the other had just taken.
 
-**The earnings digest is the second schedule**, and the same guarantee does not cover
+**The earnings digest is one of the other four**, and the same guarantee does not cover
 it: a lock serialises a task against *itself*, and says nothing about two
 different schedules. They share nothing that needs protecting — the digest keeps no
 state and writes none — which is why it needs none. It ticks every
@@ -32,7 +32,7 @@ keeps sixty ticks inside a minute from becoming sixty cards. See
 
 ### Trade history sync
 
-**The third schedule**, and the smallest: `TradeHistorySyncScheduleService` fires on
+**The smallest of the five**: `TradeHistorySyncScheduleService` fires on
 `agent.broker.history-sync-cron` (every ten minutes, clock-aligned, with
 `history-sync-interval` as the duration status wording reads) and does one thing — call the same
 cache-aware fetch a report used to call itself, so the trade history cache stays warm
@@ -49,6 +49,19 @@ A tick that fails logs a warning and returns rather than throwing, for the same 
 the monitor's cycle does: a scheduled task that throws is never rescheduled, which
 would end syncing entirely with nothing but that one log line to show it happened. The
 next tick simply tries again.
+
+### The other two
+
+`EarningsCalendarScheduleService` sweeps the stored earnings calendar hourly
+(`agent.earnings.calendar.cron`), so a reporting date the provider moves is followed
+rather than believed once. `ReminderScheduleService` ticks every minute
+(`agent.reminders.cron`) and delivers whatever came due, inside `agent.reminders.grace`
+of its slot — see [Configuration](configuration.md#reminders--what-the-user-asked-to-be-told).
+
+Five `@Scheduled` methods, and `spring.task.scheduling.pool.size` is set to match. Boot's
+default of one thread for all of them queued the monitor's one-minute cycle behind the
+ten-minute trade-history sync; a sixth job added without raising the pool reintroduces
+that for whichever job loses the race.
 
 ---
 
@@ -83,8 +96,8 @@ deliberate action. The commands below assume that file is already in place.
 
 ### macOS
 
-A **LaunchAgent**, not a LaunchDaemon. A daemon runs outside the user session and cannot
-unlock the login keychain, which is where the broker credential lives.
+A **LaunchAgent**, not a LaunchDaemon. A daemon runs outside the user session, so it never sees
+the user's `~/.config/scalable-cli/` — which is where `sc` keeps the session it authenticates with.
 
 ```bash
 launchctl load ~/Library/LaunchAgents/com.scalable-agent.server.plist
@@ -155,8 +168,8 @@ everything else kept answering.
   current the figures are. It is computed from the stored last-cycle timestamp, so it is
   answerable *while* the monitor is down.
 - **`background_status`** reports the monitor, the earnings digest, report output, the
-  chat poller, market data and the trade-history sync, each with whether it is configured
-  and why it is in that state, so "off" is never ambiguous.
+  chat poller, market data, the trade-history sync and reminders, each with whether it is
+  configured and why it is in that state, so "off" is never ambiguous.
 - **A deployment announces itself to the chat, on the prod profile only.** One message when
   the application is ready, covering the same components the tool reports and reading
   the same `BackgroundStatusService` — so which components are working is decided in one

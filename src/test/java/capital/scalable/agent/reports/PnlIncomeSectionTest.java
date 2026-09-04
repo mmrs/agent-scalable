@@ -285,4 +285,38 @@ class PnlIncomeSectionTest extends BaseIT {
 				.contains("12.07")
 				.contains("2.12");
 	}
+
+	@Test
+	@DisplayName("every income table is sortable, and opens on the order the reader expects")
+	void incomeTablesSortLikeTheRest() {
+		String html = this.renderer.render(report(List.of(),
+				List.of(DISTRIBUTION, INTEREST,
+						income("t", "2023-04-02T09:00:00", IncomeKind.TAX_RETURN, null, null,
+								"7.64", null, null))));
+
+		// Money tables largest-first, year tables newest-first — declared beside the table so a
+		// reader with no script running sees the same order.
+		assertThat(html).contains("data-sort=\"4:num:desc\"")
+				.contains("data-sort=\"0:num:desc\"");
+		// Four income tables, none of them left as a plain grid.
+		// No sales here, so the realized tables above are absent: these four are the income ones.
+		assertThat(html.split("class=\"sortable\"", -1).length - 1)
+				.as("by instrument, without an instrument, by year, standalone tax bookings")
+				.isEqualTo(4);
+	}
+
+	@Test
+	@DisplayName("the kind table is ordered by net, not by name")
+	void incomeWithoutInstrumentLeadsWithTheLargest() {
+		PnlReport report = report(List.of(),
+				List.of(income("d", "2026-05-04T09:00:00", IncomeKind.DISTRIBUTION, null, null,
+								"2.12", null, null),
+						income("i", "2026-04-02T09:00:00", IncomeKind.INTEREST, null, null,
+								"90.00", null, null)));
+
+		// Alphabetically DISTRIBUTION leads; by net it does not.
+		assertThat(report.incomeWithoutInstrument())
+				.extracting(PnlReport.IncomeByKind::kind)
+				.containsExactly("INTEREST", "DISTRIBUTION");
+	}
 }
