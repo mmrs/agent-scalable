@@ -1,6 +1,6 @@
 # Tools
 
-There is no command line any more. The agent exposes **twenty-four MCP tools and one
+There is no command line any more. The agent exposes **twenty-five MCP tools and one
 prompt**, and you reach them by asking — in Claude, or over Telegram.
 
 That is the substantive change, not a cosmetic one. A CLI subcommand is a string a
@@ -8,7 +8,7 @@ model assembles and a shell interprets; a tool is a typed call with named parame
 that either exists or does not. "Never place an order" stops being a rule about what
 not to type and becomes the absence of anything to call.
 
-Ten of the twenty-four carry over a former `./sc-agent` subcommand. A test maps those
+Nine of the twenty-three carry over a former `./sc-agent` subcommand. A test maps those
 against the retired CLI and fails naming anything claimed but missing, so this list
 cannot quietly shrink.
 
@@ -192,10 +192,13 @@ that scope at sign-in and the CLI enforces it; no `sc` command reports scope, so
 is read from. `UNKNOWN` is a real answer — nothing declared one — and is never softened into
 `READ-ONLY`.
 
-### `broker_session_end`
+### `playbook_list`, `playbook_get`
 
-Logs out. Present because logging out only ever *reduces* access; there is deliberately
-no counterpart that logs in, and no tool anywhere in the server that could.
+The playbooks the chat model follows — one per kind of question — listed with the
+questions each covers, and fetched by name as the full text. They are the same files
+Claude Code loads as skills; the tools exist for a CLI that has no skill mechanism and,
+like `agy`, never asks for MCP prompts. `daily_market_brief`, the market brief's research
+contract, is fetchable here too. Not found is stated, never substituted.
 
 ### `earnings_last_report`
 

@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
- * The four absolute rules, asserted against the surface the application actually exposes.
+ * The absolute rules, asserted against the surface the application actually exposes.
  *
  * <p>Every other test in this suite checks a class. These check the whole: they enumerate the
  * tools the running context advertises, so a capability added later is caught by absence-checking
@@ -158,7 +158,7 @@ class SafetyPerimeterTest extends BaseIT {
 	}
 
 	@Nested
-	@DisplayName("rule 3 — never invent a number")
+	@DisplayName("absent figures are null, never zero")
 	class NeverInvents {
 
 		@Test

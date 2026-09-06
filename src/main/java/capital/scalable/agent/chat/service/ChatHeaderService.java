@@ -4,33 +4,36 @@ import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.chat.client.TelegramMarkup;
 
 /**
- * The block every reply opens with — one labelled fact per line, then a rule.
+ * The block every reply opens with — the checked facts, then a rule.
  *
  * <pre>
- * 🔐 &lt;b&gt;CLI session:&lt;/b&gt; READ-ONLY ✅
- * 🤖 &lt;b&gt;Agent mode:&lt;/b&gt; MONITOR — suggests, never trades
- * 🧠 &lt;b&gt;Model:&lt;/b&gt; Haiku 4.5
- * ──────────────
+ * 🔐 &lt;b&gt;READ-ONLY&lt;/b&gt; ✅ · 🤖 MONITOR
+ * 🧠 &lt;b&gt;Model:&lt;/b&gt; Haiku 4.5 · claude
+ * ────────────────
  * </pre>
  *
- * <p>Two separate lines rather than one badge, because the session mode and the agent mode answer
- * different questions and a merged badge lets one stand in for the other. The session line is what the
- * broker reported: {@code UNKNOWN} where the check failed, never an unverified {@code READ-ONLY}.
+ * <p>The two modes share a line but stay two facts: they answer different questions, and one
+ * merged badge would let either stand in for the other. Labels and the "never trades" gloss are
+ * dropped so the line fits a phone screen unwrapped — 25 columns, not 53.
+ *
+ * <p>The session half is what the broker reported: {@code UNKNOWN} where the check failed, never
+ * an unverified {@code READ-ONLY}.
  */
 public final class ChatHeaderService {
 
 	/** Always MONITOR. This server has no route that could place an order. */
-	private static final String AGENT_MODE = "MONITOR — suggests, never trades";
+	private static final String AGENT_MODE = "MONITOR";
 
 	private ChatHeaderService() {
 	}
 
-	public static String render(SessionMode session, String model, boolean fixtures) {
+	public static String render(SessionMode session, String provider, String model,
+			boolean fixtures) {
 		StringBuilder header = new StringBuilder()
-				.append("🔐 <b>CLI session:</b> ").append(session.label())
-				.append(' ').append(symbol(session)).append('\n')
-				.append("🤖 <b>Agent mode:</b> ").append(AGENT_MODE).append('\n')
-				.append("🧠 <b>Model:</b> ").append(escape(TelegramMarkup.modelLabel(model)));
+				.append("🔐 <b>").append(session.label()).append("</b> ").append(symbol(session))
+				.append(" · 🤖 ").append(AGENT_MODE).append('\n')
+				.append("🧠 <b>Model:</b> ").append(escape(TelegramMarkup.modelLabel(model)))
+				.append(" · ").append(escape(provider));
 		if (fixtures) {
 			header.append('\n').append("🧪 <b>Data:</b> fixtures — not live");
 		}

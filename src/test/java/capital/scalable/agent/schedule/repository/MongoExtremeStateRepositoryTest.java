@@ -119,11 +119,10 @@ class MongoExtremeStateRepositoryTest {
 	}
 
 	/**
-	 * A record is rare; rewriting every instrument every minute was not.
+	 * A record is rare; rewriting every instrument every minute is not.
 	 *
-	 * <p>On 27.08.2026 that write timed out replicating on a shared Atlas cluster and took a whole
-	 * monitor cycle with it — verdicts, alerts and price capture — for a write the primary had
-	 * already applied.
+	 * <p>Such a write can time out replicating on a shared cluster and take a whole monitor cycle
+	 * with it — verdicts, alerts and price capture — for a write the primary had already applied.
 	 */
 	@Test
 	@DisplayName("an unchanged extreme costs no write")

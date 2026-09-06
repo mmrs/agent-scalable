@@ -33,7 +33,7 @@ import org.springframework.stereotype.Repository;
  *
  * <p>An adapter over {@link TradeHistoryDocumentRepository}. Writing is a plain save because the
  * document id is the broker's transaction id: the same transaction written twice is one document,
- * which is what a day-scoped delete used to buy when nothing here had a real identity.
+ * so nothing has to delete a day's rows to keep them unique.
  *
  * <p>A retracted transaction therefore lingers rather than vanishing. That is deliberate — its
  * {@code status} and {@code cancelled} travel with it, so the filter can reject it on read, and
@@ -195,7 +195,7 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 	public Map<String, BigDecimal> taxByTransaction() {
 		// Two fields via the template, not a repository projection: Spring Data backs an
 		// interface projection with the entity's own constructor, and a partial document has
-		// nothing for the primitive {@code cancelled} — which failed every read on 25.08.2026.
+		// nothing for the primitive {@code cancelled}, so every read fails.
 		Query query = Query.query(Criteria.where("kind").is(Trade.Kind.SELL.name())
 				.and("enrichedAt").ne(null));
 		query.fields().include("taxTotal");

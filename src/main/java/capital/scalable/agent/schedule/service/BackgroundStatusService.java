@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
@@ -263,15 +264,31 @@ public class BackgroundStatusService {
 		}
 		PollerSupervisorService health = this.supervisor.getIfAvailable();
 		if (Objects.isNull(health)) {
-			return "running";
+			return "running" + providers(poller);
 		}
 		PollerSupervisorService.Health reading = health.health();
 		if (!reading.isHealthy()) {
 			return "%d consecutive failure(s): %s".formatted(reading.consecutiveFailures(),
-					reading.lastError());
+					reading.lastError()) + providers(poller);
 		}
-		return reading.cycles() == 0
+		return (reading.cycles() == 0
 				? "running; no poll cycle has completed yet"
-				: "healthy after %d cycle(s)".formatted(reading.cycles());
+				: "healthy after %d cycle(s)".formatted(reading.cycles())) + providers(poller);
+	}
+
+	/**
+	 * Which providers can answer right now, and why the others cannot — a locked keyring or a
+	 * missing sign-in shows here by name, never as a failed answer later.
+	 */
+	private static String providers(ChatBridgeStatusService poller) {
+		Map<String, String> status = poller.providerStatus();
+		if (status.isEmpty()) {
+			return "";
+		}
+		StringBuilder detail = new StringBuilder("; providers: ");
+		status.forEach((name, reason) -> detail.append(detail.length() > "; providers: ".length()
+				? ", " : "").append(name).append(reason.isEmpty() ? " ready"
+				: " unavailable — " + reason));
+		return detail.toString();
 	}
 }

@@ -115,8 +115,8 @@ public class AlertTextService {
 		}
 
 		// Third line: the move since the last alert, and the band that fired. The first half is
-		// meaningless for a watch move — its percentage already is that move — which is why the whole
-		// line used to be dropped for one. The band says why this arrived now and how far the next is.
+		// meaningless for a watch move — its percentage already is that move — so only the band is
+		// written there, saying why this arrived now and how far the next is.
 		List<String> third = new ArrayList<>();
 		if (Objects.isNull(previousPrice) && Objects.nonNull(previousPercent) && Objects.nonNull(value)
 				&& value.compareTo(previousPercent) != 0) {

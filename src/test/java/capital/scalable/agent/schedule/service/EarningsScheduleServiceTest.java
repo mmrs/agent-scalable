@@ -253,8 +253,8 @@ class EarningsScheduleServiceTest {
 	@Test
 	@DisplayName("the first tick after startup never replays slots from before the process")
 	void startupDoesNotReplayHistory() {
-		// Cron on the retired system fired late when the machine was busy, but never on boot.
-		// A process starting at 09:00 has no claim on the 07:30 slot it was not alive for.
+		// A late tick is fine; a replayed one is not. A process starting at 09:00 has no claim on
+		// the 07:30 slot it was not alive for.
 		CountingDigest digest = new CountingDigest(List.of(hit()));
 		EarningsScheduleService schedule = schedule(digest, new CapturingDelivery(),
 				settings(true, List.of(LocalTime.of(7, 30)), List.of(DayOfWeek.MONDAY)));

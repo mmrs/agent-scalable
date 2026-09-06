@@ -17,9 +17,8 @@ import org.springframework.validation.annotation.Validated;
 /**
  * The scheduled earnings digest — who reports today, pushed rather than asked for.
  *
- * <p>Restored from the retired system, which sent this and whose replacement only answered on
- * request. The difference matters more than it looks: a digest you have to ask for is one you ask
- * for after you already knew, which is the opposite of a heads-up.
+ * <p>The difference from an on-request answer matters more than it looks: a digest you have to
+ * ask for is one you ask for after you already knew, which is the opposite of a heads-up.
  */
 @Validated
 @ConfigurationProperties(prefix = "agent.earnings")

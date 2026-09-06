@@ -15,8 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * A deploy with a dead session must not announce that everything is working.
  *
- * <p>It did, on 22.08.2026. The notice read "all services operational" and, two lines below,
- * "SC SESSION NOT LOGGED IN" — while the sync had been failing every ten minutes for half an hour.
+ * <p>Without the session in it the notice reads "all services operational" and, two lines below,
+ * "SC SESSION NOT LOGGED IN", while the sync fails every ten minutes.
  *
  * <p>Nothing was unknown at the time. {@code StartupNoticeService} had already computed the mode
  * and used it for the stamp alone; "operational" meant switched on and wired up, which a monitor

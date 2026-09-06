@@ -42,6 +42,9 @@ public class UsageRecorderService {
 
 	private final Map<String, DoubleAdder> figures = new ConcurrentHashMap<>();
 
+	/** Per day, the model calls whose envelope named no price. */
+	private final Map<String, LongAdder> unpriced = new ConcurrentHashMap<>();
+
 	/**
 	 * @param sink where events are durably written; exceptions from it are swallowed
 	 */
@@ -66,9 +69,12 @@ public class UsageRecorderService {
 
 	public static final String COST_USD = "costUsd";
 
+	/** Reported by some CLIs and not others; summed like the rest, never inferred. */
+	public static final String THINKING_TOKENS = "thinkingTokens";
+
 	/** The summable figures, in the order a tally reports them. */
 	public static final List<String> FIGURES = List.of(TOKENS_IN, TOKENS_OUT, CACHE_READ_TOKENS,
-			CACHE_WRITE_TOKENS, COST_USD);
+			CACHE_WRITE_TOKENS, COST_USD, THINKING_TOKENS);
 
 	public void record(UsageKind kind, String command, String feature) {
 		record(kind, command, feature, Map.of());
@@ -79,6 +85,10 @@ public class UsageRecorderService {
 			UsageEvent event = new UsageEvent(LocalDate.now(this.clock), kind, command,
 					Objects.isNull(feature) ? "" : feature, figures);
 			this.counts.computeIfAbsent(keyOf(event), key -> new LongAdder()).increment();
+			if (kind == UsageKind.API && !figures.containsKey(COST_USD)) {
+				this.unpriced.computeIfAbsent(event.day().toString(), key -> new LongAdder())
+						.increment();
+			}
 			event.figures().forEach((name, value) -> this.figures
 					.computeIfAbsent(event.day() + "|" + name, key -> new DoubleAdder())
 					.add(value.doubleValue()));
@@ -119,7 +129,13 @@ public class UsageRecorderService {
 		}
 		return new UsageSpend(figure(day, TOKENS_IN), figure(day, TOKENS_OUT),
 				figure(day, CACHE_READ_TOKENS), figure(day, CACHE_WRITE_TOKENS),
-				exactly(day, COST_USD));
+				figure(day, THINKING_TOKENS), exactly(day, COST_USD),
+				unpricedOn(day.toString()));
+	}
+
+	private long unpricedOn(String day) {
+		LongAdder adder = this.unpriced.get(day);
+		return Objects.isNull(adder) ? 0L : adder.sum();
 	}
 
 	private long figure(LocalDate day, String name) {
@@ -181,7 +197,9 @@ public class UsageRecorderService {
 				perKind.getOrDefault(UsageKind.HTTP, 0L),
 				new UsageSpend(Math.round(acrossDays(TOKENS_IN)), Math.round(acrossDays(TOKENS_OUT)),
 						Math.round(acrossDays(CACHE_READ_TOKENS)),
-						Math.round(acrossDays(CACHE_WRITE_TOKENS)), acrossDays(COST_USD)));
+						Math.round(acrossDays(CACHE_WRITE_TOKENS)),
+						Math.round(acrossDays(THINKING_TOKENS)), acrossDays(COST_USD),
+						this.unpriced.values().stream().mapToLong(LongAdder::sum).sum()));
 	}
 
 	private double acrossDays(String name) {

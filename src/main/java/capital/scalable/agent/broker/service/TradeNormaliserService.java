@@ -187,8 +187,8 @@ public class TradeNormaliserService {
 	 * the pages they occupy and nothing more.
 	 *
 	 * <p>Fixture runs bypass it: a fixture is one recorded envelope per command, and trades
-	 * derived from one must never outlive the run. A report no longer calls this at all — see
-	 * {@link #cachedForLedger}, which is what it reads.
+	 * derived from one must never outlive the run. No report calls this — see
+	 * {@link #cachedForLedger}, which is what they read.
 	 */
 	public List<Trade> fetch(ScClient client) {
 		if (Objects.isNull(this.history) || client.isOffline()) {
@@ -200,7 +200,7 @@ public class TradeNormaliserService {
 		if (!cold && reconciliationOwed(now)) {
 			// Not for new trades — the refetch window covers those. For a trade inside the deep
 			// window corrected or retracted after it was cached, which that window alone would
-			// never notice. Slice replace, not the old full wipe: older enrichment is permanent.
+			// never notice. Slice replace rather than a full wipe: older enrichment is permanent.
 			return reconcile(client, now);
 		}
 

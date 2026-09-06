@@ -162,8 +162,8 @@ public class MongoConfiguration extends AbstractMongoClientConfiguration {
 		val settings = MongoClientSettings.builder()
 				.applyConnectionString(connectionString)
 				// 15s rather than 5: on a shared Atlas tier majority-with-journal acknowledgement
-				// ran past 5s repeatedly on 27.08.2026, with secondaries 600ms away. It bounds the
-				// wait, not the write — the primary applies either way — so it only buys certainty.
+				// runs past 5s with secondaries 600ms away. It bounds the wait, not the write —
+				// the primary applies either way — so it only buys certainty.
 				.writeConcern(WriteConcern.MAJORITY.withJournal(true).withWTimeout(15,
 						TimeUnit.SECONDS))
 				.readConcern(ReadConcern.MAJORITY)

@@ -223,9 +223,9 @@ class EarningsCalendarSweepServiceTest {
 	@Test
 	@DisplayName("a passed entry survives the provider forgetting it")
 	void passedEntrySurvivesBeingForgotten() {
-		// The provider drops past entries within weeks — AVGO's 03.06.2026 report returns nothing
-		// from its calendar today. If absence deleted past rows, the settle-back pass would erase
-		// each reporting date days after recording it.
+		// The provider drops past entries within weeks, so a report a month old returns nothing
+		// from its calendar. If absence deleted past rows, the settle-back pass would erase each
+		// reporting date days after recording it.
 		calendar.upsert(List.of(new Entry("XIACY", "ISIN-XIACY", "XIACY Inc", LocalDate.of(2026, 8, 18),
 				new BigDecimal("0.23"), new BigDecimal("0.24"), Instant.parse("2026-08-18T06:00:00Z"))));
 
@@ -371,8 +371,8 @@ class EarningsCalendarSweepServiceTest {
 	@Test
 	@DisplayName("a report rescheduled on the day it was due leaves no phantom")
 	void rescheduleOnTheDueDayLeavesNoPhantom() {
-		// Withdrawal used to be bounded to dates strictly after today, so a move announced on the
-		// due date left the old row for ever — and "last reported" answered with it.
+		// Withdrawal bounded to dates strictly after today would leave the old row for ever when a
+		// move is announced on the due date, and "last reported" would answer with it.
 		StubProvider first = new StubProvider();
 		first.answers.put("AVGO", List.of(entry("AVGO", TODAY, "3.3", null)));
 		sweepWith(first, new StubFollowed("AVGO")).sweep();

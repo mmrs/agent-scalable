@@ -18,9 +18,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Conventions §6: three lines is the cap on a comment paragraph.
  *
- * <p>The one convention in the file nothing pinned — which is how 135 over-cap paragraphs
- * accumulated before the cleanup of 13.08.2026. A blank comment line starts a new paragraph, so
- * the cap bounds paragraphs, never comments; splitting is always available.
+ * <p>The one convention in the file that only a test can hold. A blank comment line starts a new
+ * paragraph, so the cap bounds paragraphs, never comments; splitting is always available.
  */
 class CommentParagraphCapTest {
 
@@ -109,8 +108,8 @@ class CommentParagraphCapTest {
 	/**
 	 * §6 is a rule about comments, not about production comments.
 	 *
-	 * <p>This tree went unscanned until 17.08.2026 and had accumulated 112 over-cap paragraphs
-	 * while main had none — the cap held exactly where it was enforced and nowhere else.
+	 * <p>The cap holds exactly where it is enforced and nowhere else, so this tree is scanned on
+	 * the same terms as main.
 	 */
 	@Test
 	@DisplayName("no test comment paragraph exceeds three lines either")

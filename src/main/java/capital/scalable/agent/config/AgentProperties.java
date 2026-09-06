@@ -119,8 +119,8 @@ public record AgentProperties(
 	/**
 	 * One instrument's settings, as the engine consumes them.
 	 *
-	 * <p>No longer bound from configuration: the table lives in the {@code instruments} collection and
-	 * is served by {@code InstrumentTableService}. This stays here as the shape, because the thresholds
+	 * <p>Not bound from configuration: the table lives in the {@code instruments} collection and is
+	 * served by {@code InstrumentTableService}. This stays here as the shape, because the thresholds
 	 * it overrides are {@link VerdictProperties}.
 	 *
 	 * @param financeSymbol the symbol the market-data API knows this by, when the broker's ticker
@@ -180,9 +180,9 @@ public record AgentProperties(
 	/**
 	 * Where reports are written, and under what name.
 	 *
-	 * <p>The filename patterns are {@code DateTimeFormatter} patterns, translated once from the
-	 * retired system's strftime forms. Literal text in them is quoted, since an unquoted letter is
-	 * a field: {@code Portfolio Brief.html} would otherwise be parsed as pattern characters.
+	 * <p>The filename patterns are {@code DateTimeFormatter} patterns, not strftime. Literal text in
+	 * them is quoted, since an unquoted letter is a field: {@code Portfolio Brief.html} would
+	 * otherwise be parsed as pattern characters.
 	 */
 	public record ReportProperties(
 

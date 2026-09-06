@@ -8,9 +8,9 @@ import java.util.Objects;
 /**
  * Stops the schedule for a while once the broker has refused for rate limiting.
  *
- * <p>{@code RetryPolicy} already backs off, but only inside one call. Nothing spanned cycles, so a
- * refused agent still started a fresh cycle every minute and retried each of its four reads —
- * being refused made it press harder, which is how 5 299 broker calls happened on 13.08.2026.
+ * <p>{@code RetryPolicy} already backs off, but only inside one call. With nothing spanning cycles
+ * a refused agent still starts a fresh cycle every minute and retries each of its four reads —
+ * being refused makes it press harder, into thousands of calls the broker goes on refusing.
  *
  * <p>Held in memory on purpose. A restart is a deliberate act by someone who can see the alarm, and
  * a cool-off that survived one would make the agent look dead for reasons the operator cannot see.

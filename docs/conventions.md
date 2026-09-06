@@ -48,8 +48,8 @@ public interface InstrumentDocumentRepository extends MongoRepository<Instrument
 The rest of the code depends on a narrow port (`InstrumentRepository`) with a Mongo adapter
 behind it. One reason that port exists, and no others count: test doubles, since
 `MongoRepository` is a twenty-method interface no hand-written fake can implement. It used to
-have a second — running with no database — and that mode is gone: MongoDB is required, and the
-in-memory adapters were retired entirely on 17.08.2026 (§9).
+have a second — running with no database — and that mode is gone: MongoDB is required, and no
+in-memory adapter exists (§9).
 
 Prefer **saving an entity** over composing an `Update`. An update document skips both the
 `@Version` check and the auditing callback, so an entity carrying those annotations would have
@@ -199,9 +199,8 @@ tests are not segregated by name either; when Docker is absent they fail rather 
 Real MongoDB over in-memory repository fakes: a repository double belongs in
 `MongoTestSupport`-backed tests, not a map pretending to be the store — identity and ordering
 are decided by the database, and an in-memory copy of them is a second implementation to keep
-honest. The `InMemory*Repository` fakes were all retired on 17.08.2026. Mockito is permitted
-(same decision, retiring the hand-written-fakes-only rule and its `NoMockingFrameworkTest`
-guard) for what a real store cannot express: `spy(realStore)` with `doThrow` for failure
+honest. No `InMemory*Repository` fake exists. Mockito is permitted for what a real store
+cannot express: `spy(realStore)` with `doThrow` for failure
 injection, `verify` for call counting, `mock` for doubles whose *presence* is the whole point.
 Rich behavioural fakes that capture sequences (`RecordingTelegram` and kin) stay hand-written —
 a fake with real behaviour is clearer than a page of stubbing.
@@ -236,11 +235,10 @@ So before writing a claim, search for it; before correcting one, search again an
 A correction applied to one site out of four leaves three that now disagree, and the next reader
 believes whichever they open first. The site that prompted the change is rarely the only one.
 
-This is not hypothetical. `RealizedLedgerService` states that `amount` is gross of fees and records that
-the class "once claimed the opposite, and that claim reached a user as fact before the feed
-disproved it" — yet that correction landed there and nowhere else. `Trade.pricePerShare` still
-said fees were inside the amount, and a test was still named `feesIncluded`, until the cleanup of
-15.08.2026 found both.
+This is not hypothetical. `RealizedLedgerService` states that `amount` is gross of fees, and the
+opposite claim has reached a user as fact. A correction that lands in one place leaves
+`Trade.pricePerShare` and a test name still asserting the old one, which is why
+`FeesAreGrossEverywhereTest` fails the build on the second copy.
 
 Where a claim is load-bearing, pin it rather than trusting the next sweep. §8 does this for
 thresholds and §6 for paragraph length; a claim the user can act on earns the same treatment, so
@@ -253,7 +251,7 @@ The module the tool belongs to first, then what it does: `portfolio_status`, `re
 the five report tools sat under four different letters and nothing grouped.
 
 A module of more than one word is hyphenated, and the underscore stays the separator between
-module and feature: `broker_session_status`, `broker_session_end`. One character means "still the
+module and feature: `broker_session_status`, `earnings_last_report`. One character means "still the
 module name", the other means "now the feature".
 
 The module is the one the tool's class already declares — `PortfolioTools`, `ReportTools`,
@@ -268,15 +266,16 @@ CLAUDE.md rule 4 and are the user's to edit.
 
 ## 12. Commit style and AI signatures live in `CLAUDE.md`
 
-Moved there on 26.08.2026, and deliberately not restated here. As a numbered convention
-titled "Commit messages…", the no-signature rule read as commit-scoped and a PR body was
-written carrying the footer. A rule about what the repo *emits* belongs in the file every
-session loads, not in one read on the way to something else.
+Deliberately not restated here. As a numbered convention titled "Commit messages…", the
+no-signature rule reads as commit-scoped, and a PR body then carries the footer. A rule about
+what the repo *emits* belongs in the file every session loads, not in one read on the way to
+something else.
 
 ---
 
 ## Safety rules override all of this
 
-`CLAUDE.md` states four absolute rules — never trade, never log in, never invent a number, never
-change safety settings. Nothing in this file licenses touching what those protect. A refactor
+`CLAUDE.md` states four absolute rules — never trade, never log in or out, never invent a
+number, never change safety settings. Nothing in this file licenses touching what those
+protect. A refactor
 that would make the safety perimeter less enforceable is not a refactor worth having.

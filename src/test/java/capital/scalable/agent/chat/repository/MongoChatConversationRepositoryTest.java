@@ -63,7 +63,7 @@ class MongoChatConversationRepositoryTest {
 	@DisplayName("a conversation survives the round trip")
 	void roundTrip() {
 		Conversation stored = new Conversation("resume-1234",
-				Instant.parse("2026-08-18T15:00:00Z"), true);
+				Instant.parse("2026-08-18T15:00:00Z"), true, "claude");
 		conversations.write(CHAT, stored);
 
 		assertThat(conversations.read(CHAT)).contains(stored);
@@ -73,9 +73,9 @@ class MongoChatConversationRepositoryTest {
 	@DisplayName("writing the next conversation replaces the previous one in place")
 	void replacesInPlace() {
 		conversations.write(CHAT,
-				new Conversation("resume-old", Instant.parse("2026-08-18T10:00:00Z"), false));
+				new Conversation("resume-old", Instant.parse("2026-08-18T10:00:00Z"), false, "claude"));
 		conversations.write(CHAT,
-				new Conversation("resume-new", Instant.parse("2026-08-18T15:00:00Z"), false));
+				new Conversation("resume-new", Instant.parse("2026-08-18T15:00:00Z"), false, "claude"));
 
 		assertThat(mongo.template().getCollection(ChatConversationEntity.COLLECTION)
 				.countDocuments()).isEqualTo(1);
@@ -86,7 +86,7 @@ class MongoChatConversationRepositoryTest {
 	@DisplayName("conversations are per chat — another chat reads nothing")
 	void keyedByChat() {
 		conversations.write(CHAT,
-				new Conversation("resume-1234", Instant.parse("2026-08-18T15:00:00Z"), false));
+				new Conversation("resume-1234", Instant.parse("2026-08-18T15:00:00Z"), false, "claude"));
 
 		assertThat(conversations.read("9999")).isEmpty();
 	}
@@ -95,7 +95,7 @@ class MongoChatConversationRepositoryTest {
 	@DisplayName("clearing forgets the conversation")
 	void clearForgets() {
 		conversations.write(CHAT,
-				new Conversation("resume-dead", Instant.parse("2026-08-18T15:00:00Z"), false));
+				new Conversation("resume-dead", Instant.parse("2026-08-18T15:00:00Z"), false, "claude"));
 		conversations.clear(CHAT);
 
 		assertThat(conversations.read(CHAT)).isEmpty();
@@ -106,6 +106,17 @@ class MongoChatConversationRepositoryTest {
 	void partialDocumentMeansNoConversation() {
 		mongo.template().getCollection(ChatConversationEntity.COLLECTION).insertOne(
 				new Document("_id", CHAT).append("resumeId", "resume-torn"));
+
+		assertThat(conversations.read(CHAT)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("a document naming no provider is unresumable — it cannot be shown safe to present")
+	void unattributedDocumentMeansNoConversation() {
+		mongo.template().getCollection(ChatConversationEntity.COLLECTION).insertOne(
+				new Document("_id", CHAT).append("resumeId", "resume-old")
+						.append("completedAt", java.util.Date.from(Instant.parse("2026-08-18T15:00:00Z")))
+						.append("redacted", false));
 
 		assertThat(conversations.read(CHAT)).isEmpty();
 	}

@@ -22,8 +22,7 @@ class ChatPropertiesTest {
 
 	private static final String[] COMPLETE = {
 			"agent.chat.enabled=true",
-			"agent.chat.backend=claude",
-			"agent.chat.model=claude-haiku-4-5-20251001",
+			"agent.chat.default-provider=claude",
 			"agent.chat.redact=false",
 			"agent.chat.format=html",
 			"agent.chat.header=true",
@@ -39,7 +38,12 @@ class ChatPropertiesTest {
 			"agent.chat.max-error-backoff=5m",
 			"agent.chat.send-retries=0",
 			"agent.chat.send-retry-backoff=0s",
-			"agent.chat.claude.command=claude",
+			"agent.chat.providers.claude.cli=claude",
+			"agent.chat.providers.claude.command=claude",
+			"agent.chat.providers.claude.model=claude-haiku-4-5-20251001",
+			"agent.chat.providers.claude.executables[0]=claude",
+			"agent.chat.playbooks=playbooks",
+			"agent.chat.database.uri=",
 	};
 
 	private final ApplicationContextRunner runner = new ApplicationContextRunner()
@@ -82,6 +86,73 @@ class ChatPropertiesTest {
 					assertThat(context.getBean(ChatProperties.class).sessionWindow())
 							.isEqualTo(Duration.ZERO);
 				});
+	}
+
+	@Test
+	@DisplayName("a provider missing a setting fails startup naming the entry and the setting")
+	void incompleteProviderFailsStartup() {
+		// Completed from another CLI's defaults, a provider would run with flags meant for a
+		// different program; the setting is required per entry instead.
+		this.runner.withPropertyValues(without("agent.chat.providers.claude.model")).run(context -> {
+			assertThat(context).hasFailed();
+			assertThat(context.getStartupFailure())
+					.hasStackTraceContaining("providers[claude].model")
+					.hasStackTraceContaining("model is required");
+		});
+	}
+
+	@Test
+	@DisplayName("a missing default provider fails startup and names the property")
+	void missingDefaultFailsStartup() {
+		this.runner.withPropertyValues(without("agent.chat.default-provider")).run(context -> {
+			assertThat(context).hasFailed();
+			assertThat(context.getStartupFailure()).hasStackTraceContaining("default-provider");
+		});
+	}
+
+	@Test
+	@DisplayName("no provider at all fails startup")
+	void noProviderFailsStartup() {
+		String[] none = Arrays.stream(COMPLETE)
+				.filter(entry -> !entry.startsWith("agent.chat.providers."))
+				.toArray(String[]::new);
+
+		this.runner.withPropertyValues(none).run(context -> {
+			assertThat(context).hasFailed();
+			assertThat(context.getStartupFailure())
+					.hasStackTraceContaining("agent.chat.providers must declare");
+		});
+	}
+
+	@Test
+	@DisplayName("a second provider binds under its own name with its own model")
+	void secondProviderBinds() {
+		this.runner.withPropertyValues(COMPLETE)
+				.withPropertyValues("agent.chat.providers.antigravity.cli=antigravity",
+						"agent.chat.providers.antigravity.command=agy",
+						"agent.chat.providers.antigravity.model=gemini-3.8-flash",
+						"agent.chat.providers.antigravity.executables[0]=agy",
+						"agent.chat.providers.antigravity.permissions[0]=mcp(*)")
+				.run(context -> {
+					assertThat(context).hasNotFailed();
+					ChatProperties chat = context.getBean(ChatProperties.class);
+					assertThat(chat.providers()).containsKeys("claude", "antigravity");
+					assertThat(chat.providers().get("antigravity").model()).isEqualTo("gemini-3.8-flash");
+					assertThat(chat.providers().get("antigravity").permissions()).containsExactly("mcp(*)");
+					assertThat(chat.providers().get("claude").permissions()).isEmpty();
+					assertThat(chat.defaultProviderSettings().command()).isEqualTo("claude");
+				});
+	}
+
+	@Test
+	@DisplayName("an empty credential binds and means no database, rather than failing the context")
+	void anEmptyCredentialIsNotAFailure() {
+		// No registration key any more: each CLI's servers are declared in its own checked-in
+		// file, so the credential is the only database setting left.
+		this.runner.withPropertyValues(COMPLETE).run(context -> {
+			assertThat(context).hasNotFailed();
+			assertThat(context.getBean(ChatProperties.class).database().isConfigured()).isFalse();
+		});
 	}
 
 	@Configuration

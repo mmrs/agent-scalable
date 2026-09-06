@@ -37,10 +37,12 @@ public class UsageTools {
 	 * @param costUsd what the model calls cost, in dollars, as the CLI reported them. Zero means
 	 *     no priced call was recorded today — never an estimate, and never a figure this server
 	 *     computed from a rate card of its own.
+	 * @param unpricedModelCalls how many of the model calls reported no price at all. A zero
+	 *     cost beside a non-zero count is unknown spend, not free spend.
 	 */
 	public record UsageToday(String day, long brokerCalls, long modelCalls, long httpCalls,
 			long total, long tokensIn, long tokensOut, long cacheReadTokens, long cacheWriteTokens,
-			double costUsd) {
+			long thinkingTokens, double costUsd, long unpricedModelCalls) {
 	}
 
 	/**
@@ -50,7 +52,7 @@ public class UsageTools {
 	 */
 	public record UsageAllTime(String firstDay, String lastDay, long brokerCalls, long modelCalls,
 			long httpCalls, long total, long tokensIn, long tokensOut, long cacheReadTokens,
-			long cacheWriteTokens, double costUsd) {
+			long cacheWriteTokens, long thinkingTokens, double costUsd, long unpricedModelCalls) {
 	}
 
 	@McpTool(name = "usage_total",
@@ -65,7 +67,8 @@ public class UsageTools {
 				Objects.isNull(totals.lastDay()) ? "" : totals.lastDay().toString(),
 				totals.cliCalls(), totals.apiCalls(), totals.httpCalls(), totals.total(),
 				spend.tokensIn(), spend.tokensOut(), spend.cacheReadTokens(),
-				spend.cacheWriteTokens(), spend.costUsd());
+				spend.cacheWriteTokens(), spend.thinkingTokens(), spend.costUsd(),
+				spend.unpricedModelCalls());
 	}
 
 	@McpTool(name = "usage_today",
@@ -80,6 +83,7 @@ public class UsageTools {
 				this.recorder.countFor(today, UsageKind.HTTP),
 				this.recorder.totalFor(today),
 				spend.tokensIn(), spend.tokensOut(), spend.cacheReadTokens(),
-				spend.cacheWriteTokens(), spend.costUsd());
+				spend.cacheWriteTokens(), spend.thinkingTokens(), spend.costUsd(),
+				spend.unpricedModelCalls());
 	}
 }

@@ -23,8 +23,8 @@ import org.springframework.stereotype.Service;
  *
  * <p>The fifth {@code @Scheduled} method, so {@code task.scheduling.pool.size} rises with it.
  *
- * <p>On 21.08.2026 the monitor queued behind the trade-history sync on a shared pool and missed 18
- * cycles. {@code SchedulerHasAThreadPerJobTest} fails the build rather than let that recur.
+ * <p>On a shared pool the monitor queues behind the trade-history sync and misses cycles;
+ * {@code SchedulerHasAThreadPerJobTest} fails the build rather than let the pool fall behind.
  */
 @Slf4j
 @Service

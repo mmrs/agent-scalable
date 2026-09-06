@@ -1,9 +1,11 @@
 package capital.scalable.agent.config;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -23,11 +25,18 @@ public record ChatProperties(
 		@NotNull(message = "agent.chat.enabled is required")
 		Boolean enabled,
 
-		@NotNull(message = "agent.chat.backend is required")
-		String backend,
+		/** Which provider answers a chat that has chosen none; must name a key of the map. */
+		@NotNull(message = "agent.chat.default-provider is required")
+		String defaultProvider,
 
-		@NotNull(message = "agent.chat.model is required")
-		String model,
+		/**
+		 * Every CLI that may answer, keyed by the name the chat's switch command selects.
+		 *
+		 * <p>Only what cannot be the same for two CLIs lives in an entry. Everything else in this
+		 * record describes the bridge, and a switch must change none of it.
+		 */
+		@Valid @NotEmpty(message = "agent.chat.providers must declare at least one provider")
+		Map<String, ProviderProperties> providers,
 
 		@NotNull(message = "agent.chat.redact is required")
 		Boolean redact,
@@ -85,8 +94,8 @@ public record ChatProperties(
 		/**
 		 * Extra attempts for a report upload whose failure says nothing about the request.
 		 *
-		 * <p>Telegram answered a 49 KB file with Gateway Timeout on 13.08.2026 and the report was
-		 * lost: nothing below the model retried, so a transient blip cost the whole answer.
+		 * <p>Telegram answers a large file with Gateway Timeout from time to time. With nothing
+		 * below the model retrying, a transient blip costs the whole answer.
 		 */
 		@NotNull(message = "agent.chat.send-retries is required")
 		Integer sendRetries,
@@ -100,8 +109,13 @@ public record ChatProperties(
 		/** The one chat that may talk to the agent. Absent means the bridge answers nobody. */
 		String id,
 
-		@Valid @NotNull(message = "agent.chat.claude is required")
-		ClaudeProperties claude) {
+		/** Where the playbooks live — the one source the skills link to and the server serves. */
+		@NotNull(message = "agent.chat.playbooks is required")
+		String playbooks,
+
+		/** The database as chat may read it; global, since a credential is not a CLI's. */
+		@Valid @NotNull(message = "agent.chat.database is required")
+		DatabaseProperties database) {
 
 	public boolean isEnabled() {
 		return Boolean.TRUE.equals(this.enabled);
@@ -124,23 +138,75 @@ public record ChatProperties(
 		return "html".equalsIgnoreCase(this.format);
 	}
 
-	/** Everything needed to run one question through Claude Code headless. */
-	public record ClaudeProperties(
-
-			@NotNull(message = "agent.chat.claude.command is required")
-			String command,
+	/**
+	 * The database registration handed to every chat child.
+	 *
+	 * <p>The credential is chat's own read-only user, never the agent's writer, and absent it
+	 * means chat has no database at all — the safe reading of "unconfigured".
+	 */
+	public record DatabaseProperties(
 
 			/**
-			 * Flags appended to {@code claude -p}, in order.
-			 *
-			 * <p>Order matters and is preserved: {@code --allowedTools} is variadic, so it swallows every
-			 * token after it and must stay last. In headless mode an unlisted tool is denied with no prompt,
-			 * so this list decides whether the model searches the web or answers from memory.
+			 * The read-only user's connection string. Empty leaves the server registered but
+			 * unable to connect — the registration is per CLI now, not per server.
 			 */
-			List<String> extraArgs) {
+			String uri) {
 
-		public ClaudeProperties {
+		public boolean isConfigured() {
+			return Objects.nonNull(this.uri) && !this.uri.isBlank();
+		}
+	}
+
+	/** The provider answering by default. */
+	public ProviderProperties defaultProviderSettings() {
+		return this.providers.get(this.defaultProvider);
+	}
+
+	/**
+	 * Everything needed to run one question through one CLI headless.
+	 *
+	 * <p>Nothing here defaults in code: a provider missing a setting fails startup naming the
+	 * entry and the setting, because a CLI completed from another CLI's defaults would run with
+	 * flags meant for a different program.
+	 */
+	public record ProviderProperties(
+
+			/** Which adapter runs it — {@code claude} or {@code antigravity}. */
+			@NotNull(message = "cli is required for every agent.chat.providers entry")
+			String cli,
+
+			@NotNull(message = "command is required for every agent.chat.providers entry")
+			String command,
+
+			/** Named per provider: a model name valid for one CLI is meaningless to another. */
+			@NotNull(message = "model is required for every agent.chat.providers entry")
+			String model,
+
+			/**
+			 * The executables the child may run, by name — its PATH names one private directory
+			 * holding links to exactly these. The command's own name is implied.
+			 */
+			@NotNull(message = "executables is required for every agent.chat.providers entry")
+			List<String> executables,
+
+			/**
+			 * Flags appended to the headless invocation, in order.
+			 *
+			 * <p>Order matters and is preserved: Claude Code's {@code --allowedTools} is variadic,
+			 * so it swallows every token after it and must stay last. In headless mode an unlisted
+			 * tool is denied with no prompt, so this list decides what the model may reach.
+			 */
+			List<String> extraArgs,
+
+			/**
+			 * The CLI's own permission rules for the child, for a CLI that reads them from a file
+			 * rather than a flag. Written into the child's private home; nothing else reads it.
+			 */
+			List<String> permissions) {
+
+		public ProviderProperties {
 			extraArgs = Objects.isNull(extraArgs) ? List.of() : List.copyOf(extraArgs);
+			permissions = Objects.isNull(permissions) ? List.of() : List.copyOf(permissions);
 		}
 	}
 }

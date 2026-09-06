@@ -259,7 +259,7 @@ class IncomeEnrichmentServiceTest {
 	void taxBookingsAreNeverFetched(@TempDir Path dir) throws IOException {
 		// A standalone TAX or TAX_RETURN *is* the tax: its detail record carries no tax_details
 		// and never will. Sending it would fail every time, spend a call after every restart, and
-		// hold coverage permanently short. Seen live on 23.08.2026.
+		// hold coverage permanently short.
 		income.cache(List.of(new ObservedIncome("CASH_TAX",
 				LocalDateTime.parse("2025-12-01T00:00:00"), IncomeKind.TAX, "SETTLED",
 				"US6837121457", "Tax", "EUR", new BigDecimal("-0.13"))),

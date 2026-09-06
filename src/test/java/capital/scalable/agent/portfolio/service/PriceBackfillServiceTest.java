@@ -348,8 +348,8 @@ class PriceBackfillServiceTest {
 	void anEmptyChartIsRecorded() {
 		ScClient client = mock(ScClient.class);
 		// The broker knows the ISIN but holds no history for it — a fund, a delisted name, or one
-		// that listed today. Nothing to write, and nothing in the old code to stop the next tick
-		// spending another call on the same question.
+		// that listed today. Nothing to write, so without the record the next tick spends another
+		// call on the same question.
 		when(client.run(any(), anyMap())).thenReturn(chart());
 		RecordingStore store = new RecordingStore();
 

@@ -15,7 +15,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
  *
  * <p>The broker's own {@code id} is the document id, so writing the same transaction twice is an
  * upsert rather than a duplicate. Nothing derived from the other fields can serve: two real trades
- * may agree on all of them, and a derived id lost 25 sales from a 700-sale ledger on 13.08.2026.
+ * may agree on all of them, and a derived id then collapses them into one.
  *
  * <p>{@link #executedAt} is the only time kept. It answers both questions a calendar date was
  * carried for — which window a trade falls in, and how two trades on one day order against each

@@ -8,9 +8,6 @@
 # from WSL while the rest of the checkout stays CRLF.
 mvnw text eol=lf
 
-# The batch wrapper is the mirror image: cmd.exe wants CRLF.
-mvnw.cmd text eol=crlf
-
 # Every shell script, for the same reason as mvnw: committed from Windows they
 # would arrive with CRLF and fail on Linux and macOS with an error that names a
 # syntax problem rather than the line endings.

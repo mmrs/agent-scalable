@@ -53,9 +53,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * A rate-limited agent must stop reading, not read harder.
  *
- * <p>{@code RetryPolicy} backs off inside one call, and nothing spanned cycles — so a refusal left
- * the schedule starting a fresh cycle every minute, each retrying its four reads. Being refused
- * made the agent press harder: 5 299 broker calls on 13.08.2026, with the monitor down.
+ * <p>{@code RetryPolicy} backs off inside one call. With nothing spanning cycles a refusal leaves
+ * the schedule starting a fresh cycle every minute, each retrying its four reads — being refused
+ * makes the agent press harder, into thousands of calls with the monitor down.
  *
  * <p>The market-hours sibling of this is {@code ClosedHoursCostNoBrokerReadTest}, and the shape is
  * the same: prove the broker was never touched, and prove the check can let a read through.

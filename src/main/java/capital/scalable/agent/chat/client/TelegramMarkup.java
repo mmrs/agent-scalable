@@ -88,10 +88,11 @@ public final class TelegramMarkup {
 	private static final Pattern ENTITY = Pattern.compile("&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);");
 
 	/**
-	 * Telegram has no horizontal rule, so the header draws its own. Short on purpose: a full-width
-	 * rule wraps on a narrow phone and stops looking like a rule.
+	 * Telegram has no horizontal rule, so the header draws its own. Sixteen characters: long enough
+	 * to read as a separator, short of the header's longest line so it never wraps on a narrow
+	 * phone.
 	 */
-	public static final String RULE = "─".repeat(14);
+	public static final String RULE = "─".repeat(16);
 
 	private TelegramMarkup() {
 	}
@@ -177,15 +178,19 @@ public final class TelegramMarkup {
 	}
 
 	/**
-	 * A phone-sized name: {@code claude-haiku-4-5-20251001} becomes {@code Haiku 4.5}.
+	 * A phone-sized name: {@code claude-haiku-4-5-20251001} becomes {@code Haiku 4.5}, and
+	 * {@code gemini-3.8-flash} becomes {@code Gemini 3.8 Flash}.
 	 *
-	 * <p>A non-Claude id is shown exactly as configured. Guessing at one would put a name on the
-	 * reply that nothing in the configuration says.
+	 * <p>An id of no recognised family is shown exactly as configured. Guessing at one would put
+	 * a name on the reply that nothing in the configuration says.
 	 */
 	public static String modelLabel(String model) {
 		String raw = Objects.isNull(model) ? "" : model.strip();
 		if (raw.isEmpty()) {
 			return "unknown";
+		}
+		if (raw.toLowerCase(Locale.ROOT).startsWith("gemini-")) {
+			return geminiLabel(raw);
 		}
 		if (!raw.toLowerCase(Locale.ROOT).startsWith("claude-")) {
 			return raw;
@@ -210,6 +215,40 @@ public final class TelegramMarkup {
 			joined.append(' ').append(part);
 		}
 		return joined.toString();
+	}
+
+	/** The family name, the version, then the tier: {@code gemini-2-5-pro} is {@code Gemini 2.5 Pro}. */
+	private static String geminiLabel(String raw) {
+		List<String> version = new ArrayList<>();
+		List<String> tier = new ArrayList<>();
+		// The version leads: once a word has appeared, a later numeric segment is a build or a
+		// date, not another digit of the version.
+		//
+		// `gemini-3.8-flash-preview-11-2025` read every number as version and rendered
+		// "Gemini 3.8.11.2025 Flash Preview" — a model that does not exist, in the block whose
+		// whole job is naming the one that answered.
+		for (String part : raw.substring("gemini-".length()).split("-", -1)) {
+			if (part.isEmpty()) {
+				continue;
+			}
+			if (tier.isEmpty() && part.chars().allMatch(c -> Character.isDigit(c) || c == '.')) {
+				version.add(part);
+			}
+			else if (!part.chars().allMatch(Character::isDigit)) {
+				tier.add(capitalise(part));
+			}
+		}
+		if (version.isEmpty() && tier.isEmpty()) {
+			return raw;
+		}
+		StringBuilder label = new StringBuilder("Gemini");
+		if (!version.isEmpty()) {
+			label.append(' ').append(String.join(".", version));
+		}
+		for (String word : tier) {
+			label.append(' ').append(word);
+		}
+		return label.toString();
 	}
 
 	private static String stash(List<String> slots, String tag, String body) {

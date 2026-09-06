@@ -52,9 +52,9 @@ class PnlToolIntegrationTest extends BaseIT {
 		String html = Files.readString(
 				Path.of(this.tools.buildPnlReport().path()));
 
-		// The per-sale table was removed deliberately: the groupings reach a single day, so the
-		// question it answered is answered above it, and several hundred rows were most of the
-		// file on a phone.
+		// There is deliberately no per-sale table: the groupings reach a single day, so the
+		// question it would answer is answered above it, and several hundred rows would be most
+		// of the file on a phone.
 		assertThat(html).contains("Realized P&amp;L").doesNotContain("Every sale");
 		assertThat(html).contains("SC SESSION");
 

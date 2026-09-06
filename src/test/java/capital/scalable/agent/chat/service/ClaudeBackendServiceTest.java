@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,13 +40,35 @@ class ClaudeBackendServiceTest {
 
 	private static ChatProperties properties(boolean redact, List<String> extraArgs,
 			String command) {
-		return new ChatProperties(true, "claude", "claude-haiku-4-5-20251001", redact, "html", true,
+		return new ChatProperties(true, "claude",
+				// The fakes are bash scripts that pipe through `cat`; nothing else is allowed.
+				Map.of("claude", new ChatProperties.ProviderProperties("claude", command,
+						"claude-haiku-4-5-20251001", List.of("bash", "cat"), extraArgs, List.of())),
+				redact, "html", true,
 				Duration.ofMinutes(5), Duration.ZERO, false,
 				Duration.ofDays(30),
 				Duration.ofSeconds(30), Duration.ofMinutes(2), Duration.ofHours(8),
 				Duration.ofSeconds(10),
 				Duration.ofSeconds(5), Duration.ofMinutes(5), 0, Duration.ZERO, "token", "4242",
-				new ChatProperties.ClaudeProperties(command, extraArgs));
+				"playbooks",
+				new ChatProperties.DatabaseProperties(""));
+	}
+
+	@Test
+	@DisplayName("the child's MCP servers come from one file, strictly, and the allow-list still ends the vector")
+	void mcpConfigIsStrictAndPrecedesTheAllowList() {
+		ChatProperties properties = properties(true, List.of("--allowedTools", "Read"));
+		List<String> command = new ClaudeBackendService(properties.defaultProviderSettings(),
+				properties, Path.of("."), UsageRecorderService.inMemory(Clock.systemUTC()),
+				new ChildEnvironmentService("claude", List.of()),
+				List.of(Path.of("/tmp/.mcp.json"), Path.of("/tmp/chat-database.json")))
+				.command("hi", null);
+
+		assertThat(command).containsSequence("--mcp-config", "/tmp/.mcp.json",
+				"/tmp/chat-database.json", "--strict-mcp-config");
+		assertThat(command.indexOf("--strict-mcp-config")).isLessThan(command.indexOf("--allowedTools"));
+		assertThat(command.subList(command.indexOf("--allowedTools"), command.size()))
+				.containsExactly("--allowedTools", "Read");
 	}
 
 	private static ClaudeBackendService backend(ChatProperties properties) {
@@ -59,23 +82,37 @@ class ClaudeBackendServiceTest {
 		List<String> command = backend(properties(true,
 				List.of("--allowedTools", "Read", "WebSearch"))).command("how am I doing?", null);
 
-		// The whole vector is one shell string, so position is checked within it.
-		String script = command.get(command.size() - 1);
-		assertThat(script).contains("--allowedTools");
-		assertThat(script.indexOf("--allowedTools"))
+		assertThat(command).contains("--allowedTools");
+		assertThat(command.indexOf("--allowedTools"))
 				.as("--allowedTools is variadic; anything after it is swallowed as a tool name")
-				.isGreaterThan(script.indexOf("--output-format"));
-		assertThat(script.indexOf("--allowedTools")).isGreaterThan(script.indexOf("--model"));
+				.isGreaterThan(command.indexOf("--output-format"))
+				.isGreaterThan(command.indexOf("--model"));
+		assertThat(command.subList(command.indexOf("--allowedTools"), command.size()))
+				.containsExactly("--allowedTools", "Read", "WebSearch");
 	}
 
 	@Test
-	@DisplayName("the question is quoted, so it cannot become part of the command")
-	void questionIsQuoted() {
-		String script = last(backend(properties(true, List.of()))
-				.command("'; touch /tmp/pwned; echo '", null));
+	@DisplayName("the question is one argument — no shell in between to read it as a command")
+	void questionIsOneArgument() {
+		List<String> command = backend(properties(true, List.of()))
+				.command("'; touch /tmp/pwned; echo '", null);
 
-		assertThat(script).doesNotContain("; touch /tmp/pwned; echo ;");
-		assertThat(script).contains("'\\''");   // the shell-escaped single quote
+		assertThat(command).contains("'; touch /tmp/pwned; echo '");
+		assertThat(command).noneMatch(argument -> argument.contains("bash"));
+		assertThat(command).noneMatch(argument -> argument.equals("touch"));
+	}
+
+	@Test
+	@DisplayName("the child's PATH is the private directory, and nothing else")
+	void childSeesOnlyThePrivatePath() {
+		Path fake = script("#!/bin/bash\nprintf '{\"result\":\"%s\"}' \"$PATH\"\n");
+
+		AnswerBackendService.Answer answer = new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."),
+				UsageRecorderService.inMemory(Clock.systemUTC())).answer("where are you?", null);
+
+		assertThat(answer.text()).contains("agent-chat-bin-");
+		assertThat(answer.text()).as("one directory, no inherited entries").doesNotContain(":");
 	}
 
 	@Test
@@ -101,8 +138,10 @@ class ClaudeBackendServiceTest {
 	@Test
 	@DisplayName("the model named in configuration is the model asked")
 	void modelComesFromConfiguration() {
-		assertThat(last(backend(properties(true, List.of())).command("hi", null)))
-				.contains("claude-haiku-4-5-20251001");
+		List<String> command = backend(properties(true, List.of())).command("hi", null);
+
+		assertThat(command.get(command.indexOf("--model") + 1))
+				.isEqualTo("claude-haiku-4-5-20251001");
 	}
 
 	@Test
@@ -149,7 +188,10 @@ class ClaudeBackendServiceTest {
 
 		assertThat(recorder.countFor(LocalDate.now(clock), UsageKind.API))
 				.isEqualTo(1);
-		assertThat(recorder.spendFor(LocalDate.now(clock)).isEmpty()).isTrue();
+		// No tokens and no dollars — and one call the tally knows it could not price.
+		assertThat(recorder.spendFor(LocalDate.now(clock)).tokensIn()).isZero();
+		assertThat(recorder.spendFor(LocalDate.now(clock)).costUsd()).isZero();
+		assertThat(recorder.spendFor(LocalDate.now(clock)).unpricedModelCalls()).isEqualTo(1);
 	}
 
 	@Test
@@ -158,11 +200,11 @@ class ClaudeBackendServiceTest {
 		ClaudeBackendService backend = backend(properties(true,
 				List.of("--allowedTools", "Read", "WebSearch")));
 
-		String fresh = last(backend.command("follow-up?", null));
+		List<String> fresh = backend.command("follow-up?", null);
 		assertThat(fresh).doesNotContain("--resume");
 
-		String resumed = last(backend.command("follow-up?", "sess-1234"));
-		assertThat(resumed).contains("--resume").contains("sess-1234");
+		List<String> resumed = backend.command("follow-up?", "sess-1234");
+		assertThat(resumed).containsSequence("--resume", "sess-1234");
 		assertThat(resumed.indexOf("--resume"))
 				.as("--allowedTools is variadic; --resume after it would be read as a tool name")
 				.isLessThan(resumed.indexOf("--allowedTools"));
@@ -296,8 +338,8 @@ class ClaudeBackendServiceTest {
 	@Test
 	@DisplayName("an error envelope with no usable result is still a failure, not raw JSON")
 	void errorEnvelopeWithoutResultIsAFailure() {
-		// The envelope says it failed but carries no result string; the shape fallback used to
-		// hand the whole JSON blob to the user as the answer.
+		// The envelope says it failed but carries no result string, which a shape fallback would
+		// hand to the user as the answer — the whole JSON blob.
 		Path fake = fakeClaude("{\"is_error\":true,\"subtype\":\"error_during_execution\"}");
 
 		assertThatThrownBy(() -> new ClaudeBackendService(
@@ -345,6 +387,38 @@ class ClaudeBackendServiceTest {
 	}
 
 	/** A stand-in for the CLI that prints one fixed envelope and exits. */
+	@Test
+	@DisplayName("a refused tool is reported by name, from the envelope, not from the model's candour")
+	void refusedToolIsReported() {
+		// A tool absent from --allowedTools completes with is_error false, exit 0 and this field —
+		// the answer looks whole and is not.
+		Path fake = fakeClaude("""
+				{"result":"UNAVAILABLE","is_error":false,"session_id":"s-1",
+				 "permission_denials":[{"tool_name":"WebSearch","tool_use_id":"t1",
+				 "tool_input":{"query":"today"}},{"tool_name":"WebSearch","tool_use_id":"t2"}]}""");
+
+		AnswerBackendService.Answer answer = new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."),
+				UsageRecorderService.inMemory(Clock.systemUTC())).answer("what day is it?", null);
+
+		assertThat(answer.refusals()).containsExactly("WebSearch");
+		assertThat(answer.text()).isEqualTo("UNAVAILABLE");
+		assertThat(answer.degraded()).as("a refusal is not lost continuity").isFalse();
+	}
+
+	@Test
+	@DisplayName("a clean run reports no refusal and nothing is appended")
+	void cleanRunReportsNoRefusal() {
+		Path fake = fakeClaude("{\"result\":\"fine, thanks\",\"session_id\":\"s-2\"}");
+
+		AnswerBackendService.Answer answer = new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."),
+				UsageRecorderService.inMemory(Clock.systemUTC())).answer("how am I doing?", null);
+
+		assertThat(answer.refusals()).isEmpty();
+		assertThat(answer.text()).isEqualTo("fine, thanks");
+	}
+
 	private static Path fakeClaude(String envelope) {
 		return script("#!/bin/bash\ncat <<'ENVELOPE'\n" + envelope + "\nENVELOPE\n");
 	}

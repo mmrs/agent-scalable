@@ -23,7 +23,7 @@ class MongoChatAuditRepositoryTest extends MongoBackedIT {
 	private static ChatAuditEntity record(String question) {
 		return new ChatAuditEntity(null, "exchange-1", Instant.parse("2026-08-09T10:15:30Z"), "claude", "haiku",
 				true, true, "4242", question, "All quiet.", "READ-ONLY", null, "session-1", null, 1234,
-				Map.of("tokensIn", 900L, "costUsd", 0.0123));
+				Map.of("tokensIn", 900L, "costUsd", 0.0123), java.util.List.of());
 	}
 
 	private ChatAuditDocumentRepository documents() {

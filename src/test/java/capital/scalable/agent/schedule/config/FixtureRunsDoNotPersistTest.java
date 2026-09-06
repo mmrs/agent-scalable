@@ -16,11 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * clock is the worse of the two: stamping it with the current time erases the evidence of a real
  * outage, which is the one thing the coverage check exists to report.
  *
- * <p>Found by testing the Python agent for the same defect, where a single
- * {@code --offline monitor --force} reset the clock.
- *
- * <p>The separation used to be in-memory repositories. Those are gone — the agent requires a
- * database — so it is now a database of its own, and this is where that is held.
+ * <p>The separation is a database of its own: the agent requires a database, so a fixture run
+ * gets one rather than an in-memory store, and this is where that is held.
  */
 class FixtureRunsDoNotPersistTest {
 

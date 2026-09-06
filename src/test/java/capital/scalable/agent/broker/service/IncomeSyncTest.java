@@ -300,7 +300,7 @@ class IncomeSyncTest {
 	void lateArrivalNeedsTheDeepPass(@TempDir Path dir) throws IOException {
 		// Income is stamped midnight UTC while the refetch window is hours wide, so a record that
 		// reaches the feed late falls outside every warm tick. Both halves are asserted, so the
-		// coverage is deliberate rather than incidental — the backdated buy of 17.08.2026.
+		// coverage is deliberate rather than incidental.
 		String cli = countingScript(dir, envelope(trade("t1", "2026-08-14T14:00:00Z"),
 				distribution("late", "2026-08-10T00:00:00.000Z", "9.95")));
 		ScClient client = ScClient.live(cli, GUARD, Duration.ofSeconds(5));

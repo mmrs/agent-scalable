@@ -257,7 +257,7 @@ class EarningsDigestServiceTest {
 	@Test
 	@DisplayName("a candidate the store holds no entry for is simply not a hit")
 	void missingFromTheStoreIsNotAHit() {
-		// A provider refusal is no longer this pass's problem — the sweep absorbs it and records
+		// A provider refusal is not this pass's problem — the sweep absorbs it and records
 		// the symbol in its marker, which EarningsCalendarSweepServiceTest pins. What reaches
 		// here is only the consequence: the store has nothing for that name, so it does not card.
 		ScriptedFinance finance = new ScriptedFinance(Map.of("NVDA", MONDAY));
@@ -276,9 +276,9 @@ class EarningsDigestServiceTest {
 	@Test
 	@DisplayName("a calendar never swept reports nothing and says why, rather than nothing at all")
 	void coldCalendarIsAState() {
-		// The state that used to be "no API key" — the key now belongs to the sweep, and what
-		// this pass can tell apart is a calendar with nothing scheduled from one never filled.
-		// Reporting "nothing reports today" from the second would be a claim built from no data.
+		// The key belongs to the sweep, so what this pass tells apart is a calendar with nothing
+		// scheduled from one never filled. Reporting "nothing reports today" from the second would
+		// be a claim built from no data.
 		EarningsCalendarRepository cold = mock(EarningsCalendarRepository.class);
 		when(cold.readRefresh()).thenReturn(Optional.empty());
 

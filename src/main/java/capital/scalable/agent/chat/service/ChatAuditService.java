@@ -3,6 +3,7 @@ package capital.scalable.agent.chat.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -34,22 +35,37 @@ public class ChatAuditService {
 			String answer,
 			String sessionMode, String error, String sessionId, Boolean degraded,
 			long durationMillis,
-			AnswerBackendService.Usage usage) {
+			AnswerBackendService.Usage usage, List<String> refusals) {
+
+		public Entry {
+			refusals = Objects.isNull(refusals) ? List.of() : List.copyOf(refusals);
+		}
+
+		/** An exchange in which the CLI refused the model nothing. */
+		public Entry(String exchangeId, boolean authorised, String chatId, String question,
+				String answer, String sessionMode, String error, String sessionId, Boolean degraded,
+				long durationMillis, AnswerBackendService.Usage usage) {
+			this(exchangeId, authorised, chatId, question, answer, sessionMode, error, sessionId,
+					degraded, durationMillis, usage, List.of());
+		}
+	}
+
+	/** Who produced an exchange: the provider and model that actually ran, or neither. */
+	public record Attribution(String backend, String model) {
+
+		/** Nothing ran — a message the bridge refused before any model saw it. */
+		public static final Attribution NONE = new Attribution(null, null);
 	}
 
 	private final ChatAuditRepository records;
 
 	private final boolean enabled;
 
-	private final String backend;
-
-	private final String model;
-
 	private final boolean redacted;
 
 	private final Clock clock;
 
-	public void record(Entry entry) {
+	public void record(Entry entry, Attribution by) {
 		if (!this.enabled) {
 			return;
 		}
@@ -57,10 +73,10 @@ public class ChatAuditService {
 		Map<String, Object> usage = Objects.nonNull(entry.usage()) && !entry.usage().isEmpty()
 				? entry.usage().fields() : Map.of();
 		ChatAuditEntity stored = new ChatAuditEntity(null, entry.exchangeId(),
-				Instant.now(this.clock).truncatedTo(ChronoUnit.SECONDS), this.backend, this.model,
+				Instant.now(this.clock).truncatedTo(ChronoUnit.SECONDS), by.backend(), by.model(),
 				this.redacted, entry.authorised(), entry.chatId(), entry.question(), entry.answer(),
 				entry.sessionMode(), entry.error(), entry.sessionId(), entry.degraded(),
-				entry.durationMillis(), usage);
+				entry.durationMillis(), usage, entry.refusals());
 
 		try {
 			this.records.append(stored);

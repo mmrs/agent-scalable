@@ -7,8 +7,8 @@ configured, what it exposes and how it is deployed.
 
 ## Why it exists
 
-Three of the four absolute rules in `CLAUDE.md` were enforced by prose and by Claude Code-specific
-config — `.claude/hooks/block-trading.py` and `.claude/settings.json`. Neither is read by any other
+Two of the four absolute rules in `CLAUDE.md` were enforced by prose and by Claude Code-specific
+config — `.claude/settings.json`, which points at `hooks/block-trading.py`. Neither is read by any other
 MCP host, and neither can be unit-tested. Rule 4 had no enforcement at all.
 
 Exposing the system as an MCP server moves that perimeter from the host into code:
@@ -16,9 +16,12 @@ Exposing the system as an MCP server moves that perimeter from the host into cod
 | Rule | Before | Now |
 |---|---|---|
 | 1 Never trade | hook + permission globs + allow-list | no trading tool is **defined**; `SafetyPerimeterTest` enumerates the surface and fails if one appears |
-| 2 Never log in | same | no login tool exists; logout lives in `SessionTerminatorService`, which nothing else references |
-| 3 Never invent a number | prose in `CLAUDE.md` | tools return typed values; absent figures are `null`, never `0` |
+| 2 Never log in or out | same | no login tool exists and no logout tool either — both are the user's own terminal commands |
+| 3 Never invent a number | prose only | tools return typed values; an absent figure is `null`, never `0` |
 | 4 Never change safety settings | prose only | `ConfigWriteGuard` refuses `[safety]`, the mode, and the command lists in code |
+
+Rule 3 is structural rather than a check the model has to remember: a caller cannot mistake
+"not reported" for "zero", because the two are different values.
 
 The hook is **retained**. MCP adds a clean path; it does not close the Bash one.
 
@@ -46,7 +49,7 @@ Every key the agent section binds is live. `AgentProperties` and the sections be
 `agent.security.*`). A key that looks live and is ignored is worse than no key, which is why the
 count above is pinned by a test rather than left to drift.
 
-`agent.chat.*` is bound separately, by `ChatProperties` — **19 chat keys**, plus the bot token and
+`agent.chat.*` is bound separately, by `ChatProperties` — **22 chat keys**, plus the bot token and
 the chat id, which are credentials and carry no default. Counting it apart keeps each number
 vouching for one thing. The chat tool allow-list is worth reading closely, because three of its
 entries are deliberate and easy to undo by accident:
@@ -56,13 +59,13 @@ entries are deliberate and easy to undo by accident:
   server being registered under the name `scalable` — register it under any other name and chat
   can still research the open web but cannot read the portfolio.
 - The server's tools are listed **one by one**, not allowed by the `mcp__scalable` prefix. The
-  prefix pre-approved everything the server advertises, `broker_session_end` included, which left
-  "never log out on your own" resting on the model's own judgement and on a `confirmed` flag the
-  same model sets. `ChatCannotEndTheSessionTest` fails the build if the prefix or the tool
-  reappears in the list.
-- `ToolSearch` is added. Three skills open by loading `WebSearch` through it, and it was missing
-  from the old list — so in headless mode those instructions were denied without a prompt and the
-  model answered from training knowledge, which looks exactly like a correct answer.
+  prefix pre-approves everything the server advertises, which once included a
+  `broker_session_end` tool, leaving "never log out on your own" resting on the model's own
+  judgement. No such tool exists: no caller can end the session over MCP, and
+  `ChatCannotEndTheSessionTest` fails the build if a session-ending tool or the prefix reappears.
+- `ToolSearch` is listed. Three skills open by loading `WebSearch` through it; without it, in
+  headless mode those instructions are denied without a prompt and the model answers from
+  training knowledge, which looks exactly like a correct answer.
 
 ### Profiles
 
@@ -91,9 +94,10 @@ never sees them, and a build-failing test keeps credential shapes out of every t
 
 ## What it exposes
 
-24 MCP tools and one prompt. Ten of the tools carry over a terminal subcommand, and
+25 MCP tools and six prompts — the daily market brief, and one per playbook. Nine of the tools
+carry over a terminal subcommand, and
 `FeatureSurfaceTest` maps those against the CLI and fails naming anything claimed but missing;
-the other fourteen — `threshold_list`, `broker_session_status`, `background_status`,
+the other sixteen — `playbook_list`, `playbook_get`, `threshold_list`, `broker_session_status`, `background_status`,
 `usage_total`, `earnings_digest_send`, `monitor_sample_alert`, `report_send`,
 `earnings_last_report`, `instrument_override`, `reminder_create`, `reminder_list`,
 `reminder_stop`, `portfolio_backfill_income` and `portfolio_backfill_prices` — answer questions the
@@ -113,16 +117,19 @@ they are the only writes here that cost a broker call.
   `report_send` — the last sends a built report to the chat as a file, by kind rather
   than by path, so a chat answer cannot name an arbitrary file to upload
 - `monitor_run_cycle`, `monitor_sample_alert`, `background_status`
-- `broker_session_status`, `broker_session_end`
+- `broker_session_status`
 - `threshold_list`, `usage_today`, `usage_total`, `earnings_calendar`,
   `earnings_last_report`, `earnings_digest_send`
+- `playbook_list`, `playbook_get` — the playbooks the chat model follows, as text; the
+  route a CLI with no skill mechanism and no MCP prompts still has
 
-**The chat bridge is built and runs in this server.** It answers by running `claude -p` inside
-the repository, so `CLAUDE.md`, the skills and the hook apply to a chat answer exactly as they do
-to an interactive one — deliberately borrowed rather than reimplemented, since re-creating that
-perimeter in Java is the kind of work whose subtle failure is the thing this project exists to
-prevent. `ChatPollerService` handles the transport; its formatter is held to the retired one character
-for character by 37 frozen cases.
+**The chat bridge is built and runs in this server.** It answers by running a configured CLI
+headless: Claude Code inside the repository, where `CLAUDE.md`, the skills and the hook apply to
+a chat answer exactly as they do to an interactive one; `agy` inside a private home the bridge
+builds for it, with its own allow-list and the hook's port. Each perimeter is borrowed rather
+than reimplemented, since re-creating one in Java is the kind of work whose subtle failure is the
+thing this project exists to prevent. `ChatPollerService` handles the transport; its formatter is
+pinned character for character by 37 frozen cases.
 
 ---
 

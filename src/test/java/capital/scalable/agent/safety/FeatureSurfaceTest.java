@@ -41,7 +41,6 @@ class FeatureSurfaceTest extends MonitorFixturesIT {
 			"report list — every report written", "report_list",
 			"monitor — one intraday cycle", "monitor_run_cycle",
 			"stats — per-day call tally", "usage_today",
-			"logout — end the broker session", "broker_session_end",
 			"report pnl — realized profit and loss", "report_pnl",
 			"earnings — who reports today", "earnings_calendar",
 			"report market — the daily market brief", "report_market"));
@@ -59,11 +58,19 @@ class FeatureSurfaceTest extends MonitorFixturesIT {
 	/** Everything the previous system offers that this one does not expose as a tool. */
 	private static final Map<String, Absence> NOT_ADVERTISED = new LinkedHashMap<>(Map.of(
 			"chat — one foreground answer",
-			new Absence("Deliberate (task 7.5). The previous system's brain is `claude -p` run "
-					+ "inside this repository, which inherits the skills, CLAUDE.md, the twelve "
-					+ "permissions.deny entries and the block-trading hook. Re-implementing it "
-					+ "here would mean re-implementing that perimeter in Java. Chat stays a "
-					+ "`claude -p` process and reaches this server through the MCP tools above.",
+			new Absence("Deliberate. Chat is a CLI the bridge runs headless, reaching this server "
+					+ "through the MCP tools above. Each provider brings its own perimeter — "
+					+ "CLAUDE.md, the deny list and the block-trading hook for the one that runs "
+					+ "in this repository; a private root, an allow-list and the hook's port for "
+					+ "the one that does not. Re-implementing chat here would mean "
+					+ "re-implementing both in Java.",
+					true),
+			"logout — end the broker session",
+			new Absence("Deliberate. Ending the session is the user's own terminal command, as "
+					+ "signing in is. A tool that only the operator may use would need the server "
+					+ "to tell callers apart; a tool nobody may use over MCP needs nothing, so "
+					+ "there is none rather than a scoped one. CommandGuard still refuses the CLI "
+					+ "verb.",
 					true)));
 
 	@Autowired
@@ -114,9 +121,14 @@ class FeatureSurfaceTest extends MonitorFixturesIT {
 		assertThat(NOT_ADVERTISED).allSatisfy((capability, absence) -> {
 			assertThat(absence.why()).as("%s must say why it is absent", capability).isNotBlank();
 			if (absence.deliberate()) {
+				// A documented removal carries its reasoning, not a pointer to where the
+				// reasoning was had. A change-plan number dates the decision and explains
+				// nothing; what a reader needs is the why, which the label alone withholds.
 				assertThat(absence.why())
-						.as("%s is a documented removal, so it must cite the decision", capability)
-						.containsIgnoringCase("task");
+						.as("%s is a documented removal, so it must say why, not merely that it "
+								+ "was one", capability)
+						.matches("(?is)^deliberate\\.\\s+\\S.*")
+						.hasSizeGreaterThan(120);
 			}
 		});
 	}

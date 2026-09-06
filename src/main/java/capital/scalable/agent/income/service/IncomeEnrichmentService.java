@@ -107,7 +107,7 @@ public class IncomeEnrichmentService {
 		if (taxes.isMissingNode() || taxes.isNull() || taxes.isEmpty()) {
 			// Asked and none, not never-asked: the cash section is present and complete, and the
 			// broker simply reports no withholding — what a payment under the tax-free allowance
-			// looks like. Verified 24.08.2026 on a 3.12 interest credit.
+			// looks like.
 			//
 			// The distinction the trade path already draws in taxByTransaction. Refusing instead
 			// re-asks for ever: these records will never gain a block they were never going to

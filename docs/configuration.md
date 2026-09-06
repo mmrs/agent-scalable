@@ -150,8 +150,8 @@ The cost is broker read volume, which is the large majority of everything the ag
 
 `rate-limit-cool-off` is how long the monitor stops entirely once the broker refuses a read,
 and it is not the interval's window: `interval` is how often to look when looking is allowed,
-this is how long to stop when it is not. Without it being refused made the agent press
-harder — 5299 broker calls on 13.08.2026, and the monitor down.
+this is how long to stop when it is not. Without it, being refused makes the agent press
+harder — thousands of broker calls, with the monitor down.
 
 ### `watch` — the watchlist band
 
@@ -338,11 +338,27 @@ top-up off; the seed tool stays available either way.
 ```yaml
 chat:
   enabled: true
-  backend: "claude"
-  model: "claude-sonnet-5"
+  default-provider: "claude"
+  providers:
+    claude:
+      cli: "claude"
+      command: "claude"
+      model: "claude-sonnet-5"
+      executables: [ "claude", "bash", "sh", "env", "python3", "node", "npx", "git" ]
+      extra-args: [ "--allowedTools", … ]
+    antigravity:
+      cli: "antigravity"
+      command: "agy"
+      model: "gemini-3.8-flash"
+      executables: [ "agy", "python3" ]
+      permissions: []
+  database:
+    uri: "${MONGO_CHAT_URI:}"
+    registration: "mcp/chat/database.json"
   redact: false
+  header: true
   expire-replies-after: "0s"
-  session-window: "8h"
+  session-window: "2h"
   audit: true
   poll-timeout: "30s"
   answer-timeout: "10m"
@@ -356,6 +372,11 @@ chat:
 `redact` omits euro amounts and share counts from replies, the way alerts are redacted —
 a reply arrives on a lock screen.
 
+`header` puts the checked session mode, the agent mode, and the provider and model that
+produced the reply above every answer. On, since more than one provider can answer;
+`header-cache` bounds how often the session mode behind it is re-checked, and nothing else
+in the block is ever cached.
+
 `expire-replies-after` deletes the bot's **own** replies after that long; `0s` — the
 default — keeps every reply. Three limits,
 all real: your question stays (Telegram lets a bot delete only its own messages), timing
@@ -364,9 +385,13 @@ log while that is on.
 
 `session-window` is how long a conversation stays resumable, measured from the last
 answer's delivery: a follow-up inside the window is answered in the same headless
-session, so the model sees the prior turns; a later question starts fresh. At `8h` a
-whole trading day is one conversation — per-answer context and cost grow across it, and
-the audit log's usage figures are where that shows. `0s` switches continuity off.
+session, so the model sees the prior turns; a later question starts fresh. `0s` switches
+continuity off.
+
+`2h` rather than a whole trading day, because per-answer cost grows across a conversation: on
+the metered provider a first question costs ~7.7k fresh input tokens and an eighth ~65k, since
+every follow-up re-sends the conversation and only about two thirds returns from cache. The audit log's usage figures are where that shows. The trade is memory:
+a follow-up past the window starts fresh.
 
 A resume the CLI refuses silently becomes a fresh session, marked `degraded` in the
 audit log; any other failure is final on the first attempt, since it would fail fresh
@@ -375,7 +400,7 @@ old posture is never resumed under the new one.
 
 The timeouts are three different waits. `poll-timeout` is the long-poll held open against
 Telegram; `answer-timeout` is how long one question may take, set at `10m` because a report
-rebuild researches the web before rendering and outlived `5m` on 14.08.2026 — and because the
+rebuild researches the web before rendering and outlives `5m` — and because the
 poller takes one question at a time, it is also how long a wedged run blocks the next;
 `reply-timeout` is the much shorter wait on the send itself.
 
@@ -387,16 +412,79 @@ deliberately not retried: a 504 there may mean the message did arrive, and a dup
 is worse than a missing one, while a duplicate report file is only a nuisance. That asymmetry
 is the point of the setting.
 
-`claude.extra-args` is the tool allow-list passed to `claude -p`. `--allowedTools` is
+`playbooks` is the directory holding the one source of each playbook the chat model
+follows. `.claude/skills/<name>/SKILL.md` is a link into it, so Claude Code loads the same
+file natively; `playbook_list` and `playbook_get` serve it to any other CLI. Relative to
+the working directory, like the reports directory.
+
+`default-provider` and `providers` are the CLIs that may answer. Each entry under
+`providers.<name>` holds only what cannot be the same for two CLIs — `cli` (the adapter,
+`claude` or `antigravity`), `command`, `model`, `executables`, and the tool arguments —
+so `/use <name>` in the chat changes which CLI answers and nothing else; every setting
+above stays global. The default must name an entry, every entry must be complete, and
+nothing is filled in from code: startup fails naming the entry and the setting otherwise.
+A provider's *model* is configuration and takes a restart to change; the provider itself
+does not, and the chat's choice is stored per chat, so it survives one.
+
+`providers.<name>.executables` is what that child may *run*: its PATH names one private directory
+holding links to exactly these names, resolved from the server's own PATH when the bridge
+starts, and the bridge refuses to start naming any that is missing. It is an allow-list
+rather than "everything but the broker CLI", so `sc` is unreachable from the child
+wherever it is installed — including beside `claude` itself, where a brew install would put
+it. The defaults cover the CLI's own scripts (`bash`, `sh`, `env`), the hooks (`python3`),
+stdio MCP servers (`node`, `npx`) and the repository context the CLI reads (`git`).
+
+`providers.claude.extra-args` is the tool allow-list passed to `claude -p`. `--allowedTools` is
 variadic and **must stay last** — it swallows every token after it. `Bash` is
 deliberately absent: portfolio figures come from `mcp__scalable__*`, so a chat answer has
 no route to the broker CLI at all.
 
 The server's own tools are named individually rather than allowed by the `mcp__scalable`
-prefix. A prefix grants every tool the server advertises — including
-`broker_session_end`, which ends a session only you can re-establish — so a chat answer
-could have logged you out on its own judgement alone. Adding a new tool now takes a
-deliberate line here, which is the trade being made.
+prefix. A prefix grants every tool the server advertises, including whatever it gains next —
+which is how a `broker_session_end` tool, ending a session only you could re-establish, once
+reached chat. No such tool exists now, and the one-by-one list stays, because adding a new
+tool takes a deliberate line here, which is the trade being made.
+
+`providers.antigravity.permissions` is that CLI's counterpart: `agy` takes no tool flag and
+reads its permission rules from the home it runs in, so the agent writes the rules listed
+here into a home of the child's own (with the agent's MCP registration and the ported
+block-trading hook) and nothing else, beside `toolPermission: "request-review"`. Of the
+CLI's four policies (`always-proceed`, `request-review`, `strict`, `proceed-in-sandbox`)
+that is the one whose allow-list actually decides: `strict` sounds safer and is not — it
+denies every tool needing confirmation without reading the list at all, so the CLI answers
+while reaching nothing. Shipped empty, so every MCP call is
+refused — and named in the reply — until you grant one. A rule is `category(target)` and the
+target may name a single tool: `mcp(scalable/portfolio_status)` grants that tool alone,
+`mcp(scalable/*)` a whole server, `mcp(*)` everything — so prefer one tool at a time, as the
+Claude list above is written. No `command` rule is ever written, so the child has no shell at all. The
+provider is unavailable until you have signed the CLI in to its file token store, and
+`/use antigravity` is refused with that reason until then; no restart is needed after.
+
+There is no third adapter for a local model. One was tried and the wiring held — tools reached
+the model, the containment worked — but the only machine this agent runs on has no GPU, and no
+locally-runnable model was usable: a 3B never called a tool at all, and a 7B called one
+correctly and then reported an action it had not taken.
+
+The measurement that outlived it is worth keeping: a child's tool schemas are re-sent on
+every turn, and they dominate the prompt. Two servers' schemas — forty-five tools between
+them — cost roughly 10,120 tokens a turn against about 70 for the answer being asked for. If a provider ever needs to be made
+cheaper, narrowing what it is given beats trimming any prompt.
+
+`database` is the database as chat may read it, and it is global: a credential belongs to
+the bridge, not to a CLI, so every provider's child gets the same one. `uri` is the
+connection string of a **read-only** Atlas user made for chat — `MONGO_CHAT_URI` in
+`secret/prod.yaml` — never the agent's writer, which no chat child inherits (`MONGO_URI`
+is withheld from the child's environment outright). Empty registers no database server at
+all. `registration` is the database MCP server in `.mcp.json`'s own shape, checked in at
+`mcp/chat/database.json`, so the pinned version and the `--readOnly` flag are reviewable in
+git rather than assembled in code. The flag is the second layer; the credential is the guard —
+specifically the *role* granted to that Atlas user, which lives in the Atlas console and is
+pinned nowhere in this repository, so widening it is a change nothing here will notice. Every
+chat child reads the same two files — Claude Code natively, through
+`--mcp-config` with `--strict-mcp-config` so nothing registered elsewhere reaches it; agy
+through a translation into the home of its own. Reaching the tools still takes an
+allow-list entry per tool, which is yours: the Claude list under `providers.claude.extra-args`,
+the agy rules under `providers.antigravity.permissions`.
 
 ### `broker`, `market`, `notifications`
 
@@ -499,8 +587,8 @@ notifications:
   sound: "default"
 ```
 
-`enabled` is the whole desktop-banner channel, and it ships **off** — silenced on
-26.08.2026 at the user's request, since Telegram already carries the same kinds. *Which*
+`enabled` is the whole desktop-banner channel, and it ships **off** — silenced at the user's
+request, since Telegram already carries the same kinds. *Which*
 kinds would reach it is `alerts.desktop-kinds`, not here. The remaining keys are macOS
 only: the Linux notifier takes none of them. See [Alerts](alerts.md).
 

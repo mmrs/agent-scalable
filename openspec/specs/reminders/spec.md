@@ -189,9 +189,9 @@ inferred, or carried over from a window that does not back it. The price SHALL n
 observed on, because it is the newest stored bar and not a live quote.
 
 A window the store cannot support at all SHALL be omitted rather than shown empty. Stating the
-reason on the card was tried and withdrawn on 27.08.2026: until capture accumulates it is the same
-sentence on every delivery, longer than the figures beside it, and it pushed the user's own note
-down the message. What the omission must never become is a *shown* figure that is not backed —
+reason on the card is deliberately not stated: until capture accumulates it is the same sentence
+on every delivery, longer than the figures beside it, and it pushes the user's own note down the
+message. What the omission must never become is a *shown* figure that is not backed —
 that is the half of this requirement with teeth.
 
 #### Scenario: The store cannot back a window at all

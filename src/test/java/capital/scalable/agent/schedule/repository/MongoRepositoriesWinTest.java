@@ -13,9 +13,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The Mongo adapters are the only repository implementations in the context.
  *
- * <p>The in-memory fallback is retired, so anything else wired here would be a regression:
- * alert state lost on every restart, and a fresh state re-announcing every open position.
- * That failure looks like the agent working enthusiastically rather than like a bug.
+ * <p>There is no in-memory fallback, so anything else wired here would be a regression: alert
+ * state lost on every restart, and a fresh state re-announcing every open position. That failure
+ * looks like the agent working enthusiastically rather than like a bug.
  */
 class MongoRepositoriesWinTest extends MongoBackedIT {
 

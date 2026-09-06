@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "scalable": {
+      "type": "http",
+      "url": "http://127.0.0.1:8721/mcp",
+      "headers": {
+        "Authorization": "Bearer ${AGENT_TOKEN}"
+      }
+    },
+    "MongoDB": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "mongodb-mcp-server@2.1.1", "--readOnly"],
+      "env": {
+        "MDB_MCP_READ_ONLY": "true"
+      }
+    }
+  }
+}

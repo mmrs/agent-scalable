@@ -32,6 +32,10 @@ class ChatAuditServiceTest extends MongoBackedIT {
 	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-08-09T10:15:30Z"),
 			ZoneOffset.UTC);
 
+	/** The run every entry here came from. */
+	private static final ChatAuditService.Attribution BY =
+			new ChatAuditService.Attribution("claude", "haiku");
+
 	private static ChatAuditService.Entry entry() {
 		return new ChatAuditService.Entry("exchange-1", true, "4242", "how am I doing?", "All quiet.", "READ-ONLY",
 				null, "session-1", false, 1234,
@@ -44,7 +48,7 @@ class ChatAuditServiceTest extends MongoBackedIT {
 	}
 
 	private ChatAuditService auditTo(ChatAuditRepository records, boolean enabled) {
-		return new ChatAuditService(records, enabled, "claude", "haiku", true, CLOCK);
+		return new ChatAuditService(records, enabled, true, CLOCK);
 	}
 
 	private ChatAuditService audit(boolean enabled) {
@@ -56,8 +60,8 @@ class ChatAuditServiceTest extends MongoBackedIT {
 	void recordsOnePerExchange() {
 		ChatAuditService audit = audit(true);
 
-		audit.record(entry());
-		audit.record(entry());
+		audit.record(entry(), BY);
+		audit.record(entry(), BY);
 
 		List<ChatAuditEntity> stored = documents().findAll();
 		assertThat(stored).hasSize(2);
@@ -75,7 +79,8 @@ class ChatAuditServiceTest extends MongoBackedIT {
 	@DisplayName("an unauthorised message is recorded rather than silently dropped")
 	void recordsUnauthorisedAttempts() {
 		audit(true).record(new ChatAuditService.Entry("exchange-2", false, "9999", "who are you?", null, null,
-				null, null, null, 0, AnswerBackendService.Usage.NONE));
+				null, null, null, 0, AnswerBackendService.Usage.NONE),
+				ChatAuditService.Attribution.NONE);
 
 		// The first sign a bot token has escaped. Discarding it quietly destroys the evidence.
 		ChatAuditEntity stored = documents().findAll().getFirst();
@@ -87,7 +92,7 @@ class ChatAuditServiceTest extends MongoBackedIT {
 	@Test
 	@DisplayName("switched off, it records nothing at all")
 	void offRecordsNothing() {
-		audit(false).record(entry());
+		audit(false).record(entry(), BY);
 
 		assertThat(documents().findAll()).isEmpty();
 	}
@@ -99,6 +104,6 @@ class ChatAuditServiceTest extends MongoBackedIT {
 			throw new IllegalStateException("no connection");
 		}, true);
 
-		assertThatCode(() -> audit.record(entry())).doesNotThrowAnyException();
+		assertThatCode(() -> audit.record(entry(), BY)).doesNotThrowAnyException();
 	}
 }

@@ -170,8 +170,8 @@ class AlertJournalServiceTest {
 	/**
 	 * The persist-first rule protects a delivery. With no delivery there is nothing to protect.
 	 *
-	 * <p>On 27.08.2026 a replication timeout on a housekeeping write stopped two monitor cycles
-	 * and raised MONITOR DOWN, reporting that it "could not record 0 alert(s) before sending".
+	 * <p>A replication timeout on a housekeeping write would otherwise stop the cycle and raise
+	 * MONITOR DOWN, reporting that it "could not record 0 alert(s) before sending".
 	 */
 	@Test
 	@DisplayName("a failed save with nothing to send does not stop the cycle")

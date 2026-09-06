@@ -133,18 +133,4 @@ class CachedSessionModeServiceTest {
 
 		assertThat(cached.detect(null).session()).isEqualTo(SessionMode.READ_ONLY);
 	}
-
-	@Test
-	@DisplayName("invalidating forgets a settled mode, for use after a logout")
-	void invalidateClears() {
-		CountingDetector detector = new CountingDetector();
-		CachedSessionModeService cached = new CachedSessionModeService(detector, Duration.ofMinutes(5),
-				new MovableClock());
-
-		cached.detect(null);
-		cached.invalidate();
-		cached.detect(null);
-
-		assertThat(detector.calls).hasValue(2);
-	}
 }

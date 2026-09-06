@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -126,6 +127,23 @@ class BackgroundStatusServiceTest {
 
 		assertThat(named(components, "chat").detail())
 				.isEqualTo("running; no poll cycle has completed yet");
+	}
+
+	@Test
+	@DisplayName("every provider's readiness is named, so an unavailable one is known before it is asked")
+	void providerReadinessIsNamed(@TempDir Path reports) {
+		ChatBridgeStatusService poller = poller(true, "");
+		when(poller.providerStatus()).thenReturn(new java.util.LinkedHashMap<>(Map.of(
+				"antigravity", "no sign-in file", "claude", "")));
+
+		List<Component> components = service(reports, poller,
+				new PollerSupervisorService(Duration.ofSeconds(1), Duration.ofSeconds(2)), true)
+				.components();
+
+		assertThat(named(components, "chat").detail())
+				.startsWith("running; no poll cycle has completed yet; providers: ")
+				.contains("antigravity unavailable — no sign-in file")
+				.contains("claude ready");
 	}
 
 	@Test

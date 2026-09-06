@@ -23,9 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The trade cache against a real database, where identity and order are decided.
  *
- * <p>The retired in-memory double could cover neither: it held objects in a map, so a shared
- * document id and an unstable sort were faults only the store could have. It had both — 25 sales
- * vanished from a 700-sale ledger, and 9 more reported unmatched.
+ * <p>A double holding objects in a map covers neither: a shared document id and an unstable sort
+ * are faults only the store can have, and both cost sales — silently dropped from the ledger, or
+ * reported unmatched.
  */
 @DisplayName("the trade history cache in MongoDB")
 class MongoTradeHistoryRepositoryTest {
@@ -304,7 +304,7 @@ class MongoTradeHistoryRepositoryTest {
 	@DisplayName("the tax join serves enriched sales, asked-and-none as zero, and skips the rest")
 	void taxJoinServesEnrichedSales() {
 		// The projection behind this read fetches two fields of a document whose entity has a
-		// primitive — a partial mapping crash here took report_pnl down on 25.08.2026.
+		// primitive, and a partial mapping crash here takes report_pnl down with it.
 		history.cache(List.of(sale("tx-taxed", DAY), sale("tx-raw", DAY),
 				sale("tx-none", "2026-08-10")), WRITTEN);
 		history.enrich("tx-taxed", breakdown());

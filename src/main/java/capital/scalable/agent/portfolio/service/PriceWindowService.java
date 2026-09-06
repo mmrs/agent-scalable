@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
  * Answers "how far has this moved" over each window, from stored bars alone.
  *
  * <p>No broker call, whatever is asked and however many instruments are asked about. That is the
- * point of the store: the figure a report used to buy one quote per name for now costs a lookup.
+ * point of the store: a figure that would cost one quote per name costs a lookup.
  *
  * <p>A window is answered only when a baseline at or before its target date exists — never by
  * reaching forward to the earliest row and pretending it is a year old.

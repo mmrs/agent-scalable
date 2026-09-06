@@ -7,8 +7,8 @@ import capital.scalable.agent.config.LadderProperties;
 import capital.scalable.agent.config.VerdictProperties;
 
 /**
- * One-rung re-alert gates for tests — the ladder shape carrying the old scalar values, so a test
- * written against the scalar gates keeps its numbers and its meaning.
+ * One-rung re-alert gates for tests: the ladder shape carrying a single scalar per direction, so
+ * a test that cares about one threshold rather than a ladder keeps its numbers and its meaning.
  */
 public final class TestGates {
 

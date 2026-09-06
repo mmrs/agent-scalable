@@ -42,5 +42,7 @@ public record UsageEventEntity(
 
 		Long cacheWriteTokens,
 
+		Long thinkingTokens,
+
 		Double costUsd) {
 }

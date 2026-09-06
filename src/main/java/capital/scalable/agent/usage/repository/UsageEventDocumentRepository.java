@@ -27,11 +27,15 @@ public interface UsageEventDocumentRepository extends MongoRepository<UsageEvent
 					+ "tokensOut: { $sum: '$tokensOut' }, "
 					+ "cacheReadTokens: { $sum: '$cacheReadTokens' }, "
 					+ "cacheWriteTokens: { $sum: '$cacheWriteTokens' }, "
-					+ "costUsd: { $sum: '$costUsd' } } }" })
+					+ "costUsd: { $sum: '$costUsd' }, "
+					+ "thinkingTokens: { $sum: '$thinkingTokens' }, "
+					+ "unpricedModelCalls: { $sum: { $cond: [ { $and: [ { $eq: [ '$kind', 'API' ] }, "
+					+ "{ $eq: [ { $ifNull: [ '$costUsd', null ] }, null ] } ] }, 1, 0 ] } } } }" })
 	SummedFigures sumFor(String day);
 
 	record SummedFigures(Long tokensIn, Long tokensOut, Long cacheReadTokens,
-			Long cacheWriteTokens, Double costUsd) {
+			Long cacheWriteTokens, Long thinkingTokens, Double costUsd,
+			Long unpricedModelCalls) {
 	}
 
 	long countByKind(String kind);
@@ -42,7 +46,10 @@ public interface UsageEventDocumentRepository extends MongoRepository<UsageEvent
 					+ "tokensOut: { $sum: '$tokensOut' }, "
 					+ "cacheReadTokens: { $sum: '$cacheReadTokens' }, "
 					+ "cacheWriteTokens: { $sum: '$cacheWriteTokens' }, "
-					+ "costUsd: { $sum: '$costUsd' } } }" })
+					+ "costUsd: { $sum: '$costUsd' }, "
+					+ "thinkingTokens: { $sum: '$thinkingTokens' }, "
+					+ "unpricedModelCalls: { $sum: { $cond: [ { $and: [ { $eq: [ '$kind', 'API' ] }, "
+					+ "{ $eq: [ { $ifNull: [ '$costUsd', null ] }, null ] } ] }, 1, 0 ] } } } }" })
 	SummedFigures sumAll();
 
 	/**

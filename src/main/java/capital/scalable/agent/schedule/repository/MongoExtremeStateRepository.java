@@ -39,8 +39,8 @@ public class MongoExtremeStateRepository implements ExtremeStateRepository {
 	public void save(Map<String, ExtremeTrackerService.Extreme> previous,
 			Map<String, ExtremeTrackerService.Extreme> next) {
 		// Only what moved. A record is rare by nature, so on almost every cycle this writes
-		// nothing at all — where it used to write one document per tracked instrument, once a
-		// minute, and time out waiting for a shared cluster to replicate them.
+		// nothing at all — rather than one document per tracked instrument every minute, waiting
+		// on a shared cluster to replicate them all.
 		List<ExtremeStateEntity> changed = next.entrySet().stream()
 				.filter(entry -> !Objects.equals(previous.get(entry.getKey()), entry.getValue()))
 				.map(entry -> ExtremeStateEntity.of(entry.getKey(), entry.getValue()))

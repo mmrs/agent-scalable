@@ -52,11 +52,10 @@ agent:
   # Third of the same. The reminder evaluator keeps its bean and loses its timer.
   #
   # This one is a cron rather than an interval, so the expression is what has to move: a
-  # date that cannot arrive during a run. Left at its production one-minute cadence it was
-  # the only ticker still firing inside the suite, reading and writing while BaseIT drops
-  # collections between tests — the race panicked WiredTiger inside collection creation,
-  # mongod aborted mid-suite with exit 14, and every later database test failed to connect
-  # to a server that was no longer there.
+  # date that cannot arrive during a run. At its production one-minute cadence it is the
+  # only ticker firing inside the suite, reading and writing while BaseIT drops collections
+  # between tests — that race panics WiredTiger inside collection creation and aborts mongod
+  # mid-suite with exit 14, after which every database test fails to connect.
   #
   # A test that wants an evaluation calls the service directly with an explicit clock.
   reminders:
@@ -90,10 +89,10 @@ FINNHUB_API_KEY: ""
 # matters to what they assert.
 AGENT_TOKEN: "test-token-that-is-long-enough-32ch"
 
-# Migrations run under test now, because the suite has a database: the instrument table
-# is seeded by M002 exactly as production seeds it, where the fixture path used to apply
-# those rows by hand and could drift from the migration without anything noticing.
+# Migrations run under test, because the suite has a database: the instrument table is
+# seeded by M002 exactly as production seeds it, rather than by a fixture path applying
+# those rows by hand and drifting from the migration with nothing noticing.
 #
-# Writing a changelog is no longer a hazard — a fixture run has its own database.
+# Writing a changelog is no hazard — a fixture run has its own database.
 mongock:
   enabled: true

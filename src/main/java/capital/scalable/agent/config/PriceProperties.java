@@ -87,9 +87,9 @@ public record PriceProperties(
 		/**
 		 * How long the seed waits between instruments, on top of the client's own interval.
 		 *
-		 * <p>The broker states no quota. Measured on 22.08.2026 it refused at roughly 54 calls in
-		 * 55 seconds, which is where {@code min-request-interval} alone lands a sustained run —
-		 * so a seed was riding the edge and lost a name to it.
+		 * <p>The broker states no quota; it refuses at roughly 54 calls in 55 seconds, which is
+		 * where {@code min-request-interval} alone lands a sustained run — so a seed on that
+		 * interval alone rides the edge and loses a name to it.
 		 */
 		@NotNull(message = "agent.prices.backfill-pause is required")
 		Duration backfillPause,

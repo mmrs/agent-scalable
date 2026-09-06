@@ -48,14 +48,12 @@ public class AlertJournalService {
 	/**
 	 * Persist first, deliver second.
 	 *
-	 * <p>The rule has force only when there is something to deliver. A quiet cycle still writes
-	 * its readings, and a failure there used to stop the cycle.
+	 * <p>The rule has force only when there is something to deliver. A quiet cycle still writes its
+	 * readings, and a failure there must not stop it: "could not record 0 alert(s) before sending"
+	 * describes nothing that was going to be sent, so nothing could be sent twice.
 	 *
-	 * <p>It said so as "could not record 0 alert(s) before sending" — nothing was going to be
-	 * sent, so nothing could have been sent twice.
-	 *
-	 * <p>A shared Atlas cluster timing out produced exactly that on 27.08.2026: two cycles
-	 * stopped and a MONITOR DOWN notice, for a housekeeping write.
+	 * <p>A shared cluster timing out produces exactly that: cycles stopped and a MONITOR DOWN
+	 * notice, for a housekeeping write.
 	 *
 	 * @param deliver invoked only after the new state is safely stored
 	 * @throws StoreUnavailableException if the state cannot be saved and there was something to

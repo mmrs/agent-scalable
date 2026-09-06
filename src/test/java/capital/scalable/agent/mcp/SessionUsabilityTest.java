@@ -8,7 +8,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
-import capital.scalable.agent.broker.service.SessionTerminatorService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,9 +17,9 @@ import static org.mockito.Mockito.when;
 /**
  * A healthy session must not read as a broken one.
  *
- * <p>On 22.08.2026 the chat refused to rebuild a report and told the user to re-authenticate,
- * while five broker reads were succeeding either side of it. It had asked for the session status,
- * seen mode UNKNOWN with an empty subject and readOnlyProven=false, and read that as an outage.
+ * <p>A caller that asks for the session status, sees mode UNKNOWN with an empty subject and
+ * readOnlyProven=false, and reads that as an outage refuses work and tells the user to
+ * re-authenticate while broker reads succeed either side of it.
  *
  * <p>It is not one. This CLI never reports scope, so UNKNOWN is the ordinary answer on every call.
  * The payload now says outright whether the account can be read, rather than leaving a caller to
@@ -33,7 +32,7 @@ class SessionUsabilityTest {
 		SessionModeDetectorService modes = mock(SessionModeDetectorService.class);
 		when(modes.detect(any())).thenReturn(
 				new SessionModeDetectorService.Status(mode, "", "detail"));
-		return new SessionTools(mock(ScClient.class), modes, mock(SessionTerminatorService.class));
+		return new SessionTools(mock(ScClient.class), modes);
 	}
 
 	@Test

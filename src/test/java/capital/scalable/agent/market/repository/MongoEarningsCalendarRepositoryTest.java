@@ -321,7 +321,7 @@ class MongoEarningsCalendarRepositoryTest {
 	@Test
 	@DisplayName("a corrected symbol keeps the history the instrument accumulated under the old one")
 	void historyFollowsTheInstrumentNotTheSymbol() {
-		// Five symbols were corrected on 19.08.2026 — NOKIA.HE to NOK among them.
+		// Market-data symbols are corrected from time to time — NOKIA.HE to NOK, for one.
 		//
 		// Keyed on the symbol, every date under the old one becomes unreachable while its rows sit
 		// in the collection, and the tool answers "no reporting date is held" for a name it holds.

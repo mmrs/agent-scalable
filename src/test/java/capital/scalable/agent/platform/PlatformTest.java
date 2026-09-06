@@ -33,9 +33,9 @@ class PlatformTest {
 	@Test
 	@DisplayName("an unsupported host degrades to UNKNOWN rather than to a broken supervisor")
 	void windowsIsUnknown() {
-		// The server runs on macOS and Linux only. Windows used to be its own constant with a
-		// service renderer; it is UNKNOWN now, which is the honest answer — the descriptor tells
-		// the reader how to start it by hand instead of writing a file nobody installs.
+		// The server runs on macOS and Linux only, so Windows is UNKNOWN rather than a constant
+		// of its own with a service renderer. That is the honest answer — the descriptor tells the
+		// reader how to start it by hand instead of writing a file nobody installs.
 		assertThat(Platform.of("Windows 11")).isEqualTo(Platform.UNKNOWN);
 	}
 }

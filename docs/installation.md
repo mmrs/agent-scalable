@@ -38,7 +38,7 @@ handles multiple versions better than either.
 | **MongoDB Compass** | 1.49.14 | apt | Optional GUI for the same. |
 | **git** | 2.53.0 | apt | — |
 | **node** | 26.7.0 | Homebrew | Tooling only; the server itself needs none. |
-| **python3** | 3.14.7 | Homebrew / pyenv | Hooks — `.claude/hooks/block-trading.py` runs on every Bash command. |
+| **python3** | 3.14.7 | Homebrew / pyenv | Hooks — `hooks/block-trading.py` runs on every Bash command. |
 | **openspec** | 1.9.0 | npm, global | Optional; backs the `opsx` skills. Not a brew formula — `npm i -g @fission-ai/openspec` links it into Homebrew's node prefix, which is why it sits under `/home/linuxbrew`. |
 
 **There is no MongoDB server installed locally.** `mongosh` is a client. The dev database runs
@@ -117,7 +117,5 @@ database.
   defaults apply; a drop-in under `/etc/systemd/logind.conf.d/` changes it.
 - **Snap applications refuse signals** from some confined AppArmor labels even as root. Stop
   their systemd scope instead of signalling the process.
-- **The MongoDB MCP server briefly rejected every tool** over a JSON Schema draft mismatch
-  (draft-07). Resolved as of 16.08.2026 with no change on our side; it works, and it is the
-  capability behind ad-hoc questions — see [Commands](commands.md#asking-the-database-directly).
-  `mongosh` remains the fallback.
+- **The MongoDB MCP server** is the capability behind ad-hoc questions — see
+  [Commands](commands.md#asking-the-database-directly). `mongosh` remains the fallback.

@@ -1,5 +1,6 @@
 package capital.scalable.agent.chat.service;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -38,8 +39,56 @@ public interface AnswerBackendService {
 	 *     an answer without an id simply starts no conversation
 	 * @param degraded true when a resume was refused and this is the fresh fallback — the reply
 	 *     stays silent about it, so the audit record is where the lost context is visible
+	 * @param refusals the tools the CLI refused the model out of band, by name. A run that
+	 *     completed with one is an answer with a hole in it; the caller says where
 	 */
-	record Answer(String text, Usage usage, String resumeId, boolean degraded) {
+	record Answer(String text, Usage usage, String resumeId, boolean degraded,
+			List<String> refusals) {
+
+		public Answer {
+			refusals = Objects.isNull(refusals) ? List.of() : List.copyOf(refusals);
+		}
+
+		/** An answer the CLI completed without refusing anything. */
+		public Answer(String text, Usage usage, String resumeId, boolean degraded) {
+			this(text, usage, resumeId, degraded, List.of());
+		}
+	}
+
+	/** How a backend's CLI reports a tool it refused the model. */
+	enum RefusalSignal {
+
+		/** A structured field in the output envelope — the only form a caller can rely on. */
+		ENVELOPE,
+
+		/** Prose on stderr, matched by the backend's own parser. */
+		STDERR,
+
+		/** Nowhere: a refused run is indistinguishable from a clean one. Not startable. */
+		NONE
+	}
+
+	/**
+	 * What a backend can do, declared rather than inferred.
+	 *
+	 * <p>An ability a backend lacks is stated wherever it would otherwise be assumed — an
+	 * inactive conversation window, a cost shown as unavailable — never simulated.
+	 *
+	 * @param resumes whether a prior conversation can be continued by id
+	 * @param reportsCost whether a run reports what it cost in money, not only in tokens
+	 * @param refusals how a refused tool call reaches the caller
+	 */
+	record Capabilities(boolean resumes, boolean reportsCost, RefusalSignal refusals) {
+	}
+
+	/**
+	 * The backend's declared abilities.
+	 *
+	 * <p>The default is the full set: a backend that lacks any of them must say so by
+	 * overriding this, since every caller reads it as permission to assume.
+	 */
+	default Capabilities capabilities() {
+		return new Capabilities(true, true, RefusalSignal.ENVELOPE);
 	}
 
 	/**

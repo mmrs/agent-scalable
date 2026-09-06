@@ -21,11 +21,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The earnings tools read the stored calendar and nothing else.
  *
- * <p>There is no API key on this machine, which used to make both tools answer "unavailable".
- * They no longer care: the key belongs to the sweep that fills the store.
+ * <p>There is no API key on this machine, and neither tool cares: the key belongs to the sweep
+ * that fills the store.
  *
- * <p>A question is answered from what the store holds or not at all — the previous shape spent one
- * request per followed symbol behind a 1100ms pacer and timed out before answering.
+ * <p>A question is answered from what the store holds or not at all. Asking the provider once per
+ * followed symbol behind a 1100ms pacer times out before answering.
  *
  * <p>What is really under test is that three empty-looking states stay apart. "Nothing is
  * scheduled" is an answer, "never swept" is an admission, and "the range runs past what is stored"

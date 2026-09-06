@@ -81,7 +81,7 @@ public class EnvelopeReader {
 		String blob = (code + " " + message).toLowerCase(Locale.ROOT);
 
 		// Exit 0 with a structured code: the CLI answered, and the answer is that the record is
-		// not there. Verified 24.08.2026 — `broker_transaction_not_found` on a bogus id.
+		// not there — `broker_transaction_not_found` on an id the broker does not hold.
 		//
 		// The exact code, not the substring family: a delete rests on this classification, and a
 		// future not-found of some OTHER thing — a session, a portfolio — must read as an ordinary

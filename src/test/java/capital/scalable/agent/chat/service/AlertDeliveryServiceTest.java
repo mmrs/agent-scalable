@@ -289,9 +289,8 @@ class AlertDeliveryServiceTest {
 	@Test
 	@DisplayName("a fixture run never reaches Telegram, whatever is configured")
 	void fixtureRunStaysHermetic() {
-		// The retired system's dispatch kept remote channels hermetic offline, and the port
-		// dropped it: a dev fixture run with the real secrets file present pushed fixture SELLs
-		// to the real phone. State was already redirected in fixture mode; delivery was not.
+		// Without this, a dev fixture run with the real secrets file present pushes fixture SELLs
+		// to the real phone: fixture mode redirects state, and delivery needs redirecting too.
 		RecordingTelegram telegram = new RecordingTelegram(false);
 		AlertDeliveryService offline = new AlertDeliveryService(telegram, new ChatAuthorisationService(MINE),
 				new AlertTextService(), MINE, "EUR", silentNotifier(), true);

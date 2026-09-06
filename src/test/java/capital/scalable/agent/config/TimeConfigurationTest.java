@@ -25,9 +25,9 @@ import static org.mockito.Mockito.when;
  * cutoff as {@code LocalDateTime.now(clock)} and hands it to the broker as UTC, so a clock carrying
  * the machine's zone silently shortens the window by that offset.
  *
- * <p>It cost a trade: on 17.08.2026 a 3h window reached back one hour in CEST, and a buy that
- * reached the feed later than that was never cached. Every test around it used a UTC clock, so the
- * only thing that could have caught it is a test about the clock itself.
+ * <p>It costs trades: a 3h window reaches back one hour in CEST, and a buy that reaches the feed
+ * later than that is never cached. Every test around it uses a UTC clock, so the only thing that
+ * can catch this is a test about the clock itself.
  */
 class TimeConfigurationTest {
 

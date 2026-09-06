@@ -23,8 +23,8 @@ import capital.scalable.agent.schedule.model.Announcement;
  * <p>The counterpart to the chat message rather than a copy of it. A Telegram alert crosses a third
  * party, so it carries no euro amount and no share count; this carries the whole reading.
  *
- * <p>It wrote a markdown file per day until 16.08.2026, which made the journal the one piece of the
- * agent's memory a replaced machine lost. The index page renders it from the database now.
+ * <p>Kept in the database rather than as a markdown file per day: a file on one machine makes the
+ * journal the one piece of the agent's memory a replaced machine loses. The index page renders it.
  */
 @Slf4j
 @RequiredArgsConstructor

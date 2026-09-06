@@ -34,9 +34,9 @@ portfolio-aware alerts based on your own entry prices.
 
 The agent began as a Python CLI (`./sc-agent`) and is now a **Spring Boot MCP server**.
 That is not a reimplementation for its own sake — it moves the safety rules from prose
-into code. Three of the four absolute rules used to be enforced by a Claude Code hook
+into code. Two of the four absolute rules used to be enforced by a Claude Code hook
 and a permissions file, neither of which any other MCP host reads and neither of which
-can be unit-tested. The fourth had no enforcement at all.
+can be unit-tested. A third had no enforcement at all.
 
 In the server, "never trade" is enforced by there being no trading tool to call, and a
 test that enumerates the tool surface and fails if one ever appears.
@@ -59,6 +59,7 @@ character for character by frozen parity baselines.
 | [Commands](commands.md) | The MCP tools and what each answers |
 | [Alerts](alerts.md) | Desktop banners, Telegram, the redaction boundary |
 | [Telegram bot](bot.md) | Two-way Telegram Q&A, answered by Claude Code under the project's skills and rules |
+| [Chat wiring](chat-wiring.md) | What each chat child is given — registration, allow-list, PATH — and which file decides |
 | [Earnings digest](earnings.md) | Who reports today/tomorrow + last trading day's move, no LLM |
 | [Usage stats](usage.md) | Per-day tally of the cli / api / http calls the agent makes |
 | [Scheduling](scheduling.md) | How the monitor runs, and how the server is supervised |

@@ -14,9 +14,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * What the brief offers is what may be selected by default.
  *
- * <p>The cap used to count the configured list, which is one short: year-to-date is offered after
- * the day spans, so no configuration could open the brief with it showing. Counting the raw list
- * also let a repeated entry reach it by accident.
+ * <p>Counting the configured list instead is one short: year-to-date is offered after the day
+ * spans, so no configuration could open the brief with it showing. Counting the raw list would
+ * also let a repeated entry reach the cap by accident.
  */
 @DisplayName("the default column cap counts what is actually offered")
 class PricePropertiesTest {

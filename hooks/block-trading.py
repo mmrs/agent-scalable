@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Refuse any shell command that could place, cancel or authorise a trade.
 
-`scripts/broker/sc_client.py` already makes trading unreachable *through the agent*.
-This closes the other door: a shell command that skips the agent entirely.
+`broker/client/ScClient` and its `CommandGuard` already make trading unreachable *through
+the agent*. This closes the other door: a shell command that skips the agent entirely.
 Permission globs match a command's prefix, so `sc broker trade buy` is caught
 but `cd /tmp && sc broker trade buy` is not. A hook sees the whole string, in
 whatever shape it arrives — composed with &&, wrapped in `bash -c`, invoked by
 absolute path, or produced by `eval`.
 
 Reads the PreToolUse payload on stdin, writes a permission decision on stdout.
-Fails closed: if anything about the command cannot be parsed, it is denied.
+Fails closed: a payload that cannot be read, or a Bash call whose command line is not a
+string, is denied rather than waved through. The agy port does the same.
 """
 
 from __future__ import annotations
@@ -59,28 +60,44 @@ def offending_segment(command: str) -> str | None:
     return None
 
 
+def deny(reason: str) -> int:
+    json.dump({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }
+    }, sys.stdout)
+    return 0
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
-    except (json.JSONDecodeError, ValueError):
-        return 0  # nothing to inspect; other layers still apply
+    except (json.JSONDecodeError, ValueError, AttributeError):
+        return deny("Blocked: the tool call could not be read, so it is refused.")
 
+    if not isinstance(payload, dict):
+        return deny("Blocked: the tool call could not be read, so it is refused.")
+
+    # Every other tool passes: this hook judges shell commands and nothing else.
     if payload.get("tool_name") != "Bash":
         return 0
 
-    command = (payload.get("tool_input") or {}).get("command")
+    # isinstance, not `or {}`: a tool_input that is a string or a list has a .get()
+    # only in the sense that it does not, and the AttributeError escaped main() —
+    # exit 1, which the CLI reads as a non-blocking error and runs the command anyway.
+    tool_input = payload.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return deny("Blocked: a shell command whose input could not be read.")
+
+    command = tool_input.get("command")
     if not isinstance(command, str):
-        return 0
+        return deny("Blocked: a shell command without a readable command line.")
 
     hit = offending_segment(command)
     if hit:
-        json.dump({
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": f"{REASON}\n\nRefused: {hit[:200]}",
-            }
-        }, sys.stdout)
+        return deny(f"{REASON}\n\nRefused: {hit[:200]}")
     return 0
 
 

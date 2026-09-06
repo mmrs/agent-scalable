@@ -7,7 +7,9 @@ import capital.scalable.agent.BaseIT;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -86,6 +88,39 @@ class McpEndpointTest extends BaseIT {
 				.andReturn().getResponse().getStatus();
 		// The transport may answer or negotiate, but it must no longer be an auth rejection.
 		assertThat(status).isNotEqualTo(401);
+	}
+
+	@Test
+	@DisplayName("no advertised tool ends the broker session, over the wire")
+	void noSessionEndingToolOverTheWire() throws Exception {
+		// The context scan in ChatCannotEndTheSessionTest says what is declared; this says what a
+		// client is told. Initialise first — the streamable transport binds tools/list to the
+		// session it issued.
+		MockHttpServletResponse initialised = mvc().perform(post("/mcp")
+						.header("Authorization", "Bearer " + TOKEN)
+						.contentType(MediaType.APPLICATION_JSON)
+						.accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+						.content("""
+								{"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+								  "protocolVersion":"2024-11-05",
+								  "capabilities":{},
+								  "clientInfo":{"name":"probe","version":"1"}}}"""))
+				.andReturn().getResponse();
+		MockHttpServletRequestBuilder list = post("/mcp")
+				.header("Authorization", "Bearer " + TOKEN)
+				.contentType(MediaType.APPLICATION_JSON)
+				.accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+				.content("""
+						{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
+		String session = initialised.getHeader("Mcp-Session-Id");
+		if (session != null) {
+			list.header("Mcp-Session-Id", session);
+		}
+
+		String body = mvc().perform(list).andReturn().getResponse().getContentAsString();
+
+		assertThat(body).as("the list must be a real list").contains("broker_session_status");
+		assertThat(body).doesNotContain("broker_session_end");
 	}
 
 	@Test

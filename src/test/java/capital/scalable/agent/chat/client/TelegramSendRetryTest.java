@@ -23,9 +23,8 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 /**
  * Retrying a report upload, against a stand-in for Telegram.
  *
- * <p>Telegram answered a 49 KB file with Gateway Timeout on 13.08.2026 and the report was lost —
- * the send path had no retry, so the only thing that retried was the model, at the cost of the
- * whole answer budget.
+ * <p>Telegram answers a large file with Gateway Timeout from time to time. With no retry in the
+ * send path the only thing that retries is the model, at the cost of the whole answer budget.
  *
  * <p>Driven over real HTTP rather than by subclassing the client, because the behaviour under test
  * is which responses come back and how many requests go out. A stub that counts calls would pass

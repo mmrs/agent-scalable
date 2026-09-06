@@ -20,8 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Every scheduled job has a thread of its own.
  *
  * <p>Boot's default pool is one thread for all of them, and the jobs then queue: the monitor's
- * one-minute cycle waited behind the ten-minute trade-history sync and missed 18 consecutive
- * cycles on 21.08.2026, taking every price capture inside them with it.
+ * one-minute cycle waits behind the ten-minute trade-history sync and misses consecutive cycles,
+ * taking every price capture inside them with it.
  *
  * <p>Written as a rule rather than a number so it fails on the change that would reintroduce that
  * — a fifth {@code @Scheduled} method added while the pool stays at four.

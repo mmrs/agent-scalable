@@ -42,9 +42,9 @@ public class EarningsDigestService {
 	/**
 	 * The previous price is yesterday's close and nothing else.
 	 *
-	 * <p>The retired system had a {@code price_lookback_days} setting whose only tested value was
-	 * this one. Carrying the key without the multi-day candle lookup behind it would have made a
-	 * dead setting look live, which is the worse of the two omissions.
+	 * <p>A constant rather than a setting: without the multi-day candle lookup behind it, a
+	 * {@code price-lookback-days} key would be a dead setting that looks live, which is the worse
+	 * of the two omissions.
 	 */
 	private static final int LOOKBACK_DAYS = 1;
 
@@ -124,9 +124,9 @@ public class EarningsDigestService {
 
 		BigDecimal threshold = this.earnings.moveAlertPct();
 
-		// One database read for the whole day, where this used to be one provider request per
-		// candidate — ninety of them behind a 1100ms pacer, repeated on every scheduled pass. The
-		// sweep pays that cost once, off the critical path; a pass now reads what it left.
+		// One database read for the whole day rather than a provider request per candidate —
+		// ninety of them behind a 1100ms pacer on every scheduled pass. The sweep pays that cost
+		// once, off the critical path; a pass reads what it left.
 		Map<String, EarningsCalendarRepository.Entry> reporting = new HashMap<>();
 		for (EarningsCalendarRepository.Entry stored : this.calendar.inRange(target, target)) {
 			reporting.put(stored.symbol(), stored);

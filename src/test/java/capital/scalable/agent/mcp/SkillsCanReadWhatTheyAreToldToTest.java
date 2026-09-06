@@ -32,17 +32,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SkillsCanReadWhatTheyAreToldToTest {
 
 	/**
-	 * The live skills, not the drafts they were staged as.
+	 * The one source of each playbook. {@code .claude/skills/<name>/SKILL.md} is a link to it,
+	 * so reading here reads what every CLI reads.
 	 *
-	 * <p>This read the {@code skill-drafts} directory inside the migration change until that change
-	 * was archived. Following it there would have kept the test green while it guarded a frozen
-	 * document: the drafts became these files at cutover, and it is these the model reads.
+	 * <p>This once read the {@code skill-drafts} directory inside the migration change, and would
+	 * have stayed green guarding a frozen document after the drafts became live files. The lesson
+	 * holds: read the file the model reads.
 	 */
-	private static final Path SKILLS = Path.of(".claude", "skills");
+	private static final Path PLAYBOOKS = Path.of("playbooks");
 
 	/**
-	 * The skills that call the server — named rather than globbed, so a future skill that names no
-	 * tool of ours (the retired {@code openspec-*} set did not) never reads as missing fields.
+	 * The skills that call the server — named rather than globbed, so a skill that names no tool of
+	 * ours never reads as missing fields.
 	 */
 	private static final List<String> PORTFOLIO_SKILLS =
 			List.of("instruct", "market-report", "portfolio", "portfolio-report", "research");
@@ -63,8 +64,20 @@ class SkillsCanReadWhatTheyAreToldToTest {
 		}
 	}
 
+	@Test
+	@DisplayName("asked to log out, the portfolio playbook prints the command and calls nothing")
+	void logoutIsAnsweredWithTheCommand() throws IOException {
+		// No tool ends the session, so the instruction has to point at the user's own terminal,
+		// or the model improvises a route.
+		String portfolio = Files.readString(PLAYBOOKS.resolve("portfolio.md"));
+
+		assertThat(portfolio).contains("Never log out");
+		assertThat(portfolio).contains("logout command");
+		assertThat(portfolio).doesNotContain("broker_session_end");
+	}
+
 	private static List<Path> skills() {
-		return PORTFOLIO_SKILLS.stream().map(name -> SKILLS.resolve(name).resolve("SKILL.md")).toList();
+		return PORTFOLIO_SKILLS.stream().map(name -> PLAYBOOKS.resolve(name + ".md")).toList();
 	}
 
 	@Test
@@ -85,7 +98,7 @@ class SkillsCanReadWhatTheyAreToldToTest {
 				// The quoted form only. A bare occurrence matches any identifier or comment word
 				// in the mcp sources, which passed names the server does not actually advertise.
 				if (!declared.contains("\"" + candidate + "\"")) {
-					missing.add(skill.getParent().getFileName() + ": " + candidate);
+					missing.add(skill.getFileName() + ": " + candidate);
 				}
 			}
 		}
@@ -102,12 +115,12 @@ class SkillsCanReadWhatTheyAreToldToTest {
 	@Test
 	@DisplayName("the watchlist two skills are told to read is actually returned")
 	void portfolioStatusCarriesTheWatchlist() {
-		// Named explicitly rather than left to the sweep above, because this is the one that was
-		// wrong: `watchlist` is a plain word and the sweep reads it as prose either way.
+		// Named explicitly rather than left to the sweep above: `watchlist` is a plain word and
+		// the sweep reads it as prose either way.
 		//
-		// Checked by reflection rather than by searching the source. The first version asserted
-		// the source contained "List<WatchedInstrument> watchlist" — which still passes after
-		// renaming the component to `watchlistX`, since the old text is a prefix of the new one.
+		// Checked by reflection rather than by searching the source. A source check for
+		// "List<WatchedInstrument> watchlist" still passes after the component is renamed to
+		// `watchlistX`, since the old text is a prefix of the new one.
 		//
 		// A substring check on source manufactures reassurance; the record's own shape cannot be
 		// satisfied by a coincidence.

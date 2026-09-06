@@ -25,7 +25,7 @@ at the CLI configuration level, independently of the login flag.
 
 The layer that replaced a rule with an absence, and the reason the migration happened.
 
-The server declares twenty-four MCP tools. None places, cancels or modifies an order;
+The server declares twenty-five MCP tools. None places, cancels or modifies an order;
 none establishes a session. There is no command string to assemble and nothing to intercept,
 because there is nothing to call.
 
@@ -59,7 +59,7 @@ cannot expose it.
 
 ### Layer 6 — Claude Code hooks
 
-`.claude/hooks/block-trading.py` is a `PreToolUse` hook that rejects any shell command
+`hooks/block-trading.py` is a `PreToolUse` hook that rejects any shell command
 invoking the broker CLI with a trading or authentication verb — including when composed
 with `cd &&`, wrapped in `bash -c`, produced by `eval`, or called by absolute path.
 
@@ -86,26 +86,20 @@ expired the agent prints the command to run and stops:
 sc login --local-read-only
 ```
 
-**Logging out** only ever reduces access, so it stays available: `broker_session_end`.
-It is never called automatically, never as cleanup, and never as a side effect of
-anything else. `SessionTerminatorService` is the only class that can do it, and nothing else in
-the server references it.
+**Logging out** is the user's own terminal action too. No tool ends the session, and none is
+scoped to the operator: a tool only the operator may use would need the server to tell callers
+apart, and a tool nobody may use over MCP needs nothing. Asked to log out, the agent prints
+the command and stops.
 
-**A chat answer cannot reach it.** The headless model's allow-list names the server's
-tools one by one and omits this one. It previously used the `mcp__scalable` prefix, which
-granted every tool advertised — so the only thing between a chat reply and a logout was
-the model's own reading of the tool description. A test fails the build if the prefix
-returns.
+**No caller can reach what is not there.** While the tool existed, the only thing between
+a chat reply and a logout was the headless model's allow-list — and before that list named
+tools one by one it used the `mcp__scalable` prefix, which granted every tool advertised.
+That is how a session was once lost with no way to tell how. The list still names tools
+one by one, and a test fails the build if the prefix returns, because the next tool added
+would be pre-approved the same way.
 
-**Every logout attempt is written down** — the refusal of an unconfirmed one at WARN, the
-act itself at WARN plus a durable `usage_events` record, written before the attempt so a
-timeout or a crash still leaves the trace. This was added after a session was lost with no
-way to tell whether the agent had ended it or it had simply expired: the one action that
-costs access the user must restore in person was the one action leaving no evidence.
-
-The asymmetry is visible in the tests too. Every test that touches logout replaces the
-executable with `/bin/echo` or a path that does not exist, so the suite exercises the
-process handling without ever ending a real session.
+The CLI route stays closed as it always was: `CommandGuard` refuses the logout verb before
+a subprocess exists, and a test pins that refusal.
 
 ---
 
@@ -144,8 +138,9 @@ softened into `READ-ONLY`: a badge claiming a guarantee nobody verified is worse
 badge. Orders are blocked by the allow-list regardless of what the badge says, and the badge
 says so.
 
-The mode is also cached briefly and **invalidated when the session changes**, so a badge
-cannot outlive the session it describes.
+The mode is also cached briefly. Nothing inside the agent changes the session any more, so
+the one way a badge can lag is the cache window after you sign out by hand — and that
+window is `agent.broker.session-mode-ttl`, stated rather than hidden.
 
 ---
 

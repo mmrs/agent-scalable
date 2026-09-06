@@ -111,7 +111,33 @@ class UsageRecorderServiceTest {
 		recorder.record(UsageKind.API, "claude-opus-5", "chat");
 
 		assertThat(recorder.countFor(TODAY, UsageKind.API)).isEqualTo(1);
-		assertThat(recorder.spendFor(TODAY).isEmpty()).isTrue();
+		// Not empty: the tally says the spend is unknown, which a plain zero would call free.
+		assertThat(recorder.spendFor(TODAY).unpricedModelCalls()).isEqualTo(1);
+		assertThat(recorder.spendFor(TODAY).costUsd()).isZero();
+		assertThat(recorder.totals().spend().unpricedModelCalls()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("a priced call and a broker call add nothing to the unpriced count")
+	void pricedCallsAreNotUnpriced() {
+		UsageRecorderService recorder = UsageRecorderService.inMemory(FIXED);
+		recorder.record(UsageKind.API, "m", "chat", Map.of(UsageRecorderService.COST_USD, 0d));
+		recorder.record(UsageKind.CLI, "whoami", "status");
+
+		assertThat(recorder.spendFor(TODAY).unpricedModelCalls()).isZero();
+	}
+
+	@Test
+	@DisplayName("thinking tokens are summed like any other figure, not dropped")
+	void thinkingTokensAreTallied() {
+		// They were recorded on the exchange and lost by the journal, which had no column for
+		// them: the day's tally under-reported what a reasoning model actually spent.
+		UsageRecorderService recorder = UsageRecorderService.inMemory(FIXED);
+		recorder.record(UsageKind.API, "m", "chat",
+				Map.of(UsageRecorderService.THINKING_TOKENS, 1_841));
+
+		assertThat(recorder.spendFor(TODAY).thinkingTokens()).isEqualTo(1_841);
+		assertThat(recorder.totals().spend().thinkingTokens()).isEqualTo(1_841);
 	}
 
 	@Test
@@ -120,7 +146,7 @@ class UsageRecorderServiceTest {
 		UsageRecorderService recorder = UsageRecorderService.inMemory(FIXED);
 		recorder.record(UsageKind.API, "m", "chat",
 				Map.of(UsageRecorderService.TOKENS_IN, 5));
-		recorder.readSpendFrom(day -> new UsageSpend(9_000, 1_000, 0, 0, 0.5));
+		recorder.readSpendFrom(day -> new UsageSpend(9_000, 1_000, 0, 0, 0, 0.5, 0));
 
 		// Otherwise a restart reports this process's tokens beside every process's call count,
 		// which understates spend while the count looks right.
@@ -153,7 +179,7 @@ class UsageRecorderServiceTest {
 		UsageRecorderService recorder = UsageRecorderService.inMemory(FIXED);
 		recorder.record(UsageKind.CLI, "whoami", "status");
 		recorder.readTotalsFrom(() -> new UsageTotals(LocalDate.of(2026, 5, 1), TODAY,
-				900, 10, 40, new UsageSpend(1, 2, 3, 4, 5d)));
+				900, 10, 40, new UsageSpend(1, 2, 3, 4, 0, 5d, 0)));
 
 		assertThat(recorder.totals().cliCalls()).isEqualTo(900);
 		assertThat(recorder.totals().firstDay()).isEqualTo(LocalDate.of(2026, 5, 1));

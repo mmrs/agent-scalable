@@ -37,13 +37,12 @@ import static org.mockito.Mockito.when;
 /**
  * A brief must cost the portfolio read and nothing more.
  *
- * <p>It used to cost one {@code broker quote} per tracked name — 97 CLI calls on this account, a
- * burst of most of two minutes at the client's own request interval, fired while the monitor was
- * still ticking every minute.
+ * <p>One {@code broker quote} per tracked name is 97 CLI calls on this account — most of two
+ * minutes at the client's own request interval, fired while the monitor is still ticking every
+ * minute, and enough to earn {@code RATE_LIMITED} refusals and a monitor cool-off.
  *
- * <p>That contributed to four {@code RATE_LIMITED} refusals and a fifteen-minute monitor cool-off
- * on 21.08.2026. The price store answers the same question for nothing, and this pins that it
- * stays answered that way.
+ * <p>The price store answers the same question for nothing, and this pins that it stays answered
+ * that way.
  */
 @DisplayName("a brief costs the same whatever the portfolio's size")
 class BriefCostsNoQuotePerNameTest {

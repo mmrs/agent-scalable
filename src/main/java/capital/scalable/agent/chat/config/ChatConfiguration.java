@@ -2,6 +2,9 @@ package capital.scalable.agent.chat.config;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
@@ -10,21 +13,28 @@ import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.chat.client.TelegramClient;
-import capital.scalable.agent.chat.exception.BackendException;
 import capital.scalable.agent.chat.repository.ChatAuditDocumentRepository;
 import capital.scalable.agent.chat.repository.ChatAuditRepository;
 import capital.scalable.agent.chat.repository.ChatConversationRepository;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
+import capital.scalable.agent.chat.repository.ChatProviderRepository;
 import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
 import capital.scalable.agent.chat.repository.MongoChatAuditRepository;
-import capital.scalable.agent.chat.service.AnswerBackendService;
+import capital.scalable.agent.chat.service.AntigravityBackendService;
 import capital.scalable.agent.chat.service.ChatAuditService;
 import capital.scalable.agent.chat.service.ChatAuthorisationService;
 import capital.scalable.agent.chat.service.ChatPollerService;
+import capital.scalable.agent.chat.service.ChatProviderRegistryService;
+import capital.scalable.agent.chat.service.ChatProviderRegistryService.Provider;
+import capital.scalable.agent.chat.service.ChildEnvironmentService;
+import capital.scalable.agent.chat.service.ChildRootService;
 import capital.scalable.agent.chat.service.ClaudeBackendService;
+import capital.scalable.agent.chat.service.McpRegistrationService;
+import capital.scalable.agent.chat.service.PlaybookService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.chat.service.ReplyExpiryService;
 import capital.scalable.agent.config.ChatProperties;
+import capital.scalable.agent.config.ChatProperties.ProviderProperties;
 import capital.scalable.agent.config.FixtureRun;
 import capital.scalable.agent.usage.service.UsageRecorderService;
 
@@ -33,7 +43,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.util.StringUtils;
 
 /**
  * Wires the inbound chat bridge and runs it.
@@ -50,18 +59,103 @@ import org.springframework.util.StringUtils;
 @Slf4j
 public class ChatConfiguration {
 
+	/**
+	 * The repository's own hook, owned by neither CLI — the same shape as {@code playbooks/}.
+	 *
+	 * <p>Claude Code reaches it through {@code .claude/settings.json}; the antigravity child's
+	 * port imports its matching. It sits outside {@code .claude/} because it is no longer one
+	 * CLI's file.
+	 */
+	static final Path SHARED_HOOK = Path.of("hooks", "block-trading.py");
+
+	/**
+	 * Chat's registrations, one per CLI, each declaring every server a chat child is given.
+	 *
+	 * <p>The project's own {@code .mcp.json} is deliberately not among them: it belongs to the
+	 * user's interactive sessions, and no chat child reads it.
+	 */
+	static final Path CLAUDE_REGISTRATION = Path.of("mcp", "chat", "claude.json");
+
+	/**
+	 * The skill links this CLI is pointed at, beside Claude Code's own {@code .claude/skills}.
+	 * Both trees link the same playbooks, and both are in the repository rather than generated.
+	 */
+	static final Path AGY_SKILLS = Path.of(".agents", "skills");
+
+	/**
+	 * The same servers as {@code .mcp.json}, written in agy's own shape.
+	 *
+	 * <p>Duplicated rather than translated: the two files are kept in step by hand and by
+	 * {@code McpRegistrationServiceTest}, which is the trade this makes.
+	 */
+	static final Path AGY_REGISTRATION = Path.of("mcp", "chat", "antigravity.json");
+
+	/** The playbooks' one source, read from the configured directory on every use. */
 	@Bean
-	AnswerBackendService answerBackend(ChatProperties properties, UsageRecorderService usage) {
-		if ("claude".equalsIgnoreCase(properties.backend())) {
-			return new ClaudeBackendService(properties, Path.of("").toAbsolutePath(), usage);
-		}
-		// Refuses rather than guesses. A local model without a read-only tool loop would answer
-		// portfolio questions from its own head, which is the one thing rule 3 forbids.
-		String name = properties.backend();
-		return (question, resumeSession) -> {
-			throw new BackendException("the \"" + name + "\" backend is not wired up; set "
-					+ "agent.chat.backend to \"claude\".");
-		};
+	PlaybookService playbooks(ChatProperties properties) {
+		return new PlaybookService(Path.of(properties.playbooks()));
+	}
+
+	/**
+	 * Every configured provider, built but not started: a context that never runs the bridge
+	 * need not have any CLI installed. Starting is the runner's, per provider.
+	 *
+	 * <p>Each gets a PATH naming one private directory of links to the executables it was
+	 * configured with, and nothing else. The antigravity child also gets a home of its own.
+	 */
+	@Bean
+	ChatProviderRegistryService chatProviders(ChatProperties properties,
+			UsageRecorderService usage) {
+		Path workingDirectory = Path.of("").toAbsolutePath();
+		// The ${AGENT_TOKEN} placeholder the files carry expands from this server's own
+		// environment — Claude Code does it for itself, agy is given the filled result.
+		McpRegistrationService registration = new McpRegistrationService(
+				properties.database().uri(), System.getenv());
+		Map<String, Provider> providers = new LinkedHashMap<>();
+		properties.providers().forEach((name, settings) -> providers.put(name, switch (settings.cli()) {
+			case "claude" -> claude(name, settings, properties, workingDirectory, usage, registration);
+			case "antigravity" -> antigravity(name, settings, properties, workingDirectory, usage,
+					registration);
+			default -> throw new IllegalStateException("agent.chat.providers." + name
+					+ ".cli is \"" + settings.cli() + "\"; the adapters are \"claude\" and "
+					+ "\"antigravity\"");
+		}));
+		return new ChatProviderRegistryService(properties.defaultProvider(), providers);
+	}
+
+	private static Provider claude(String name, ProviderProperties settings, ChatProperties bridge,
+			Path workingDirectory, UsageRecorderService usage, McpRegistrationService registration) {
+		ChildEnvironmentService environment = new ChildEnvironmentService(settings.command(),
+				settings.executables(), registration.databaseEnvironment());
+		return new Provider(name, settings.cli(), settings.model(),
+				new ClaudeBackendService(settings, bridge, workingDirectory, usage, environment,
+						List.of(CLAUDE_REGISTRATION)),
+				environment::prepare);
+	}
+
+	private static Provider antigravity(String name, ProviderProperties settings,
+			ChatProperties bridge, Path workingDirectory, UsageRecorderService usage,
+			McpRegistrationService registration) {
+		ChildRootService root = new ChildRootService(Path.of(System.getProperty("user.home")),
+				SHARED_HOOK, AGY_SKILLS, registration, AGY_REGISTRATION, settings.permissions());
+		// The child's home is its own and new each start, so npx would install every
+		// stdio server from scratch on the first answer after a restart. Pointed at the
+		// server's own cache, it finds the pinned package already built.
+		Map<String, String> childEnvironment = new LinkedHashMap<>(registration.databaseEnvironment());
+		childEnvironment.put("npm_config_cache",
+				Path.of(System.getProperty("user.home"), ".npm").toString());
+		ChildEnvironmentService environment = AntigravityBackendService.environmentFor(
+				settings.command(), settings.executables(), root.root(), childEnvironment);
+		// Its own empty directory, not the repository: this CLI is served everything through
+		// MCP, so a workspace full of files is nothing but something to be tempted by.
+		return new Provider(name, settings.cli(), settings.model(),
+				new AntigravityBackendService(settings.command(), settings.model(),
+						settings.extraArgs(), bridge.isRedacted(), bridge.answerTimeout(),
+						root.workspace(), usage, environment),
+				() -> {
+					root.prepare();
+					environment.prepare();
+				});
 	}
 
 	/**
@@ -82,18 +176,18 @@ public class ChatConfiguration {
 
 	@Bean
 	ChatAuditService chatAudit(ChatAuditRepository records, ChatProperties properties, Clock clock) {
-		return new ChatAuditService(records, properties.isAudited(),
-				properties.backend(), properties.model(), properties.isRedacted(), clock);
+		return new ChatAuditService(records, properties.isAudited(), properties.isRedacted(), clock);
 	}
 
 	@Bean
 	ChatPollerService chatPoller(ChatProperties properties, TelegramClient telegram,
-			AnswerBackendService backend, ChatOffsetRepository offsets,
-			ChatConversationRepository conversations, ChatAuditService audit, Clock clock,
-			ObjectProvider<ScClient> client, ObjectProvider<SessionModeDetectorService> modes,
+			ChatProviderRegistryService providers, ChatOffsetRepository offsets,
+			ChatConversationRepository conversations, ChatProviderRepository selections,
+			ChatAuditService audit, Clock clock, ObjectProvider<ScClient> client,
+			ObjectProvider<SessionModeDetectorService> modes,
 			@Value("${agent.broker.fixtures:}") String fixtures) {
-		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(properties.id()), backend,
-				offsets, conversations, audit,
+		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(properties.id()),
+				providers, offsets, conversations, selections, audit,
 				new ReplyExpiryService(telegram, properties.expireRepliesAfter(), clock),
 				() -> detect(client, modes), FixtureRun.isFixtureRun(fixtures), clock);
 	}
@@ -126,10 +220,14 @@ public class ChatConfiguration {
 	 * <p>A plain daemon thread rather than a scheduled task: {@code getUpdates} is a long poll that
 	 * blocks for the whole window, so putting it on the shared scheduler would hold a pool thread
 	 * the monitor also needs. Daemon, so shutdown is not held up by a poll waiting on Telegram.
+	 *
+	 * <p>The default provider must start, or the bridge does not: a bridge that starts cleanly
+	 * and answers nothing is the failure nobody notices. Any other provider may fail to start —
+	 * a missing sign-in, say — and is refused by name until it can.
 	 */
 	@Bean
 	ApplicationRunner chatPollerRunner(ChatPollerService poller, PollerSupervisorService supervisor,
-			ChatProperties properties) {
+			ChatProviderRegistryService providers) {
 		return args -> {
 			if (!poller.isUsable()) {
 				// The reason comes from the poller, which owns the condition. Kept here as a copy,
@@ -137,11 +235,34 @@ public class ChatConfiguration {
 				log.info("Chat bridge off — {}.", poller.unusableReason());
 				return;
 			}
+			// A dead default provider takes the bridge down, never the application. Thrown from
+			// an ApplicationRunner this closed the whole context, so one missing executable on
+			// the child's PATH stopped the monitor, the digest and the MCP server with it.
+			boolean defaultReady = true;
+			for (Map.Entry<String, String> provider : providers.status().entrySet()) {
+				String name = provider.getKey();
+				String reason = provider.getValue();
+				if (reason.isEmpty()) {
+					log.info("Chat provider {} ready.", name);
+				}
+				else if (name.equals(providers.defaultName())) {
+					defaultReady = false;
+					log.error("Chat bridge off — the default provider \"{}\" cannot start: {}. "
+							+ "Everything else on this server is unaffected.", name, reason);
+				}
+				else {
+					log.warn("Chat provider {} unavailable — {}.", name, reason);
+				}
+			}
+			if (!defaultReady) {
+				return;
+			}
 			Thread thread = new Thread(() -> loop(poller, supervisor), "chat-poller");
 			thread.setDaemon(true);
 			thread.start();
-			log.info("Chat bridge up — backend={} model={} redact={}.", properties.backend(),
-					properties.model(), properties.isRedacted());
+			Provider standard = providers.defaultProvider();
+			log.info("Chat bridge up — provider={} model={} providers={}.", standard.name(),
+					standard.model(), providers.names());
 		};
 	}
 

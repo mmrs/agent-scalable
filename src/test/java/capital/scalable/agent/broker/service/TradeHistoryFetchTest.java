@@ -108,9 +108,9 @@ class TradeHistoryFetchTest {
 	}
 
 	/**
-	 * Seeded non-empty AND recently, so a fetch takes the warm path: not just any non-empty
-	 * cache, since one older than history-cache clears and goes cold instead — the exact way an
-	 * earlier version of these tests accidentally exercised the wrong path.
+	 * Seeded non-empty AND recently, so a fetch takes the warm path: not just any non-empty cache,
+	 * since one older than history-cache clears and goes cold instead — which is how a test meaning
+	 * to exercise the warm path silently exercises the cold one.
 	 */
 	private static void seedWarm(String stampedAt) {
 		history.cache(List.of(new ObservedTrade(
@@ -281,9 +281,8 @@ class TradeHistoryFetchTest {
 	@Test
 	@DisplayName("the refetch window is the size configured, whatever zone the clock carries")
 	void refetchWindowIgnoresTheClocksZone(@TempDir Path dir) throws IOException {
-		// The bug of 17.08.2026, pinned. The cutoff was read as wall time in the clock's own zone
-		// and then handed to the broker as UTC, so in CEST a 12h window asked for 10h. Every test
-		// here used a UTC clock, which is exactly why none of them could see it.
+		// A cutoff read as wall time in the clock's own zone and then handed to the broker as UTC
+		// makes a 12h window ask for 10h in CEST. A UTC clock hides that, so this one is not UTC.
 		Path argsFile = dir.resolve("args.txt");
 		Path cli = dir.resolve("sc");
 		Files.writeString(cli, "#!/bin/sh\necho \"$@\" > " + argsFile + "\ncat <<'JSON'\n"

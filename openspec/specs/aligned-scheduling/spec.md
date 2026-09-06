@@ -77,10 +77,10 @@ already derive it from state.
 The scheduler SHALL provide at least as many threads as there are tickers, so that no ticker's
 run can be delayed by another's. Adding a ticker SHALL raise that provision with it.
 
-This is stated because it has failed: on 21.08.2026 the monitor's one-minute cycle queued behind
-the ten-minute trade-history sync on a shared pool and missed 18 consecutive cycles, taking every
-price capture inside them with it. A ticker that cannot start on time is indistinguishable from
-one that is not configured.
+This is stated because it has failed: on a shared pool the monitor's one-minute cycle queues
+behind the ten-minute trade-history sync and misses consecutive cycles, taking every price capture
+inside them with it. A ticker that cannot start on time is indistinguishable from one that is not
+configured.
 
 #### Scenario: A slow ticker does not delay a fast one
 

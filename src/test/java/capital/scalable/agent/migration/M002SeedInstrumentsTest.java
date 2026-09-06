@@ -80,15 +80,14 @@ class M002SeedInstrumentsTest {
 	}
 
 	@Test
-	@DisplayName("the mute that was in the tracked file is carried into the table")
-	void muteSurvivesTheMove() {
-		// The cutover's worst failure mode: a mute set on request that quietly stops applying, so the
-		// name starts alerting again with nothing saying it changed.
+	@DisplayName("nothing arrives muted, so a silenced name is always something the user asked for")
+	void nothingShipsMuted() {
+		// A seeded mute silences a holding on every fresh install with nothing in the row's history
+		// saying who decided it. A mute belongs to instrument_override, which records the reason.
 		assertThat(M002SeedInstruments.shipped())
 				.filteredOn(InstrumentEntity::isMuted)
-				.as("TE Connectivity was muted on request on 11.08.2026")
-				.extracting(InstrumentEntity::isin)
-				.contains("IE000IVNQZ81");
+				.as("a mute is the user's own change, never a shipped default")
+				.isEmpty();
 	}
 
 	@Test

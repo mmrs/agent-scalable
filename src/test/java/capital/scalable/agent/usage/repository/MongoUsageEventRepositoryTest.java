@@ -117,13 +117,20 @@ class MongoUsageEventRepositoryTest {
 	}
 
 	@Test
-	@DisplayName("a call with no figures is still counted, and adds nothing to the spend")
+	@DisplayName("a call with no figures is still counted, and the next process knows it was unpriced")
 	void unpricedCallStillCounts() {
 		UsageRecorderService recorder = MongoUsageEventRepository.recorderFor(documents(), FIXED);
-		recorder.record(UsageKind.API, "claude-opus-5", "chat");
+		recorder.record(UsageKind.API, "gemini-3.8-flash", "chat");
+		recorder.record(UsageKind.CLI, "whoami", "status");
 
 		assertThat(recorder.countFor(TODAY, UsageKind.API)).isEqualTo(1);
-		assertThat(MongoUsageEventRepository.recorderFor(documents(), FIXED).spendFor(TODAY).isEmpty()).isTrue();
+		UsageSpend spend = MongoUsageEventRepository.recorderFor(documents(), FIXED).spendFor(TODAY);
+		// Zero dollars beside one unpriced call reads as unknown, not free; the broker call is
+		// not a model call and adds nothing here.
+		assertThat(spend.costUsd()).isZero();
+		assertThat(spend.unpricedModelCalls()).isEqualTo(1);
+		assertThat(new MongoUsageEventRepository(documents(), FIXED).totals().spend()
+				.unpricedModelCalls()).isEqualTo(1);
 	}
 
 	@Test

@@ -36,16 +36,6 @@ public class SessionModeDetectorService {
 		this.sessionFile = sessionFile;
 	}
 
-	/**
-	 * Discard any remembered answer.
-	 *
-	 * <p>Nothing to forget here — this detector asks every time. It exists so a caller that has
-	 * just changed the session can say so without knowing whether the detector it holds caches,
-	 * and {@link CachedSessionModeService} overrides it.
-	 */
-	public void invalidate() {
-	}
-
 	/** Where a read-only flag has been observed, across CLI versions. */
 	private static final List<String> READ_ONLY_PATHS = List.of(
 			"readOnly", "read_only", "localReadOnly", "local_read_only",
@@ -142,9 +132,9 @@ public class SessionModeDetectorService {
 			if (WRITE_SCOPE_HINTS.stream().anyMatch(mode::contains)) {
 				return new Status(SessionMode.READ_WRITE, subject, "reported as " + mode);
 			}
-			// Matched the way the reference implementation does: "read" plus an only-ish token,
-			// rather than three fixed spellings. "read only" with a space is a real CLI rendering
-			// and previously fell through to UNKNOWN here while reading READ-ONLY in Python.
+			// "read" plus an only-ish token, rather than three fixed spellings: "read only" with a
+			// space is a real CLI rendering, and a fixed-spelling match falls through to UNKNOWN
+			// on it.
 			if (mode.contains("read") && (mode.contains("only") || mode.endsWith("ro"))) {
 				return new Status(SessionMode.READ_ONLY, subject, "reported as " + mode);
 			}
@@ -167,9 +157,9 @@ public class SessionModeDetectorService {
 	/**
 	 * Who the session belongs to, flat spellings first.
 	 *
-	 * <p>1.0.0 nests the person under {@code result.personOverview}, which no flat probe reaches —
-	 * so the subject was blank on every badge. The name is assembled from its parts because the
-	 * CLI no longer reports one ready-made, and falls back to the id, which is at least an answer.
+	 * <p>1.0.0 nests the person under {@code result.personOverview}, which no flat probe reaches, so
+	 * a flat-only lookup leaves the subject blank on every badge. The name is assembled from its
+	 * parts, since the CLI reports none ready-made, and falls back to the id.
 	 */
 	private static String subjectOf(JsonNode payload) {
 		String flat = text(payload, "subject", "user", "userId", "sub", "email", "name");

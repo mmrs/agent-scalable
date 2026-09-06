@@ -30,7 +30,9 @@ fact that it happened:
 |---|---|
 | `tokensIn` / `tokensOut` | the answer's input and output tokens |
 | `cacheReadTokens` / `cacheWriteTokens` | prompt cache reads and writes |
+| `thinkingTokens` | reasoning tokens, where the CLI reports them — Claude Code does not, `agy` does |
 | `costUsd` | what the run cost, to six decimal places |
+| *(absent)* | a run that reported no price at all; the rollups count these as `unpricedModelCalls` |
 
 Six places because a single answer costs fractions of a cent; rounding to cents
 would report a day of real spend as zero. On a Claude **subscription** login the
@@ -39,7 +41,9 @@ the token counts are the meaningful figure there. For account-wide usage across
 every Claude Code session, use `/usage` in an interactive `claude` session.
 
 A call whose envelope carries no accounting is still counted, with no figures —
-an unpriced answer must be distinguishable from no answer at all.
+an unpriced answer must be distinguishable from no answer at all. The rollups say how
+many model calls named no price, because some CLIs never do (`agy` reports tokens only):
+a `costUsd` of zero beside a non-zero `unpricedModelCalls` is unknown spend, not free spend.
 
 ---
 
@@ -52,8 +56,8 @@ Ask for `usage_today`:
   "day": "2026-08-09",
   "brokerCalls": 42, "modelCalls": 7, "httpCalls": 15, "total": 64,
   "tokensIn": 9600, "tokensOut": 2540,
-  "cacheReadTokens": 1200, "cacheWriteTokens": 300,
-  "costUsd": 0.0125
+  "cacheReadTokens": 1200, "cacheWriteTokens": 300, "thinkingTokens": 0,
+  "costUsd": 0.0125, "unpricedModelCalls": 0
 }
 ```
 
@@ -70,8 +74,8 @@ covers rather than claiming to be a lifetime figure:
   "firstDay": "2026-05-12", "lastDay": "2026-08-09",
   "brokerCalls": 3800, "modelCalls": 590, "httpCalls": 1350, "total": 5740,
   "tokensIn": 864000, "tokensOut": 228600,
-  "cacheReadTokens": 108000, "cacheWriteTokens": 27000,
-  "costUsd": 1.125
+  "cacheReadTokens": 108000, "cacheWriteTokens": 27000, "thinkingTokens": 0,
+  "costUsd": 1.125, "unpricedModelCalls": 0
 }
 ```
 

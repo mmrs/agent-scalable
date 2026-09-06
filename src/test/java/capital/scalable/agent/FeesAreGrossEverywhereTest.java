@@ -21,9 +21,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * difference — and it is stated in four kinds of place: the record's Javadoc, the ledger, the MCP
  * tool text the user reads, and a test name.
  *
- * <p>Correcting it in one of them is what happened before: {@code RealizedLedgerService} was fixed and
- * records that the old claim "reached a user as fact", while {@code Trade} and a test kept saying
- * the opposite until 15.08.2026. This fails the build on the second copy instead.
+ * <p>Correcting one copy and not the others leaves the rest asserting the opposite, which is how
+ * the disproven claim reaches a user as fact. This fails the build on the second copy instead.
  */
 class FeesAreGrossEverywhereTest {
 

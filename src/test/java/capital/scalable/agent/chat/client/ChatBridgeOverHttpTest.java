@@ -12,6 +12,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -28,6 +30,10 @@ import tools.jackson.databind.ObjectMapper;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
+import capital.scalable.agent.chat.service.ChatProviderRegistryService;
+import capital.scalable.agent.chat.repository.MongoChatProviderRepository;
+import capital.scalable.agent.chat.repository.ChatProviderRepository;
+import capital.scalable.agent.chat.repository.ChatProviderDocumentRepository;
 import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
 import capital.scalable.agent.MongoTestSupport;
 import capital.scalable.agent.chat.repository.ChatConversationDocumentRepository;
@@ -66,6 +72,8 @@ class ChatBridgeOverHttpTest {
 
 	private static ChatConversationRepository conversations;
 
+	private static ChatProviderRepository selections;
+
 	@BeforeAll
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
@@ -73,6 +81,8 @@ class ChatBridgeOverHttpTest {
 				mongo.repository(ChatOffsetDocumentRepository.class));
 		conversations = new MongoChatConversationRepository(
 				mongo.repository(ChatConversationDocumentRepository.class));
+		selections = new MongoChatProviderRepository(
+				mongo.repository(ChatProviderDocumentRepository.class));
 	}
 
 	@AfterAll
@@ -85,8 +95,8 @@ class ChatBridgeOverHttpTest {
 	@BeforeEach
 	void requireDatabase() {
 		mongo.dropDatabase();
-		// Seeded to zero: the retired in-memory double never read empty, and an empty store sends
-		// the poller down the backlog-resync path these tests are not about.
+		// Seeded to zero: an empty store sends the poller down the backlog-resync path these
+		// tests are not about.
 		offsets.write(0);
 	}
 
@@ -153,22 +163,32 @@ class ChatBridgeOverHttpTest {
 		return new TelegramClient(TOKEN, Duration.ofSeconds(1), this.base);
 	}
 
+	/** One provider, "claude", answering with the backend given. */
+	private static ChatProviderRegistryService registry(AnswerBackendService backend) {
+		return new ChatProviderRegistryService("claude", Map.of("claude",
+				new ChatProviderRegistryService.Provider("claude", "claude",
+						"claude-haiku-4-5-20251001", backend, () -> { })));
+	}
+
 	private static ChatProperties properties() {
-		return new ChatProperties(true, "claude", "claude-haiku-4-5-20251001", true, "html", true,
+		return new ChatProperties(true, "claude",
+				Map.of("claude", new ChatProperties.ProviderProperties("claude", "claude",
+						"claude-haiku-4-5-20251001", List.of(), List.of(), List.of())), true, "html",
+				true,
 				Duration.ofMinutes(5), Duration.ZERO, false,
 				Duration.ofDays(30),
 				Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofHours(8),
 				Duration.ofSeconds(1),
 				Duration.ofSeconds(1), Duration.ofMinutes(5), 0, Duration.ZERO, TOKEN, CHAT,
-				new ChatProperties.ClaudeProperties("claude", List.of()));
+				"playbooks",
+				new ChatProperties.DatabaseProperties(""));
 	}
 
 	private ChatPollerService pollerWith(AnswerBackendService backend, ChatOffsetRepository offsets) {
 		TelegramClient telegram = client();
 		ChatProperties properties = properties();
-		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(CHAT), backend, offsets,
-				conversations,
-				new ChatAuditService(new DiscardingChatAuditRepository(), false, "claude", "m", true,
+		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(CHAT), registry(backend), offsets, conversations, selections,
+				new ChatAuditService(new DiscardingChatAuditRepository(), false, true,
 						CLOCK),
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK);
@@ -318,10 +338,8 @@ class ChatBridgeOverHttpTest {
 		// wrong reason rather than the code being wrong.
 		MovableClock clock = new MovableClock(CLOCK.instant());
 		ReplyExpiryService expiry = new ReplyExpiryService(telegram, Duration.ofHours(2), clock);
-		ChatPollerService poller = new ChatPollerService(properties(), telegram, new ChatAuthorisationService(CHAT),
-				(question, resume) -> new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, null, false),
-				offsets, conversations,
-				new ChatAuditService(new DiscardingChatAuditRepository(), false, "claude", "m", true,
+		ChatPollerService poller = new ChatPollerService(properties(), telegram, new ChatAuthorisationService(CHAT), registry((question, resume) -> new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, null, false)), offsets, conversations, selections,
+				new ChatAuditService(new DiscardingChatAuditRepository(), false, true,
 						clock),
 				expiry, () -> SessionMode.READ_ONLY, false, clock);
 

@@ -233,8 +233,8 @@ public class MonitorCycleService {
 	/**
 	 * A record the replica set could not confirm must not cost the whole cycle.
 	 *
-	 * <p>On 27.08.2026 a shared Atlas cluster timed out replicating this write and the exception
-	 * took the cycle with it — verdicts and alerts both lost to a write the primary had already
+	 * <p>A shared cluster can time out replicating this write, and letting the exception through
+	 * takes the cycle with it — verdicts and alerts both lost to a write the primary had already
 	 * applied. A write concern timeout is a missing acknowledgement, not a missing write.
 	 *
 	 * <p>Only that one failure is swallowed. This runs before anything is delivered, so a store
@@ -262,8 +262,8 @@ public class MonitorCycleService {
 	 * {@code AlertArchiveService#append} does not: the alerts have already gone out by the time
 	 * this runs, so failing here achieves nothing except making the next run look overdue.
 	 *
-	 * <p>On 27.08.2026 a write concern timeout here was reported as a failed cycle, and the
-	 * MONITOR DOWN and RECOVERED pair that followed described an outage that never happened.
+	 * <p>A write concern timeout here reported as a failed cycle raises a MONITOR DOWN and
+	 * RECOVERED pair describing an outage that never happened.
 	 *
 	 * <p>Losing the stamp costs a stale {@code lastCompleted} that the next cycle overwrites. A
 	 * store that is really gone still fails loudly — on the read at the top of the next cycle.

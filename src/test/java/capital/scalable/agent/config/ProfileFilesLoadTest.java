@@ -191,13 +191,43 @@ class ProfileFilesLoadTest {
 		// ChatProperties declares each of these @NotNull, so a missing one fails the context at
 		// startup rather than defaulting. Checked here too, because the context tests all boot the
 		// same file and would fail with a validation message that names one key at a time.
-		for (String key : List.of("enabled", "backend", "model", "redact", "format", "header",
+		for (String key : List.of("enabled", "default-provider", "redact", "format", "header",
 				"header-cache", "expire-replies-after", "audit", "audit-retention",
-				"poll-timeout",
-				"answer-timeout", "reply-timeout", "error-backoff", "claude.command")) {
+				"poll-timeout", "answer-timeout", "reply-timeout", "error-backoff",
+				"providers.claude.cli", "providers.claude.command", "providers.claude.model",
+				"providers.antigravity.cli", "providers.antigravity.command",
+				"providers.antigravity.model")) {
 			assertThat(base.getProperty("agent.chat." + key))
 					.as("agent.chat.%s is bound as required and must be present", key)
 					.isNotNull();
+		}
+	}
+
+	@Test
+	@DisplayName("every provider can run the stdio MCP servers it is registered with")
+	void providersCanRunTheirStdioServers() throws IOException {
+		PropertySource<?> base = load("application.yaml");
+		// One registration per CLI, each declaring every server that CLI's child is given.
+		//
+		// The command a stdio server is spawned as must be on that provider's executables list,
+		// or its PATH cannot find it: the server is registered, never starts, and reads
+		// downstream as a tool that was merely refused.
+		for (String provider : List.of("claude", "antigravity")) {
+			String shipped = Files.readString(Path.of("mcp", "chat", provider + ".json"));
+			assertThat(shipped).as("%s's registration declares the stdio server", provider)
+					.contains("npx");
+			List<String> executables = new ArrayList<>();
+			String prefix = "agent.chat.providers." + provider + ".executables[";
+			for (int i = 0; base.getProperty(prefix + i + "]") != null; i++) {
+				executables.add(base.getProperty(prefix + i + "]").toString());
+			}
+			// `sh` with them: npx installs the package before running it, and a dependency's
+			// install script spawns a shell.
+			//
+			// Without it npm dies with "spawn sh ENOENT" and the CLI waits for a server
+			// that never starts — indistinguishable downstream from a refused tool.
+			assertThat(executables).as("%s must be able to spawn the database server", provider)
+					.contains("npx", "node", "sh");
 		}
 	}
 
@@ -207,16 +237,23 @@ class ProfileFilesLoadTest {
 		PropertySource<?> base = load("application.yaml");
 
 		List<String> args = new ArrayList<>();
-		for (int i = 0; base.getProperty("agent.chat.claude.extra-args[" + i + "]") != null; i++) {
-			args.add(base.getProperty("agent.chat.claude.extra-args[" + i + "]").toString());
+		for (int i = 0; base.getProperty("agent.chat.providers.claude.extra-args[" + i + "]") != null; i++) {
+			args.add(base.getProperty("agent.chat.providers.claude.extra-args[" + i + "]").toString());
 		}
 
-		// --allowedTools is variadic: it swallows every token after it. A flag appended below the
-		// tool names would be read as another tool name and silently do nothing.
+		// --allowedTools is variadic: it swallows every token after it. A flag appended below
+		// the tool names would be read as another tool name and silently do nothing — the flag
+		// would not apply, and nothing would say so.
+		//
+		// Asserted as the property itself rather than by position: other flags precede the tool
+		// names, and pinning --allowedTools to index 0 would forbid every future flag rather than
+		// the mistake this was written to catch.
 		assertThat(args).isNotEmpty();
-		assertThat(args.indexOf("--allowedTools"))
+		int allowed = args.indexOf("--allowedTools");
+		assertThat(allowed).as("the allow-list flag must be present").isNotNegative();
+		assertThat(args.subList(allowed + 1, args.size()))
 				.as("nothing may follow the tool names except more tool names")
-				.isZero();
+				.noneMatch(entry -> entry.startsWith("--"));
 		assertThat(args).as("the skills open by loading WebSearch through ToolSearch")
 				.contains("ToolSearch");
 		assertThat(args).as("chat reaches the portfolio through MCP, never the broker CLI")

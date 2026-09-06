@@ -26,8 +26,8 @@
 #                                   answers nothing at all, silently
 #   sdkman         -> java, maven   absent: nothing starts
 #
-# Both problems cost hours to diagnose on 10.08.2026, which is why this script
-# is in the repository rather than in somebody's home directory.
+# Both failures are slow to diagnose, which is why this script is in the
+# repository rather than in somebody's home directory.
 set -euo pipefail
 
 # The repository root, from this script's own location — so it works from any
@@ -80,13 +80,19 @@ done
 
 # Named, not silently skipped: the server runs without them, and the failure
 # shows up later as a bot that never answers rather than as a missing key.
-for expected in TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID FINNHUB_API_KEY; do
+# MONGO_CHAT_URI here rather than above: empty is a valid posture — chat answers without any
+# database access — but it is indistinguishable from a forgotten secret, and every question
+# that needs a collection comes back with nothing.
+for expected in TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID FINNHUB_API_KEY MONGO_CHAT_URI; do
 	if [ -z "${!expected:-}" ]; then
 		echo "bin/run-prod.sh: $expected is empty — the feature it powers will be off." >&2
 	fi
 done
 
-for tool in sc claude; do
+# `agy` is warned about like the others, not required: it powers one chat provider, and a
+# server without it answers everything through claude. Missing, it surfaces only when someone
+# runs /use antigravity and reads the reason out of background_status.
+for tool in sc claude agy; do
 	command -v "$tool" >/dev/null 2>&1 \
 		|| echo "bin/run-prod.sh: $tool is not on PATH — see the header for what that breaks." >&2
 done

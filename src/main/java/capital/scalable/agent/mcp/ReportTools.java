@@ -223,9 +223,9 @@ public class ReportTools {
 	/**
 	 * Watchlist items with a previous close attached.
 	 *
-	 * <p>This used to be the expensive path — one {@code broker quote} per watched name, which on
-	 * this account was most of a hundred calls per brief. The store answers the same question for
-	 * nothing, so the column is now always on rather than gated behind a setting.
+	 * <p>The expensive way is one {@code broker quote} per watched name, which on this account is
+	 * most of a hundred calls per brief. The store answers the same question for nothing, so the
+	 * column is always on rather than gated behind a setting.
 	 */
 	private List<WatchItem> withDayChange(List<WatchItem> watchlist,
 			PriceWindowService.PriceView view) {

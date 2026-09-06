@@ -25,7 +25,7 @@ public record ChatConversationEntity(
 		/** The Telegram chat this conversation belongs to. */
 		@Id String id,
 
-		/** What {@code claude --resume} takes to continue this conversation. */
+		/** What the CLI takes to continue this conversation — {@code claude --resume}, {@code agy --conversation}. */
 		String resumeId,
 
 		/** When the conversation's last answer was delivered — the window's anchor. */
@@ -34,12 +34,15 @@ public record ChatConversationEntity(
 		/** The redaction posture the conversation was held under; a mismatch severs it. */
 		Boolean redacted,
 
+		/** Which provider issued {@code resumeId}; a mismatch severs it, and absence is unresumable. */
+		String provider,
+
 		@LastModifiedDate Instant savedAt) {
 
 	public static final String COLLECTION = "chat_conversation";
 
 	public static ChatConversationEntity of(String chatId, String resumeId, Instant completedAt,
-			boolean redacted) {
-		return new ChatConversationEntity(chatId, resumeId, completedAt, redacted, null);
+			boolean redacted, String provider) {
+		return new ChatConversationEntity(chatId, resumeId, completedAt, redacted, provider, null);
 	}
 }

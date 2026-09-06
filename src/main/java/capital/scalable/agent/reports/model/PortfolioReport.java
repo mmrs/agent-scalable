@@ -145,7 +145,7 @@ public record PortfolioReport(
 	 *
 	 * <p>Written because the reports have to survive being read as an attachment: Telegram's viewer
 	 * strips {@code <script>}, so a picker built on JavaScript renders its checkboxes and does
-	 * nothing when they are ticked — which is exactly what happened on 22.08.2026.
+	 * nothing when they are ticked.
 	 *
 	 * <p>Layered rather than replacing the server's default. A viewer without {@code :has()} falls
 	 * back to the rendered state and is no worse than before; one with it gets a working picker.

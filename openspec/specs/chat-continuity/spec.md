@@ -102,10 +102,27 @@ the property.
 
 ### Requirement: A resumed invocation keeps the safety surface
 
-A resumed invocation SHALL carry exactly the same standing prompt, model, and tool
-allow-list as a fresh one. Resume SHALL NOT widen what the chat backend may do.
+A resumed invocation SHALL carry exactly the same standing prompt, model, credentials and
+constructed environment as a fresh one. Resume SHALL NOT widen what the chat backend may
+do.
+
+What a resumed invocation can reach is decided by the environment the agent constructs
+and by what the server advertises — neither of which resuming changes. A CLI whose resume
+mechanism restores its own prior settings SHALL therefore be unable to restore a wider
+surface than a fresh invocation has: the broker executable stays unreachable, the
+database credential stays read-only, and no session-ending tool exists to reach.
+
+The mechanism by which a conversation is resumed is the backend's own and differs between
+CLIs. A backend that cannot resume SHALL answer fresh and declare the inability, rather
+than resuming by any route that changes what the child may reach.
 
 #### Scenario: The allow-list applies to resumed sessions
 
 - **WHEN** a question is answered via resume
-- **THEN** the invocation carries the same allow-list arguments as a fresh invocation
+- **THEN** the invocation carries the same standing prompt, model, credentials and
+  environment as a fresh invocation
+
+#### Scenario: A resumed session reaches no more than a fresh one
+
+- **WHEN** a resumed invocation attempts the broker executable or a database write
+- **THEN** it fails exactly as it would in a fresh invocation

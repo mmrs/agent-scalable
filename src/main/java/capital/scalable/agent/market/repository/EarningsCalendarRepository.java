@@ -62,9 +62,9 @@ public interface EarningsCalendarRepository {
 	/**
 	 * The most recent entry for one instrument dated on or before a day — when it last reported.
 	 *
-	 * <p>Keyed by ISIN rather than symbol. A market-data symbol is corrected from time to time —
-	 * five were on 19.08.2026 — and keying history on it would leave every date accumulated under
-	 * the old symbol unreachable while the rows sat in the collection.
+	 * <p>Keyed by ISIN rather than symbol. A market-data symbol is corrected from time to time, and
+	 * keying history on it would leave every date accumulated under the old symbol unreachable
+	 * while the rows sat in the collection.
 	 *
 	 * <p>Ordered by the reporting date rather than by when the row was written: the newest row is
 	 * not the latest report, and answering with the wrong one would name a date that has already

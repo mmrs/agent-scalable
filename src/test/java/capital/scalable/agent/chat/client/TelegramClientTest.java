@@ -25,8 +25,8 @@ class TelegramClientTest {
 	 * A closed local port. Requests fail immediately and deterministically, with no network and
 	 * nothing sent to Telegram.
 	 *
-	 * <p>The suite used to call the real API on every run and depend on those calls failing, which
-	 * is slow, offline-fragile, and traffic a third party never asked for.
+	 * <p>Calling the real API and depending on those calls failing would be slow, offline-fragile,
+	 * and traffic a third party never asked for.
 	 */
 	private static final String NOWHERE = "http://127.0.0.1:1/bot";
 

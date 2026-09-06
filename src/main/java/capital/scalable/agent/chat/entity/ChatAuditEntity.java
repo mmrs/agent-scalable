@@ -1,6 +1,7 @@
 package capital.scalable.agent.chat.entity;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.data.annotation.Id;
@@ -76,7 +77,13 @@ public record ChatAuditEntity(
 
 		long durationMillis,
 
-		Map<String, Object> usage) {
+		Map<String, Object> usage,
+
+		/**
+		 * The tools the CLI refused the model during this exchange, by name. Empty on a clean
+		 * run and on receipts; the reply names them too, but this is where they are searchable.
+		 */
+		List<String> refusals) {
 
 	public static final String COLLECTION = "chat_audit";
 }

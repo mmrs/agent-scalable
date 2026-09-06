@@ -94,16 +94,14 @@ class DeclaredToolsAreSafeTest {
 	}
 
 	@Test
-	@DisplayName("the one tool with a side effect is the session one, and it is named plainly")
-	void logoutRemainsTheOnlyStatefulTool() throws IOException {
-		// broker_session_end only reduces access, so it is permitted — but it must keep saying so
-		// in its name rather than hiding behind something vague.
-		// Named rather than pattern-matched. The old filter leaned on a "get_" prefix.
-		//
-		// Listing them is the assertion — a third has to be added here deliberately.
+	@DisplayName("no declared tool ends the session; the only session tool reads it")
+	void noToolEndsTheSession() throws IOException {
+		// Ending the session is the user's own terminal command, and a capability nobody may have
+		// is advertised to nobody. Listing the one session tool is the assertion — a second has to
+		// be added here deliberately.
 		assertThat(declaredToolNames())
 				.filteredOn(name -> name.contains("session"))
-				.containsExactlyInAnyOrder("broker_session_status", "broker_session_end");
+				.containsExactly("broker_session_status");
 	}
 
 	private static List<String> declaredToolNames() throws IOException {

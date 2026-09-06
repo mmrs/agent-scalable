@@ -51,6 +51,7 @@ public class MongoUsageEventRepository implements Consumer<UsageEvent> {
 					whole(event, UsageRecorderService.TOKENS_OUT),
 					whole(event, UsageRecorderService.CACHE_READ_TOKENS),
 					whole(event, UsageRecorderService.CACHE_WRITE_TOKENS),
+					whole(event, UsageRecorderService.THINKING_TOKENS),
 					exact(event, UsageRecorderService.COST_USD)));
 		}
 		catch (RuntimeException ex) {
@@ -93,7 +94,9 @@ public class MongoUsageEventRepository implements Consumer<UsageEvent> {
 			return new UsageSpend(
 					zeroIfNull(summed.tokensIn()), zeroIfNull(summed.tokensOut()),
 					zeroIfNull(summed.cacheReadTokens()), zeroIfNull(summed.cacheWriteTokens()),
-					Objects.isNull(summed.costUsd()) ? 0d : summed.costUsd());
+					zeroIfNull(summed.thinkingTokens()),
+					Objects.isNull(summed.costUsd()) ? 0d : summed.costUsd(),
+					zeroIfNull(summed.unpricedModelCalls()));
 		}
 		catch (RuntimeException ex) {
 			return UsageSpend.NONE;
@@ -123,7 +126,9 @@ public class MongoUsageEventRepository implements Consumer<UsageEvent> {
 							zeroIfNull(summed.tokensIn()), zeroIfNull(summed.tokensOut()),
 							zeroIfNull(summed.cacheReadTokens()),
 							zeroIfNull(summed.cacheWriteTokens()),
-							Objects.isNull(summed.costUsd()) ? 0d : summed.costUsd()));
+							zeroIfNull(summed.thinkingTokens()),
+							Objects.isNull(summed.costUsd()) ? 0d : summed.costUsd(),
+							zeroIfNull(summed.unpricedModelCalls())));
 		}
 		catch (RuntimeException ex) {
 			return UsageTotals.NONE;

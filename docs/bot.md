@@ -26,12 +26,33 @@ There is nothing to re-implement, and no way for the bot to place an order.
   subscription** (Pro/Max, via OAuth), headless runs are covered by it — no
   per-token billing. It does consume your subscription's usage limits, and it
   makes a network call per answer (it is not offline).
-- **Easy to swap.** Change `chat.model` to use a different model, or
-  `chat.backend` to use a different brain, with no code change.
-- **Ollama (future).** A free, local `ollama` backend is stubbed in
-  ``ClaudeBackendService``. It refuses to answer until it has a read-only tool
-  loop, because a local model with no access to the portfolio tools would have to invent
-  numbers — which [rule 3](safety.md) forbids.
+- **Easy to swap.** Every CLI that may answer is an entry under
+  `agent.chat.providers.<name>` with its own command, model and tool arguments;
+  `default-provider` names the one that answers until the chat chooses. Send
+  `/use <name>` in the chat to route every later reply to another provider — no
+  restart, and the choice is stored per chat, so it survives one. `/use` alone
+  says which provider is answering and which are available; an unknown name, or
+  one that cannot start (no sign-in yet, say), is refused with the reason and the
+  current choice stands. A switch severs the conversation: the next question
+  starts fresh, and no provider is ever handed a resume id another one issued.
+  Changing a provider's *model* is configuration and takes a restart.
+- **The database, read-only.** With `MONGO_CHAT_URI` set to a read-only Atlas user of
+  chat's own, every chat child is handed the MongoDB MCP server as well — pinned,
+  started `--readOnly`, registered from the checked-in `mcp/chat/database.json` — and
+  the credential rides only in the child's environment. The agent's writer string is
+  withheld from every child, so a chat answer cannot write to the database whichever
+  CLI produced it. The tools are reachable only once you list them in the allow-list.
+- **Antigravity CLI (`agy`).** A second backend, ``AntigravityBackendService``, held to
+  the same behavioural contract as the Claude one by a suite that runs both through a fake
+  CLI — timeouts, refused resumes, in-envelope failures, accounting, and a hook denial the
+  CLI itself never reports. It runs in a home of its own (``ChildRootService``: the agent's
+  MCP registration, permissions and block-trading hook, and a link to the user's sign-in),
+  reads the file token store rather than the keyring, and declares what it lacks — no
+  cost figure — instead of inventing one. Selectable once the provider map lands; until
+  then the class exists and passes, and nothing routes to it.
+- **A local model** would have to invent numbers, having no access to the portfolio tools
+  — and a figure the agent cannot read from a tool is reported as missing, never estimated
+  ([safety](safety.md)). No such backend exists, deliberately.
 
 ---
 
@@ -60,29 +81,33 @@ a real brokerage account — so it is deliberately locked down:
 
 ## What a reply looks like
 
-A reply is the answer and nothing else:
+A reply opens with a header the bot builds, then the answer:
 
 ```
+🔐 READ-ONLY ✅ · 🤖 MONITOR
+🧠 Model: Sonnet 5 · claude
+────────────────
 🔴 SELL Apple (AAPL) — +26.4% vs your 20% sell line.
 🔎 You bought 5 on 12.01.2025 at EUR 231.60; now EUR 292.70.
 📰 Reuters — Apple guides Q4 above consensus.
 ```
 
-- **No header block.** `agent.chat.header` is `false`: replies used to open with
-  CLI session, agent mode and model, which repeated unchanged on every message.
-  The mode is still stated where it is acted on — briefs, alerts and reports each
-  stamp it themselves, and `broker_session_status` answers on demand. See
-  [Modes](safety.md).
-- **Turning it back on.** Set `agent.chat.header: true`. The block is built by the
-  bot, not the model: the session mode comes from the session-mode detector — the
+- **The header block.** `agent.chat.header` is `true`. It was off while only one
+  provider could answer, as a repeat of what briefs and reports carry themselves;
+  it is on again because it names the provider and model that produced *this*
+  reply, which matters the moment `/use` can change them. See [Modes](safety.md).
+- **How it is built.** By the bot, not the model: the session mode comes from
+  the session-mode detector — the
   same check `broker_session_status` reports — so it is a *checked* badge, never an
   assumed one. A session that cannot be confirmed reads `UNKNOWN ⚠️`, and a
   fixture run adds `🧪 Data: fixtures — not live`. To keep a burst of questions
   from re-running `sc whoami` each time, the check is cached for
   `agent.chat.header-cache` (default `5m`).
-- **The model line**, when the header is on, is the configured `agent.chat.model`
-  shortened for a phone (`claude-haiku-4-5-20251001` → `Haiku 4.5`). A non-Claude
-  model id is shown exactly as configured.
+- **The model line**, when the header is on, names the model and the provider that
+  actually produced the reply — `Haiku 4.5 · claude` — not the configured default,
+  so a reply from a provider you forgot you selected is never read as another's.
+  Claude model ids are shortened for a phone (`claude-haiku-4-5-20251001` →
+  `Haiku 4.5`); any other id is shown exactly as configured.
 - **The model never writes its own mode line.** It is told not to, and one written
   anyway is stripped — so a reply can never carry a mode the bot did not check.
 - **Markup.** Replies go out as Telegram HTML. ``TelegramMarkup``
@@ -160,7 +185,11 @@ auditable. `degraded` is where lost continuity shows: `true` means the previous
 conversation could not be resumed and the answer was produced fresh — the reply
 itself never says so. It is `false` on a completion that kept its conversation,
 and `null` on receipts, unauthorised rows and records from before the field
-existed. Turn it off with `chat.audit: false` if you ever need to.
+existed. `refusals` is the other hole an answer can have: the tools the CLI refused the
+model during the exchange, by name, read from the CLI's own envelope rather than from
+anything the model chose to admit. The reply names them too, so a complete-looking answer
+is never read as one; here they are searchable. Turn it off with `chat.audit: false` if
+you ever need to.
 
 ### Which exchanges were one conversation
 
@@ -248,7 +277,7 @@ for watching how much of your plan the bot is using.
    Logs: the server's own output. `background_status` reports every part at once.
 
 If a question needs headless permission flags for read-only tools to run
-unattended, add them to `chat.claude.extra-args` — no code change. Keep the
+unattended, add them to `chat.providers.claude.extra-args` — no code change. Keep the
 block-trading hook in place; it denies trades regardless of permission mode.
 
 The standing prompt in ``ClaudeBackendService`` also fixes two failure modes

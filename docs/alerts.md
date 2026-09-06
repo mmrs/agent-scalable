@@ -40,8 +40,8 @@ switch. The marker never fires an alert on its own; it only decorates a
 
 ## macOS banners
 
-**Off in the shipped configuration** — silenced on 26.08.2026 at the user's request,
-since Telegram already carries the same two kinds. Turn the channel back on with
+**Off in the shipped configuration** — silenced at the user's request, since Telegram
+already carries the same two kinds. Turn the channel back on with
 `agent.notifications.enabled`; nothing else is needed.
 
 ```yaml

@@ -21,9 +21,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>{@code recent} is a derived query — the order and the limit are the database's, not the
  * adapter's.
  *
- * <p>Nothing exercised it until 17.08.2026: the index page's own test uses a recording fake, so a
- * sort that silently ran the wrong way would have rendered the oldest cycles as the newest with
- * every test still green.
+ * <p>Exercised here and nowhere else: the index page's own test uses a recording fake, so a sort
+ * that silently ran the wrong way would render the oldest cycles as the newest with every other
+ * test still green.
  */
 @DisplayName("the alert journal in MongoDB")
 class MongoAlertJournalRepositoryTest {

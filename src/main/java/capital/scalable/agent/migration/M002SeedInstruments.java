@@ -73,12 +73,6 @@ public class M002SeedInstruments {
 				"seed", "shipped instrument table", null, "seed", null, null, List.of());
 	}
 
-	private static InstrumentEntity muted(String isin, String name, String financeSymbol,
-			String note) {
-		return new InstrumentEntity(isin, name, financeSymbol, true, note, null, null, null, null,
-				"seed", note, null, "seed", null, null, List.of());
-	}
-
 	/**
 	 * The 78 mappings the broker does not supply. Most holdings come back with no ticker at all, so
 	 * without these the earnings calendar and the news lookups have nothing to search on.
@@ -115,7 +109,7 @@ public class M002SeedInstruments {
 			row("GB00B7KR2P84", "EasyJet", "ESYJY"),
 			row("GB00BP6MXD84", "Shell", "SHEL"),
 			row("HK0992009065", "Lenovo Group", "LNVGY"),
-			muted("IE000IVNQZ81", "TE Connectivity", "TEL", "muted on request, 11.08.2026 — watched but never alerts"),
+			row("IE000IVNQZ81", "TE Connectivity", "TEL"),
 			row("IE00BYTBXV33", "Ryanair Holdings", "RYAAY"),
 			row("JP3435000009", "Sony Group", "SONY"),
 			row("JP3633400001", "Toyota Motor", "TOYOF"),

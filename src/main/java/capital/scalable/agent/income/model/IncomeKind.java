@@ -47,9 +47,6 @@ public enum IncomeKind {
 	 * {@code TAX_RETURN} <em>is</em> the tax, so no payment was withheld from it and the detail
 	 * record carries no {@code tax_details} at all.
 	 *
-	 * <p>Verified live on 23.08.2026, where enrichment refused one and would have gone on
-	 * refusing it after every restart.
-	 *
 	 * <p>These records are therefore never sent to the detail endpoint and never counted in the
 	 * coverage the report states — asking would spend a call to be told what is already known.
 	 */

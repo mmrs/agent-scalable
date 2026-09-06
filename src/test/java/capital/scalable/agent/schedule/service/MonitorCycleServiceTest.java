@@ -179,12 +179,12 @@ class MonitorCycleServiceTest {
 	@Test
 	@DisplayName("a skipped cycle is NOT recorded — it monitored nothing")
 	void skippedCycleIsNotRecorded() {
-		// This assertion used to be the opposite, on the theory that recording a skip kept a
-		// closed weekend from later reading as thousands of missed cycles.
+		// Recording a skip would be a way to keep a closed weekend from reading as thousands of
+		// missed cycles, and it is not needed: missedCycles counts market-hour intervals only, so
+		// a weekend contributes zero either way.
 		//
-		// Unnecessary — missedCycles counts market-hour intervals only, so a weekend already
-		// contributes zero — and actively harmful: the recorded skip moved the timestamp coverage
-		// measures from, so the first weekend after a weekday outage erased it.
+		// It is also harmful. A recorded skip moves the timestamp coverage measures from, so the
+		// first weekend after a weekday outage would erase it.
 		Fixture f = fixture();
 		f.cycle().run(berlin("2026-08-08T10:00:00"), List.of(), List.of(), list -> f.delivered().addAll(list.stream().map(Announcement::verdict).toList()), moves -> { }, false);
 
@@ -280,7 +280,7 @@ class MonitorCycleServiceTest {
 	void unconfirmedReceiptCompletesTheCycle() {
 		// The primary applied the write; only the majority acknowledgement ran out of time. This is
 		// the last thing a cycle does, so throwing here would report an outage over work already
-		// delivered — which is exactly what happened on 27.08.2026.
+		// delivered.
 		CycleStateRepository unconfirmed = mock(CycleStateRepository.class);
 		doThrow(replicationTimedOut()).when(unconfirmed).recordCompleted(any());
 		List<Verdict> delivered = new ArrayList<>();

@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +20,8 @@ import capital.scalable.agent.chat.client.TelegramMarkup;
 import capital.scalable.agent.chat.exception.BackendException;
 import capital.scalable.agent.chat.repository.ChatConversationRepository;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
+import capital.scalable.agent.chat.repository.ChatProviderRepository;
+import capital.scalable.agent.chat.service.ChatProviderRegistryService.Provider;
 import capital.scalable.agent.config.ChatProperties;
 
 /**
@@ -45,11 +48,13 @@ public class ChatPollerService implements ChatBridgeStatusService {
 
 	private final ChatAuthorisationService authorisation;
 
-	private final AnswerBackendService backend;
+	private final ChatProviderRegistryService providers;
 
 	private final ChatOffsetRepository offsets;
 
 	private final ChatConversationRepository conversations;
+
+	private final ChatProviderRepository selections;
 
 	private final ChatAuditService audit;
 
@@ -95,6 +100,12 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		return "";
 	}
 
+	/** Every provider's readiness as already known: a health read starts nothing. */
+	@Override
+	public Map<String, String> providerStatus() {
+		return this.providers.reported();
+	}
+
 	// ── the header ───────────────────────────────────────────────────────────
 
 	/**
@@ -122,14 +133,119 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		return this.cachedMode;
 	}
 
-	/** Header plus formatted answer, ready to send. */
-	String compose(String answer) {
+	/** Header plus formatted answer, ready to send; the header names the run that produced it. */
+	String compose(String answer, Provider provider) {
 		String body = TelegramMarkup.toHtml(TelegramMarkup.stripModeLine(answer));
 		if (!this.properties.isHeaderShown()) {
 			return body;
 		}
-		return (ChatHeaderService.render(currentMode(), this.properties.model(), this.fixtures)
-				+ "\n" + body).strip();
+		return (ChatHeaderService.render(currentMode(), provider.name(), provider.model(),
+				this.fixtures) + "\n" + body).strip();
+	}
+
+	// ── the provider ─────────────────────────────────────────────────────────
+
+	/** The control command that selects a provider: {@code /use} or {@code /use <name>}. */
+	static final String SWITCH = "/use";
+
+	/** The command itself, and never a question that merely mentions a provider. */
+	static boolean isSwitchCommand(String text) {
+		return text.equals(SWITCH) || text.startsWith(SWITCH + " ");
+	}
+
+	/**
+	 * The provider answering this chat: its stored choice while that still names a configured
+	 * one, else the default. Best-effort like the conversation read — a store blip costs the
+	 * choice for one answer, never the answer.
+	 */
+	Provider activeProvider(String chat) {
+		String chosen = null;
+		try {
+			chosen = this.selections.read(chat).orElse(null);
+		}
+		catch (RuntimeException ex) {
+			log.warn("The stored provider choice could not be read ({}); the default answers.",
+					ex.getMessage());
+		}
+		if (Objects.nonNull(chosen)) {
+			Optional<Provider> provider = this.providers.find(chosen);
+			if (provider.isPresent()) {
+				return provider.get();
+			}
+			log.warn("The stored provider choice \"{}\" is no longer configured; the default "
+					+ "answers.", chosen);
+		}
+		return this.providers.defaultProvider();
+	}
+
+	private static String describe(Provider provider) {
+		return provider.name() + " (" + provider.model() + ")";
+	}
+
+	private String available() {
+		return "Available: " + String.join(", ", this.providers.names()) + ".";
+	}
+
+	/**
+	 * Applies the control command and confirms what happened. No model is involved: which CLI
+	 * answers is the last thing that should follow from the text of a question.
+	 *
+	 * <p>A refused switch — unknown name, provider not startable, store unreachable — leaves the
+	 * current choice standing and says so, naming what is available.
+	 */
+	private boolean switchProvider(String chat, String text) {
+		Provider current = activeProvider(chat);
+		String wanted = text.substring(SWITCH.length()).strip();
+		Optional<Provider> target = this.providers.find(wanted);
+		String unavailable = target
+				.flatMap(provider -> this.providers.unavailableReason(provider.name()))
+				.orElse(null);
+		Provider answering = current;
+		String reply;
+		if (wanted.isEmpty()) {
+			reply = "Answering with " + describe(current) + ". " + available();
+		}
+		else if (wanted.equals(current.name())) {
+			reply = "Already answering with " + describe(current) + ".";
+		}
+		else if (target.isEmpty()) {
+			reply = "No provider named \"" + wanted + "\". " + available() + " Still answering "
+					+ "with " + describe(current) + ".";
+		}
+		else if (Objects.nonNull(unavailable)) {
+			reply = "Can't switch to " + wanted + " — " + unavailable + ". Still answering with "
+					+ describe(current) + ".";
+		}
+		else if (!rememberChoice(chat, wanted)) {
+			reply = "Couldn't store the switch to " + wanted + ". Still answering with "
+					+ describe(current) + ".";
+		}
+		else {
+			// Severed, always: the stored pointer belongs to the previous provider, and no
+			// provider is ever handed an id another one issued.
+			forgetConversation(chat);
+			answering = target.get();
+			reply = "Now answering with " + describe(answering) + ". The conversation starts "
+					+ "fresh.";
+		}
+		String message = TelegramMarkup.toHtml(reply);
+		this.audit.record(new ChatAuditService.Entry(UUID.randomUUID().toString(), true, chat,
+				text, TelegramMarkup.htmlToPlain(message), currentMode().label(), null, null, null,
+				0, AnswerBackendService.Usage.NONE),
+				new ChatAuditService.Attribution(answering.name(), answering.model()));
+		return deliver(chat, message).delivered();
+	}
+
+	/** Stores the choice; false when the store would not take it, so the reply can say so. */
+	private boolean rememberChoice(String chat, String provider) {
+		try {
+			this.selections.write(chat, provider);
+			return true;
+		}
+		catch (RuntimeException ex) {
+			log.warn("The provider choice could not be stored ({}).", ex.getMessage());
+			return false;
+		}
 	}
 
 	// ── one message ──────────────────────────────────────────────────────────
@@ -151,12 +267,20 @@ public class ChatPollerService implements ChatBridgeStatusService {
 			// has escaped, and discarding it quietly destroys that evidence.
 			log.warn("Ignored a message from an unauthorised chat ({}).", decision.reason());
 			this.audit.record(new ChatAuditService.Entry(UUID.randomUUID().toString(), false, chat,
-					text, null, null, null, null, null, 0, AnswerBackendService.Usage.NONE));
+					text, null, null, null, null, null, 0, AnswerBackendService.Usage.NONE),
+					ChatAuditService.Attribution.NONE);
 			return false;
 		}
 		if (text.isEmpty()) {
 			return false;
 		}
+		// Recognised before any model is reached, and only from the authorised chat above.
+		if (isSwitchCommand(text)) {
+			return switchProvider(chat, text);
+		}
+		Provider provider = activeProvider(chat);
+		ChatAuditService.Attribution by = new ChatAuditService.Attribution(provider.name(),
+				provider.model());
 
 		log.info("Question: {}", text.length() > 120 ? text.substring(0, 120) : text);
 
@@ -169,25 +293,38 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		// Resolved before the receipt, not at the call below, so the receipt can name the session
 		// the question is going to. A receipt is all an unfinished exchange leaves, and one that
 		// cannot say which conversation it belonged to loses the question from that history.
-		String resuming = resumableConversation(chat);
+		String resuming = resumableConversation(chat, provider);
 		this.audit.record(new ChatAuditService.Entry(exchangeId, true, chat, text, null, null, null,
-				resuming, null, 0, AnswerBackendService.Usage.NONE));
+				resuming, null, 0, AnswerBackendService.Usage.NONE), by);
 
 		long started = System.nanoTime();
 		String error = null;
 		String answer;
 		String continuation = null;
 		boolean degraded = false;
+		List<String> refusals = List.of();
 		AnswerBackendService.Usage usage = AnswerBackendService.Usage.NONE;
 		try {
-			AnswerBackendService.Answer produced = this.backend.answer(text, resuming);
+			// Asked per answer so a provider unavailable at boot — no sign-in file yet — can
+			// become available without a restart. Not a re-check of one that already started:
+			// the registry remembers that, so a CLI uninstalled mid-session fails at launch.
+			String unavailable = this.providers.unavailableReason(provider.name()).orElse(null);
+			if (Objects.nonNull(unavailable)) {
+				throw new BackendException("the " + provider.name() + " provider is unavailable: "
+						+ unavailable + ". Switch with " + SWITCH + " <name>; " + available());
+			}
+			AnswerBackendService.Answer produced = provider.backend().answer(text, resuming);
 			answer = produced.text();
 			usage = produced.usage();
 			continuation = produced.resumeId();
 			degraded = produced.degraded();
+			refusals = produced.refusals();
 		}
 		catch (BackendException ex) {
 			error = ex.getMessage();
+			// A run that refused a tool and then failed still says which: the failure is often
+			// the refusal's consequence, and this was the one path that dropped the names.
+			refusals = ex.refusals();
 			// A refusal whose fresh retry also failed: no answer, but the conversation is just
 			// as gone, and the pointer below must still be forgotten.
 			degraded = ex.isContinuityLost();
@@ -200,7 +337,13 @@ public class ChatPollerService implements ChatBridgeStatusService {
 			answer = "⚠️ Something went wrong answering that. Check the server log.";
 		}
 
-		String message = compose(answer);
+		// A refused tool leaves a hole the model may have papered over. The reply says which
+		// tool, so a complete-looking answer is never read as one.
+		if (!refusals.isEmpty()) {
+			answer = answer + "\n\n⚠️ Could not use " + String.join(", ", refusals)
+					+ " — whatever that would have supplied is missing from this answer.";
+		}
+		String message = compose(answer, provider);
 
 		// The session the exchange actually ran in: the run's own id when it reported one — the
 		// resumed id unchanged, since resuming does not rename a session — and failing that the id
@@ -215,7 +358,8 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		// produced — a crash between the two now costs the delivery, not the record of it.
 		this.audit.record(new ChatAuditService.Entry(exchangeId, true, chat, text,
 				TelegramMarkup.htmlToPlain(message), currentMode().label(), error, sessionId,
-				degraded, Duration.ofNanos(System.nanoTime() - started).toMillis(), usage));
+				degraded, Duration.ofNanos(System.nanoTime() - started).toMillis(), usage,
+				refusals), by);
 
 		// A refusal proved the stored pointer dead however the rest of this exchange goes —
 		// forgotten now, or every question until the window closes re-pays the refused run.
@@ -231,12 +375,12 @@ public class ChatPollerService implements ChatBridgeStatusService {
 					TelegramMarkup.htmlToPlain(message), currentMode().label(), delivery.error(),
 					sessionId, degraded,
 					Duration.ofNanos(System.nanoTime() - started).toMillis(),
-					AnswerBackendService.Usage.NONE));
+					AnswerBackendService.Usage.NONE, refusals), by);
 		}
 		// Remembered once the user has seen the turn — a partly delivered answer counts, since
 		// their follow-up will be about the part on their screen, not about the previous turn.
 		if (delivery.delivered() || delivery.anySent()) {
-			rememberConversation(chat, continuation);
+			rememberConversation(chat, continuation, provider.name());
 		}
 		return delivery.delivered();
 	}
@@ -262,13 +406,20 @@ public class ChatPollerService implements ChatBridgeStatusService {
 	 * <p>Guarded like the write below: an unreadable conversation is the same safe state as an
 	 * expired one, and a store blip must never cost the answer itself.
 	 */
-	private String resumableConversation(String chat) {
+	private String resumableConversation(String chat, Provider provider) {
+		// A backend that cannot resume gets nothing to resume: the window is declared inactive
+		// rather than applied to a pointer the backend would have to pretend to understand.
+		if (!provider.backend().capabilities().resumes()) {
+			return null;
+		}
 		try {
 			Instant now = Instant.now(this.clock);
 			return this.conversations.read(chat)
 					// A posture change severs the conversation: a transcript held under the old
 					// redaction setting cannot be retracted, so it must not be resumed under the new.
 					.filter(conversation -> conversation.redacted() == this.properties.isRedacted())
+					// So does a provider change: an id is meaningful only to the CLI that issued it.
+					.filter(conversation -> provider.name().equals(conversation.provider()))
 					.filter(conversation -> within(conversation.completedAt(), now,
 							this.properties.sessionWindow()))
 					.map(ChatConversationRepository.Conversation::resumeId)
@@ -303,13 +454,13 @@ public class ChatPollerService implements ChatBridgeStatusService {
 	 * <p>Best-effort on purpose: the reply is already sent, and a store blip must cost the
 	 * continuity of the next question, not the delivery of this one.
 	 */
-	private void rememberConversation(String chat, String resumeId) {
+	private void rememberConversation(String chat, String resumeId, String provider) {
 		if (Objects.isNull(resumeId)) {
 			return;
 		}
 		try {
 			this.conversations.write(chat, new ChatConversationRepository.Conversation(resumeId,
-					Instant.now(this.clock), this.properties.isRedacted()));
+					Instant.now(this.clock), this.properties.isRedacted(), provider));
 		}
 		catch (RuntimeException ex) {
 			log.warn("The conversation could not be stored ({}); the next question starts fresh.",

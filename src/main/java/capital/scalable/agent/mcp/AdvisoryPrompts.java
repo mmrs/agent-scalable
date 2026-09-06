@@ -27,7 +27,15 @@ import org.springframework.stereotype.Service;
 @Service
 public class AdvisoryPrompts {
 
-	@McpPrompt(name = "daily_market_brief",
+	/** The prompt's name — also the name {@code playbook_get} answers to with the same text. */
+	public static final String DAILY_MARKET_BRIEF = "daily_market_brief";
+
+	/** The same contract, for the tool route: a client that never lists prompts still gets it. */
+	static String dailyMarketBriefText() {
+		return TEXT;
+	}
+
+	@McpPrompt(name = DAILY_MARKET_BRIEF,
 			description = "How to research the daily market brief before calling "
 					+ "report_market. Requires live web search; this server has no market "
 					+ "data of its own.")

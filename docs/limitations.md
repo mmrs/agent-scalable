@@ -184,9 +184,10 @@ then the row is honest about knowing nothing, which is why it shows a dash rathe
 
 ## The chat brain is a subprocess
 
-Telegram answers come from `claude -p` run inside this repository, so the project's skills,
-rules and hooks apply. That means chat depends on the Claude CLI being installed, on PATH,
-and on a subscription — and an answer takes as long as a model takes.
+Telegram answers come from a CLI the bridge runs headless. With the default `claude` backend
+that is `claude -p` inside this repository, so the project's skills, rules and hooks apply.
+Either way chat depends on that CLI being installed, on PATH, and signed in — and an answer
+takes as long as a model takes.
 
 It also means Telegram's one-poller-per-token rule applies: if two machines hold the same
 bot token, the second gets a 409 and answers nothing while appearing healthy.

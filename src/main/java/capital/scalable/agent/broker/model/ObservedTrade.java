@@ -8,8 +8,7 @@ import capital.scalable.agent.engine.model.Trade;
  * One transaction as the broker reported it, before it is reduced to what the ledger consumes.
  *
  * <p>{@link Trade} carries a date and nothing else about when or which — enough for the engine,
- * and not enough to write down. Two facts are lost by storing that alone, and both were learned
- * the hard way on 13.08.2026:
+ * and not enough to write down. Two facts are lost by storing that alone:
  *
  * <ul>
  * <li>{@code at} is the full timestamp {@code sorted()} orders by. FIFO pairs a sale against the

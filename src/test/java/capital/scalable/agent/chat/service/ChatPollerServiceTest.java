@@ -8,6 +8,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -24,6 +26,10 @@ import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.client.TelegramTestFailures;
 import capital.scalable.agent.chat.exception.BackendException;
 import capital.scalable.agent.chat.repository.ChatOffsetRepository;
+import capital.scalable.agent.chat.service.ChatProviderRegistryService.Provider;
+import capital.scalable.agent.chat.repository.MongoChatProviderRepository;
+import capital.scalable.agent.chat.repository.ChatProviderRepository;
+import capital.scalable.agent.chat.repository.ChatProviderDocumentRepository;
 import capital.scalable.agent.chat.entity.ChatAuditEntity;
 import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
 import capital.scalable.agent.MongoTestSupport;
@@ -60,6 +66,8 @@ class ChatPollerServiceTest {
 
 	private static ChatConversationRepository conversations;
 
+	private static ChatProviderRepository selections;
+
 	@BeforeAll
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
@@ -67,6 +75,8 @@ class ChatPollerServiceTest {
 				mongo.repository(ChatOffsetDocumentRepository.class));
 		conversations = new MongoChatConversationRepository(
 				mongo.repository(ChatConversationDocumentRepository.class));
+		selections = new MongoChatProviderRepository(
+				mongo.repository(ChatProviderDocumentRepository.class));
 	}
 
 	@AfterAll
@@ -145,27 +155,96 @@ class ChatPollerServiceTest {
 	}
 
 	private static ChatProperties properties(boolean html, Duration expiry, Duration window) {
-		return new ChatProperties(true, "claude", "claude-haiku-4-5-20251001", true,
+		return new ChatProperties(true, "claude",
+				Map.of("claude", new ChatProperties.ProviderProperties("claude", "claude",
+						"claude-haiku-4-5-20251001", List.of(), List.of(), List.of())), true,
 				html ? "html" : "plain", true, Duration.ofMinutes(5), expiry, false,
 				Duration.ofDays(30), Duration.ofSeconds(1),
 				Duration.ofSeconds(1), window,
 				Duration.ofSeconds(1), Duration.ofSeconds(1),
 				Duration.ofMinutes(5), 0, Duration.ZERO,
 				"test-token", ALLOWED,
-				new ChatProperties.ClaudeProperties("claude", List.of()));
+				"playbooks",
+				new ChatProperties.DatabaseProperties(""));
+	}
+
+	/** One provider, "claude", answering with the backend given — the shape every older test assumed. */
+	private static ChatProviderRegistryService registry(AnswerBackendService backend) {
+		return new ChatProviderRegistryService("claude", Map.of("claude", new Provider("claude",
+				"claude", "claude-haiku-4-5-20251001", backend, () -> { })));
 	}
 
 	private static ChatAuditService silentAudit() {
-		return new ChatAuditService(new DiscardingChatAuditRepository(), false, "claude",
-				"m", true, CLOCK);
+		return new ChatAuditService(new DiscardingChatAuditRepository(), false, true, CLOCK);
 	}
 
 	private static ChatPollerService poller(RecordingTelegram telegram, AnswerBackendService backend,
 			ChatOffsetRepository offsets, ChatProperties properties) {
-		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED), backend,
-				offsets, conversations, silentAudit(),
+		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED), registry(backend), offsets, conversations, selections, silentAudit(),
 				new ReplyExpiryService(telegram, properties.expireRepliesAfter(), CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK);
+	}
+
+	@Test
+	@DisplayName("a refused tool is named in the reply and on the audit record")
+	void refusedToolIsNamedInReplyAndAudit() {
+		List<ChatAuditEntity> written = new ArrayList<>();
+		RecordingTelegram telegram = new RecordingTelegram();
+		AnswerBackendService refusing = (question, resume) -> new AnswerBackendService.Answer(
+				"UNAVAILABLE", AnswerBackendService.Usage.NONE, null, false, List.of("WebSearch"));
+
+		new ChatPollerService(properties(false, Duration.ZERO), telegram,
+				new ChatAuthorisationService(ALLOWED), registry(refusing), offsets, conversations, selections,
+				new ChatAuditService(written::add, true, true, CLOCK),
+				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
+				() -> SessionMode.READ_ONLY, false, CLOCK)
+				.handle(new TelegramClient.Update(1, ALLOWED, "what day is it?"));
+
+		// The reply says which tool, so a complete-looking answer is never read as one.
+		assertThat(telegram.sent.get(0)).contains("Could not use WebSearch");
+		assertThat(written.getLast().refusals()).containsExactly("WebSearch");
+		assertThat(written.getLast().degraded()).as("a refusal is not lost continuity").isFalse();
+	}
+
+	@Test
+	@DisplayName("a clean answer is delivered exactly as produced")
+	void cleanAnswerIsUntouched() {
+		RecordingTelegram telegram = new RecordingTelegram();
+
+		poller(telegram, answering("All quiet."), offsets, properties(false, Duration.ZERO))
+				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
+
+		assertThat(telegram.sent.get(0)).doesNotContain("Could not use");
+	}
+
+	@Test
+	@DisplayName("a backend that cannot resume is never handed a stored conversation")
+	void nonResumingBackendAnswersFresh() {
+		// The window is declared inactive rather than applied: a pointer the backend cannot
+		// understand must not reach it, however fresh the stored conversation is.
+		conversations.write(ALLOWED, new ChatConversationRepository.Conversation("sess-old",
+				CLOCK.instant(), false, "claude"));
+		List<String> resumedWith = new ArrayList<>();
+		AnswerBackendService nonResuming = new AnswerBackendService() {
+
+			@Override
+			public Capabilities capabilities() {
+				return new Capabilities(false, false, RefusalSignal.ENVELOPE);
+			}
+
+			@Override
+			public Answer answer(String question, String resumeId) {
+				resumedWith.add(resumeId);
+				return new Answer("fresh", Usage.NONE, null, false);
+			}
+		};
+		RecordingTelegram telegram = new RecordingTelegram();
+
+		poller(telegram, nonResuming, offsets, properties(false, Duration.ZERO))
+				.handle(new TelegramClient.Update(1, ALLOWED, "and the second one?"));
+
+		assertThat(resumedWith).containsExactly((String) null);
+		assertThat(telegram.sent.get(0)).contains("fresh");
 	}
 
 	private static AnswerBackendService answering(String text) {
@@ -178,7 +257,7 @@ class ChatPollerServiceTest {
 		// An answer can take minutes. Recording only on completion meant a process that died in
 		// that window left no trace of the question at all — the exchange most worth having.
 		List<ChatAuditEntity> written = new java.util.ArrayList<>();
-		ChatAuditService audit = new ChatAuditService(written::add, true, "claude", "m", true, CLOCK);
+		ChatAuditService audit = new ChatAuditService(written::add, true, true, CLOCK);
 		RecordingTelegram telegram = new RecordingTelegram();
 
 		AnswerBackendService slow = (question, resume) -> {
@@ -190,7 +269,7 @@ class ChatPollerServiceTest {
 		};
 
 		new ChatPollerService(properties(false, Duration.ZERO), telegram,
-				new ChatAuthorisationService(ALLOWED), slow, offsets, conversations, audit,
+				new ChatAuthorisationService(ALLOWED), registry(slow), offsets, conversations, selections, audit,
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK)
 				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
@@ -199,7 +278,7 @@ class ChatPollerServiceTest {
 		assertThat(written).hasSize(2);
 		assertThat(written.getFirst().exchangeId()).isEqualTo(written.getLast().exchangeId());
 		// What was sent, header and all — the audit records the message, not the raw answer.
-		assertThat(written.getLast().answer()).contains("All quiet.").contains("CLI session");
+		assertThat(written.getLast().answer()).contains("All quiet.").contains("READ-ONLY");
 		// Two records on the happy path: a failed send would append a third.
 		assertThat(written.getLast().error()).isNull();
 	}
@@ -210,13 +289,12 @@ class ChatPollerServiceTest {
 		// The answer is stored before the send, so without this the transcript would show a reply
 		// the user never received and read as though it had arrived.
 		List<ChatAuditEntity> written = new java.util.ArrayList<>();
-		ChatAuditService audit = new ChatAuditService(written::add, true, "claude", "m", true, CLOCK);
+		ChatAuditService audit = new ChatAuditService(written::add, true, true, CLOCK);
 		RecordingTelegram telegram = new RecordingTelegram();
 		telegram.failFirstSendWith = new IllegalStateException("telegram unreachable");
 
 		new ChatPollerService(properties(false, Duration.ZERO), telegram,
-				new ChatAuthorisationService(ALLOWED), answering("All quiet."),
-				offsets, conversations, audit,
+				new ChatAuthorisationService(ALLOWED), registry(answering("All quiet.")), offsets, conversations, selections, audit,
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK)
 				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
@@ -261,7 +339,7 @@ class ChatPollerServiceTest {
 		assertThat(telegram.sent).hasSize(1);
 		assertThat(telegram.sent.get(0))
 				.contains("READ-ONLY")
-				.contains("MONITOR — suggests, never trades")
+				.contains("MONITOR")
 				.contains("Haiku 4.5")
 				.endsWith("All quiet.");
 	}
@@ -271,8 +349,7 @@ class ChatPollerServiceTest {
 	void failedModeCheckSaysUnknown() {
 		RecordingTelegram telegram = new RecordingTelegram();
 		ChatProperties properties = properties(true, Duration.ZERO);
-		ChatPollerService poller = new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED),
-				answering("All quiet."), offsets, conversations, silentAudit(),
+		ChatPollerService poller = new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED), registry(answering("All quiet.")), offsets, conversations, selections, silentAudit(),
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> {
 					throw new IllegalStateException("broker unreachable");
@@ -431,8 +508,7 @@ class ChatPollerServiceTest {
 		MovableClock clock = new MovableClock(CLOCK.instant());
 		ChatProperties properties = properties(true, Duration.ofHours(2));
 		ReplyExpiryService expiry = new ReplyExpiryService(telegram, Duration.ofHours(2), clock);
-		ChatPollerService poller = new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED),
-				answering("All quiet."), offsets, conversations, silentAudit(), expiry,
+		ChatPollerService poller = new ChatPollerService(properties, telegram, new ChatAuthorisationService(ALLOWED), registry(answering("All quiet.")), offsets, conversations, selections, silentAudit(), expiry,
 				() -> SessionMode.READ_ONLY, false, clock);
 
 		poller.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
@@ -467,7 +543,7 @@ class ChatPollerServiceTest {
 	/** The stored pointer under the poller's own posture (redact is on in these properties). */
 	private static void storedConversation(String resumeId, Instant completedAt) {
 		conversations.write(ALLOWED, new ChatConversationRepository.Conversation(
-				resumeId, completedAt, true));
+				resumeId, completedAt, true, "claude"));
 	}
 
 	/** A backend that records the resume id it was handed and continues as {@code next}. */
@@ -545,7 +621,7 @@ class ChatPollerServiceTest {
 		// Held under redact-off, resumed under redact-on: the old transcript is full of the
 		// figures redaction now forbids, and resuming it would hand them back as context.
 		conversations.write(ALLOWED, new ChatConversationRepository.Conversation(
-				"resume-1", CLOCK.instant().minus(Duration.ofHours(1)), false));
+				"resume-1", CLOCK.instant().minus(Duration.ofHours(1)), false, "claude"));
 		AtomicReference<String> resumed = new AtomicReference<>("unset");
 
 		poller(new RecordingTelegram(), capturing(resumed, null), offsets,
@@ -570,7 +646,7 @@ class ChatPollerServiceTest {
 
 		assertThat(conversations.read(ALLOWED))
 				.as("the user never saw the answer, so the next question must not resume it")
-				.contains(new ChatConversationRepository.Conversation("resume-1", before, true));
+				.contains(new ChatConversationRepository.Conversation("resume-1", before, true, "claude"));
 	}
 
 	@Test
@@ -611,13 +687,13 @@ class ChatPollerServiceTest {
 	@DisplayName("the completion audit record carries the degraded flag")
 	void degradedReachesTheAuditRecord() {
 		List<ChatAuditEntity> written = new ArrayList<>();
-		ChatAuditService audit = new ChatAuditService(written::add, true, "claude", "m", true, CLOCK);
+		ChatAuditService audit = new ChatAuditService(written::add, true, true, CLOCK);
 		RecordingTelegram telegram = new RecordingTelegram();
 		AnswerBackendService degradedBackend = (question, resume) ->
 				new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, "r-2", true);
 
 		new ChatPollerService(properties(false, Duration.ZERO), telegram,
-				new ChatAuthorisationService(ALLOWED), degradedBackend, offsets, conversations, audit,
+				new ChatAuthorisationService(ALLOWED), registry(degradedBackend), offsets, conversations, selections, audit,
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK)
 				.handle(new TelegramClient.Update(1, ALLOWED, "and the second one?"));
@@ -634,8 +710,8 @@ class ChatPollerServiceTest {
 		List<ChatAuditEntity> written = new ArrayList<>();
 		RecordingTelegram telegram = new RecordingTelegram();
 		new ChatPollerService(properties(false, Duration.ZERO), telegram,
-				new ChatAuthorisationService(ALLOWED), backend, offsets, conversations,
-				new ChatAuditService(written::add, true, "claude", "m", true, CLOCK),
+				new ChatAuthorisationService(ALLOWED), registry(backend), offsets, conversations, selections,
+				new ChatAuditService(written::add, true, true, CLOCK),
 				new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
 				() -> SessionMode.READ_ONLY, false, CLOCK)
 				.handle(new TelegramClient.Update(1, ALLOWED, question));
@@ -738,8 +814,7 @@ class ChatPollerServiceTest {
 		AtomicInteger checks = new AtomicInteger();
 		RecordingTelegram telegram = new RecordingTelegram();
 		ChatPollerService poller = new ChatPollerService(properties(false, Duration.ZERO),
-				telegram, new ChatAuthorisationService(ALLOWED), answering("ok"), offsets,
-				conversations, silentAudit(),
+				telegram, new ChatAuthorisationService(ALLOWED), registry(answering("ok")), offsets, conversations, selections, silentAudit(),
 				new ReplyExpiryService(telegram, Duration.ZERO, clock),
 				() -> { checks.incrementAndGet(); return SessionMode.READ_ONLY; }, false, clock);
 
@@ -765,7 +840,7 @@ class ChatPollerServiceTest {
 				.handle(new TelegramClient.Update(1, ALLOWED, "status?"));
 
 		assertThat(conversations.read(ALLOWED)).contains(
-				new ChatConversationRepository.Conversation("resume-1", before, true));
+				new ChatConversationRepository.Conversation("resume-1", before, true, "claude"));
 	}
 
 	/** A clock the test moves, so expiry is exercised by time rather than by call count. */
@@ -799,5 +874,191 @@ class ChatPollerServiceTest {
 		public Clock withZone(ZoneId zone) {
 			return this;
 		}
+	}
+
+	// ── the provider ─────────────────────────────────────────────────────────
+
+	/** Two providers, "a" the default; "b" starts by running {@code startB}. */
+	private static ChatProviderRegistryService two(AnswerBackendService a, AnswerBackendService b,
+			Runnable startB) {
+		Map<String, Provider> providers = new HashMap<>();
+		providers.put("a", new Provider("a", "claude", "model-a", a, () -> { }));
+		providers.put("b", new Provider("b", "antigravity", "model-b", b, startB));
+		return new ChatProviderRegistryService("a", providers);
+	}
+
+	private static ChatPollerService pollerWith(RecordingTelegram telegram,
+			ChatProviderRegistryService registry, ChatAuditService audit) {
+		return new ChatPollerService(properties(false, Duration.ZERO), telegram,
+				new ChatAuthorisationService(ALLOWED), registry, offsets, conversations, selections,
+				audit, new ReplyExpiryService(telegram, Duration.ZERO, CLOCK),
+				() -> SessionMode.READ_ONLY, false, CLOCK);
+	}
+
+	/** A backend that answers with its own name, and records that it was asked. */
+	private static AnswerBackendService named(String name, List<String> asked) {
+		return (question, resume) -> {
+			asked.add(name);
+			return new AnswerBackendService.Answer("from " + name,
+					AnswerBackendService.Usage.NONE, null, false);
+		};
+	}
+
+	@Test
+	@DisplayName("the switch command routes the next reply, is confirmed, and reaches no model")
+	void switchRoutesTheNextReply() {
+		List<String> asked = new ArrayList<>();
+		RecordingTelegram telegram = new RecordingTelegram();
+		ChatPollerService poller = pollerWith(telegram,
+				two(named("a", asked), named("b", asked), () -> { }), silentAudit());
+
+		poller.handle(new TelegramClient.Update(1, ALLOWED, "/use b"));
+		poller.handle(new TelegramClient.Update(2, ALLOWED, "status?"));
+
+		assertThat(telegram.sent.get(0)).contains("Now answering with b (model-b)");
+		// The header names the run that happened, not the configured default.
+		assertThat(telegram.sent.get(1)).contains("from b").contains("model-b · b");
+		assertThat(asked).as("the command itself reached no model").containsExactly("b");
+		assertThat(selections.read(ALLOWED)).as("stored, so it survives a restart").contains("b");
+	}
+
+	@Test
+	@DisplayName("prose that mentions a provider does not switch")
+	void proseDoesNotSwitch() {
+		List<String> asked = new ArrayList<>();
+
+		pollerWith(new RecordingTelegram(), two(named("a", asked), named("b", asked), () -> { }),
+				silentAudit())
+				.handle(new TelegramClient.Update(1, ALLOWED, "should I /use b instead?"));
+
+		assertThat(asked).containsExactly("a");
+		assertThat(selections.read(ALLOWED)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("the bare command reports the current provider and the alternatives")
+	void bareCommandReports() {
+		List<String> asked = new ArrayList<>();
+		RecordingTelegram telegram = new RecordingTelegram();
+
+		pollerWith(telegram, two(named("a", asked), named("b", asked), () -> { }), silentAudit())
+				.handle(new TelegramClient.Update(1, ALLOWED, "/use"));
+
+		assertThat(telegram.sent.get(0)).contains("Answering with a (model-a). Available: a, b.");
+		assertThat(asked).isEmpty();
+	}
+
+	@Test
+	@DisplayName("an unknown provider is refused naming what is available; the choice stands")
+	void unknownProviderIsRefused() {
+		List<String> asked = new ArrayList<>();
+		RecordingTelegram telegram = new RecordingTelegram();
+		selections.write(ALLOWED, "b");
+
+		pollerWith(telegram, two(named("a", asked), named("b", asked), () -> { }), silentAudit())
+				.handle(new TelegramClient.Update(1, ALLOWED, "/use c"));
+
+		assertThat(telegram.sent.get(0)).contains("No provider named \"c\"")
+				.contains("Available: a, b.").contains("Still answering with b (model-b)");
+		assertThat(selections.read(ALLOWED)).contains("b");
+		assertThat(asked).isEmpty();
+	}
+
+	@Test
+	@DisplayName("a provider that cannot start is refused naming the condition")
+	void unstartableProviderIsRefused() {
+		RecordingTelegram telegram = new RecordingTelegram();
+
+		pollerWith(telegram, two(answering("from a"), answering("from b"), () -> {
+			throw new IllegalStateException("no sign-in file");
+		}), silentAudit()).handle(new TelegramClient.Update(1, ALLOWED, "/use b"));
+
+		assertThat(telegram.sent.get(0)).contains("Can't switch to b — no sign-in file.")
+				.contains("Still answering with a (model-a)");
+		assertThat(selections.read(ALLOWED)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("a switch severs the conversation, and the new provider starts fresh")
+	void switchSeversTheConversation() {
+		conversations.write(ALLOWED, new ChatConversationRepository.Conversation("resume-a",
+				CLOCK.instant(), true, "a"));
+		AtomicReference<String> handedToB = new AtomicReference<>("unset");
+		RecordingTelegram telegram = new RecordingTelegram();
+		ChatPollerService poller = pollerWith(telegram,
+				two(answering("from a"), capturing(handedToB, "resume-b"), () -> { }), silentAudit());
+
+		poller.handle(new TelegramClient.Update(1, ALLOWED, "/use b"));
+		assertThat(conversations.read(ALLOWED)).as("severed on the switch").isEmpty();
+
+		poller.handle(new TelegramClient.Update(2, ALLOWED, "and then?"));
+		assertThat(handedToB.get()).isNull();
+		assertThat(conversations.read(ALLOWED).orElseThrow().provider()).isEqualTo("b");
+	}
+
+	@Test
+	@DisplayName("a pointer another provider issued is never presented, however fresh")
+	void foreignPointerIsNotPresented() {
+		conversations.write(ALLOWED, new ChatConversationRepository.Conversation("resume-a",
+				CLOCK.instant(), true, "a"));
+		selections.write(ALLOWED, "b");
+		AtomicReference<String> handedToB = new AtomicReference<>("unset");
+
+		pollerWith(new RecordingTelegram(),
+				two(answering("from a"), capturing(handedToB, null), () -> { }), silentAudit())
+				.handle(new TelegramClient.Update(1, ALLOWED, "and then?"));
+
+		assertThat(handedToB.get()).isNull();
+	}
+
+	@Test
+	@DisplayName("a refused resume forgets the pointer, not the provider")
+	void refusedResumeKeepsTheProvider() {
+		selections.write(ALLOWED, "b");
+		conversations.write(ALLOWED, new ChatConversationRepository.Conversation("resume-b",
+				CLOCK.instant(), true, "b"));
+		AnswerBackendService degraded = (question, resume) -> new AnswerBackendService.Answer(
+				"fresh", AnswerBackendService.Usage.NONE, "resume-b2", true);
+		List<String> asked = new ArrayList<>();
+		RecordingTelegram telegram = new RecordingTelegram();
+
+		pollerWith(telegram, two(named("a", asked), degraded, () -> { }), silentAudit())
+				.handle(new TelegramClient.Update(1, ALLOWED, "again?"));
+
+		assertThat(selections.read(ALLOWED)).contains("b");
+		assertThat(asked).as("the default did not answer in its place").isEmpty();
+		assertThat(telegram.sent.get(0)).contains("fresh");
+	}
+
+	@Test
+	@DisplayName("every audit record names the provider and model that ran, not the default")
+	void auditNamesTheProviderThatRan() {
+		List<ChatAuditEntity> written = new ArrayList<>();
+		RecordingTelegram telegram = new RecordingTelegram();
+		ChatPollerService poller = pollerWith(telegram,
+				two(answering("from a"), answering("from b"), () -> { }),
+				new ChatAuditService(written::add, true, true, CLOCK));
+
+		poller.handle(new TelegramClient.Update(1, ALLOWED, "/use b"));
+		poller.handle(new TelegramClient.Update(2, ALLOWED, "status?"));
+
+		// The switch itself, then the receipt and the completion of the question.
+		assertThat(written).extracting(ChatAuditEntity::backend).containsExactly("b", "b", "b");
+		assertThat(written.getLast().model()).isEqualTo("model-b");
+	}
+
+	@Test
+	@DisplayName("a chosen provider that cannot start is reported, never answered around")
+	void unavailableProviderIsReported() {
+		selections.write(ALLOWED, "b");
+		RecordingTelegram telegram = new RecordingTelegram();
+
+		pollerWith(telegram, two(answering("from a"), answering("from b"), () -> {
+			throw new IllegalStateException("no sign-in file");
+		}), silentAudit()).handle(new TelegramClient.Update(1, ALLOWED, "status?"));
+
+		assertThat(telegram.sent.get(0)).contains("Couldn't answer that")
+				.contains("the b provider is unavailable: no sign-in file")
+				.doesNotContain("from a");
 	}
 }

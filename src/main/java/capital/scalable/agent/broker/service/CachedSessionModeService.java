@@ -67,10 +67,4 @@ public class CachedSessionModeService extends SessionModeDetectorService {
 		return status.session() == SessionMode.READ_ONLY
 				|| status.session() == SessionMode.READ_WRITE;
 	}
-
-	/** Forget the cached mode — after a logout, the previous answer is certainly wrong. */
-	@Override
-	public void invalidate() {
-		this.cached.set(null);
-	}
 }

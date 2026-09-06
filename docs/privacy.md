@@ -31,6 +31,7 @@ credential file behind it.
 | Telegram queue position | MongoDB | **Yes**, same — a single integer |
 | Generated HTML reports | `output/` (git-ignored) | No |
 | Alert journal — full readings | MongoDB (`alert_journal`) | **Yes**, when the database is hosted — kept 365 days, then deleted by TTL |
+| Chat's database access | the chat child's environment, per answer | **Yes** — a read-only Atlas user of chat's own (`MONGO_CHAT_URI`); the agent's writer is withheld from every chat child |
 | Chat transcript — full Q&A | MongoDB (`chat_audit`) | **Yes**, when the database is hosted — kept 90 days, then deleted by TTL |
 | Trade history — settled transactions, with prices and amounts | MongoDB (`trade_history`) | **Yes**, when the database is hosted — no TTL; the ledger needs the full history |
 | Income history — distributions, interest, tax bookings | MongoDB (`income_history`) | **Yes**, when the database is hosted — no TTL; it is the record |
@@ -185,5 +186,5 @@ Both directions matter. A later refactor that "unified" them would either leak a
 to the relay or hide them from the person the alert is for, and both would pass every
 other test in the suite.
 
-The bot's redaction instruction lives in `ClaudeBackendService`, as part of the system prompt
-passed to `claude -p`.
+The bot's redaction instruction lives in `StandingPrompt`, appended to the standing prompt every
+backend passes to its CLI.

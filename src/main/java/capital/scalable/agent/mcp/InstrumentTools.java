@@ -24,9 +24,9 @@ import org.springframework.util.StringUtils;
  * Changing what the agent knows about one instrument: its mute, its thresholds, its market-data
  * symbol.
  *
- * <p>The one write path this server has, and the reason it exists: a mute used to mean editing a file
- * inside the packaged jar and restarting, on each machine separately, and {@code /instruct} could not
- * do it from chat at all because the headless {@code claude} the bot runs has no write tool.
+ * <p>The one write path this server has, and the reason it exists: without it a mute means editing
+ * a file inside the packaged jar and restarting, on each machine separately, and {@code /instruct}
+ * could not do it from chat at all, since the headless CLI the bot runs has no write tool.
  *
  * <p>Rule 4 is upheld structurally rather than by a check. Four field names are writable and all are
  * per-instrument; there is no path from here to {@code agent.security.*}, {@code agent.broker.*}, the

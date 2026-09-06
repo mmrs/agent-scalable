@@ -30,8 +30,8 @@ spring:
   #
   # Boot's default is a single thread for all of them. That made the monitor's
   # one-minute cycle queue behind whatever the ten-minute trade-history sync was
-  # doing — 18 and 16 consecutive cycles missed on 21.08.2026, and every price
-  # capture inside them lost with no record that a cycle was ever due.
+  # doing — consecutive cycles missed, and every price capture inside them lost
+  # with no record that a cycle was ever due.
   #
   # Five because there are five @Scheduled methods: monitor, earnings digest,
   # trade-history sync, the earnings calendar sweep and reminders. Adding a sixth job
@@ -39,8 +39,8 @@ spring:
   #
   # The cost is real and worth stating: the monitor and the trade-history sync both
   # call the broker, and nothing paces broker calls across threads — the retry in
-  # RetryPolicy is reactive, after a refusal, not a throttle before one. They can now
-  # overlap where the single thread used to keep them apart. Tolerable because the
+  # RetryPolicy is reactive, after a refusal, not a throttle before one. They can
+  # overlap, where a single thread would keep them apart. Tolerable because the
   # monitor is about five calls a cycle and the sync's heavy parts (enrichment, the
   # price top-up) are already batch-capped, but it is the reason to think twice before
   # adding a broker-calling schedule.
@@ -56,6 +56,16 @@ spring:
         version: 0.0.1
         type: SYNC
         protocol: STREAMABLE
+        streamable-http:
+          # Off by default, and a client that waits for the server-to-client stream
+          # then hangs forever: the GET /mcp an MCP client opens is held without ever
+          # flushing headers, so the connection never establishes. Claude Code does
+          # not wait for it and never noticed; `agy` does, and every chat answer it
+          # tried died at the answer timeout with "1 server(s) still connecting"
+          # (found by proxying the exchange). The interval is what
+          # makes the stream emit at all, so it is a correctness setting here rather
+          # than a tuning one.
+          keep-alive-interval: "15s"
 
 # The migration strategy: @EnableMongock runs M00N change units
 # from this package at startup, once each, recorded in mongockChangeLog and guarded
@@ -83,13 +93,10 @@ server:
   port: 8721
 
 # ── Agent configuration ──────────────────────────────────────────────────────
-# Hand-maintained here, merged from the former agent.yaml. Not a dump of
-# the TOML it succeeded: that file held 90 keys and this server binds 33 plus the
-# instrument table; CLI/chat/alert-channel settings live elsewhere or nowhere on
-# purpose. Values are written as the server needs them ("1m", "90d", full
-# DayOfWeek names). This section is now the single source of truth: the TOML
-# and the generator that translated it retired with the Python system, and the import
-# that let the generated file win was removed in the same commit.
+# Hand-maintained, and the single source of truth: nothing generates this file and
+# nothing overrides it. The server binds 33 keys here plus the instrument table;
+# CLI/chat/alert-channel settings live elsewhere or nowhere on purpose. Values are
+# written as the server needs them ("1m", "90d", full DayOfWeek names).
 agent:
 
   # ── Everything the application reads ────────────────────────────────────────
@@ -168,8 +175,8 @@ agent:
     #
     # Wide on purpose. A record can reach the feed later than the event it is stamped with,
     # and this window slides on that stamp, not on when the record appeared — so anything
-    # arriving more than a window late is never seen again by a warm tick. A buy on
-    # 17.08.2026 surfaced backdated hours later and was lost exactly that way.
+    # arriving more than a window late is never seen again by a warm tick — a backdated
+    # buy that surfaces hours after its stamp is lost exactly that way.
     history-refetch-window: "12h"
     # How often the sync alone talks to the broker — see TradeHistorySyncScheduleService. The
     # report never does; it only reads what the last sync wrote. This is therefore the entire
@@ -182,9 +189,9 @@ agent:
     # How many detail reads a sync tick may spend attaching tax/fee breakdowns to
     # settled sales AND to income records. One ceiling across both, not one each:
     # trades take slots first and income takes what is left, so a tick's detail
-    # spend does not grow because income exists. Rate limits bit at 97 calls on
-    # 21.08.2026, and the first income drain is exactly when a doubled ceiling
-    # would hurt. The backfill of existing history takes as many ticks as this
+    # spend does not grow because income exists. Rate limits bite around 97 calls,
+    # and the first income drain is exactly when a doubled ceiling would hurt. The
+    # backfill of existing history takes as many ticks as this
     # allows; a rate-limited broker ends the batch and the tick's cool-off owns it.
     enrichment-batch: 5
     # The cash records counted as income. Everything else the feed carries —
@@ -217,8 +224,8 @@ agent:
     # free-tier per-minute cap and those reporters silently vanish from the digest.
     min-request-interval: "1100ms"
 
-  # Which rule-driven alert kinds reach which channel — the retired system's
-  # per-channel `kinds`, restored. A kind reaches a channel only if named here;
+  # Which rule-driven alert kinds reach which channel, named per channel.
+  # A kind reaches a channel only if named here;
   # an empty list is a deliberately silent channel. On-request messages
   # (samples, reports, health notices) are not routed by this: something the
   # user asked for is not something to filter.
@@ -227,11 +234,9 @@ agent:
     telegram-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]
 
   notifications:
-    # Off since 26.08.2026, at the user's request. It was on from 16.08.2026 on the
-    # reasoning that the laptop is the machine the user watches and a BUY or SELL is
-    # worth interrupting for; Telegram carries those same kinds, so nothing is lost by
-    # silencing the banner. Which kinds would reach it is `alerts.desktop-kinds` above,
-    # not here — this switch is the whole channel.
+    # Off, at the user's request: Telegram already carries the same kinds, so the
+    # desktop banner is an interruption that adds nothing. Which kinds would reach it
+    # is `alerts.desktop-kinds` above, not here — this switch is the whole channel.
     enabled: false
     timeout: "5s"
     # terminal-notifier over osascript when it is installed. This is not cosmetic:
@@ -333,11 +338,10 @@ agent:
       # the number of followed symbols either way. Widening this only stores more:
       # roughly four rows per name instead of one.
       #
-      # 300 rather than 365 because the provider stops there. Measured 19.08.2026:
-      # every name carries its next 3-4 reporting dates with EPS estimates, the
-      # furthest landing ~9 months out (AVGO 01.06.2027, NVDA 18.05.2027), and the
-      # whole US calendar returns nothing at all from mid-June 2027. Asking for a
-      # year would fetch the same rows and buy only a longer stretch of silence.
+      # 300 rather than 365 because the provider stops there: every name carries its
+      # next 3-4 reporting dates with EPS estimates, the furthest landing ~9 months
+      # out, and the calendar returns nothing at all beyond that. Asking for a year
+      # would fetch the same rows and buy only a longer stretch of silence.
       #
       # Dates beyond ~3 months are projections that move, so the sweep withdraws
       # and rewrites them as they shift. That is why the answer edge comes from
@@ -348,8 +352,8 @@ agent:
       # 365-day year `agent.reports.journal-retention` also counts in.
       #
       # This is what answers "when did X last report": the provider drops past
-      # entries (AVGO reported 03.06.2026 and its calendar returns nothing for the
-      # whole year around it), so the record is the one we accumulated while the
+      # entries within weeks of them passing, so the record is the one we accumulated
+      # while the
       # date was still ahead. It therefore reaches back only as far as the shorter
       # of this and how long the agent has been running — never further, and an
       # answer says so rather than implying the name never reported.
@@ -424,10 +428,9 @@ agent:
     # ladder engages rung by rung; at 30m the same climb is one big move and one fire.
     # Retuning the interval means rethinking the ladders.
     realert:
-      # No rung 0 is tighter than it was on 19.08.2026, and three of the four floors
-      # are lower: same trigger-happiness, more attention once a trend is confirmed.
-      # The one ladder that got quieter is sell.up — the case where doing nothing is
-      # working out.
+      # Rung 0 decides how easily a ladder fires at all; the floors below decide how
+      # much attention a confirmed trend keeps earning. sell.up is the quietest of the
+      # four — the case where doing nothing is working out.
       sell:
         # The trailing 0.7 loosens the floor rather than holding it: rungs 0-4 are
         # unchanged, and only a run of five or more consecutive rises reaches it. A
@@ -462,10 +465,9 @@ agent:
       # sub-gate readings included (the trailing-stop convention). Checked every cycle,
       # and silent: the streak ending is bookkeeping, not news.
       #
-      # Live in all four directions since 19.08.2026. It was inert for sell.down and
-      # buy.up while those were one rung, because a single rung makes run state
-      # unable to change the gate; now chop resets to rung 0 instead of unlocking a
-      # floor, which is what makes the lower floors safe to have.
+      # Live in all four directions. A single-rung ladder makes run state unable to
+      # change the gate at all; with several rungs chop resets to rung 0 instead of
+      # unlocking a floor, which is what makes the lower floors safe to have.
       run-reset-retrace-pct: 50
 
   # How often a cycle runs, and how long its snapshots are kept.
@@ -487,12 +489,12 @@ agent:
     # Change together with `interval` above, which market-hours math still reads.
     cron: "0 * * * * *"
     # Once the broker refuses for rate limiting, stop cycling for this long. Nothing
-    # spanned cycles before: RetryPolicy backs off inside a call, so a refused agent
-    # still started a fresh cycle every minute and retried each of its four reads.
+    # else spans cycles: RetryPolicy backs off inside a call, so without this a refused
+    # agent starts a fresh cycle every minute and retries each of its four reads.
     #
-    # Being refused therefore made the agent press harder — 5299 broker calls on
-    # 13.08.2026, and the monitor down. Not the interval's window: that is how often
-    # to look when looking is allowed, this is how long to stop when it is not.
+    # Being refused would therefore make the agent press harder, into thousands of
+    # calls with the monitor down. Not the interval's window: that is how often to
+    # look when looking is allowed, this is how long to stop when it is not.
     rate-limit-cool-off: "15m"
 
   # The inbound Telegram bridge: ask a question from a phone, get an answer.
@@ -502,27 +504,21 @@ agent:
   # token and a second one simply takes it from the first.
   chat:
     enabled: true
-    # "claude" runs Claude Code headless in this repository, so the project's
-    # skills, CLAUDE.md rules and the block-trading hook apply to a chat answer
-    # exactly as they do to an interactive one.
-    backend: "claude"
-    # Sonnet, chosen for latency after 2m answer timeouts. The reason Opus was here
-    # still stands: chat answers involve real figures, and a cheaper model's failure
-    # mode is a confident wrong answer rather than a slow one.
-    #
-    # Seen once on 13.08.2026: asked for a market brief it invented a CLAUDE.md rule
-    # forbidding them and a dashboard to open instead. The real cause was a denied
-    # tool — but the citation was fabricated, so read replies with that in mind.
-    model: "claude-sonnet-5"
+    # Which provider answers a chat that has chosen none with /use. Must name a
+    # key under providers; startup fails naming both when it does not.
+    default-provider: "claude"
     # Omit euro amounts and share counts from replies, the way alerts are
     # redacted — a reply arrives on a lock screen.
     redact: false
     # "html" renders bold and links; "plain" flattens them. A refused HTML
     # message is retried flat, so this is a preference, not a risk.
     format: "html"
-    # The session/agent-mode/model block above each reply. Off: it repeated on every
-    # message, and briefs, alerts and reports carry the mode themselves regardless.
-    header: false
+    # The session/agent-mode/model block above each reply. Off for a while, as a
+    # repeat of what briefs and reports carry themselves; on again since more than
+    # one provider can answer, because the block names the provider and model that
+    # actually produced the reply — a reply from a provider you forgot you selected
+    # must not read as another's.
+    header: true
     # How often the session mode behind the reply header is re-checked.
     header-cache: "5m"
     # Self-deleting replies. 0 keeps every reply. The user's own question always
@@ -545,8 +541,8 @@ agent:
     id: "${TELEGRAM_CHAT_ID:}"
     poll-timeout: "30s"
     # A portfolio question costs several broker calls at 30s each, and a P/L one
-    # pages the whole trade history; 2m killed those mid-answer. A market-brief
-    # rebuild researches the web before rendering and outlived 5m on 14.08.2026.
+    # pages the whole trade history; 2m kills those mid-answer. A market-brief
+    # rebuild researches the web before rendering and outlives 5m.
     # The poller takes one question at a time, so this is also how long a wedged
     # run blocks the next.
     answer-timeout: "10m"
@@ -554,89 +550,238 @@ agent:
     # delivery. A follow-up inside the window is answered in the same headless
     # session (the model sees the prior turns); a later question starts fresh.
     #
-    # At 8h a whole trading day is one conversation, so per-answer context — and
-    # cost — grows across the day; the audit log's usage figures show it first.
-    # "0s" switches continuity off without a deploy.
-    session-window: "8h"
+    # 2h rather than a whole trading day. Every follow-up re-sends the conversation
+    # and only about two thirds comes back from cache, so on the metered provider a
+    # first question costs ~7.7k fresh input tokens where an eighth costs ~65k. The
+    # cache rate is not the problem at 63%; the payload doubling is.
+    #
+    # The trade is context against payload: a follow-up past the window starts fresh
+    # and remembers nothing of the earlier turns. "0s" switches continuity off.
+    session-window: "2h"
     reply-timeout: "10s"
     error-backoff: "5s"
     # The ceiling the backoff grows to while the bridge keeps failing, so a Telegram
     # outage is not retried every five seconds for its whole duration.
     max-error-backoff: "5m"
     # Report uploads only, and only for failures that say nothing about the request
-    # — a 5xx or a rate limit. Telegram answered a 49KB file with Gateway Timeout on
-    # 13.08.2026 and the report was lost, because nothing below the model retried.
+    # — a 5xx or a rate limit. Telegram answers a large file with Gateway Timeout from
+    # time to time, and with nothing below the model retrying the report is lost.
     #
     # Text sends are deliberately NOT retried: a 504 there may mean the message did
     # arrive, and a duplicate alert is worse than a missing one. A duplicate report
     # file is a nuisance, which is why the asymmetry is worth having.
     send-retries: 2
     send-retry-backoff: "3s"
-    claude:
-      command: "claude"
-      # Appended to `claude -p`, in order. In headless mode a tool that is not
-      # listed here is denied with no prompt, so this list is the difference
-      # between the model searching the web and answering from memory.
-      # --allowedTools is variadic and MUST stay last: it swallows every token
-      # after it. ToolSearch is listed because the skills open by loading
-      # WebSearch through it — the old list omitted it, so those instructions
-      # could not be followed and the failure looked like a correct answer.
-      #
-      # Bash is deliberately absent, where the old list had it. It was there so
-      # the model could run ./sc-agent for portfolio figures; those now come from
-      # mcp__scalable__*, and without Bash there is no route at all by which a
-      # chat answer could invoke the broker CLI. This requires the server to be
-      # registered under the name `scalable`; until it is, chat can research but
-      # cannot read the portfolio, and will say so rather than estimate.
-      #
-      # The server's tools are listed ONE BY ONE rather than allowed by the
-      # `mcp__scalable` prefix, and the omission is the reason: the prefix
-      # pre-approved every tool this server advertises, `broker_session_end`
-      # among them. That left "never log out on your own" resting on the model's
-      # own judgement and on a `confirmed` flag the same model sets — for the one
-      # action that costs access the user has to re-establish in person. A chat
-      # answer now structurally cannot end the session. The cost is that a new
-      # tool must be added here deliberately, which is the point.
-      extra-args:
-        - "--allowedTools"
-        - "Read"
-        - "Glob"
-        - "Grep"
-        - "Skill"
-        - "ToolSearch"
-        - "WebSearch"
-        - "WebFetch"
-        - "mcp__scalable__portfolio_status"
-        - "mcp__scalable__portfolio_explain_verdict"
-        - "mcp__scalable__threshold_list"
-        - "mcp__scalable__earnings_calendar"
-        - "mcp__scalable__broker_session_status"
-        - "mcp__scalable__background_status"
-        - "mcp__scalable__usage_today"
-        - "mcp__scalable__usage_total"
-        - "mcp__scalable__report_list"
-        - "mcp__scalable__report_send"
-        - "mcp__scalable__report_portfolio"
-        - "mcp__scalable__report_pnl"
-        - "mcp__scalable__report_market"
-        - "mcp__scalable__monitor_run_cycle"
-        # Writes four per-instrument fields, with no route to a global threshold or a
-        # safety setting. Added by hand, 11.08.2026.
-        - "mcp__scalable__instrument_override"
-        # Reminders, added 27.08.2026 on the user's explicit grant for that turn.
+    # The one source of the playbooks the chat model follows. Claude Code loads them as
+    # skills through links under .claude/skills/; every other CLI fetches the same files
+    # through playbook_get. Relative, so it resolves against the working directory, like
+    # the reports directory: start the server from the repository root.
+    playbooks: "playbooks"
+    # The database as chat may read it. Global: a credential belongs to the bridge, not
+    # to a CLI, and every provider's child gets the same one — the read-only Atlas user
+    # made for chat, never the agent's writer, which no child inherits. The credential is
+    # the guard: what makes chat read-only is the role assigned to this Atlas user, not the
+    # string or the server's --readOnly flag, and nothing in this repository pins that role.
+    # Widen it in the Atlas console and every layer here still looks the same.
+    #
+    # Where the server is *declared* is mcp/chat/<cli>.json, one file per CLI, in its shape.
+    database:
+      uri: "${MONGO_CHAT_URI:}"
+    # One entry per CLI that may answer, keyed by the name `/use <name>` selects.
+    # Only what cannot be the same for two CLIs lives here — the adapter, the
+    # command, the model, the executables the child may run, the tool arguments.
+    # Everything above describes the bridge and stays global, so a switch changes
+    # nothing else.
+    providers:
+      claude:
+        # Runs Claude Code headless in this repository, so the project's skills,
+        # CLAUDE.md rules and the block-trading hook apply to a chat answer exactly
+        # as they do to an interactive one.
+        cli: "claude"
+        command: "claude"
+        # Sonnet, chosen for latency. The case for a stronger model still stands: chat
+        # answers involve real figures, and a cheaper model's failure mode is a
+        # confident wrong answer rather than a slow one.
         #
-        # `reminder_list` reads. The other two write, and they are the second and third
-        # write tools chat has ever had: a sentence in Telegram can now create and stop
-        # reminders in this agent's own database.
+        # It has explained a denied tool by inventing a CLAUDE.md rule forbidding what
+        # was asked, rather than naming the denial. The refusal was real and the
+        # citation fabricated, so read replies with that in mind.
+        model: "claude-sonnet-5"
+        # What the child may execute, and nothing else. Its PATH names one private
+        # directory holding links to exactly these, resolved from the server's own PATH
+        # when the bridge starts — and the bridge refuses to start naming any that is
+        # missing. An allow-list rather than "everything but sc": the broker CLI is not
+        # on it, wherever it happens to be installed. `bash`/`sh`/`env` for the CLI's own
+        # scripts, `python3` for the hooks, `node`/`npx` for stdio MCP servers, `git` for
+        # the repository context the CLI reads.
+        executables:
+          - "claude"
+          - "bash"
+          - "sh"
+          - "env"
+          - "python3"
+          - "node"
+          - "npx"
+          - "git"
+        # Appended to `claude -p`, in order. In headless mode a tool that is not
+        # listed here is denied with no prompt, so this list is the difference
+        # between the model searching the web and answering from memory.
+        # --allowedTools is variadic and MUST stay last: it swallows every token
+        # after it. ToolSearch is listed because the skills open by loading
+        # WebSearch through it; without it those instructions cannot be followed
+        # and the failure looks like a correct answer.
         #
-        # Contained by what a reminder is. It sends the user a message at a time they
-        # chose and can do nothing else — no order, no session, no threshold, no config.
-        # The perimeter rules 1 and 2 protect are untouched, and still enforced by
-        # CommandGuard and SafetyPerimeterTest rather than by this list.
-        - "mcp__scalable__reminder_list"
-        - "mcp__scalable__reminder_create"
-        - "mcp__scalable__reminder_stop"
-
+        # Bash is deliberately absent. Portfolio figures come from mcp__scalable__*,
+        # and without Bash there is no route at all by which a chat answer could
+        # invoke the broker CLI. This requires the server to be
+        # registered under the name `scalable`; until it is, chat can research but
+        # cannot read the portfolio, and will say so rather than estimate.
+        #
+        # The server's tools are listed ONE BY ONE rather than allowed by the
+        # `mcp__scalable` prefix: a prefix pre-approves every tool this server
+        # advertises, including whatever it gains next, which leaves a rule like
+        # "never log out on your own" resting on the model's own judgement. A chat
+        # answer structurally cannot end the session. The cost is that a new tool
+        # must be added here deliberately, which is the point.
+        extra-args:
+          # Stated rather than inherited, so the two providers are comparable: the
+          # antigravity model carries its effort in its name (…-low), and leaving this
+          # one implicit makes a shared setting look like a Gemini-only concern. Medium
+          # is the middle of low|medium|high|xhigh|max; the CLI's own default is
+          # undocumented. Must stay ahead of --allowedTools, which is variadic and
+          # swallows every token after it.
+          - "--effort"
+          - "medium"
+          - "--allowedTools"
+          - "Read"
+          - "Glob"
+          - "Grep"
+          - "Skill"
+          - "ToolSearch"
+          - "WebSearch"
+          - "WebFetch"
+          # The surface cannot grow a dangerous tool whatever this list says:
+          # SafetyPerimeterTest fails the build if a trading tool appears, and
+          # ChatCannotEndTheSessionTest if any tool ends the session. The database is
+          # reached with a read-only credential and --readOnly. This list is the second
+          # layer, not the first.
+          # Named one by one, at the user's request. A prefix pre-approves whatever
+          # tool the server gains next, which is how a session-ending tool once
+          # reached chat; these are the ones a chat answer needs, and a new tool
+          # takes a deliberate line here.
+          #
+          # Absent by intent: monitor_run_cycle and monitor_sample_alert (the
+          # scheduler owns cycles, and a chat answer must not fire alerts),
+          # portfolio_backfill_income/_prices (maintenance writes, not answers),
+          # earnings_digest_send (the digest is scheduled).
+          - "mcp__scalable__background_status"
+          - "mcp__scalable__broker_session_status"
+          - "mcp__scalable__earnings_calendar"
+          - "mcp__scalable__earnings_last_report"
+          - "mcp__scalable__instrument_override"
+          - "mcp__scalable__playbook_get"
+          - "mcp__scalable__playbook_list"
+          - "mcp__scalable__portfolio_explain_verdict"
+          - "mcp__scalable__portfolio_status"
+          - "mcp__scalable__reminder_create"
+          - "mcp__scalable__reminder_list"
+          - "mcp__scalable__reminder_stop"
+          - "mcp__scalable__report_list"
+          - "mcp__scalable__report_market"
+          - "mcp__scalable__report_pnl"
+          - "mcp__scalable__report_portfolio"
+          - "mcp__scalable__report_send"
+          - "mcp__scalable__threshold_list"
+          - "mcp__scalable__usage_today"
+          - "mcp__scalable__usage_total"
+          # The database, read-only already, narrowed to what a question asks of it.
+          - "mcp__MongoDB__aggregate"
+          - "mcp__MongoDB__collection-schema"
+          - "mcp__MongoDB__count"
+          - "mcp__MongoDB__find"
+          - "mcp__MongoDB__list-collections"
+          - "mcp__MongoDB__list-databases"
+      antigravity:
+        # Runs Google's `agy` headless with a home of its own, holding only this
+        # server's MCP registration, the permissions below and the ported
+        # block-trading hook. It has no skills; it fetches the same playbooks
+        # through playbook_get. Unavailable until the user has signed in to the
+        # CLI's file token store; `/use antigravity` then works with no restart.
+        cli: "antigravity"
+        command: "agy"
+        model: "gemini-3.8-flash"
+        # Effort as a flag, matching the claude entry above rather than the `-low` model
+        # alias `agy models` also offers: the same setting is then named the same way for
+        # both providers. This CLI requires it — a bare model name is refused with
+        # "requires --effort" — where the claude one treats it as optional.
+        #
+        # Low, to hold down what a question costs on a metered plan: ten answers at
+        # medium spend ~200k input and ~15k thinking tokens.
+        extra-args:
+          - "--effort"
+          - "low"
+        # `python3` for the hook, and `node`/`npx`/`sh`/`env` for stdio MCP servers.
+        # All four are needed: `npx` installs the package before running it, and one
+        # of the database server's dependencies has an install script that spawns
+        # `sh` — without it npm dies with "spawn sh ENOENT", the server never starts,
+        # and agy waits for it until the answer timeout — 600s per question. A CLI
+        # that cannot spawn its server looks exactly like a tool that was refused.
+        #
+        # `sh` here is npm's, not the model's: this CLI is granted no `command()`
+        # rule, so run_command is refused before the hook sees it. What keeps the
+        # broker CLI unreachable is its absence from this list, not the absence of a
+        # shell.
+        executables:
+          - "agy"
+          - "python3"
+          - "node"
+          - "npx"
+          - "sh"
+          - "env"
+        # The CLI's own permission rules, written into the child's private home,
+        # beside toolPermission: "request-review". Not "strict": that one denies every
+        # tool needing confirmation and never consults this list — even mcp(*) is
+        # refused — so the CLI answers but reaches nothing. This is the antigravity
+        # counterpart of the allow-list above and, like it, the user's alone. An empty
+        # list refuses every MCP call, and each refusal is named in the reply.
+        #
+        # A rule is category(target), and the target may name one tool:
+        # `mcp(scalable/portfolio_status)` grants that tool alone, `mcp(scalable/*)`
+        # the whole server, `mcp(*)` everything. Per tool is the form to prefer, for
+        # the reason the Claude list above is written one tool at a time.
+        permissions:
+          # One rule per tool: the same twenty-six the claude entry above names, in
+          # this CLI's syntax. Deliberately not `mcp(scalable/*)`, which would
+          # pre-approve whatever tool is added next, and no `command()` rule at all,
+          # so the child has no shell. A server added to the child's registration is
+          # refused until it is named here too — a different risk from a new tool on
+          # a server already trusted.
+          - "mcp(scalable/background_status)"
+          - "mcp(scalable/broker_session_status)"
+          - "mcp(scalable/earnings_calendar)"
+          - "mcp(scalable/earnings_last_report)"
+          - "mcp(scalable/instrument_override)"
+          - "mcp(scalable/playbook_get)"
+          - "mcp(scalable/playbook_list)"
+          - "mcp(scalable/portfolio_explain_verdict)"
+          - "mcp(scalable/portfolio_status)"
+          - "mcp(scalable/reminder_create)"
+          - "mcp(scalable/reminder_list)"
+          - "mcp(scalable/reminder_stop)"
+          - "mcp(scalable/report_list)"
+          - "mcp(scalable/report_market)"
+          - "mcp(scalable/report_pnl)"
+          - "mcp(scalable/report_portfolio)"
+          - "mcp(scalable/report_send)"
+          - "mcp(scalable/threshold_list)"
+          - "mcp(scalable/usage_today)"
+          - "mcp(scalable/usage_total)"
+          - "mcp(MongoDB/aggregate)"
+          - "mcp(MongoDB/collection-schema)"
+          - "mcp(MongoDB/count)"
+          - "mcp(MongoDB/find)"
+          - "mcp(MongoDB/list-collections)"
+          - "mcp(MongoDB/list-databases)"
   usage:
     # How long the usage journal is kept. It gains roughly one document per
     # outbound call — thousands a day at a one-minute interval — and is the only
@@ -726,9 +871,9 @@ agent:
     # throttles the market-data provider, not sc; a broker call is otherwise issued as
     # fast as the previous one returns, and RetryPolicy only reacts once refused.
     #
-    # Measured 22.08.2026: the broker refused at roughly 54 calls in 55 seconds, and an
-    # unpaced seed runs close to that. One name of 86 was lost to it. A second here
-    # takes the seed to about 28 calls a minute, which is margin rather than luck.
+    # The broker refuses at roughly 54 calls in 55 seconds, and an unpaced seed runs
+    # close to that, losing a name to it. A second here takes the seed to about 28
+    # calls a minute, which is margin rather than luck.
     #
     # It costs only wall time, and only for a job that is run by hand: the seed runs on
     # the request thread, never the scheduler's, so a slow one cannot delay a cycle.
