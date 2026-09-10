@@ -37,6 +37,7 @@ import capital.scalable.agent.market.client.LogoCache;
 import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.platform.service.DesktopNotifierService;
+import capital.scalable.agent.platform.service.PowerSourceService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.portfolio.service.PriceCaptureService;
 import capital.scalable.agent.portfolio.service.PriceWindowService;
@@ -57,6 +58,7 @@ import capital.scalable.agent.schedule.service.EarningsScheduleService;
 import capital.scalable.agent.schedule.service.MarketHoursService;
 import capital.scalable.agent.schedule.service.MonitorCycleService;
 import capital.scalable.agent.schedule.service.MonitorScheduleService;
+import capital.scalable.agent.schedule.service.PowerScheduleService;
 import capital.scalable.agent.schedule.service.RateLimitBreakerService;
 import capital.scalable.agent.reminders.repository.ReminderRepository;
 import capital.scalable.agent.schedule.service.ReminderScheduleService;
@@ -127,8 +129,13 @@ public class ScheduleConfiguration {
 			ObjectProvider<TradeHistorySyncScheduleService> sync,
 			ObjectProvider<EarningsScheduleService> earnings,
 			ObjectProvider<MonitorScheduleService> monitor,
-			ObjectProvider<ReminderScheduleService> reminders) {
+			ObjectProvider<ReminderScheduleService> reminders,
+			ObjectProvider<PowerScheduleService> power) {
 		return args -> {
+			// First and out of order on purpose: two local file reads, warmed by nothing. The
+			// ticks below run on this thread and reach the network, so a machine booting on
+			// battery starts its clock before they take their time.
+			bootTick("power watch", power, PowerScheduleService::tick);
 			// Calendar before the digest tick, sync before the monitor: each later tick reads
 			// what an earlier one warms.
 			bootTick("earnings calendar sweep", calendar, EarningsCalendarScheduleService::sweep);
@@ -354,10 +361,12 @@ public class ScheduleConfiguration {
 			// Optional providers: the status read must degrade to "cannot tell", never fail.
 			ObjectProvider<SessionModeDetectorService> modes, ObjectProvider<ScClient> scClient,
 			ObjectProvider<ReminderScheduleService> reminderSchedule,
-			ReminderRepository reminders) {
+			ReminderRepository reminders,
+			ObjectProvider<PowerScheduleService> powerSchedule, PowerSourceService powerSource) {
 		return new BackgroundStatusService(supervisor, chatPoller, telegram, finance,
 				earningsSchedule, reports.root(), monitorEnabled, trades, calendar,
-				historySyncInterval, modes, scClient, reminderSchedule, reminders);
+				historySyncInterval, modes, scClient, reminderSchedule, reminders,
+				powerSchedule, powerSource);
 	}
 
 }

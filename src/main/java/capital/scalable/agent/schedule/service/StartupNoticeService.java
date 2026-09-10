@@ -103,6 +103,7 @@ public class StartupNoticeService {
 			case "reports" -> "ask me for the portfolio, P&L or market brief";
 			case "chat" -> "ask me anything here";
 			case "market-data" -> "prices and earnings dates are available";
+			case "power" -> "you will be told if this machine loses main power";
 			default -> component.detail();
 		};
 	}

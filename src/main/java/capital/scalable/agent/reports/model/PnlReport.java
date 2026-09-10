@@ -169,8 +169,6 @@ public record PnlReport(
 		};
 	}
 
-	// ── income ───────────────────────────────────────────────────────────────
-	//
 	// Two tables rather than one, because interest forces it: every interest record and every
 	// tax refund carries no instrument at all, and a by-instrument table holding them would
 	// either sort blank rows among real ones or drop them from a total labelled "income".

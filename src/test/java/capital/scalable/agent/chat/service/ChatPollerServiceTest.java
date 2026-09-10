@@ -538,8 +538,6 @@ class ChatPollerServiceTest {
 		assertThat(telegram.deleted).isEmpty();
 	}
 
-	// ── the conversation window ──────────────────────────────────────────────
-
 	/** The stored pointer under the poller's own posture (redact is on in these properties). */
 	private static void storedConversation(String resumeId, Instant completedAt) {
 		conversations.write(ALLOWED, new ChatConversationRepository.Conversation(
@@ -875,8 +873,6 @@ class ChatPollerServiceTest {
 			return this;
 		}
 	}
-
-	// ── the provider ─────────────────────────────────────────────────────────
 
 	/** Two providers, "a" the default; "b" starts by running {@code startB}. */
 	private static ChatProviderRegistryService two(AnswerBackendService a, AnswerBackendService b,

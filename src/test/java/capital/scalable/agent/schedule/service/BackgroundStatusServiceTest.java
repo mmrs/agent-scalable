@@ -16,7 +16,10 @@ import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.market.client.FinanceClient;
+import capital.scalable.agent.config.PowerProperties;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
+import capital.scalable.agent.platform.Platform;
+import capital.scalable.agent.platform.service.PowerSourceService;
 import capital.scalable.agent.reminders.repository.ReminderRepository;
 import capital.scalable.agent.schedule.service.BackgroundStatusService.Component;
 import capital.scalable.agent.schedule.service.EarningsScheduleService;
@@ -79,7 +82,15 @@ class BackgroundStatusServiceTest {
 		return new BackgroundStatusService(provider(supervisor), provider(chat), telegram(true),
 				new FinanceClient(hasKey ? "key" : "", Duration.ofSeconds(1), Duration.ZERO),
 				provider(earnings), reports, true, cachingTrades(), mock(EarningsCalendarRepository.class), Duration.ofHours(1),
-				provider(null), provider(null), provider(null), noReminders());
+				provider(null), provider(null), provider(null), noReminders(),
+				provider(null), blindPower());
+	}
+
+	/** UNKNOWN has no power interface, so the reading is blind unless a test wants otherwise. */
+	private static PowerSourceService blindPower() {
+		return new PowerSourceService(Platform.UNKNOWN, new PowerProperties(
+				Duration.ofSeconds(15), Duration.ofMinutes(5), Duration.ofSeconds(5),
+				Duration.ofMinutes(15)));
 	}
 
 	private static EarningsScheduleService scheduled() {
@@ -217,7 +228,8 @@ class BackgroundStatusServiceTest {
 				provider(poller(true, "")), telegram(true),
 				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
 				reports, true, uncached, mock(EarningsCalendarRepository.class), Duration.ofHours(1),
-				provider(null), provider(null), provider(null), noReminders());
+				provider(null), provider(null), provider(null), noReminders(),
+				provider(null), blindPower());
 
 		Component tradeHistory = named(service.components(), "trade-history");
 		assertThat(tradeHistory.isOperational()).isFalse();
@@ -243,7 +255,8 @@ class BackgroundStatusServiceTest {
 				provider(poller(true, "")), telegram(true),
 				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
 				reports, true, cachingTrades(), mock(EarningsCalendarRepository.class), interval,
-				provider(null), provider(null), provider(null), noReminders());
+				provider(null), provider(null), provider(null), noReminders(),
+				provider(null), blindPower());
 
 		String detail = named(service.components(), "trade-history").detail();
 		return detail.substring("ticks every ".length(), detail.indexOf(" to keep"));
@@ -263,7 +276,8 @@ class BackgroundStatusServiceTest {
 				telegram(true), new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO),
 				provider(null), reports, true, cachingTrades(),
 				mock(EarningsCalendarRepository.class), Duration.ofHours(1),
-				provider(null), provider(null), provider(schedule), repository);
+				provider(null), provider(null), provider(schedule), repository,
+				provider(null), blindPower());
 	}
 
 	@Test
@@ -285,5 +299,35 @@ class BackgroundStatusServiceTest {
 
 		assertThat(reminders.enabled()).isFalse();
 		assertThat(reminders.detail()).contains("disabled by configuration");
+	}
+
+	@Test
+	@DisplayName("power is off by configuration when the watch is not wired")
+	void powerOffWhenNotScheduled(@TempDir Path reports) {
+		Component power = named(
+				service(reports, poller(true, ""), null, true).components(), "power");
+
+		assertThat(power.enabled()).isFalse();
+		assertThat(power.configured()).as("nothing is broken; it is switched off").isTrue();
+		assertThat(power.detail()).contains("disabled by configuration");
+	}
+
+	@Test
+	@DisplayName("a watch that can see no power source is reported as unconfigured, not working")
+	void powerBlindIsNotOperational(@TempDir Path reports) {
+		// The failure this pins: a watch running on a host that publishes no power source would
+		// otherwise report operational while being structurally unable to see a loss.
+		BackgroundStatusService service = new BackgroundStatusService(provider(null),
+				provider(poller(true, "")), telegram(true),
+				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
+				reports, true, cachingTrades(), mock(EarningsCalendarRepository.class),
+				Duration.ofHours(1), provider(null), provider(null), provider(null), noReminders(),
+				provider(mock(PowerScheduleService.class)), blindPower());
+
+		Component power = named(service.components(), "power");
+
+		assertThat(power.enabled()).isTrue();
+		assertThat(power.isOperational()).isFalse();
+		assertThat(power.detail()).contains("publishes no power source");
 	}
 }

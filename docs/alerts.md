@@ -207,7 +207,10 @@ code never starts delivering it on its own.
 
 On-request messages are not routed by this: a sample alert, a report sent to chat
 and a monitor health notice arrive regardless, because something the user asked
-for is not something to filter.
+for is not something to filter. Nor are the notices the agent sends about itself
+and its host — a deployment, a shutdown, a coverage gap, a machine running on
+battery — since filtering those by alert kind would let a quiet channel hide the
+agent going down.
 
 `WATCH` is the one to think about before enabling: it applies to every name on
 your watchlist, which is typically far more instruments than you hold. Start with

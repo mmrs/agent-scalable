@@ -50,7 +50,7 @@ the monitor's cycle does: a scheduled task that throws is never rescheduled, whi
 would end syncing entirely with nothing but that one log line to show it happened. The
 next tick simply tries again.
 
-### The other two
+### The other three
 
 `EarningsCalendarScheduleService` sweeps the stored earnings calendar hourly
 (`agent.earnings.calendar.cron`), so a reporting date the provider moves is followed
@@ -58,9 +58,14 @@ rather than believed once. `ReminderScheduleService` ticks every minute
 (`agent.reminders.cron`) and delivers whatever came due, inside `agent.reminders.grace`
 of its slot — see [Configuration](configuration.md#reminders--what-the-user-asked-to-be-told).
 
-Five `@Scheduled` methods, and `spring.task.scheduling.pool.size` is set to match. Boot's
+`PowerScheduleService` reads the host's own power source every `agent.power.poll` and
+warns the chat once the machine has been on battery for `agent.power.alert-after`. It is
+the one ticker with no `@SchedulerLock`: that lock stops two instances doing one job
+twice, and this reading is the host's own.
+
+Six `@Scheduled` methods, and `spring.task.scheduling.pool.size` is set to match. Boot's
 default of one thread for all of them queued the monitor's one-minute cycle behind the
-ten-minute trade-history sync; a sixth job added without raising the pool reintroduces
+ten-minute trade-history sync; a seventh job added without raising the pool reintroduces
 that for whichever job loses the race.
 
 ---
@@ -190,6 +195,15 @@ everything else kept answering.
 - **The monitor alarms once when it breaks and once when it recovers.** Only a cycle that
   actually ran counts as recovery. A continuing outage stays quiet rather than repeating
   itself every interval.
+- **The host says when it is running out of power**, which is the one outage that is not a
+  fault: a laptop off main power shuts itself down, and before this the first sign was the
+  agent going quiet — indistinguishable from a crash. Same once-and-once shape as the monitor
+  alarm, and the all-clear is sent only if the warning was.
+- **A stop announces itself too**, on `ContextClosedEvent` and on the prod profile only. It
+  carries the uptime and the host's power state and infers nothing from them — the agent is
+  never told why it was stopped. What it removes is the ambiguity after an ON BATTERY warning:
+  a notice means the host went down as arranged, and silence still means something went wrong.
+  It cannot cover a `SIGKILL`, an OOM, or a plug pulled from the wall.
 
 Because the cycle clock lives in the database, a restart does not reset any of this. That
 is the point of storing it there: the server is redeployed, and alert state that lived in

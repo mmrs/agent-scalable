@@ -65,8 +65,6 @@ abstract class BackendContractTest {
 		return true;
 	}
 
-	// ── process handling ─────────────────────────────────────────────────────
-
 	@Test
 	@DisplayName("a run past the ceiling is killed — the CLI itself, not a wrapper around it")
 	void timeoutKillsTheRun() throws Exception {
@@ -129,8 +127,6 @@ abstract class BackendContractTest {
 		assertThat(Files.readAllLines(calls)).as("no second run for the same error").hasSize(1);
 	}
 
-	// ── envelopes and accounting ─────────────────────────────────────────────
-
 	@Test
 	@DisplayName("a failure reported inside the envelope is a failure, never the answer")
 	void inEnvelopeFailureIsAFailure() throws Exception {
@@ -178,8 +174,6 @@ abstract class BackendContractTest {
 		assertThat(answer.text()).isEqualTo("done, mostly");
 	}
 
-	// ── containment ──────────────────────────────────────────────────────────
-
 	@Test
 	@DisplayName("the child cannot resolve the broker executable")
 	void brokerIsUnreachableFromTheChild() throws Exception {
@@ -192,8 +186,6 @@ abstract class BackendContractTest {
 
 		assertThat(answer.text()).isEqualTo("sc=none");
 	}
-
-	// ── helpers ──────────────────────────────────────────────────────────────
 
 	protected static UsageRecorderService recorder() {
 		return UsageRecorderService.inMemory(CLOCK);

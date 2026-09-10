@@ -61,6 +61,12 @@ agent:
   reminders:
     cron: "0 0 0 1 1 *"
 
+  # Fourth of the same, and the bluntest: this one has no window to widen. The power
+  # watch reads the developer's own laptop, so a suite run on battery would push a
+  # real "ON BATTERY" to a real phone about a machine nothing was wrong with.
+  power:
+    enabled: false
+
   # The credential blanks below (TELEGRAM_BOT_TOKEN etc.) lose to a real environment
   # variable — env outranks config data — which surefire's argLine corrects for Maven
   # runs, but an IDE run never passes through surefire. Blanking the BOUND properties

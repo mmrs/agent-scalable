@@ -33,9 +33,10 @@ spring:
   # doing — consecutive cycles missed, and every price capture inside them lost
   # with no record that a cycle was ever due.
   #
-  # Five because there are five @Scheduled methods: monitor, earnings digest,
-  # trade-history sync, the earnings calendar sweep and reminders. Adding a sixth job
-  # without raising this reintroduces the queueing for that job.
+  # Six because there are six @Scheduled methods: monitor, earnings digest,
+  # trade-history sync, the earnings calendar sweep, reminders and the power watch.
+  # Adding a seventh job without raising this reintroduces the queueing for
+  # that job.
   #
   # The cost is real and worth stating: the monitor and the trade-history sync both
   # call the broker, and nothing paces broker calls across threads — the retry in
@@ -47,7 +48,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 5
+        size: 6
 
   ai:
     mcp:
@@ -248,6 +249,40 @@ agent:
     sender: "com.apple.Terminal"
     # Banner sound: a macOS name such as Ping, Glass or Hero. Empty is silent.
     sound: "default"
+
+  # The machine the agent runs on, which is not a portfolio signal but reaches the
+  # same phone. A laptop that loses main power shuts itself off once the lid is closed
+  # — the ac-loss-shutdown unit on the host — and until this existed the first anyone
+  # knew was the agent going quiet, which reads exactly like a crash.
+  power:
+    # A running poll pushes to a real chat, so it is opt-out the way the monitor is.
+    # The test profile turns it off to lose the timer, and the dev profile because two
+    # JVMs on one laptop would report the same unplugged cable twice.
+    enabled: true
+    # How often the source is read. On Linux that is two small files under
+    # /sys/class/power_supply and costs nothing, so this is set by how promptly the
+    # warning should land rather than by what a read costs.
+    poll: "15s"
+    # How long on battery before the chat is told. Must stay below the shutdown unit's
+    # own delay, or the warning arrives after the machine it warns about.
+    alert-after: "5m"
+    # Ceiling on the macOS `pmset` call. Linux needs no timeout — a sysfs read cannot
+    # hang — but a subprocess can, and a wedged one would stall a scheduler thread.
+    read-timeout: "5s"
+    # The host's own grace period before it powers off, so the warning can name the
+    # deadline and not only the condition.
+    #
+    # KEEP IN SYNC BY HAND. This is a copy: what powers the machine off is DELAY in
+    # /usr/local/sbin/ac-loss-shutdown (900s as of 10.09.2026), a root-owned script
+    # outside this repo. Nothing reads it and no test compares the two, so they drift
+    # silently — and the copy is quoted in the last message anyone reads before the
+    # machine goes down. Change one, change the other:
+    #
+    #   sudo grep '^DELAY=' /usr/local/sbin/ac-loss-shutdown
+    #
+    # Set 0s on a host with no such rule; the warning then names the condition and no
+    # figure, which beats naming a wrong one.
+    shutdown-after: "15m"
 
   # Things the user asked to be told, ahead of an event they chose. Unlike every
   # other alert here, nothing about a reminder is rule-driven: the text is theirs,

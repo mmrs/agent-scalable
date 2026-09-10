@@ -17,6 +17,9 @@ import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.market.client.FinanceClient;
+import capital.scalable.agent.platform.model.PowerReading;
+import capital.scalable.agent.platform.model.PowerSource;
+import capital.scalable.agent.platform.service.PowerSourceService;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import capital.scalable.agent.reminders.repository.ReminderRepository;
 import capital.scalable.agent.reports.service.ReportArchiveService;
@@ -76,6 +79,10 @@ public class BackgroundStatusService {
 	private final ObjectProvider<ReminderScheduleService> reminderSchedule;
 
 	private final ReminderRepository reminders;
+
+	private final ObjectProvider<PowerScheduleService> powerSchedule;
+
+	private final PowerSourceService powerSource;
 
 	/**
 	 * Whether the broker session can be read at all.
@@ -138,7 +145,31 @@ public class BackgroundStatusService {
 				new Component("trade-history", true, caching && broker,
 						broker ? tradeHistoryDetail(caching) : sessionFault),
 				reminders(),
-				earningsCoverage());
+				earningsCoverage(),
+				power());
+	}
+
+	/**
+	 * The host's own power, which the watch can only report if the platform publishes one.
+	 *
+	 * <p>The reading is taken rather than assumed: this is the one component that can verify
+	 * itself for the cost of two local file reads, and a watch running blind on a host with no
+	 * power interface would otherwise report as working.
+	 */
+	private Component power() {
+		if (Objects.isNull(this.powerSchedule.getIfAvailable())) {
+			return new Component("power", false, true,
+					"disabled by configuration; nothing else is affected");
+		}
+		PowerReading reading = this.powerSource.read();
+		if (reading.source() == PowerSource.UNKNOWN) {
+			return new Component("power", true, false,
+					"this host publishes no power source, so losing main power cannot be seen");
+		}
+		String charge = Objects.isNull(reading.battery()) ? ""
+				: ", at " + reading.battery() + "%";
+		return new Component("power", true, true,
+				reading.isOnMains() ? "on main power" + charge : "on battery" + charge);
 	}
 
 	/**

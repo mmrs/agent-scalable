@@ -2,6 +2,7 @@ package capital.scalable.agent.safety;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,10 +20,14 @@ import capital.scalable.agent.chat.service.ChatAuthorisationService;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBandService;
+import capital.scalable.agent.platform.model.PowerReading;
+import capital.scalable.agent.platform.model.PowerSource;
 import capital.scalable.agent.platform.service.DesktopNotifierService;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.service.BackgroundStatusService;
+import capital.scalable.agent.schedule.service.PowerHealthService;
+import capital.scalable.agent.schedule.service.ShutdownNoticeService;
 import capital.scalable.agent.schedule.service.StartupNoticeService;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -93,7 +98,27 @@ class PushedMessageSurfaceTest {
 					delivery -> delivery.notifyOperational(StartupNoticeService.compose(
 							List.of(new BackgroundStatusService.Component(
 									"monitor", true, true, "runs on the configured interval")),
-							SessionMode.UNKNOWN))));
+							SessionMode.UNKNOWN)),
+
+					// The host's own power, not the portfolio's. Listed because it is pushed: it
+					// arrives unbidden on a lock screen like every other entry here.
+					"power warning — the machine has been on battery",
+					delivery -> delivery.notifyOperational(powerWatch().observe(
+							new PowerReading(PowerSource.BATTERY, 78),
+							Instant.parse("2026-09-10T08:05:00Z")).orElse("")),
+
+					// Its pair, and a separate trigger: this one fires on recovery, and only when
+					// the warning above actually went out.
+					"power all-clear — the machine is back on AC",
+					delivery -> delivery.notifyOperational(warnedWatch().observe(
+							new PowerReading(PowerSource.MAINS, 79),
+							Instant.parse("2026-09-10T08:08:00Z")).orElse("")),
+
+					// The deploy notice's counterpart, and the reason silence after an ON BATTERY
+					// warning is no longer ambiguous.
+					"shutdown notice — the agent is going down",
+					delivery -> delivery.notifyOperational(ShutdownNoticeService.compose(
+							Duration.ofHours(7), new PowerReading(PowerSource.BATTERY, 62)))));
 
 	/**
 	 * Pushed messages the previous system sends and this one does not yet.
@@ -112,6 +137,23 @@ class PushedMessageSurfaceTest {
 				new BigDecimal("3508.80"), new BigDecimal("398.52"), new BigDecimal("12.8"),
 				new BigDecimal("7.0"), new BigDecimal("-10.0"), null, null, null,
 				Verdict.Toward.PAST_SELL_LEVEL, null);
+	}
+
+	/** A watch that has just crossed its window, so observe() yields the warning. */
+	private static PowerHealthService powerWatch() {
+		PowerHealthService health = new PowerHealthService(Duration.ofMinutes(5),
+				Duration.ofMinutes(15));
+		health.observe(new PowerReading(PowerSource.BATTERY, 78),
+				Instant.parse("2026-09-10T08:00:00Z"));
+		return health;
+	}
+
+	/** The same watch after the warning went out, so the next reading is the all-clear. */
+	private static PowerHealthService warnedWatch() {
+		PowerHealthService health = powerWatch();
+		health.observe(new PowerReading(PowerSource.BATTERY, 78),
+				Instant.parse("2026-09-10T08:05:00Z"));
+		return health;
 	}
 
 	private static WatchBandService.Move move() {

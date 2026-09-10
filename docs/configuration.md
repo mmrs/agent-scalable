@@ -180,6 +180,45 @@ A kind reaches a channel only if named for it; an empty list is a deliberately q
 channel, and both lists are required. On-request messages — samples, reports, health
 notices — bypass this. See [Alerts](alerts.md#per-channel-kinds).
 
+### `power` — the host's own power supply
+
+```yaml
+power:
+  enabled: true
+  poll: "15s"
+  alert-after: "5m"
+  read-timeout: "5s"
+  shutdown-after: "15m"
+```
+
+Not a portfolio signal, but it reaches the same chat: the agent watches whether the
+machine it runs on is on main power or on battery, and says so once it has been on
+battery for `alert-after`. An all-clear follows when main power returns — but **only if the warning was
+actually sent**, so a brief unplug nobody was told about does not produce a dangling
+"restored".
+
+`poll` is how often the source is read. On Linux that is two small files under
+`/sys/class/power_supply` and costs nothing, so set it by how promptly the warning should
+land rather than by what a read costs. `read-timeout` bounds the macOS `pmset` call only;
+a sysfs read cannot hang, but a subprocess can, and a wedged one would hold a scheduler
+thread.
+
+`enabled` is opt-out the way `monitor.enabled` is, because a running poll pushes to a real
+chat. It is off in the test profile, and off in the dev profile so two JVMs on one laptop
+do not report the same unplugged cable twice.
+
+`shutdown-after` is what the warning quotes as the deadline: with it set, the message says
+both the rule ("powers itself off 15 minutes after losing main power if the lid is
+closed") and the remainder ("about 10 minutes from now"). Set it to `0s` and the warning names the
+condition and no figure — which is the right setting for a host with no such rule, since
+naming no deadline beats naming a wrong one.
+
+> **This is a copy, kept in step by hand.** The number that actually powers the machine
+> off is `DELAY` in `/usr/local/sbin/ac-loss-shutdown`, a root-owned script outside this
+> repo. Nothing reads it and no test compares the two, so they can disagree silently — and
+> the copy is quoted in the last message the user reads before the machine goes down.
+> Change one, change the other: `sudo grep '^DELAY=' /usr/local/sbin/ac-loss-shutdown`.
+
 ### `reminders` — what the user asked to be told
 
 ```yaml

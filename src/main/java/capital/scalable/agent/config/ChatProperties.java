@@ -157,7 +157,6 @@ public record ChatProperties(
 		}
 	}
 
-	/** The provider answering by default. */
 	public ProviderProperties defaultProviderSettings() {
 		return this.providers.get(this.defaultProvider);
 	}

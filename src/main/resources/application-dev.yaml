@@ -33,3 +33,10 @@ MONGO_URI: "mongodb://localhost:27017/agent-scalable"
 # LoopbackOnlyGuard refuses to start on anything else, whatever the port.
 server:
   port: 8080
+
+# Prod owns the power-watch channel. A dev run is the same laptop, so leaving this on
+# would announce one unplugged cable twice — and a dev context carries the real bot
+# token from secret/dev.yaml, so both copies reach the real phone.
+agent:
+  power:
+    enabled: false

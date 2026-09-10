@@ -56,8 +56,8 @@ public record CachedIncomeEntity(
 		/** What reached the account — net of whatever was withheld. */
 		Decimal128 amount,
 
-		/** When this row was written, so a stale cache can be rebuilt rather than trusted. */
-		Instant cachedAt,
+		/** Last written, not first seen: a refetch rewrites the row whether or not it changed. */
+		Instant lastSyncedAt,
 
 		/**
 		 * Before withholding, from the detail record; null means unenriched — never zero, so a
@@ -77,7 +77,7 @@ public record CachedIncomeEntity(
 	public CachedIncomeEntity enriched(Decimal128 grossAmount, Decimal128 taxAmount,
 			Instant enrichedAt) {
 		return new CachedIncomeEntity(this.id, this.occurredAt, this.kind, this.status,
-				this.relatedIsin, this.name, this.currency, this.amount, this.cachedAt,
+				this.relatedIsin, this.name, this.currency, this.amount, this.lastSyncedAt,
 				grossAmount, taxAmount, enrichedAt);
 	}
 }

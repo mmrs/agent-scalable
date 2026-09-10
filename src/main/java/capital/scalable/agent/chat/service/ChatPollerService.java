@@ -106,8 +106,6 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		return this.providers.reported();
 	}
 
-	// ── the header ───────────────────────────────────────────────────────────
-
 	/**
 	 * The session mode stamped on every reply — checked, not assumed, and cached briefly.
 	 *
@@ -142,8 +140,6 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		return (ChatHeaderService.render(currentMode(), provider.name(), provider.model(),
 				this.fixtures) + "\n" + body).strip();
 	}
-
-	// ── the provider ─────────────────────────────────────────────────────────
 
 	/** The control command that selects a provider: {@code /use} or {@code /use <name>}. */
 	static final String SWITCH = "/use";
@@ -247,8 +243,6 @@ public class ChatPollerService implements ChatBridgeStatusService {
 			return false;
 		}
 	}
-
-	// ── one message ──────────────────────────────────────────────────────────
 
 	/**
 	 * Handle a single update.
@@ -531,8 +525,6 @@ public class ChatPollerService implements ChatBridgeStatusService {
 			return new Delivery(false, "reply failed: " + ex.getMessage(), partlySent);
 		}
 	}
-
-	// ── the loop ─────────────────────────────────────────────────────────────
 
 	/**
 	 * Fetch and handle one batch.

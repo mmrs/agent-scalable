@@ -35,15 +35,24 @@ tool's output, or fill a gap with a plausible value. If data is missing, say so.
 been caught reporting an action it had not taken, which is the same failure in prose.
 
 **4. The chat tool allow-lists in `application.yaml` — `agent.chat.providers.<name>.extra-args`
-for a CLI that takes a flag, `.permissions` for one that reads rules from its home — and the
-safety tests that pin them (`safety/`, `ChatCannotEndTheSessionTest`,
-`ProductionCommandSurfaceTest`) may be edited by the agent only when the user asks for that
-specific change in the conversation. The command guard lists in `PortfolioConfiguration` are
-not on that footing: they are the user's alone, changed by hand, and they lost that line only
-as collateral when this rule was rewritten — never unprompted, never to make a failing build pass,
-never to reach a tool the agent found itself wanting. Name every such edit in the reply,
-entry by entry, before and after, so a grant is read before it is live. An edit that removes
-or weakens an assertion goes to the user as a draft.
+for a CLI that takes a flag, `.permissions` for one that reads rules from its home — may be
+edited by the agent only when the user asks for that specific change in the conversation. The
+command guard lists in `PortfolioConfiguration` are not on that footing: they are the user's
+alone, changed by hand, and they lost that line only as collateral when this rule was rewritten
+— never unprompted, never to make a failing build pass, never to reach a tool the agent found
+itself wanting.
+
+The safety tests that pin all of this — `safety/`, `ChatCannotEndTheSessionTest`,
+`ProductionCommandSurfaceTest` — are gated by direction rather than by file. An edit that only
+**adds** coverage the agent may make unprompted: registering a message it has just built in the
+pushed-message inventory, adding a case to an existing assertion, listing a new tool in a surface
+test. That is the agent finishing its own work, and on 10.09.2026 the power alerts shipped with
+the inventory silently incomplete because the round trip was easy to defer.
+
+An edit that **removes** an assertion, narrows what one covers, relaxes a bound, or moves an
+entry to an OUTSTANDING or exempt list goes to the user as a draft — including when the effect
+is to make a failing build pass. Name every edit of either kind in the reply, entry by entry,
+before and after, so a grant is read before it is live.
 
 Grants are one tool per line — `mcp__scalable__portfolio_status`, `mcp(scalable/find)` —
 the user's choice on 06.09.2026, replacing the server prefixes used since the 5th. A prefix
@@ -89,6 +98,14 @@ the Telegram chat bridge running in-process.
 - **`portfolio/service/PriceCaptureService`** folds the daily price bar from prices a
   monitor cycle already holds — no broker call — and is gated on the market session per
   observation, so nothing can turn an after-hours price into a day's close.
+- **`platform/service/PowerSourceService`** reads whether the host is on main power;
+  `schedule/service/PowerScheduleService` warns on Telegram once it has been on battery for
+  `agent.power.alert-after`, and sends an all-clear on return — but only if that warning
+  actually went out. The warning quotes `agent.power.shutdown-after` as the deadline, and
+  **that number is a hand-synced copy**: what powers the machine off is `DELAY` in
+  `/usr/local/sbin/ac-loss-shutdown`, a root-owned script outside this repo. Nothing reads it
+  and no test compares the two, so change one and change the other — the copy is quoted in the
+  last message anyone reads before the machine goes down.
 - **MongoDB is required.** No in-memory fallbacks; a missing collection ends the launch
   naming the bean. Fixture runs write to their own `<database>-fixtures` database.
 
@@ -179,6 +196,10 @@ finishing — `jstack <pid>` on the `main` thread names the tick in flight.
 `AGENT_TOKEN` holds the **bare** token, as `secret/prod.yaml` stores it; `.mcp.json` adds
 the word `Bearer`. A value carrying its own prefix expands to `Bearer Bearer …` and 401s,
 which reads like a wrong token rather than a wrong shape.
+
+A deploy now sends two chat messages, not one: 🛑 on the stop and 🚀 on the start. That makes
+silence diagnostic — an agent that goes quiet without a 🛑 was killed rather than stopped, so
+`SIGKILL`, an OOM or a pulled plug are what remain to look for.
 
 Start the server *before* the editor. An MCP client that fails to connect does not retry,
 so `mcp__scalable__*` is silently missing for that whole session.
