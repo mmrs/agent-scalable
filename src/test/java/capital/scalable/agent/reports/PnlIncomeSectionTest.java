@@ -298,11 +298,31 @@ class PnlIncomeSectionTest extends BaseIT {
 		// reader with no script running sees the same order.
 		assertThat(html).contains("data-sort=\"4:num:desc\"")
 				.contains("data-sort=\"0:num:desc\"");
-		// Four income tables, none of them left as a plain grid.
-		// No sales here, so the realized tables above are absent: these four are the income ones.
-		assertThat(html.split("class=\"sortable\"", -1).length - 1)
+		// Four income tables, none of them left as a plain grid. No sales here, so the realized
+		// tables above are absent: these four are the income ones.
+		//
+		// Matched without the closing quote: the by-instrument table carries a second class,
+		// having been made re-sortable where no script runs.
+		assertThat(html.split("class=\"sortable", -1).length - 1)
 				.as("by instrument, without an instrument, by year, standalone tax bookings")
 				.isEqualTo(4);
+	}
+
+	@Test
+	@DisplayName("every income table can be re-sorted without script too")
+	void incomeTablesSortWithoutScript() {
+		String html = this.renderer.render(report(List.of(),
+				List.of(DISTRIBUTION, INTEREST,
+						income("t", "2023-04-02T09:00:00", IncomeKind.TAX_RETURN, null, null,
+								"7.64", null, null))));
+
+		for (String table : List.of("inc", "kind", "year", "tax")) {
+			assertThat(html).as("%s is reordered in its own grid", table)
+					.contains("#" + table + "-grid{grid-template-columns:")
+					.contains("id=\"srt-" + table + "-0-asc\"");
+		}
+		assertThat(html).as("nothing left sortable by script alone")
+				.doesNotContain("<table class=\"sortable\"");
 	}
 
 	@Test

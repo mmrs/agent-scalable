@@ -203,6 +203,45 @@ class BriefColumnPickerTest extends BaseIT {
 	}
 
 	@Test
+	@DisplayName("the picker and the sort work together where no script runs")
+	void sortsWithoutLosingThePicker() {
+		// They could not, once: reordering rows needs a fixed number of grid tracks and the
+		// picker changes how many columns show. An unticked column is collapsed rather than
+		// removed, so the track count holds and both controls survive.
+		String html = html();
+
+		assertThat(html).contains("<table class=\"sortable csssort\" id=\"hold-grid\">")
+				.contains("<table class=\"sortable csssort\" id=\"watch-grid\">");
+		assertThat(html).contains("#hold-grid{grid-template-columns:")
+				.contains("#watch-grid{grid-template-columns:");
+		// Collapsed, never removed — the assertion that the two can coexist at all.
+		assertThat(html).contains("table.csssort [data-col=D30]{display:block;width:0;")
+				.doesNotContain("table.csssort [data-col=D30]{display:none");
+		// The picker's own rules are untouched.
+		assertThat(html).contains("body:has(#col-D30:checked) [data-col=D30]{display:table-cell}");
+		// And the header still says nothing it cannot do: the script-only arrows stay off.
+		assertThat(html).contains("html:not(.js) th.sort::after { content:none; }")
+				.contains("html:not(.js) th.sort { cursor:default; }");
+	}
+
+	@Test
+	@DisplayName("the grid holds its columns on an engine that cannot parse :has()")
+	void keepsTheColumnsAlignedWithoutHas() {
+		// The picker's rules are all :has(). An engine that drops them leaves .off at its plain
+		// display:none, every row then hands the grid fewer cells than it has tracks, and the
+		// rows bleed sideways — a name under "Value", a verdict under "Price".
+		//
+		// That reads as corrupt data, so the collapse preventing it must never use :has() itself.
+		String html = html();
+
+		String collapse = "html:not(.js) table.csssort .off { display:block; width:0;";
+		assertThat(html).contains(collapse);
+		assertThat(html.substring(html.indexOf(collapse), html.indexOf("}", html.indexOf(collapse))))
+				.as("the rule that saves the layout cannot depend on the thing that may be absent")
+				.doesNotContain(":has(");
+	}
+
+	@Test
 	@DisplayName("a browser that refuses storage still renders and still toggles")
 	void storageFailureIsSurvivable() {
 		// A brief opened from a mail attachment is a file:// origin, where some browsers throw on

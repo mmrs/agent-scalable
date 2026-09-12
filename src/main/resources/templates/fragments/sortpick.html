@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  The no-script half of click-to-sort, shared by the tables that offer it.
+
+  A fragment rather than a copy per table for the same reason `sorting` is one: the behaviour is
+  one behaviour and three copies of it drift. The radios are the state the generated rules read;
+  the arrows are labels pointing at them, because CSS has no memory of the previous tap and so
+  cannot offer one control that toggles direction.
+-->
+
+<!-- Every column, both directions, ahead of the table so the rules reach its cells as siblings. -->
+<th:block th:fragment="radios(id, columns, openOn, openDescending)">
+	<input type="radio" class="sortpick" th:each="c : ${#numbers.sequence(0, columns - 1)}"
+	       th:name="'srt-' + ${id}" th:id="'srt-' + ${id} + '-' + ${c} + '-asc'"
+	       th:checked="${c == openOn and !openDescending}"/>
+	<input type="radio" class="sortpick" th:each="c : ${#numbers.sequence(0, columns - 1)}"
+	       th:name="'srt-' + ${id}" th:id="'srt-' + ${id} + '-' + ${c} + '-desc'"
+	       th:checked="${c == openOn and openDescending}"/>
+</th:block>
+
+<!-- Shown only where no script runs; where it does, the header itself is the control. -->
+<span th:fragment="pick(id, column)" class="pick"
+      ><label th:for="'srt-' + ${id} + '-' + ${column} + '-asc'" title="Sort ascending">&#9650;</label
+      ><label th:for="'srt-' + ${id} + '-' + ${column} + '-desc'" title="Sort descending">&#9660;</label
+></span>
+</body>
+</html>

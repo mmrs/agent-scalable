@@ -636,10 +636,187 @@ public record PnlReport(
 	 * good one, and a month hides the single day that made it.
 	 */
 	public enum Granularity {
-		DAY,
-		WEEK,
-		MONTH,
-		YEAR
+		DAY("Daily", "Day"),
+		WEEK("Weekly", "Week"),
+		MONTH("Monthly", "Month"),
+		YEAR("Yearly", "Year");
+
+		private final String label;
+
+		private final String heading;
+
+		Granularity(String label, String heading) {
+			this.label = label;
+			this.heading = heading;
+		}
+
+		/** The identifier the page uses — element ids, {@code data-grain}, the series map. */
+		public String key() {
+			return name().toLowerCase(Locale.ROOT);
+		}
+
+		/** What the switch is labelled. */
+		public String label() {
+			return this.label;
+		}
+
+		/** What the period column is headed once this grouping is showing. */
+		public String heading() {
+			return this.heading;
+		}
+	}
+
+	/** The grouping a reader who changes nothing is looking at. */
+	public static final Granularity DEFAULT_GRAIN = Granularity.MONTH;
+
+	/**
+	 * One grouping, rendered whole — table rows and a finished chart.
+	 *
+	 * @param chart static SVG, so the card is not empty where no script runs
+	 */
+	public record Grain(String key, String label, String heading, boolean initial,
+			List<ByPeriod> rows, String chart, List<String> ranks) {
+
+		/**
+		 * The id its sort radios and rules key on.
+		 *
+		 * <p>Prefixed because the groupings are named for periods and so is a table below them:
+		 * bare, the year grouping and income-by-year shared an element id and a radio group, and
+		 * sorting one silently reordered the other.
+		 */
+		public String sortId() {
+			return "per-" + this.key;
+		}
+	}
+
+	/**
+	 * All four groupings, each rendered, so switching between them needs no script.
+	 *
+	 * <p>Every grouping is in the file rather than fetched: a report is read from a chat
+	 * attachment or an archive folder, with no route back to the server that built it.
+	 */
+	public List<Grain> grains() {
+		List<Grain> out = new ArrayList<>();
+		for (Granularity granularity : Granularity.values()) {
+			List<ByPeriod> rows = byPeriod(granularity).stream().map(PnlReport::rounded).toList();
+			out.add(new Grain(granularity.key(), granularity.label(), granularity.heading(),
+					granularity == DEFAULT_GRAIN, rows, PeriodChart.svg(rows), periodRanks(rows)));
+		}
+		return List.copyOf(out);
+	}
+
+	/**
+	 * The rules that make the grouping switch work without any script at all.
+	 *
+	 * <p>Written because these reports are read as an attachment: Telegram's viewer strips
+	 * {@code <script>}, so a switch built on JavaScript renders its control and does nothing when
+	 * it is moved.
+	 *
+	 * <p>The sibling combinator rather than {@code :has()}: this has to work in whatever engine
+	 * the viewer embeds, not only a current one.
+	 *
+	 * <p>Only the showing rules are held back from browsers that do run script: there the radio
+	 * is still the state, and the page's own draw reads it. The highlight applies in both.
+	 *
+	 * <p>Attribute values are unquoted on purpose. A {@code <style>} element is raw text, so an
+	 * escaped quote would arrive as {@code &quot;} and break the selector — and every key here is
+	 * an enum name lowercased, so it is a valid identifier by construction.
+	 */
+	public String grainCss() {
+		StringBuilder css = new StringBuilder();
+		for (Granularity granularity : Granularity.values()) {
+			String key = granularity.key();
+			css.append("#grain-").append(key).append(":checked~.periodhead label[for=grain-")
+					.append(key).append("]{color:var(--accent);border-color:var(--accent)}\n");
+			css.append("html:not(.js) #grain-").append(key).append(":checked~[data-grain=")
+					.append(key).append("]{display:block}\n");
+		}
+		return css.toString();
+	}
+
+	/** The tables worth re-sorting: the short ones are already as ordered as they can usefully be. */
+	public List<SortableTable> sortableTables() {
+		List<SortableTable> out = new ArrayList<>();
+		out.add(new SortableTable("inst", 7, 5, true));
+		out.add(new SortableTable("inc", 5, 4, true));
+		// One per grouping, prefixed: "year" is also an income table below, and a shared id
+		// would put both on one radio group.
+		for (Granularity granularity : Granularity.values()) {
+			out.add(new SortableTable("per-" + granularity.key(), 5, 0, true));
+		}
+		out.add(new SortableTable("kind", 5, 4, true));
+		out.add(new SortableTable("year", 5, 0, true));
+		out.add(new SortableTable("tax", 4, 0, true));
+		return List.copyOf(out);
+	}
+
+	/** Ranks for one grouping's table, aligned to that grain's rows. */
+	private static List<String> periodRanks(List<ByPeriod> rows) {
+		return ColumnRanks.of(rows, List.of(
+				// Zero-padded keys, so ordering them as text orders them in time.
+				ColumnRanks.byName(ByPeriod::key),
+				Comparator.comparingInt(ByPeriod::sales),
+				ColumnRanks.byFigure(ByPeriod::gain),
+				ColumnRanks.byFigure(ByPeriod::cumulative),
+				ColumnRanks.byFigure(row -> row.taxKnown() ? row.taxWithheld() : null)));
+	}
+
+	/** Ranks for the by-instrument table, aligned to {@link #byInstrument()}. */
+	public List<String> instrumentRanks() {
+		return ColumnRanks.of(byInstrument(), List.of(
+				ColumnRanks.byName(ByInstrument::name),
+				Comparator.comparingInt(ByInstrument::sales),
+				ColumnRanks.byFigure(ByInstrument::quantity),
+				ColumnRanks.byFigure(ByInstrument::proceeds),
+				ColumnRanks.byFigure(ByInstrument::cost),
+				ColumnRanks.byFigure(ByInstrument::gain),
+				// Null where the broker never sent a figure, so the column sorts it as unknown
+				// rather than as nothing withheld.
+				ColumnRanks.byFigure(row -> row.taxKnown() ? row.taxWithheld() : null)));
+	}
+
+	/** Ranks for the income-by-instrument table, aligned to {@link #incomeByInstrument()}. */
+	public List<String> incomeRanks() {
+		return ColumnRanks.of(incomeByInstrument(), List.of(
+				ColumnRanks.byName(IncomeByInstrument::name),
+				Comparator.comparingInt(IncomeByInstrument::records),
+				ColumnRanks.byFigure(row -> row.covers() ? row.gross() : null),
+				ColumnRanks.byFigure(row -> row.covers() ? row.withheld() : null),
+				ColumnRanks.byFigure(IncomeByInstrument::net)));
+	}
+
+	/** Ranks for the income-by-kind table, aligned to {@link #incomeWithoutInstrument()}. */
+	public List<String> kindRanks() {
+		return ColumnRanks.of(incomeWithoutInstrument(), List.of(
+				ColumnRanks.byName(IncomeByKind::kind),
+				Comparator.comparingInt(IncomeByKind::records),
+				ColumnRanks.byFigure(row -> row.covers() ? row.gross() : null),
+				ColumnRanks.byFigure(row -> row.covers() ? row.withheld() : null),
+				ColumnRanks.byFigure(IncomeByKind::net)));
+	}
+
+	/** Ranks for the income-by-year table, aligned to {@link #incomeByYear()}. */
+	public List<String> yearRanks() {
+		return ColumnRanks.of(incomeByYear(), List.of(
+				Comparator.comparingInt(IncomeByYear::year),
+				Comparator.comparingInt(IncomeByYear::records),
+				ColumnRanks.byFigure(row -> row.covers() ? row.gross() : null),
+				ColumnRanks.byFigure(row -> row.hasWithheld() ? row.withheld() : null),
+				ColumnRanks.byFigure(IncomeByYear::net)));
+	}
+
+	/** Ranks for the standalone tax bookings, aligned to {@link #incomeTaxBookings()}. */
+	public List<String> taxRanks() {
+		return ColumnRanks.of(incomeTaxBookings(), List.of(
+				Comparator.comparingInt(IncomeTaxBooking::year),
+				ColumnRanks.byName(IncomeTaxBooking::kind),
+				Comparator.comparingInt(IncomeTaxBooking::records),
+				ColumnRanks.byFigure(IncomeTaxBooking::amount)));
+	}
+
+	/** The rules that let a reader re-sort these tables without any script. */
+	public String sortCss() {
+		return SortableTable.rules(sortableTables());
 	}
 
 	public List<ByPeriod> byMonth() {
@@ -656,7 +833,7 @@ public record PnlReport(
 	public Map<String, List<ByPeriod>> series() {
 		Map<String, List<ByPeriod>> out = new LinkedHashMap<>();
 		for (Granularity granularity : Granularity.values()) {
-			out.put(granularity.name().toLowerCase(Locale.ROOT),
+			out.put(granularity.key(),
 					byPeriod(granularity).stream().map(PnlReport::rounded).toList());
 		}
 		return out;

@@ -65,6 +65,24 @@ That split is deliberate. The server cannot search the web, so it cannot silentl
 invent a headline; whoever calls it does the research and the server renders exactly
 what it was handed, capped at the configured number of items per instrument.
 
+Its two tables re-sort without script on the same mechanism as the P&L's, and the change-column
+picker keeps working beside it. That needed one extra idea. A grid has a fixed number of tracks
+and the picker changes how many columns show, so a column that is not shown is **collapsed** to
+zero width rather than removed — `display:none` takes the cell out of the grid and slides every
+later one into the wrong column, which is why the two controls looked mutually exclusive at first.
+
+There are **two** collapse rules, and the difference between them is load-bearing. One is keyed
+on `:has()` and handles the columns the reader unticks. The other is keyed on the `off` class the
+server renders, and **must never use `:has()` itself** — because the picker's rules all do, so an
+engine that cannot parse them drops every one. Were the second rule to go with them, `off` would
+fall back to `display:none`, each row would hand the grid fewer cells than it has tracks, and the
+rows would bleed sideways: an instrument name under *Value*, a verdict under *Price*. Figures
+under the wrong headings read as corrupt data, not as a missing feature.
+
+So on an engine without `:has()` the table still lines up and still sorts; only the picker goes
+inert, showing the default columns. `BriefColumnPickerTest.keepsTheColumnsAlignedWithoutHas`
+pins the rule that guarantees it.
+
 ### `report_pnl`
 
 Realized profit and loss from a FIFO ledger over your trade history, pairing each sale
@@ -93,10 +111,33 @@ a losing sale's refund already follows. The per-year withheld column therefore c
 parts, what was held back from the payments and what the bookings charged or refunded, which
 is the figure a tax return is checked against.
 
+The day/week/month/year switch is markup, not script: all four groupings are rendered into the
+file, each with its own chart, and a radio the stylesheet reads decides which one shows. Written
+that way because Telegram's viewer strips `<script>` — the old dropdown moved and the page did
+not, so on a phone the table stayed monthly and the chart card was empty. The From/To range and
+the chart's tooltip still need script, so they appear only where it runs rather than sitting
+there dead.
+
 Every table on the page is click-sortable, and each opens on a default declared beside it
 rather than on whatever order the engine emitted: money tables largest-first, year tables
 newest-first. The default is what a reader with no script running sees, so the server's own
 ordering matches it.
+
+All nine re-sort without script as well — the four *Over time* groupings, *Total by instrument*,
+and the four income tables. Each row carries its rank per column as a custom property, the table
+is laid out as a grid with `display:contents` on its rows, and a radio decides which rank drives
+the CSS `order`; descending is the ascending rank negated rather than a second set of ranks. The
+header's click-to-toggle becomes an explicit ▲/▼ pair there: CSS has no memory of the previous
+tap, so it cannot offer one control that reverses.
+
+The whole path sits behind `@supports (display: contents)`, and applies only where no script
+ran. An engine that cannot lay the rows out as a grid keeps a plain table in the server's order
+— degraded to what it was, never broken.
+
+**A table's sort id must be unique across the page.** Two tables sharing one share a radio
+group, so sorting either silently reorders the other, and the duplicate element ids make every
+`<label for>` ambiguous. The year grouping and income *by year* both answered to `year` until
+the groupings were prefixed `per-`; `PnlReportRendererTest.keepsSortIdsDistinct` pins it now.
 
 Gross and withheld come from the broker's per-transaction detail record and are stated for
 the records that carry one — the section and the dateline say how many of the cached

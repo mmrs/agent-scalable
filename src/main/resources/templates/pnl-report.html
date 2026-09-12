@@ -3,6 +3,10 @@
 <head>
 	<meta charset="utf-8"/>
 	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<!-- Set before the body paints, so a control that needs script is never shown dead. A viewer
+	     that strips script never gets the class, which is what those rules key on. The tag is not
+	     named in these comments: a sanitiser that works by regex eats from it to the next close. -->
+	<script>document.documentElement.className = "js";</script>
 	<title th:text="'Realized P&amp;L — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Realized P&amp;L</title>
 	<style>
 		/* --accent is the cumulative line, and it is a third hue rather than a tint of up/down
@@ -49,6 +53,14 @@
 		td { font-family:var(--mono); font-variant-numeric:tabular-nums; }
 		th:first-child, td:first-child { text-align:left; white-space:normal;
 		                                 font-family:var(--text); }
+		/* Except where the first column is a date. "2026-01-14" breaks at its hyphens and
+		   renders over two lines, which reads as a wrapped name rather than one key. The table
+		   scrolls instead — that is what the .scroll wrapper is for. */
+		.periods th:first-child, .periods td:first-child { white-space:nowrap; }
+		/* The cells only. Set on the header too, it put one column heading in Consolas beside
+		   headings in Verdana, and at this size the lighter face reads as a heading that failed
+		   to go bold rather than as a different one. */
+		.periods td:first-child { font-family:var(--mono); }
 		th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
 		     font-weight:700; font-family:var(--text); }
 		th.sort { cursor:pointer; user-select:none; }
@@ -69,20 +81,58 @@
 		        font-size:12px; color:var(--muted); display:flex; gap:10px; flex-wrap:wrap;
 		        justify-content:space-between; }
 
+		/* No row gap, and the controls carry no top margin of their own: both only show up
+		   where the line wraps, and there they stacked the heading's own 34px above the chips. */
 		.periodhead { display:flex; align-items:flex-end; justify-content:space-between;
-		              gap:16px; flex-wrap:wrap; }
+		              gap:0 16px; flex-wrap:wrap; }
 		.controls { display:flex; align-items:center; gap:10px; flex-wrap:wrap;
-		            margin:34px 0 12px; font-size:12.5px; color:var(--muted); }
+		            margin:0 0 12px; font-size:12.5px; color:var(--muted); }
 		.controls label { display:flex; align-items:center; gap:6px; }
 		.controls input, .controls select { font:inherit; color:var(--ink); background:var(--card);
 		                  border:1px solid var(--line); border-radius:8px; padding:4px 7px; }
 		.controls select { font-weight:700; }
 		.plain { font:inherit; cursor:pointer; color:var(--muted); background:var(--card);
 		         border:1px solid var(--line); border-radius:8px; padding:5px 11px; }
+		/* Off-screen rather than display:none: a hidden input is still the state the rules read,
+		   and a removed one cannot be checked by its label. */
+		.grainradio { position:absolute; width:0; height:0; opacity:0; pointer-events:none; }
+		.seg { display:flex; gap:6px; flex-wrap:wrap; }
+		.seg label { display:inline-block; cursor:pointer; font-weight:700; padding:5px 11px;
+		             border:1px solid var(--line); border-radius:999px; background:var(--card); }
+		.range { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+		/* Both start hidden. The generated rules open one grouping where no script runs; the
+		   class on <html> opens the interactive block where it does. */
+		.grainstatic, .js-only { display:none; }
+		html.js .js-only { display:block; }
+		html.js .range { display:flex; }
+		/* A header that sorts on click sorts nothing where no script runs, so it stops saying it
+		   does — a dead affordance reads as a broken page rather than a static one. */
+		html:not(.js) th.sort { cursor:default; }
+		html:not(.js) th.sort::after { content:none; }
+		.sortpick { position:absolute; width:0; height:0; opacity:0; pointer-events:none; }
+		.pick { display:none; }
+		.sorttable { position:relative; }
+		/* The two tables that do offer it get arrows that are labels, one per direction: CSS has
+		   no memory of the previous tap, so it cannot offer a single control that toggles. */
+		html:not(.js) .pick { display:inline-flex; flex-direction:column; line-height:.75;
+		                      margin-left:5px; vertical-align:middle; font-size:8px; }
+		html:not(.js) .pick label { cursor:pointer; opacity:.4; }
+		/* Reordering needs the rows out of the table's own layout and into a grid, so the cells
+		   place themselves. Guarded: an engine without display:contents keeps a plain table in
+		   the order the server chose, which is no worse than before. */
+		@supports (display: contents) {
+			html:not(.js) table.csssort { display:grid; width:max-content; min-width:100%; }
+			html:not(.js) table.csssort thead,
+			html:not(.js) table.csssort tbody,
+			html:not(.js) table.csssort tr { display:contents; }
+			html:not(.js) table.csssort th { order:-100000; }
+			/* The empty-state row spans the table, which grid expresses as a full column run. */
+			html:not(.js) table.csssort td[colspan] { grid-column:1 / -1; }
+		}
 		.chartcard { border:1px solid var(--line); border-radius:12px; background:var(--card);
 		             padding:14px 14px 10px; }
 		#chart { position:relative; }
-		#chart svg { width:100%; height:auto; display:block; }
+		#chart svg, .chart svg { width:100%; height:auto; display:block; }
 		.grid { stroke:var(--grid); stroke-width:1; }
 		.zero { stroke:var(--muted); stroke-width:1; opacity:.55; }
 		.ylab, .xlab { fill:var(--muted); font-size:11px; }
@@ -110,6 +160,10 @@
 		.logo { width:20px; height:20px; vertical-align:middle; border-radius:4px;
 		        margin-right:6px; object-fit:contain; }
 	</style>
+	<!-- Generated per grouping and per sortable column, so both controls work with no script at
+	     all — which is the case that matters: Telegram's viewer renders a control and ignores
+	     every move of it. -->
+	<style th:utext="${report.grainCss()} + ${report.sortCss()}"></style>
 </head>
 <body>
 <div class="wrap">
@@ -210,67 +264,104 @@
 		No sales in the available history, so there is nothing realized to report.
 	</div>
 
-	<div th:if="${report.hasSales()}">
-		<!-- Grouping and range are the page's, not the build's: both series are serialised below,
-		     so switching one re-reads figures already in the file rather than asking for a new
-		     report. The tables under it render from the same array the chart plots, which is what
-		     keeps a filtered chart and its table from disagreeing. -->
+	<div th:if="${report.hasSales()}" class="overtime" th:with="grains=${report.grains()}">
+		<!-- Every grouping is rendered, and the switch is a radio the CSS reads. Telegram's viewer
+		     strips script, so a dropdown with an onchange rendered a control that moved and a
+		     page that did not — the chart card stayed empty and the table stayed monthly. The
+		     inputs sit before the content because the rules that show a grouping reach it with the
+		     sibling combinator, which every engine has; :has() is not assumed here. -->
+		<input class="grainradio" type="radio" name="grain" th:each="g : ${grains}"
+		       th:id="'grain-' + ${g.key()}" th:checked="${g.initial()}"/>
+
 		<div class="periodhead">
 			<h2>Over time</h2>
 			<div class="controls">
-				<label for="grain">View
-					<select id="grain" onchange="setGrain(this.value)">
-						<option value="day">Daily</option>
-						<option value="week">Weekly</option>
-						<option value="month" selected>Monthly</option>
-						<option value="year">Yearly</option>
-					</select>
-				</label>
+				<span class="seg">
+					<label th:each="g : ${grains}" th:for="'grain-' + ${g.key()}"
+					       th:text="${g.label()}">Monthly</label>
+				</span>
 				<!-- Dates, not months: one input has to bound all four grains, and a date is the
-				     only one that can express a bound inside a week. -->
-				<label>From <input type="date" id="from" onchange="applyRange()"/></label>
-				<label>To <input type="date" id="to" onchange="applyRange()"/></label>
-				<button type="button" class="plain" onclick="resetRange()">All</button>
+				     only one that can express a bound inside a week. Hidden until script runs —
+				     where it does not, these three filtered nothing and read as broken. -->
+				<span class="range js-only">
+					<label>From <input type="date" id="from" onchange="applyRange()"/></label>
+					<label>To <input type="date" id="to" onchange="applyRange()"/></label>
+					<button type="button" class="plain" onclick="resetRange()">All</button>
+				</span>
 			</div>
 		</div>
 
-		<div class="chartcard">
-			<div id="chart"></div>
-			<!-- Two series, so a legend is not optional. Sign is carried by the zero line and by
-			     the signed value in the tooltip as well as by hue, which is what makes the
-			     gain/loss pair readable without relying on telling green from red. -->
-			<div class="legend">
-				<span><i class="sw gain"></i>Realized in period</span>
-				<span><i class="sw cum"></i>Cumulative</span>
-				<span class="dim">above the line is a gain, below is a loss</span>
+		<!-- One block per grouping, shown by the generated rules above. Unsorted on purpose: the
+		     header arrows do nothing where no script runs, and an arrow that does nothing reads as
+		     a page that is broken rather than one that is static. -->
+		<div class="grainstatic" th:each="g : ${grains}" th:attr="data-grain=${g.key()}">
+			<th:block th:replace="~{fragments/sortpick :: radios(${g.sortId()}, 5, 0, true)}"></th:block>
+			<div class="chartcard">
+				<div class="chart" th:utext="${g.chart()}"></div>
+				<!-- Two series, so a legend is not optional. Sign is carried by the zero line and
+				     by the signed value as well as by hue, which is what makes the gain/loss pair
+				     readable without relying on telling green from red. -->
+				<div class="legend">
+					<span><i class="sw gain"></i>Realized in period</span>
+					<span><i class="sw cum"></i>Cumulative</span>
+					<span class="dim">above the line is a gain, below is a loss</span>
+				</div>
+			</div>
+			<div class="scroll">
+				<table class="periods csssort" th:id="${g.sortId()} + '-grid'">
+					<thead><tr>
+						<!-- The heading in its own span: th:text would replace the arrows beside it. -->
+						<th><span th:text="${g.heading()}">Month</span><th:block
+						    th:replace="~{fragments/sortpick :: pick(${g.sortId()}, 0)}"></th:block></th>
+						<th>Sales<th:block
+						    th:replace="~{fragments/sortpick :: pick(${g.sortId()}, 1)}"></th:block></th>
+						<th>Realized<th:block
+						    th:replace="~{fragments/sortpick :: pick(${g.sortId()}, 2)}"></th:block></th>
+						<th>Cumulative<th:block
+						    th:replace="~{fragments/sortpick :: pick(${g.sortId()}, 3)}"></th:block></th>
+						<th>Tax withheld<th:block
+						    th:replace="~{fragments/sortpick :: pick(${g.sortId()}, 4)}"></th:block></th></tr></thead>
+					<tbody>
+					<tr th:each="row, i : ${g.rows()}" th:attr="style=${g.ranks()[i.index]}">
+						<td th:text="${row.key()}">2026-08</td>
+						<td th:text="${row.sales()}">0</td>
+						<td th:classappend="${row.gain().signum() >= 0} ? 'up' : 'down'"
+						    th:text="${#numbers.formatDecimal(row.gain(), 1, 'COMMA', 2, 'POINT')}">0</td>
+						<td th:classappend="${row.cumulative().signum() >= 0} ? 'up' : 'down'"
+						    th:text="${#numbers.formatDecimal(row.cumulative(), 1, 'COMMA', 2, 'POINT')}">0</td>
+						<!-- Dash, not 0.00, when no sale in the row carries a stored figure:
+						     unknown and asked-and-none are different claims. -->
+						<td th:text="${row.taxKnown()} ? ${#numbers.formatDecimal(row.taxWithheld(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
+					</tr>
+					</tbody>
+				</table>
 			</div>
 		</div>
 
-		<div class="scroll">
-			<table class="sortable" data-sort="0:text:desc">
-				<thead><tr>
-					<th class="sort" data-type="text" id="periodHead">Month</th>
-					<th class="sort" data-type="num">Sales</th>
-					<th class="sort" data-type="num">Realized</th>
-					<th class="sort" data-type="num">Cumulative</th>
-					<th class="sort" data-type="num">Tax withheld</th></tr></thead>
-				<tbody id="periodBody">
-				<!-- Rendered by the script from the same filtered array as the chart. The static
-				     rows below are what a reader with no JavaScript gets: every month, unfiltered,
-				     rather than an empty table. -->
-				<tr th:each="row : ${report.byMonth()}">
-					<td th:text="${row.key()}">2026-08</td>
-					<td th:text="${row.sales()}">0</td>
-					<td th:classappend="${row.gain().signum() >= 0} ? 'up' : 'down'"
-					    th:text="${#numbers.formatDecimal(row.gain(), 1, 'COMMA', 2, 'POINT')}">0</td>
-					<td th:classappend="${row.cumulative().signum() >= 0} ? 'up' : 'down'"
-					    th:text="${#numbers.formatDecimal(row.cumulative(), 1, 'COMMA', 2, 'POINT')}">0</td>
-					<!-- Dash, not 0.00, when no sale in the row carries a stored figure: unknown
-					     and asked-and-none are different claims. -->
-					<td th:text="${row.taxKnown()} ? ${#numbers.formatDecimal(row.taxWithheld(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
-				</tr>
-				</tbody>
-			</table>
+		<!-- What a browser gets instead: the same figures, plus the range filter and the tooltip
+		     that need script to exist at all. -->
+		<div class="js-only">
+			<div class="chartcard">
+				<div id="chart"></div>
+				<div class="legend">
+					<span><i class="sw gain"></i>Realized in period</span>
+					<span><i class="sw cum"></i>Cumulative</span>
+					<span class="dim">above the line is a gain, below is a loss</span>
+				</div>
+			</div>
+
+			<div class="scroll">
+				<table class="sortable periods" data-sort="0:text:desc">
+					<thead><tr>
+						<th class="sort" data-type="text" id="periodHead">Month</th>
+						<th class="sort" data-type="num">Sales</th>
+						<th class="sort" data-type="num">Realized</th>
+						<th class="sort" data-type="num">Cumulative</th>
+						<th class="sort" data-type="num">Tax withheld<th:block
+					    th:replace="~{fragments/sortpick :: pick('kind', 3)}"></th:block></th></tr></thead>
+					<tbody id="periodBody"></tbody>
+				</table>
+			</div>
 		</div>
 
 		<!-- Totals per instrument, last: it answers "which names made the money", which is a
@@ -279,21 +370,33 @@
 		     phone it was most of the file. The groupings above reach a single day, which is as
 		     fine-grained as the question ever got. -->
 		<h2>Total by instrument</h2>
-		<div class="scroll">
-			<table class="sortable" data-sort="5:num:desc">
+		<!-- Sortable without script: each row carries its rank per column and the radios above
+		     choose which rank orders them. Rows and ranks come from one evaluation, because the
+		     ranks are positional and a second call would align them to a different list. -->
+		<div class="sorttable" th:with="rows=${report.byInstrument()},ranks=${report.instrumentRanks()}">
+			<th:block th:replace="~{fragments/sortpick :: radios('inst', 7, 5, true)}"></th:block>
+			<div class="scroll">
+			<table class="sortable csssort" id="inst-grid" data-sort="5:num:desc">
 				<thead><tr>
-					<th class="sort" data-type="text">Instrument</th>
-					<th class="sort" data-type="num">Sales</th>
-					<th class="sort" data-type="num">Units</th>
-					<th class="sort" data-type="num">Proceeds</th>
-					<th class="sort" data-type="num">Cost</th>
-					<th class="sort" data-type="num">Realized</th>
+					<th class="sort" data-type="text">Instrument<th:block
+					    th:replace="~{fragments/sortpick :: pick('inst', 0)}"></th:block></th>
+					<th class="sort" data-type="num">Sales<th:block
+					    th:replace="~{fragments/sortpick :: pick('inst', 1)}"></th:block></th>
+					<th class="sort" data-type="num">Units<th:block
+					    th:replace="~{fragments/sortpick :: pick('inst', 2)}"></th:block></th>
+					<th class="sort" data-type="num">Proceeds<th:block
+					    th:replace="~{fragments/sortpick :: pick('inst', 3)}"></th:block></th>
+					<th class="sort" data-type="num">Cost<th:block
+					    th:replace="~{fragments/sortpick :: pick('inst', 4)}"></th:block></th>
+					<th class="sort" data-type="num">Realized<th:block
+					    th:replace="~{fragments/sortpick :: pick('inst', 5)}"></th:block></th>
 					<!-- Withheld per name, refunds negative; zero can mean loss sales, pot
 					     offsets, or an exemption order — the column states cash, not liability. -->
-					<th class="sort" data-type="num">Tax withheld</th>
+					<th class="sort" data-type="num">Tax withheld<th:block
+					    th:replace="~{fragments/sortpick :: pick('inst', 6)}"></th:block></th>
 				</tr></thead>
 				<tbody>
-				<tr th:each="row : ${report.byInstrument()}">
+				<tr th:each="row, i : ${rows}" th:attr="style=${ranks[i.index]}">
 					<td><img th:if="${logos != null && logos[row.isin()] != null}"
 					         th:src="${logos[row.isin()]}" class="logo" alt=""/><span
 					         th:text="${row.name()}">Name</span></td>
@@ -309,6 +412,7 @@
 				</tr>
 				</tbody>
 			</table>
+			</div>
 		</div>
 		<div class="note">
 			FIFO: each sale is matched against the oldest still-open purchases, fees included on
@@ -342,17 +446,24 @@
 		     instrument at all, so a single by-instrument table would either sort blank rows
 		     among real ones or drop them from a total headed "income". -->
 		<h3>By instrument</h3>
-		<div class="scroll">
-			<table class="sortable" data-sort="4:num:desc">
+		<div class="sorttable" th:with="rows=${report.incomeByInstrument()},ranks=${report.incomeRanks()}">
+			<th:block th:replace="~{fragments/sortpick :: radios('inc', 5, 4, true)}"></th:block>
+			<div class="scroll">
+			<table class="sortable csssort" id="inc-grid" data-sort="4:num:desc">
 				<thead><tr>
-					<th class="sort" data-type="text">Instrument</th>
-					<th class="sort" data-type="num">Records</th>
-					<th class="sort" data-type="num">Gross</th>
-					<th class="sort" data-type="num">Tax withheld</th>
-					<th class="sort" data-type="num">Net</th>
+					<th class="sort" data-type="text">Instrument<th:block
+					    th:replace="~{fragments/sortpick :: pick('inc', 0)}"></th:block></th>
+					<th class="sort" data-type="num">Records<th:block
+					    th:replace="~{fragments/sortpick :: pick('inc', 1)}"></th:block></th>
+					<th class="sort" data-type="num">Gross<th:block
+					    th:replace="~{fragments/sortpick :: pick('inc', 2)}"></th:block></th>
+					<th class="sort" data-type="num">Tax withheld<th:block
+					    th:replace="~{fragments/sortpick :: pick('inc', 3)}"></th:block></th>
+					<th class="sort" data-type="num">Net<th:block
+					    th:replace="~{fragments/sortpick :: pick('inc', 4)}"></th:block></th>
 				</tr></thead>
 				<tbody>
-				<tr th:each="row : ${report.incomeByInstrument()}">
+				<tr th:each="row, i : ${rows}" th:attr="style=${ranks[i.index]}">
 					<td><img th:if="${logos != null && logos[row.isin()] != null}"
 					         th:src="${logos[row.isin()]}" class="logo" alt=""/><span
 					         th:text="${row.name()}">Name</span></td>
@@ -363,50 +474,65 @@
 					<td th:text="${row.covers()} ? ${#numbers.formatDecimal(row.withheld(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
 					<td th:text="${#numbers.formatDecimal(row.net(), 1, 'COMMA', 2, 'POINT')}">0</td>
 				</tr>
-				<tr th:if="${report.incomeByInstrument().isEmpty()}">
+				<tr th:if="${rows.isEmpty()}">
 					<td colspan="5">No income attributed to an instrument.</td>
 				</tr>
 				</tbody>
 			</table>
+			</div>
 		</div>
 
 		<h3>Without an instrument</h3>
-		<div class="scroll">
-			<table class="sortable" data-sort="4:num:desc">
+		<div class="sorttable" th:with="rows=${report.incomeWithoutInstrument()},ranks=${report.kindRanks()}">
+			<th:block th:replace="~{fragments/sortpick :: radios('kind', 5, 4, true)}"></th:block>
+			<div class="scroll">
+			<table class="sortable csssort" id="kind-grid" data-sort="4:num:desc">
 				<thead><tr>
-					<th class="sort" data-type="text">Kind</th>
-					<th class="sort" data-type="num">Records</th>
-					<th class="sort" data-type="num">Gross</th>
-					<th class="sort" data-type="num">Tax withheld</th>
-					<th class="sort" data-type="num">Net</th>
+					<th class="sort" data-type="text">Kind<th:block
+					    th:replace="~{fragments/sortpick :: pick('kind', 0)}"></th:block></th>
+					<th class="sort" data-type="num">Records<th:block
+					    th:replace="~{fragments/sortpick :: pick('kind', 1)}"></th:block></th>
+					<th class="sort" data-type="num">Gross<th:block
+					    th:replace="~{fragments/sortpick :: pick('kind', 2)}"></th:block></th>
+					<th class="sort" data-type="num">Tax withheld<th:block
+					    th:replace="~{fragments/sortpick :: pick('year', 3)}"></th:block></th>
+					<th class="sort" data-type="num">Net<th:block
+					    th:replace="~{fragments/sortpick :: pick('kind', 4)}"></th:block></th>
 				</tr></thead>
 				<tbody>
-				<tr th:each="row : ${report.incomeWithoutInstrument()}">
+				<tr th:each="row, i : ${rows}" th:attr="style=${ranks[i.index]}">
 					<td th:text="${row.kind()}">KIND</td>
 					<td th:text="${row.records()}">0</td>
 					<td th:text="${row.covers()} ? ${#numbers.formatDecimal(row.gross(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
 					<td th:text="${row.covers()} ? ${#numbers.formatDecimal(row.withheld(), 1, 'COMMA', 2, 'POINT')} : '—'">—</td>
 					<td th:text="${#numbers.formatDecimal(row.net(), 1, 'COMMA', 2, 'POINT')}">0</td>
 				</tr>
-				<tr th:if="${report.incomeWithoutInstrument().isEmpty()}">
+				<tr th:if="${rows.isEmpty()}">
 					<td colspan="5">No income without an instrument.</td>
 				</tr>
 				</tbody>
 			</table>
+			</div>
 		</div>
 
 		<h3>Income by year</h3>
-		<div class="scroll">
-			<table class="sortable" data-sort="0:num:desc">
+		<div class="sorttable" th:with="rows=${report.incomeByYear()},ranks=${report.yearRanks()}">
+			<th:block th:replace="~{fragments/sortpick :: radios('year', 5, 0, true)}"></th:block>
+			<div class="scroll">
+			<table class="sortable csssort" id="year-grid" data-sort="0:num:desc">
 				<thead><tr>
-					<th class="sort" data-type="num">Year</th>
-					<th class="sort" data-type="num">Records</th>
-					<th class="sort" data-type="num">Gross</th>
+					<th class="sort" data-type="num">Year<th:block
+					    th:replace="~{fragments/sortpick :: pick('year', 0)}"></th:block></th>
+					<th class="sort" data-type="num">Records<th:block
+					    th:replace="~{fragments/sortpick :: pick('year', 1)}"></th:block></th>
+					<th class="sort" data-type="num">Gross<th:block
+					    th:replace="~{fragments/sortpick :: pick('year', 2)}"></th:block></th>
 					<th class="sort" data-type="num">Tax withheld</th>
-					<th class="sort" data-type="num">Net</th>
+					<th class="sort" data-type="num">Net<th:block
+					    th:replace="~{fragments/sortpick :: pick('year', 4)}"></th:block></th>
 				</tr></thead>
 				<tbody>
-				<tr th:each="row : ${report.incomeByYear()}">
+				<tr th:each="row, i : ${rows}" th:attr="style=${ranks[i.index]}">
 					<td th:text="${row.year()}">2026</td>
 					<!-- The tax count is shown, not just carried: without it a year holding one
 					     payment and a large refund shows a withheld figure with no visible cause. -->
@@ -420,18 +546,26 @@
 				</tr>
 				</tbody>
 			</table>
+			</div>
 		</div>
 		<h3 th:if="${report.hasTaxBookings()}">Standalone tax bookings</h3>
-		<div class="scroll" th:if="${report.hasTaxBookings()}">
-			<table class="sortable" data-sort="0:num:desc">
+		<div class="sorttable" th:if="${report.hasTaxBookings()}"
+		     th:with="rows=${report.incomeTaxBookings()},ranks=${report.taxRanks()}">
+			<th:block th:replace="~{fragments/sortpick :: radios('tax', 4, 0, true)}"></th:block>
+			<div class="scroll">
+			<table class="sortable csssort" id="tax-grid" data-sort="0:num:desc">
 				<thead><tr>
-					<th class="sort" data-type="num">Year</th>
-					<th class="sort" data-type="text">Kind</th>
-					<th class="sort" data-type="num">Records</th>
-					<th class="sort" data-type="num">Amount</th>
+					<th class="sort" data-type="num">Year<th:block
+					    th:replace="~{fragments/sortpick :: pick('tax', 0)}"></th:block></th>
+					<th class="sort" data-type="text">Kind<th:block
+					    th:replace="~{fragments/sortpick :: pick('tax', 1)}"></th:block></th>
+					<th class="sort" data-type="num">Records<th:block
+					    th:replace="~{fragments/sortpick :: pick('tax', 2)}"></th:block></th>
+					<th class="sort" data-type="num">Amount<th:block
+					    th:replace="~{fragments/sortpick :: pick('tax', 3)}"></th:block></th>
 				</tr></thead>
 				<tbody>
-				<tr th:each="row : ${report.incomeTaxBookings()}">
+				<tr th:each="row, i : ${rows}" th:attr="style=${ranks[i.index]}">
 					<td th:text="${row.year()}">2025</td>
 					<td th:text="${row.kind()}">TAX_RETURN</td>
 					<td th:text="${row.records()}">0</td>
@@ -441,6 +575,7 @@
 				</tr>
 				</tbody>
 			</table>
+			</div>
 		</div>
 		<div class="note">
 			Withholding on income is a single figure as the broker states it — not itemised
@@ -464,7 +599,12 @@ const SERIES = /*[[${report.series()}]]*/ {"month": [], "year": []};
 // The sign, resolved server-side, so the chart and the headline above it agree on one glyph.
 const CURRENCY = /*[[${report.currencySign()}]]*/ "€";
 
-let grain = "month";
+// The radio is the state in both worlds: the rules above read it where no script runs, and this
+// reads the same element rather than keeping a second copy of which grouping is showing.
+const checkedGrain = () => (document.querySelector(".grainradio:checked") || {id: "grain-month"})
+		.id.replace("grain-", "");
+
+let grain = checkedGrain();
 let from = "";
 let to = "";
 
@@ -509,11 +649,16 @@ function rows() {
 	});
 }
 
-const HEADING = {day: "Day", week: "Week", month: "Month", year: "Year"};
+// Taken from the rendered block rather than restated here: the server already headed each
+// grouping's table, and a second list of those words drifts from it silently.
+function heading(key) {
+	const head = document.querySelector('[data-grain="' + key + '"] thead th');
+	return head ? head.textContent : "Period";
+}
 
 function setGrain(next) {
 	grain = next;
-	el("periodHead").textContent = HEADING[next];
+	el("periodHead").textContent = heading(next);
 	draw();
 }
 
@@ -643,11 +788,16 @@ function draw() {
 	});
 }
 
+document.querySelectorAll(".grainradio").forEach((radio) => {
+	radio.addEventListener("change", () => {
+		if (radio.checked) setGrain(radio.id.replace("grain-", ""));
+	});
+});
 
-draw();
+setGrain(grain);
 /*]]>*/
 </script>
-<!-- After draw(), so the period table exists before its default order is applied. -->
+<!-- After the first draw, so the period table exists before its default order is applied. -->
 <th:block th:replace="~{fragments/sorting :: sorting}"></th:block>
 </body>
 </html>

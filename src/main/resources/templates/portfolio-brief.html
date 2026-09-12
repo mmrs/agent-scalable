@@ -3,6 +3,10 @@
 <head>
 	<meta charset="utf-8"/>
 	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<!-- Set before the body paints, so a control that needs script is never shown dead. A viewer
+	     that strips script never gets the class, which is what those rules key on. The tag is not
+	     named in these comments: a sanitiser that works by regex eats from it to the next close. -->
+	<script>document.documentElement.className = "js";</script>
 	<title th:text="'Portfolio Brief — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Portfolio Brief</title>
 	<style>
 		/* Same tokens as the P/L report, so the two read as one system rather than as two
@@ -85,6 +89,37 @@
 		th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
 		     font-weight:700; font-family:var(--text); }
 		th.sort { cursor:pointer; user-select:none; }
+		/* The ↕ and the pointer belong to click-to-sort, which is the script path's control.
+		   Where no script runs the ▲▼ pair beside each heading is the control instead, and a
+		   second arrow that answered nothing would only read as a broken one. */
+		html:not(.js) th.sort { cursor:default; }
+		html:not(.js) th.sort::after { content:none; }
+		.sortpick { position:absolute; width:0; height:0; opacity:0; pointer-events:none; }
+		.sorttable { position:relative; }
+		/* Two arrows rather than a toggle: CSS has no memory of the previous tap. */
+		.pick { display:none; }
+		html:not(.js) .pick { display:inline-flex; flex-direction:column; line-height:.75;
+		                      margin-left:5px; vertical-align:middle; font-size:8px; }
+		html:not(.js) .pick label { cursor:pointer; opacity:.4; }
+		/* Reordering needs the rows out of the table's own layout and into a grid, so the cells
+		   place themselves. Guarded: an engine without display:contents keeps a plain table in
+		   the order the server chose, which is no worse than before. */
+		@supports (display: contents) {
+			html:not(.js) table.csssort { display:grid; width:max-content; min-width:100%; }
+			html:not(.js) table.csssort thead,
+			html:not(.js) table.csssort tbody,
+			html:not(.js) table.csssort tr { display:contents; }
+			html:not(.js) table.csssort th { order:-100000; }
+			/* The server-rendered hidden columns collapse too, and this rule is the one that
+			   must not depend on :has(). An engine that cannot parse the picker's rules drops
+			   them, .off falls back to display:none, and every row then contributes fewer cells
+			   than the grid has tracks — figures land under the wrong headings, which reads as
+			   corrupt data rather than a missing feature. */
+			html:not(.js) table.csssort .off { display:block; width:0; min-width:0;
+			                                   padding-left:0; padding-right:0; border-left:0;
+			                                   border-right:0; overflow:hidden;
+			                                   visibility:hidden; }
+		}
 		th.sort:hover { color:var(--accent); }
 		th.sort::after { content:"\2195"; opacity:.35; margin-left:4px; font-size:9px; }
 		th.sort.asc::after { content:"\2191"; opacity:.9; }
@@ -106,9 +141,9 @@
 		        margin-right:6px; object-fit:contain; }
 	</style>
 	<!-- Generated per configured window, so the picker works with no script at all —
-	     which is the case that matters: a viewer that strips <script> renders the
+	     which is the case that matters: a viewer that strips script renders the
 	     checkboxes and would otherwise ignore every tick. -->
-	<style th:utext="${report.columnCss()}"></style>
+	<style th:utext="${report.columnCss()} + ${report.collapsedColumnCss()} + ${report.sortCss()}"></style>
 </head>
 <body>
 <div class="wrap">
@@ -204,32 +239,43 @@
 	</details>
 
 	<h2>Holdings <span class="note" th:text="${#lists.size(report.holdings)} + ' positions'"></span></h2>
+	<!-- Ordered by the server, and that order is what the page opens on. The reader can change
+	     it either way now: by clicking a header where script runs, and by the arrows beside one
+	     where it does not. -->
+	<div class="sorttable" th:with="rows=${report.holdingsByProfit()},ranks=${report.holdingRanks()}">
+		<th:block th:replace="~{fragments/sortpick :: radios('hold', ${report.holdingColumns()}, 5, true)}"></th:block>
 	<div class="scroll">
-		<!-- Ordered by the server, and left that way. A phone's viewer runs no script, so an order
-		     imposed on load would be one only a laptop ever saw. Clicking a header still sorts
-		     wherever script runs. -->
-		<table class="sortable">
+		<table class="sortable csssort" id="hold-grid">
 			<thead><tr>
-				<th class="sort" data-type="text">Instrument</th>
-				<th class="sort" data-type="num">Qty</th>
-				<th class="sort" data-type="num">Avg cost</th>
-				<th class="sort" data-type="num">Price</th>
-				<th class="sort" data-type="num">Value</th>
-				<th class="sort" data-type="num">P/L</th>
+				<th class="sort" data-type="text">Instrument<th:block
+				    th:replace="~{fragments/sortpick :: pick('hold', 0)}"></th:block></th>
+				<th class="sort" data-type="num">Qty<th:block
+				    th:replace="~{fragments/sortpick :: pick('hold', 1)}"></th:block></th>
+				<th class="sort" data-type="num">Avg cost<th:block
+				    th:replace="~{fragments/sortpick :: pick('hold', 2)}"></th:block></th>
+				<th class="sort" data-type="num">Price<th:block
+				    th:replace="~{fragments/sortpick :: pick('hold', 3)}"></th:block></th>
+				<th class="sort" data-type="num">Value<th:block
+				    th:replace="~{fragments/sortpick :: pick('hold', 4)}"></th:block></th>
+				<th class="sort" data-type="num">P/L<th:block
+				    th:replace="~{fragments/sortpick :: pick('hold', 5)}"></th:block></th>
 				<!-- Observed, not the exchange's own: sampled at the monitor's cadence from prices
 				     the agent already saw. A move that starts and ends between two cycles is not in
 				     here, which is what "observed" in the heading is doing. -->
 				<!-- Hidden here, not only by the script. Rendering the checkbox state without
 				     the column state let the two disagree: every column showed while only two
 				     boxes were ticked, until the script caught up — and forever if it did not. -->
-				<th th:each="w : ${report.windows()}" class="sort" data-type="num"
-				    th:attr="data-col=${w.key()}" th:text="${w.label()}"
+				<th th:each="w, i : ${report.windows()}" class="sort" data-type="num"
+				    th:attr="data-col=${w.key()}"
 				    th:classappend="${report.isDefaultColumn(w.key())} ? '' : 'off'"
-				    title="observed change, and the observed low–high beneath it">1d</th>
-				<th class="sort" data-type="text">Verdict</th>
+				    title="observed change, and the observed low–high beneath it"><span
+				    th:text="${w.label()}">1d</span><th:block
+				    th:replace="~{fragments/sortpick :: pick('hold', ${i.index} + 6)}"></th:block></th>
+				<th class="sort" data-type="text">Verdict<th:block
+				    th:replace="~{fragments/sortpick :: pick('hold', ${report.holdingColumns()} - 1)}"></th:block></th>
 			</tr></thead>
 			<tbody>
-			<tr th:each="v : ${report.holdingsByProfit()}">
+			<tr th:each="v, i : ${rows}" th:attr="style=${ranks[i.index]}">
 				<td><img th:if="${logos != null && logos[v.isin()] != null}"
 				         th:src="${logos[v.isin()]}" class="logo" alt=""/><span
 				         th:text="${v.name()}">Name</span></td>
@@ -268,27 +314,34 @@
 			</tbody>
 		</table>
 	</div>
+	</div>
 	<div class="note">SELL / BUY are the levels you set — not advice.</div>
 
 	<!-- Watched, not held: no cost basis, so the only thing sayable is what the price did. -->
 	<div th:if="${report.hasWatchlist()}">
 		<h2>Watchlist <span class="note"
 		    th:text="${#lists.size(report.watchlist)} + ' instruments'"></span></h2>
+		<div class="sorttable" th:with="rows=${report.watchlistByName()},ranks=${report.watchlistRanks()}">
+			<th:block th:replace="~{fragments/sortpick :: radios('watch', ${report.watchlistColumns()}, 0, false)}"></th:block>
 		<div class="scroll">
-			<table class="sortable">
+			<table class="sortable csssort" id="watch-grid">
 				<thead><tr>
-					<th class="sort" data-type="text">Instrument</th>
-					<th class="sort" data-type="num">Price</th>
+					<th class="sort" data-type="text">Instrument<th:block
+					    th:replace="~{fragments/sortpick :: pick('watch', 0)}"></th:block></th>
+					<th class="sort" data-type="num">Price<th:block
+					    th:replace="~{fragments/sortpick :: pick('watch', 1)}"></th:block></th>
 					<!-- Unconditional now. These used to cost one broker quote per name, so the
 					     column was gated on a setting; the price store answers the same question
 					     for nothing, and states why when it cannot. -->
-					<th th:each="w : ${report.windows()}" class="sort" data-type="num"
-					    th:attr="data-col=${w.key()}" th:text="${w.label()}"
+					<th th:each="w, i : ${report.windows()}" class="sort" data-type="num"
+					    th:attr="data-col=${w.key()}"
 					    th:classappend="${report.isDefaultColumn(w.key())} ? '' : 'off'"
-					    title="observed change, and the observed low–high beneath it">1d</th>
+					    title="observed change, and the observed low–high beneath it"><span
+					    th:text="${w.label()}">1d</span><th:block
+					    th:replace="~{fragments/sortpick :: pick('watch', ${i.index} + 2)}"></th:block></th>
 				</tr></thead>
 				<tbody>
-				<tr th:each="w : ${report.watchlistByName()}">
+				<tr th:each="w, i : ${rows}" th:attr="style=${ranks[i.index]}">
 					<td><img th:if="${logos != null && logos[w.isin()] != null}"
 					         th:src="${logos[w.isin()]}" class="logo" alt=""/><span
 					         th:text="${w.name()}">Name</span>
@@ -319,6 +372,7 @@
 				</tr>
 				</tbody>
 			</table>
+		</div>
 		</div>
 	</div>
 
