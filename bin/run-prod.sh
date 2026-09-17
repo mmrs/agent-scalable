@@ -40,16 +40,23 @@ cd "$ROOT"
 # PATH costs nothing, and detection is one more thing to be wrong.
 export PATH="$HOME/.local/bin:/home/linuxbrew/.linuxbrew/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-# Optional: the JDK may equally come from the system or an IDE.
-if [ -s "$HOME/.sdkman/bin/sdkman-init.sh" ]; then
-	# `set -u` is lifted across this one line: sdkman-init.sh reads variables it
-	# has not set yet, so under -u it aborts on its own first line and takes the
-	# launch with it. Restored immediately after — the strictness is wanted for
-	# everything this script does itself.
-	set +u
-	# shellcheck disable=SC1091
-	. "$HOME/.sdkman/bin/sdkman-init.sh"
-	set -u
+# The pinned JDK first; sdkman's `current` is whatever `sdk default` last named, and
+# the account should not change JVM because someone switched versions elsewhere.
+# Warned about rather than fatal, unlike in bin/deploy.sh: a start has no artifact to
+# get wrong, and a server up on a near-enough JVM beats one down over a renamed
+# directory.
+# shellcheck disable=SC1091
+. "$ROOT/bin/common.sh"
+if [ "$JAVA_HOME_PINNED" != "1" ]; then
+	echo "bin/run-prod.sh: JDK $JAVA_VERSION missing at $PINNED_JAVA_HOME — using PATH java." >&2
+	if [ -s "$HOME/.sdkman/bin/sdkman-init.sh" ]; then
+		# `set -u` lifted across this line: sdkman-init.sh reads variables it has not
+		# set yet and aborts under -u, taking the launch with it.
+		set +u
+		# shellcheck disable=SC1091
+		. "$HOME/.sdkman/bin/sdkman-init.sh"
+		set -u
+	fi
 fi
 
 SECRETS="$ROOT/secret/prod.yaml"
@@ -97,18 +104,28 @@ for tool in sc claude agy; do
 		|| echo "bin/run-prod.sh: $tool is not on PATH — see the header for what that breaks." >&2
 done
 
-# Package, then exec the jar directly. Every start still builds the tree it runs —
-# the freshness guarantee spring-boot:run gave — but Maven exits after packaging
-# instead of staying resident as the JVM's parent for the life of the service.
-#
-# Verifying is a separate command on purpose. `./mvnw test` before deploying is the
-# gate; a launcher that ran the suite would tempt someone to read a slow start as a
-# passing build, and this script is what runs when the account is real.
-./mvnw -q package -Dmaven.test.skip=true
+# Run what was deployed, not what is checked out. This script no longer packages: it
+# used to, and every start rebuilt the tree it ran — which made the working directory a
+# deploy path, and starts are not all deliberate (the host power-cycles and this unit
+# comes back by itself around 07:25). Traded on 17.09.2026 for the opposite property.
+# bin/deploy.sh publishes into deploy/; nothing else writes there.
+DEPLOYED="$DEPLOY_POINTER"
 
-# Newest match, resolved explicitly: a version bump leaves old jars in target/, and
-# a glob handed straight to java would pass them all.
-JAR="$(ls -t "$ROOT"/target/agent-server-*.jar | head -1)"
+# The fallback must stay: a start finding no published jar has to bring the account up
+# anyway, and target/ is the only other place a jar lives. Loud, because running the
+# build tree is the old behaviour and nobody should discover it by reading the source.
+if [ -L "$DEPLOYED" ] || [ -f "$DEPLOYED" ]; then
+	JAR="$(readlink -f "$DEPLOYED")"
+else
+	JAR="$(ls -t "$ROOT"/target/$DEPLOY_JAR_GLOB 2>/dev/null | head -1)"
+	echo "bin/run-prod.sh: no $DEPLOYED — falling back to the build tree at" \
+		"${JAR:-<none found>}. Run bin/deploy.sh to publish a confirmed jar." >&2
+fi
+
+[ -n "${JAR:-}" ] && [ -f "$JAR" ] \
+	|| { echo "bin/run-prod.sh: no jar to run, in deploy/ or target/. Run bin/deploy.sh." >&2; exit 1; }
+
+echo "bin/run-prod.sh: running $JAR on $(java -version 2>&1 | head -1)" >&2
 # Capped where the workload demonstrably fits (~456 MB RSS over a 7h run); left
 # uncapped, G1 grows committed heap toward the default quarter-of-RAM ceiling.
 exec java -Xmx512m -jar "$JAR" --spring.profiles.active=prod

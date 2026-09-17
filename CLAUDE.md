@@ -124,11 +124,16 @@ fixture directory; the test profile uses `tests/fixtures/` — and no broker acc
 Before claiming anything works:
 
 ```bash
-export JAVA_HOME=$HOME/.sdkman/candidates/java/current
+. bin/common.sh
 ./mvnw test
 ```
 
-The export is required in a tool shell: without it `./mvnw` stops at *"JAVA_HOME is not
+`bin/common.sh` pins the exact JDK — `26.0.2-amzn`, not sdkman's `current` symlink, which
+is whatever `sdk default` last named. It is the one place the version lives, alongside the
+deploy paths; `bin/deploy.sh` sources it and refuses to build without it, `bin/run-prod.sh`
+sources it and warns before falling back. Upgrading the JDK is an edit to that file.
+
+Setting JAVA_HOME is required in a tool shell: without it `./mvnw` stops at *"JAVA_HOME is not
 defined correctly"*, and piped into `tail` that still exits 0. A running Docker daemon is
 required too — the database tests fail rather than skip without one.
 
@@ -153,13 +158,17 @@ own clock, reaches for the machine's zone, or calls a zero-argument `now()`.
 
 ## Deploying
 
-The real account runs as a systemd **user** unit, never from a terminal. "Deploy",
-"redeploy" and "restart the server" all mean one command, preceded by `./mvnw test`
-whenever code changed:
+The real account runs as a systemd **user** unit, never from a terminal. Deploying is
+**one command**, and it is the only thing that publishes a jar:
 
 ```bash
-systemctl --user restart agent-scalable
+bin/deploy.sh          # test, package, publish to deploy/, restart, check the unit
+bin/deploy.sh --no-test    # re-deploy code already proven
 ```
+
+`systemctl --user restart agent-scalable` restarts the server on the jar already
+published — it no longer builds anything, so it is the right command for a config
+reload or a hung process, and the wrong one for shipping code.
 
 `agent-scalable.service` wraps `bin/run-prod.sh`, the authority on PATH and secrets.
 `Linger=yes`, so it starts at boot with no login — and the start limit is generous
@@ -173,13 +182,58 @@ Never start production any other way:
   `enable` then fails with *"is transient or generated"*. Clear it with `stop`, then
   `reset-failed`.
 
-**Never `./mvnw package` while production is running.** The live JVM loads classes lazily
-from the jar; replacing the file leaves it reading a deleted inode, and the first use of
-any not-yet-loaded class dies with `NoClassDefFoundError`. The usual casualty is logback
-itself, so the failure cannot be logged: `journalctl` stays clean, every startup marker
-reads healthy, and only `background_status` knows. Confirm with `(deleted)` in
-`ls -l /proc/<pid>/fd`; the only cure is a restart. `./mvnw test` is safe — it writes
-`target/classes`, not the jar. Build a jar only with the unit stopped.
+**What the account runs is `deploy/agent-scalable-do-not-delete.jar`**, not the build
+tree. `bin/deploy.sh` packages, copies the jar into `deploy/` under a timestamped name
+and repoints that pointer symlink by atomic rename — so a reader never finds a truncated
+jar or a missing link. It keeps the last seven. `deploy/` is gitignored, and only
+`deploy.sh` and `rollback.sh` write the pointer — `run-prod.sh` never does, so starting the
+server cannot change which jar is current.
+
+`bin/run-prod.sh` therefore no longer packages. It execs that jar, falling back to the
+newest in `target/` and saying so loudly if none is published. **Keep that fallback**: a
+start finding nothing must still bring the account back up.
+
+**Rolling back is `bin/rollback.sh`**, not a hand-edited symlink:
+
+```bash
+bin/rollback.sh            # list published jars, marking pointer and running; changes nothing
+bin/rollback.sh 2          # the 2nd newest, or pass the filename
+```
+
+It repoints and restarts, then prints what the journal says actually started — the pointer
+only records intent. It refuses an unknown name (a dangling pointer reads as *present* to
+`run-prod.sh`, which then will not fall back), an out-of-range index, and a target already
+current — a rollback with nothing to roll back must not look like one that worked.
+
+**It rolls back the jar and nothing else.** The tree and `main` still hold the code, so the
+next deploy re-ships it; that is `git revert`. A migration that has run stays run — Mongock
+does not reverse on a jar swap, which is why a change that migrates should leave the old
+collections in place.
+
+Two consequences, both the point of the arrangement:
+
+- **`./mvnw clean` and `./mvnw package` are safe while production runs.** They touch
+  `target/`, which the live JVM no longer reads. Verified 17.09.2026 by cleaning the tree
+  under a running server: `target/` gone, unit active, zero `(deleted)` entries in
+  `ls -l /proc/<pid>/fd`. The old prohibition was real and is now obsolete — it existed
+  because replacing the running jar's inode kills the JVM silently, with logback the first
+  casualty, so `journalctl` stays clean and every startup marker reads healthy while only
+  `background_status` knows. That failure mode still exists for any jar actually being run;
+  it just no longer lives in `target/`.
+- **An unattended start runs the last confirmed jar.** Starts are not all deliberate — the
+  host power-cycles on a smart-socket routine and the unit comes back by itself around
+  07:25. Before 17.09.2026 that rebuilt whatever was checked out at the time.
+
+**Local work must not reach production until a deploy is confirmed.** Develop on the dev
+profile — port 8080, `mongodb://localhost:27017`, `ProdDatabaseGuard` refusing that URI under
+prod — so tests and migrations run against a database that shares the real one's *name* and
+nothing else. Uncommitted work, a half-finished migration and a red build are all fine on
+disk: the working tree is not a deploy path any more, and only `bin/deploy.sh` makes one
+live. The user says when a change deploys.
+
+What remains the agent's job is saying so: name what is being left in the tree at the end of a
+session, and never present unrun work as deployed. The tree being harmless is not the same as
+the work being finished.
 
 A deploy is finished when all of these hold — check, do not assume:
 

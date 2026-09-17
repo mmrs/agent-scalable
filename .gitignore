@@ -61,3 +61,7 @@ target/
 secret/*.yaml
 !secret/*.yaml.example
 notes/
+
+# Published jars, written only by bin/deploy.sh. Never the build tree: a clean
+# must not be able to delete what production is running.
+deploy/
