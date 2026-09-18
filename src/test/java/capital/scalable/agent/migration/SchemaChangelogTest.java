@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.MongoBackedIT;
 import capital.scalable.agent.chat.entity.ChatAuditEntity;
+import capital.scalable.agent.broker.entity.CachedTransaction;
 import capital.scalable.agent.income.entity.CachedIncomeEntity;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.ChatProperties;
@@ -185,10 +186,13 @@ class SchemaChangelogTest extends MongoBackedIT {
 
 		// occurredAt carries the reconciliation window's range read; enrichedAt carries the
 		// work list, which is a null-scan over the whole collection without it.
-		assertThat(indexes(CachedIncomeEntity.COLLECTION))
+		//
+		// Named for broker_transactions since the store merged: AbstractCreateIndex resolves from
+		// the live entity, so a past change unit follows the entity wherever it goes.
+		assertThat(indexes(CachedTransaction.COLLECTION))
 				.extracting(index -> index.getString("name"))
-				.contains("income_history_occurred_at", "income_history_enriched_at");
-		assertThat(indexes(CachedIncomeEntity.COLLECTION))
+				.contains("broker_transactions_enriched_at");
+		assertThat(indexes(CachedTransaction.COLLECTION))
 				.as("income is the fullest per-payment record the agent keeps and it is what a "
 						+ "tax reconciliation reads years later — it must not expire")
 				.noneSatisfy(index -> assertThat(index).containsKey("expireAfterSeconds"));
@@ -199,12 +203,12 @@ class SchemaChangelogTest extends MongoBackedIT {
 	void m014IndexesEnrichmentQueries() {
 		new M014TradeHistoryEnrichmentIndexes(this.mongo).changeSet();
 
-		// The work list filters kind + status + enrichedAt and orders by executedAt; the tax join
-		// filters kind + enrichedAt. Both ran as collection scans over every cached trade.
-		assertThat(indexes("trade_history"))
+		// The work list filters type + kind + status + enrichedAt and orders by occurredAt; the tax
+		// join filters type + kind + enrichedAt. Both ran as collection scans over every trade.
+		assertThat(indexes(CachedTransaction.COLLECTION))
 				.extracting(index -> index.getString("name"))
-				.contains("trade_history_enrichment_work", "trade_history_enriched");
-		assertThat(indexes("trade_history"))
+				.contains("broker_transactions_enrichment_work", "broker_transactions_enriched");
+		assertThat(indexes(CachedTransaction.COLLECTION))
 				.as("trade history is the ledger's own source and must never expire")
 				.noneSatisfy(index -> assertThat(index).containsKey("expireAfterSeconds"));
 	}

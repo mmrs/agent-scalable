@@ -49,7 +49,15 @@ public record PnlReport(
 		List<IncomeHistoryRepository.StoredIncome> income,
 
 		/** Broker reads this report cost, stated so the figure above can be judged. */
-		long brokerCalls) {
+		long brokerCalls,
+
+		/**
+		 * Trades the ledger was never handed, because their currency is not this report's.
+		 *
+		 * <p>Carried rather than derived: by the time a sale reaches this page it has already been
+		 * FIFO-matched, so the excluded ones are not here to be counted.
+		 */
+		long foreignCurrencyTrades) {
 
 	public PnlReport {
 		sales = List.copyOf(sales);
@@ -57,25 +65,47 @@ public record PnlReport(
 		income = List.copyOf(income);
 	}
 
+	/**
+	 * Without a stated exclusion count, which means none — the ledger was handed everything.
+	 *
+	 * <p>Zero rather than unknown: a report that cannot say what it left out left out nothing.
+	 */
+	public PnlReport(LocalDate date, LocalTime generatedAt, String currency,
+			SessionMode sessionMode, String agentMode, List<RealizedLedgerService.Sale> sales,
+			List<RealizedLedgerService.Unmatched> unmatched, BigDecimal total,
+			List<IncomeHistoryRepository.StoredIncome> income, long brokerCalls) {
+		this(date, generatedAt, currency, sessionMode, agentMode, sales, unmatched, total, income,
+				brokerCalls, 0);
+	}
+
 	/** Without a generation time — the dateline then carries the counts and omits the hour. */
 	public PnlReport(LocalDate date, String currency, SessionMode sessionMode, String agentMode,
 			List<RealizedLedgerService.Sale> sales, List<RealizedLedgerService.Unmatched> unmatched,
 			BigDecimal total) {
-		this(date, null, currency, sessionMode, agentMode, sales, unmatched, total, List.of(), 0);
+		this(date, null, currency, sessionMode, agentMode, sales, unmatched, total, List.of(), 0, 0);
 	}
 
 	public static PnlReport from(LocalDate date, LocalTime generatedAt,
 			SessionMode sessionMode, String agentMode, RealizedLedgerService.Report report,
 			long brokerCalls) {
-		return from(date, generatedAt, sessionMode, agentMode, report, List.of(), brokerCalls);
+		return from(date, generatedAt, sessionMode, agentMode, report, List.of(), brokerCalls, 0);
 	}
 
 	/** The same, with the income the report reads beside the ledger it reads. */
 	public static PnlReport from(LocalDate date, LocalTime generatedAt,
 			SessionMode sessionMode, String agentMode, RealizedLedgerService.Report report,
 			List<IncomeHistoryRepository.StoredIncome> income, long brokerCalls) {
+		return from(date, generatedAt, sessionMode, agentMode, report, income, brokerCalls, 0);
+	}
+
+	/** The same, stating how many trades were left out of the ledger as foreign currency. */
+	public static PnlReport from(LocalDate date, LocalTime generatedAt,
+			SessionMode sessionMode, String agentMode, RealizedLedgerService.Report report,
+			List<IncomeHistoryRepository.StoredIncome> income, long brokerCalls,
+			long foreignCurrencyTrades) {
 		return new PnlReport(date, generatedAt, report.currency(), sessionMode, agentMode,
-				report.sales(), report.unmatched(), report.total(), income, brokerCalls);
+				report.sales(), report.unmatched(), report.total(), income, brokerCalls,
+				foreignCurrencyTrades);
 	}
 
 	/**
@@ -268,6 +298,17 @@ public record PnlReport(
 
 	public boolean hasForeignCurrencyIncome() {
 		return foreignCurrencyIncome() > 0;
+	}
+
+	/**
+	 * Trades the totals leave out because they are in another currency. Normally zero.
+	 *
+	 * <p>Counted before the FIFO matching rather than filtered out of it afterwards: a foreign sale
+	 * paired against euro lots produces a plausible figure, and no later filter can unpick which
+	 * lot it consumed. The ledger is handed only what it may total.
+	 */
+	public boolean hasForeignCurrencyTrades() {
+		return this.foreignCurrencyTrades > 0;
 	}
 
 	/**

@@ -75,3 +75,35 @@ corrections land. Trades older than the window, and their enrichment, are perman
 - **WHEN** a re-observed trade carries a different amount than the cached one it replaces
 - **THEN** the stored tax and fees are dropped rather than carried onto figures they no
   longer describe, and the sale re-enters the backfill work list for a fresh detail fetch
+
+### Requirement: Realized P&L never totals across currencies
+
+A trade SHALL carry the currency the broker reported for it, stored as reported. Figures in
+different currencies SHALL NOT be added together, and the system SHALL NOT convert between them:
+a converted figure states a rate nobody supplied.
+
+Trades the realized P&L cannot total alongside the rest SHALL be reported as excluded, with their
+number stated, rather than silently dropped or silently summed. This is the rule `income-tracking`
+already states for income; it applies to realized gains on the same terms.
+
+A trade whose currency was never observed SHALL be stored with none. The system SHALL NOT record
+the account's configured currency in its place — a stored value that was never read from the
+broker is indistinguishable from one that was, and the guard then passes on an assumption.
+
+#### Scenario: A foreign sale is named, not summed
+
+- **WHEN** the realized P&L is built over a history containing a sale in a currency other than the
+  one the report totals in
+- **THEN** that sale is left out of every total and the number of excluded sales is stated, rather
+  than being added to a total printing a single currency's sign
+
+#### Scenario: An unobserved currency is not invented
+
+- **WHEN** a cached trade carries no currency, because it was stored before currency was observed
+- **THEN** it is treated as the report's own currency for totalling, and no value is written to the
+  record to make it look observed
+
+#### Scenario: Every reported figure still traces to the broker
+
+- **WHEN** a trade record arrives from the broker with no currency stated
+- **THEN** the record is stored with none rather than defaulting to the account's currency

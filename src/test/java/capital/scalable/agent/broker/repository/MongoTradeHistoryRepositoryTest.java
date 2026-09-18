@@ -1,6 +1,8 @@
 package capital.scalable.agent.broker.repository;
 
 import java.math.BigDecimal;
+import java.time.ZoneOffset;
+import java.util.Date;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.MongoTestSupport;
+import capital.scalable.agent.broker.entity.CachedTransaction;
 import capital.scalable.agent.broker.model.ObservedTrade;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.engine.model.Trade;
@@ -95,7 +98,55 @@ class MongoTradeHistoryRepositoryTest {
 		history.cache(same, WRITTEN);
 
 		assertThat(history.cachedBefore(CUTOFF)).hasSize(1);
-		assertThat(mongo.template().getCollection("trade_history").countDocuments()).isEqualTo(1);
+		assertThat(mongo.template().getCollection(CachedTransaction.COLLECTION).countDocuments())
+				.isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("a ledger read ignores the income and cash rows sharing its collection")
+	void ledgerReadsIgnoreOtherKinds() {
+		// The merge put three kinds in one collection. Nothing the FIFO ledger reads may see the
+		// other two: a deposit folded into a sale's matching produces a plausible total, not an
+		// error, which is the failure the golden-copy diff exists to catch at the other end.
+		history.cache(List.of(observed("tx-1", DAY, "10:00:00", "US1", "1000")), WRITTEN);
+		insertForeignKinds();
+
+		assertThat(history.cachedBefore(CUTOFF))
+				.extracting(ObservedTrade::txId)
+				.containsExactly("tx-1");
+		assertThat(history.isEmpty()).isFalse();
+		assertThat(mongo.template().getCollection(CachedTransaction.COLLECTION).countDocuments())
+				.as("the other kinds are still there — they were skipped, not deleted")
+				.isEqualTo(3);
+	}
+
+	@Test
+	@DisplayName("emptiness is counted by type, so other kinds do not hide an empty trade cache")
+	void emptinessIsCountedByType() {
+		// An unfiltered count() answered this before the merge. After it, a store holding only
+		// dividends would report the trade cache as populated, and the cold rebuild never runs.
+		insertForeignKinds();
+
+		assertThat(history.isEmpty()).isTrue();
+	}
+
+	/** One income row and one cash row, written straight in as the other domains write them. */
+	private void insertForeignKinds() {
+		mongo.template().getCollection(CachedTransaction.COLLECTION).insertMany(List.of(
+				new org.bson.Document("_id", "tx-div")
+						.append("type", "CASH").append("kind", "DISTRIBUTION")
+						.append("status", "settled").append("name", "a dividend")
+						.append("currency", "EUR")
+						.append("amount", new org.bson.types.Decimal128(new BigDecimal("12.07")))
+						.append("occurredAt", Date.from(
+								LocalDateTime.parse(DAY + "T00:00:00").toInstant(ZoneOffset.UTC))),
+				new org.bson.Document("_id", "tx-in")
+						.append("type", "CASH").append("kind", "DEPOSIT")
+						.append("status", "settled").append("name", "Sent from Revolut")
+						.append("currency", "EUR")
+						.append("amount", new org.bson.types.Decimal128(new BigDecimal("1000")))
+						.append("occurredAt", Date.from(
+								LocalDateTime.parse(DAY + "T00:00:00").toInstant(ZoneOffset.UTC)))));
 	}
 
 	@Test

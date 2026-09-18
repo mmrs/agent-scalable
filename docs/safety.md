@@ -25,7 +25,7 @@ at the CLI configuration level, independently of the login flag.
 
 The layer that replaced a rule with an absence, and the reason the migration happened.
 
-The server declares twenty-five MCP tools. None places, cancels or modifies an order;
+The server declares twenty-seven MCP tools. None places, cancels or modifies an order;
 none establishes a session. There is no command string to assemble and nothing to intercept,
 because there is nothing to call.
 

@@ -208,6 +208,19 @@ agent:
     # `reconcile-every` above, which is what makes the shared fetch work. Adding
     # a second pair here would silently split one sync into two.
     income-kinds: "DISTRIBUTION,INTEREST,TAX,TAX_RETURN"
+    # The cash records counted as money entering or leaving the account, as
+    # opposed to money it earned. A dividend is income; a deposit is a
+    # contribution, and a total that mixed them would answer "how much did I
+    # pay in" with a figure the bank never moved.
+    #
+    # FEE, the SWAP_* kinds and the REINVESTMENT_* subtypes are left out: each
+    # needs its own decision about what it means to a total, and admitting them
+    # here would make that decision silently.
+    #
+    # Like income-kinds, these are also the `--type-filter` values the one-time
+    # backfill asks for, and the sync still does not filter — cash rides the
+    # same unfiltered pages, at no extra call per tick.
+    cash-kinds: "DEPOSIT,WITHDRAWAL,CASH_TRANSFER_IN,CASH_TRANSFER_OUT"
     # Set to a directory of recorded envelopes and no `sc` process is ever
     # created. Empty means live.
     fixtures: ""
@@ -707,7 +720,7 @@ agent:
           #
           # Absent by intent: monitor_run_cycle and monitor_sample_alert (the
           # scheduler owns cycles, and a chat answer must not fire alerts),
-          # portfolio_backfill_income/_prices (maintenance writes, not answers),
+          # portfolio_backfill_income/_prices/_cash (maintenance writes, not answers),
           # earnings_digest_send (the digest is scheduled).
           - "mcp__scalable__background_status"
           - "mcp__scalable__broker_session_status"
@@ -716,6 +729,7 @@ agent:
           - "mcp__scalable__instrument_override"
           - "mcp__scalable__playbook_get"
           - "mcp__scalable__playbook_list"
+          - "mcp__scalable__portfolio_cash_flow"
           - "mcp__scalable__portfolio_explain_verdict"
           - "mcp__scalable__portfolio_status"
           - "mcp__scalable__reminder_create"
@@ -785,7 +799,7 @@ agent:
         # the whole server, `mcp(*)` everything. Per tool is the form to prefer, for
         # the reason the Claude list above is written one tool at a time.
         permissions:
-          # One rule per tool: the same twenty-six the claude entry above names, in
+          # One rule per tool: the same twenty-one the claude entry above names, in
           # this CLI's syntax. Deliberately not `mcp(scalable/*)`, which would
           # pre-approve whatever tool is added next, and no `command()` rule at all,
           # so the child has no shell. A server added to the child's registration is
@@ -798,6 +812,7 @@ agent:
           - "mcp(scalable/instrument_override)"
           - "mcp(scalable/playbook_get)"
           - "mcp(scalable/playbook_list)"
+          - "mcp(scalable/portfolio_cash_flow)"
           - "mcp(scalable/portfolio_explain_verdict)"
           - "mcp(scalable/portfolio_status)"
           - "mcp(scalable/reminder_create)"

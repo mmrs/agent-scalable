@@ -9,6 +9,10 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import capital.scalable.agent.broker.entity.CachedTransaction;
+import capital.scalable.agent.broker.entity.EnrichableTransaction;
+import capital.scalable.agent.broker.entity.TransactionType;
+
 /**
  * One income record from the account's cash feed, stored as the broker reported it.
  *
@@ -20,6 +24,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
  *
  * <p>{@link #occurredAt} is UTC wall time off the one clock, the same thing the broker's timestamps
  * are, so the two compare. Income is stamped at midnight of its event date rather than at an hour.
+ * Its index lives on {@code CachedTradeEntity}, which declares the one this collection needs.
  *
  * <p>Tax here is a <em>single</em> figure, unlike a trade's four. The broker does not itemise a cash
  * record into capital-gains, solidarity and church tax, and a shape with three empty slots would
@@ -31,14 +36,16 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * <p>Decimals are {@link Decimal128}, the wire type, for the reason {@code AlertStateEntity} gives:
  * a wrong-typed value fails the load instead of being quietly converted.
  */
-@Document(collection = CachedIncomeEntity.COLLECTION)
+@Document(collection = CachedTransaction.COLLECTION)
 public record CachedIncomeEntity(
 
 		/** The broker's transaction id. */
 		@Id String id,
 
-		@Indexed(name = "income_history_occurred_at")
 		LocalDateTime occurredAt,
+
+		/** Always {@link TransactionType#CASH}; the compact constructor refuses anything else. */
+		TransactionType type,
 
 		/** DISTRIBUTION, INTEREST, TAX or TAX_RETURN — the broker's own cash type. */
 		String kind,
@@ -68,15 +75,21 @@ public record CachedIncomeEntity(
 		Decimal128 taxAmount,
 
 		/** When the detail record was fetched; null marks the record as awaiting enrichment. */
-		@Indexed(name = "income_history_enriched_at")
-		Instant enrichedAt) {
+		@Indexed(name = "broker_transactions_enriched_at")
+		Instant enrichedAt) implements EnrichableTransaction {
 
-	public static final String COLLECTION = "income_history";
+	public CachedIncomeEntity {
+		// Checked, not assumed: the collection now holds security rows too, and a mislabelled
+		// record would be invisible to the type-filtered query that should have found it.
+		if (type != TransactionType.CASH) {
+			throw new IllegalArgumentException("income is a CASH transaction, not " + type);
+		}
+	}
 
 	/** The same record with the detail record's figures attached. */
 	public CachedIncomeEntity enriched(Decimal128 grossAmount, Decimal128 taxAmount,
 			Instant enrichedAt) {
-		return new CachedIncomeEntity(this.id, this.occurredAt, this.kind, this.status,
+		return new CachedIncomeEntity(this.id, this.occurredAt, this.type, this.kind, this.status,
 				this.relatedIsin, this.name, this.currency, this.amount, this.lastSyncedAt,
 				grossAmount, taxAmount, enrichedAt);
 	}

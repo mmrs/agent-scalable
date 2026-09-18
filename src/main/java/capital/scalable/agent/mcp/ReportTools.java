@@ -351,7 +351,8 @@ public class ReportTools {
 		// Read from the store, like the ledger above it: the sync writes income, this reads it, and
 		// no broker call is spent here.
 		PnlReport pnl = PnlReport.from(today, LocalTime.now(this.clock),
-				snapshot.sessionMode(), snapshot.agentMode(), report, cachedIncome(), spent);
+				snapshot.sessionMode(), snapshot.agentMode(), report, cachedIncome(), spent,
+				cached.foreignCurrency());
 
 		String path = this.archive
 				.write(ReportArchiveService.Kind.PNL, today, this.renderer.render(pnl, logosFor(pnl)))

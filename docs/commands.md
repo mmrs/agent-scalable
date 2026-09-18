@@ -1,6 +1,6 @@
 # Tools
 
-There is no command line any more. The agent exposes **twenty-five MCP tools and one
+There is no command line any more. The agent exposes **twenty-seven MCP tools and one
 prompt**, and you reach them by asking — in Claude, or over Telegram.
 
 That is the substantive change, not a cosmetic one. A CLI subcommand is a string a

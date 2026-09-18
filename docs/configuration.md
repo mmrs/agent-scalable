@@ -542,6 +542,7 @@ broker:
   retry-multiplier: 4
   enrichment-batch: 5
   income-kinds: "DISTRIBUTION,INTEREST,TAX,TAX_RETURN"
+  cash-kinds: "DEPOSIT,WITHDRAWAL,CASH_TRANSFER_IN,CASH_TRANSFER_OUT"
   fixtures: ""
 ```
 
@@ -595,9 +596,27 @@ cadence to set: income rides `history-refetch-window` and `history-cache` above.
 is also what the one-time `portfolio_backfill_income` tool asks the broker for, which is the
 only place a type filter is used.
 
-Everything else the feed carries — `DEPOSIT`, `WITHDRAWAL`, `FEE`, `SWAP_*`, `TRANSFER_*` —
-is cash movement rather than income and stays dropped. Adding one here would put it in a
-table headed "income".
+Everything else the feed carries — `FEE`, `SWAP_*`, `TRANSFER_*` — is neither, and stays
+dropped. Adding one to either list would put it in a table it does not belong in.
+
+`cash-kinds` names the cash records counted as money entering or leaving the account, as
+opposed to money it earned. A dividend is income; a deposit is a contribution, and a total
+mixing them answers "how much did I pay in" with a figure the bank never moved.
+
+It works exactly as `income-kinds` does: these rows arrive on the same unfiltered call, so
+cash costs no extra broker call per tick, and the list is also what the one-time
+`portfolio_backfill_cash` tool asks the broker for.
+
+Neither setting is the allow-list, and this is worth being exact about. What decides whether
+a row is stored is the `IncomeKind` / `CashFlowKind` enum in code; these settings only shape
+what the broker is asked for in the one filtered backfill call. Naming a kind here that the
+enum does not know means the broker returns it and every row is discarded — so
+`portfolio_backfill_cash` refuses outright, naming the kinds, rather than reporting
+`fetched: 0` with no explanation.
+
+A cash type in neither the setting nor the enum is left unstored — visible nowhere rather
+than admitted under a name nobody chose — which means a `CASH_TRANSFER_IN` on an account that
+starts receiving them is absent from totals until both are updated.
 
 `enrichment-batch` is how many per-transaction detail reads one sync tick may spend
 attaching figures: withheld tax and fees to settled sales, and gross and withheld to income

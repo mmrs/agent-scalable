@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.bson.types.Decimal128;
 
 import capital.scalable.agent.broker.entity.CachedTradeEntity;
+import capital.scalable.agent.broker.entity.TransactionType;
 import capital.scalable.agent.broker.entity.ReconciliationStampEntity;
 import capital.scalable.agent.broker.model.ObservedTrade;
 import capital.scalable.agent.engine.model.Trade;
@@ -58,19 +59,21 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 
 	@Override
 	public boolean isEmpty() {
-		return this.documents.count() == 0;
+		// Counted by type, not by collection: the merged store holds the other kinds too, and an
+		// unfiltered count answers "no" for a cache holding nothing of its own.
+		return this.documents.countByType(TransactionType.SECURITY) == 0;
 	}
 
 	@Override
 	public List<ObservedTrade> cachedBefore(LocalDateTime cutoff) {
-		return this.documents.findByExecutedAtLessThanOrderByExecutedAtAscIdAsc(cutoff).stream()
+		return this.documents.findByTypeAndOccurredAtLessThanOrderByOccurredAtAscIdAsc(TransactionType.SECURITY, cutoff).stream()
 				.map(MongoTradeHistoryRepository::toObserved)
 				.toList();
 	}
 
 	@Override
 	public List<ObservedTrade> all() {
-		return this.documents.findAllByOrderByExecutedAtAscIdAsc().stream()
+		return this.documents.findByTypeOrderByOccurredAtAscIdAsc(TransactionType.SECURITY).stream()
 				.map(MongoTradeHistoryRepository::toObserved)
 				.toList();
 	}
@@ -83,7 +86,8 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 		// A re-observed trade must not lose what a detail fetch already attached: the feed
 		// carries no tax, so a plain overwrite would un-enrich the live window on every tick.
 		Map<String, CachedTradeEntity> prior = new HashMap<>();
-		this.documents.findAllById(trades.stream().map(ObservedTrade::txId).toList())
+		this.documents.findByTypeAndIdIn(TransactionType.SECURITY,
+						trades.stream().map(ObservedTrade::txId).toList())
 				.forEach(entity -> prior.put(entity.id(), entity));
 		this.documents.saveAll(trades.stream()
 				.map(observed -> keepingEnrichment(toEntity(observed, at),
@@ -128,7 +132,7 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 	public void replaceWindow(LocalDateTime from, List<ObservedTrade> trades, Instant at,
 			RetractionCheck check) {
 		Map<String, CachedTradeEntity> prior = new HashMap<>();
-		this.documents.findByExecutedAtGreaterThanEqual(from)
+		this.documents.findByTypeAndOccurredAtGreaterThanEqual(TransactionType.SECURITY, from)
 				.forEach(entity -> prior.put(entity.id(), entity));
 		// Upsert first, delete the stale rows after: a report reading concurrently sees the
 		// old window, the new one, or briefly their union — never a window-sized hole.
@@ -184,8 +188,9 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 		// "Settled", and a filter narrower than what enters the cache leaves sales counted in
 		// gross P&L yet never enriched.
 		return this.documents
-				.findByKindAndStatusInAndEnrichedAtIsNullOrderByExecutedAtAscIdAsc(
-						Trade.Kind.SELL.name(), TERMINAL_SALE_STATUSES, Limit.of(limit))
+				.findByTypeAndKindAndStatusInAndEnrichedAtIsNullOrderByOccurredAtAscIdAsc(
+						TransactionType.SECURITY, Trade.Kind.SELL.name(), TERMINAL_SALE_STATUSES,
+						Limit.of(limit))
 				.stream()
 				.map(CachedTradeEntity::id)
 				.toList();
@@ -196,7 +201,11 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 		// Two fields via the template, not a repository projection: Spring Data backs an
 		// interface projection with the entity's own constructor, and a partial document has
 		// nothing for the primitive {@code cancelled}, so every read fails.
-		Query query = Query.query(Criteria.where("kind").is(Trade.Kind.SELL.name())
+		//
+		// `type` first, and not for speed alone: the collection holds income and cash rows, and a
+		// kind filter alone would rely on the vocabularies never colliding.
+		Query query = Query.query(Criteria.where("type").is(TransactionType.SECURITY)
+				.and("kind").is(Trade.Kind.SELL.name())
 				.and("enrichedAt").ne(null));
 		query.fields().include("taxTotal");
 		Map<String, BigDecimal> taxes = new HashMap<>();
@@ -218,8 +227,15 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 		//
 		// Unknown ids are ignored either way: updateFirst matches nothing when the trade has been
 		// reconciled away since the work list was taken.
+		//
+		// `type` alongside the id, like every other query here. An id is not unique across kinds:
+		// every extractor writes "?" for a row the feed gave no id.
+		//
+		// Without it this stamps a trade's four-way tax onto whatever cash row holds that
+		// document.
 		this.template.updateFirst(
-				Query.query(Criteria.where("_id").is(id)),
+				Query.query(Criteria.where("_id").is(id)
+						.and("type").is(TransactionType.SECURITY)),
 				new Update()
 						.set("taxTotal", decimal(breakdown.taxTotal()))
 						.set("capitalGainsTax", decimal(breakdown.capitalGainsTax()))
@@ -232,18 +248,19 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 
 	private static CachedTradeEntity toEntity(ObservedTrade observed, Instant at) {
 		Trade trade = observed.trade();
-		return new CachedTradeEntity(observed.txId(), observed.at(), trade.isin(), trade.name(),
-				trade.kind().name(), lower(observed.status()), observed.cancelled(),
-				decimal(trade.quantity()), decimal(trade.amount()), at,
-				null, null, null, null, null, null);
+		return new CachedTradeEntity(observed.txId(), observed.at(), TransactionType.SECURITY,
+				trade.isin(), trade.name(), trade.kind().name(), lower(observed.status()),
+				observed.cancelled(), decimal(trade.quantity()), decimal(trade.amount()),
+				observed.currency(), at, null, null, null, null, null, null);
 	}
 
 	private static ObservedTrade toObserved(CachedTradeEntity stored) {
 		return new ObservedTrade(
-				new Trade(stored.executedAt().toLocalDate(), stored.isin(), stored.name(),
+				new Trade(stored.occurredAt().toLocalDate(), stored.isin(), stored.name(),
 						Trade.Kind.valueOf(stored.kind()), big(stored.quantity()),
 						big(stored.amount())),
-				stored.executedAt(), stored.id(), stored.status(), stored.cancelled());
+				stored.occurredAt(), stored.id(), stored.status(), stored.cancelled(),
+				stored.currency());
 	}
 
 	/** Stored lowered, the one spelling every status query matches — the feed mixes cases. */

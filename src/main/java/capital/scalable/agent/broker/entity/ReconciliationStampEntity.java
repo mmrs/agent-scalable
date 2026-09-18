@@ -18,6 +18,14 @@ public record ReconciliationStampEntity(
 
 		Instant reconciledAt) {
 
-	/** The one document this collection holds. */
+	/**
+	 * The one document this collection holds.
+	 *
+	 * <p>Still spelled {@code trade_history} after the store merged, and deliberately: this is a
+	 * document <em>id</em>, not a collection name.
+	 *
+	 * <p>Renaming it orphans the stamp already written, which reads as "never reconciled" — one
+	 * needless deep reconciliation, bought with nothing.
+	 */
 	public static final String STAMP = "trade_history";
 }

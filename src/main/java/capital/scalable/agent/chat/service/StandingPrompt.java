@@ -48,8 +48,10 @@ public final class StandingPrompt {
 			there is no tool for either. If asked to log out, reply with the one line \
 			`sc logout` for the user to run in their own terminal, and do nothing else. \
 			You can also read this agent's own database through the MongoDB tools, and it holds \
-			the record behind the figures: `trade_history` every settled trade, `income_history` \
-			dividends, interest and tax, `price_history` the daily bar per instrument, \
+			the record behind the figures: `broker_transactions` every settled transaction — \
+			filter it on `type`, which is `SECURITY` for buys and sells and `CASH` for dividends, \
+			interest, tax and cash movements, and on `kind` for the broker's own label within \
+			that; `price_history` the daily bar per instrument, \
 			`alert_journal` what was alerted and why, `instruments` the per-name settings, \
 			`reminders` your standing reminders. Use it for questions about the past — the last \
 			transaction, when a holding was bought, what a name has paid in dividends — rather \

@@ -1,6 +1,7 @@
 package capital.scalable.agent.mcp;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.Clock;
 import java.util.stream.Stream;
 import java.util.List;
@@ -21,6 +22,8 @@ import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.RealertLadderService;
 import capital.scalable.agent.portfolio.service.PriceBackfillService;
 import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.cash.service.CashFlowBackfillService;
+import capital.scalable.agent.cash.service.CashFlowService;
 import capital.scalable.agent.income.service.IncomeBackfillService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
@@ -62,6 +65,10 @@ public class PortfolioTools {
 	private final PriceBackfillService backfill;
 
 	private final IncomeBackfillService incomeBackfill;
+
+	private final CashFlowBackfillService cashBackfill;
+
+	private final CashFlowService cashFlow;
 
 	private final ScClient client;
 
@@ -135,6 +142,106 @@ public class PortfolioTools {
 						? "Every record fetched was already held; nothing changed."
 						: "Records cached. Gross and withheld figures follow from the enrichment "
 								+ "that runs with each sync tick.");
+	}
+
+	/** One settlement basis of a period's cash flow. */
+	public record CashTotals(String in, String out, String net, int movements) {
+	}
+
+	/** One movement, as the answer lists what it summed. */
+	public record CashMovement(String date, String kind, String amount, String status,
+			String description) {
+	}
+
+	/** A period's cash flow, on both bases, with what it covered. */
+	public record CashFlowResult(String from, String to, String currency, CashTotals settled,
+			CashTotals allStatuses, boolean basesAgree, boolean coversWholePeriod,
+			String earliestHeld, long foreignCurrency, List<CashMovement> movements, String note) {
+	}
+
+	@McpTool(name = "portfolio_cash_flow",
+			description = "Money paid into and taken out of the account over a period — deposits "
+					+ "and withdrawals, NOT dividends or interest, which are income. Answers "
+					+ "\"how much did I invest this month with new cash\". Two totals always: "
+					+ "settled is what the broker has cleared, allStatuses includes a deposit it "
+					+ "has confirmed but not yet settled. They are different facts and the answer "
+					+ "never picks one. Dates are inclusive, ISO yyyy-MM-dd. Reads the cache the "
+					+ "sync fills; run portfolio_backfill_cash once for movements older than it.")
+	public CashFlowResult cashFlow(
+			@McpToolParam(description = "First day of the period, ISO yyyy-MM-dd, inclusive.")
+			String from,
+			@McpToolParam(description = "Last day of the period, ISO yyyy-MM-dd, inclusive.")
+			String to) {
+		LocalDate start = LocalDate.parse(from);
+		LocalDate end = LocalDate.parse(to);
+		// Refused rather than answered: an inverted range matches nothing, and the answer would be
+		// a confident 0.00 with "every movement is settled" against a question nobody asked.
+		if (start.isAfter(end)) {
+			throw new IllegalArgumentException(
+					"from (" + from + ") is after to (" + to + "); the period is inverted.");
+		}
+		CashFlowService.Period period = this.cashFlow.between(start, end);
+		return new CashFlowResult(
+				period.from().toString(), period.to().toString(), period.currency(),
+				totals(period.settled()), totals(period.allStatuses()),
+				period.basesAgree(), period.coversWholePeriod(),
+				Objects.isNull(period.earliestHeld()) ? null
+						: period.earliestHeld().toLocalDate().toString(),
+				period.foreignCurrency(),
+				period.movements().stream()
+						.map(movement -> new CashMovement(
+								movement.at().toLocalDate().toString(), movement.kind().name(),
+								movement.amount().toPlainString(), movement.status(),
+								movement.description()))
+						.toList(),
+				note(period));
+	}
+
+	private static CashTotals totals(CashFlowService.Totals totals) {
+		return new CashTotals(totals.in().toPlainString(), totals.out().toPlainString(),
+				totals.net().toPlainString(), totals.movements());
+	}
+
+	/** Says what the figures do not cover, rather than leaving a partial total to read as whole. */
+	private static String note(CashFlowService.Period period) {
+		if (!period.coversWholePeriod()) {
+			return Objects.isNull(period.earliestHeld())
+					? "No cash movements are cached at all; run portfolio_backfill_cash."
+					: "The cache starts " + period.earliestHeld().toLocalDate()
+							+ ", after the period asked for — these totals cover part of it. "
+							+ "Run portfolio_backfill_cash for the rest.";
+		}
+		// An empty period must say so. basesAgree() is vacuously true over no movements, and
+		// asserting settlement about movements that do not exist is a confident wrong answer.
+		String basis = period.allStatuses().movements() == 0
+				? "No cash moved in this period."
+				: period.basesAgree()
+						? "Every movement in the period is settled, so both totals agree."
+						: "Settled and all-status differ: the period holds money sent but not "
+								+ "yet cleared.";
+		return period.foreignCurrency() == 0 ? basis
+				: basis + " " + period.foreignCurrency() + " movement(s) in another currency are "
+						+ "left out of both totals — they are never converted.";
+	}
+
+	/** What a cash seed run did. */
+	public record CashBackfillResult(int fetched, int written, int alreadyHeld, List<String> kinds,
+			String note) {
+	}
+
+	@McpTool(name = "portfolio_backfill_cash",
+			description = "Fetches the account's cash movements — deposits and withdrawals — "
+					+ "reaching back over the whole history, in ONE filtered broker call. Needed "
+					+ "once: the ordinary sync carries movements from the day it started but never "
+					+ "asks for anything older. Upserts by the broker's transaction id, so running "
+					+ "it twice is harmless.")
+	public CashBackfillResult backfillCashHistory() {
+		CashFlowBackfillService.Seeded seeded = this.cashBackfill.seed(this.client);
+		return new CashBackfillResult(seeded.fetched(), seeded.written(), seeded.alreadyHeld(),
+				seeded.kinds(),
+				seeded.written() == 0 && seeded.fetched() > 0
+						? "Every movement fetched was already held; nothing changed."
+						: "Movements cached.");
 	}
 
 	/**

@@ -65,8 +65,8 @@ class IncomeExtractionTest {
 		// every other trade test is written against, so a drift here is a drift everywhere.
 		List<Trade> trades = this.normaliser.normalise(fixture());
 
-		// 34 rows in, 23 trades out. The eleven dropped are the ones that were always dropped: a
-		// PENDING sell, a CANCELLED buy, a security row with no side, and the eight cash rows.
+		// 36 rows in, 23 trades out. The thirteen dropped are the ones that were always dropped: a
+		// PENDING sell, a CANCELLED buy, a security row with no side, and the ten cash rows.
 		assertThat(trades).hasSize(23);
 		assertThat(trades).extracting(Trade::kind)
 				.filteredOn(Trade.Kind.SELL::equals)

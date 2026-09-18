@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -14,6 +15,7 @@ import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.bson.types.Decimal128;
 
+import capital.scalable.agent.broker.entity.TransactionType;
 import capital.scalable.agent.income.entity.CachedIncomeEntity;
 import capital.scalable.agent.income.model.IncomeKind;
 import capital.scalable.agent.income.model.ObservedIncome;
@@ -34,18 +36,31 @@ public class MongoIncomeHistoryRepository implements IncomeHistoryRepository {
 
 	private final IncomeHistoryDocumentRepository documents;
 
+	/**
+	 * Which stored kinds are income.
+	 *
+	 * <p>Off the enum, not {@code agent.broker.income-kinds}: that setting says which kinds to ask
+	 * the broker for, and a row already stored is income or not regardless of what the next fetch
+	 * asks for.
+	 */
+	private static final List<String> INCOME_KINDS =
+			Arrays.stream(IncomeKind.values()).map(Enum::name).toList();
+
 	public MongoIncomeHistoryRepository(IncomeHistoryDocumentRepository documents) {
 		this.documents = documents;
 	}
 
 	@Override
 	public boolean isEmpty() {
-		return this.documents.count() == 0;
+		// By type and kind, not by collection: the store holds trades, and CASH covers cash
+		// movements as well as income, so either looser count answers "no" for an empty cache.
+		return this.documents.countByTypeAndKindIn(TransactionType.CASH, INCOME_KINDS) == 0;
 	}
 
 	@Override
 	public List<StoredIncome> all() {
-		return this.documents.findAllByOrderByOccurredAtAscIdAsc().stream()
+		return this.documents.findByTypeAndKindInOrderByOccurredAtAscIdAsc(
+				TransactionType.CASH, INCOME_KINDS).stream()
 				.map(MongoIncomeHistoryRepository::toStored)
 				.flatMap(Optional::stream)
 				.toList();
@@ -53,7 +68,8 @@ public class MongoIncomeHistoryRepository implements IncomeHistoryRepository {
 
 	@Override
 	public long countFrom(LocalDateTime from) {
-		return this.documents.countByOccurredAtGreaterThanEqual(from);
+		return this.documents.countByTypeAndKindInAndOccurredAtGreaterThanEqual(
+				TransactionType.CASH, INCOME_KINDS, from);
 	}
 
 	@Override
@@ -64,7 +80,8 @@ public class MongoIncomeHistoryRepository implements IncomeHistoryRepository {
 		// A re-observed record must not lose what a detail fetch already attached: the feed
 		// carries no gross, so a plain overwrite would un-enrich the live window on every tick.
 		Map<String, CachedIncomeEntity> prior = new HashMap<>();
-		this.documents.findAllById(income.stream().map(ObservedIncome::txId).toList())
+		this.documents.findByTypeAndKindInAndIdIn(TransactionType.CASH, INCOME_KINDS,
+						income.stream().map(ObservedIncome::txId).toList())
 				.forEach(entity -> prior.put(entity.id(), entity));
 		this.documents.saveAll(income.stream()
 				.map(observed -> keepingEnrichment(toEntity(observed, at), prior.get(observed.txId())))
@@ -97,7 +114,8 @@ public class MongoIncomeHistoryRepository implements IncomeHistoryRepository {
 	@Override
 	public void replaceWindow(LocalDateTime from, List<ObservedIncome> income, Instant at) {
 		Map<String, CachedIncomeEntity> prior = new HashMap<>();
-		this.documents.findByOccurredAtGreaterThanEqual(from)
+		this.documents.findByTypeAndKindInAndOccurredAtGreaterThanEqual(
+				TransactionType.CASH, INCOME_KINDS, from)
 				.forEach(entity -> prior.put(entity.id(), entity));
 		// Upsert first, delete the stale rows after: a report reading concurrently sees the old
 		// window, the new one, or briefly their union — never a window-sized hole.
@@ -125,7 +143,8 @@ public class MongoIncomeHistoryRepository implements IncomeHistoryRepository {
 		if (limit <= 0) {
 			return List.of();
 		}
-		return this.documents.findByKindInAndEnrichedAtIsNullOrderByOccurredAtAscIdAsc(
+		return this.documents.findByTypeAndKindInAndEnrichedAtIsNullOrderByOccurredAtAscIdAsc(
+				TransactionType.CASH, 
 						IncomeKind.withholdingKinds(), Limit.of(limit))
 				.stream()
 				.map(CachedIncomeEntity::id)
@@ -134,14 +153,19 @@ public class MongoIncomeHistoryRepository implements IncomeHistoryRepository {
 
 	@Override
 	public void enrich(String id, Figures figures) {
-		this.documents.findById(id).ifPresent(stored -> this.documents.save(stored.enriched(
-				decimal(figures.grossAmount()), decimal(figures.taxAmount()), figures.at())));
+		// Filtered, not findById. A SECURITY document sitting at this id — "?" is written by every
+		// extractor for a row the feed gave no id — maps into CachedIncomeEntity and throws out of
+		// the sync tick from the compact constructor.
+		this.documents.findByTypeAndKindInAndIdIn(TransactionType.CASH, INCOME_KINDS, List.of(id))
+				.forEach(stored -> this.documents.save(stored.enriched(
+						decimal(figures.grossAmount()), decimal(figures.taxAmount()),
+						figures.at())));
 	}
 
 	private static CachedIncomeEntity toEntity(ObservedIncome observed, Instant at) {
-		return new CachedIncomeEntity(observed.txId(), observed.at(), observed.kind().name(),
-				observed.status(), observed.relatedIsin(), observed.name(), observed.currency(),
-				decimal(observed.amount()), at, null, null, null);
+		return new CachedIncomeEntity(observed.txId(), observed.at(), TransactionType.CASH,
+				observed.kind().name(), observed.status(), observed.relatedIsin(), observed.name(),
+				observed.currency(), decimal(observed.amount()), at, null, null, null);
 	}
 
 	/**

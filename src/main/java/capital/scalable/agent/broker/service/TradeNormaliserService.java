@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.function.Function;
 
 import tools.jackson.databind.JsonNode;
@@ -29,6 +30,9 @@ import lombok.extern.slf4j.Slf4j;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.broker.model.ObservedTrade;
+import capital.scalable.agent.cash.repository.CashFlowHistoryRepository;
+import capital.scalable.agent.cash.model.CashFlowKind;
+import capital.scalable.agent.cash.model.ObservedCashFlow;
 import capital.scalable.agent.income.model.IncomeKind;
 import capital.scalable.agent.income.model.ObservedIncome;
 import capital.scalable.agent.income.repository.IncomeHistoryRepository;
@@ -62,6 +66,19 @@ public class TradeNormaliserService {
 	// added here must be added there, or sales under it are cached but never enriched.
 	private static final List<String> COMPLETED =
 			List.of("settled", "executed", "filled", "completed", "done");
+
+	/**
+	 * The statuses a cash movement is admitted under: the terminal ones, plus {@code confirmed}.
+	 *
+	 * <p>Wider than {@link #COMPLETED}, and only here. A confirmed deposit is money the user has
+	 * sent that the broker has acknowledged and not yet cleared — real, and the whole reason cash
+	 * totals are reported on two bases.
+	 *
+	 * <p>Not added to {@code COMPLETED} itself: that list gates trades and income, and a confirmed
+	 * trade entering the FIFO ledger would put an unsettled fill into a realized total.
+	 */
+	private static final List<String> CASH_ADMITTED =
+			Stream.concat(COMPLETED.stream(), Stream.of("confirmed")).toList();
 
 	/** The admitted terminal spellings, exposed so the enrichment work list can be pinned. */
 	public static List<String> completedStatuses() {
@@ -123,6 +140,9 @@ public class TradeNormaliserService {
 	 */
 	private IncomeHistoryRepository income;
 
+	/** Null until a database exists, exactly like {@link #income}. */
+	private CashFlowHistoryRepository cash;
+
 	private Duration historyMaxAge = Duration.ZERO;
 
 	/** How far back stays the broker's on every sync, because settlement can still change it. */
@@ -139,6 +159,19 @@ public class TradeNormaliserService {
 	 * first — the two are set together and neither is read without the other.
 	 */
 	private Clock clock;
+
+	/**
+	 * The currency the account reports in, or null when nobody has said.
+	 *
+	 * <p>Null keeps every trade, which is what the normalising tests want and what an unconfigured
+	 * run should do: refusing to total is a safety behaviour, not a default.
+	 */
+	private String accountCurrency;
+
+	/** Names the currency the ledger may total in. Everything else is counted and left out. */
+	public void reportInCurrency(String currency) {
+		this.accountCurrency = currency;
+	}
 
 	/**
 	 * Keeps completed history instead of re-reading it.
@@ -170,6 +203,16 @@ public class TradeNormaliserService {
 	 */
 	public void cacheIncomeWith(IncomeHistoryRepository income) {
 		this.income = income;
+	}
+
+	/**
+	 * Switches cash caching on, the way {@link #cacheIncomeWith} does for income.
+	 *
+	 * <p>Separate so cash can be off while trades and income are cached, and absent until a
+	 * database exists: the agent starts and reports without one.
+	 */
+	public void cacheCashFlowsWith(CashFlowHistoryRepository cash) {
+		this.cash = cash;
 	}
 
 	/**
@@ -233,6 +276,7 @@ public class TradeNormaliserService {
 		// cold rebuild next happens to catch it.
 		this.history.cache(fetched, now);
 		cacheIncome(harvest.income(), now);
+		cacheCashFlows(harvest.cashFlows(), now);
 
 		if (cold) {
 			// A cold rebuild saw the whole history, which covers the deep window and then some.
@@ -249,7 +293,12 @@ public class TradeNormaliserService {
 	}
 
 	/** The cache plus its stored taxes, keyed by the very trade instances the list holds. */
-	public record CachedLedger(List<Trade> trades, Map<Trade, BigDecimal> taxes) {
+	/**
+	 * @param foreignCurrency trades left out because their currency is not the account's — counted
+	 *     rather than summed, and never converted at a rate nobody supplied
+	 */
+	public record CachedLedger(List<Trade> trades, Map<Trade, BigDecimal> taxes,
+			long foreignCurrency) {
 	}
 
 	/**
@@ -265,9 +314,14 @@ public class TradeNormaliserService {
 	 */
 	public CachedLedger cachedForLedger(ScClient client) {
 		if (Objects.isNull(this.history) || client.isOffline()) {
-			return new CachedLedger(fetch(client), Map.of());
+			return new CachedLedger(fetch(client), Map.of(), 0);
 		}
-		List<ObservedTrade> observed = this.history.all();
+		List<ObservedTrade> all = this.history.all();
+		// Excluded here rather than at the report, and before the FIFO matching rather than after:
+		// a foreign sale paired against euro lots produces a plausible realized figure, and no
+		// later filter can unpick which lot it consumed.
+		List<ObservedTrade> observed = all.stream().filter(this::inAccountCurrency).toList();
+		long foreign = all.size() - observed.size();
 		Map<String, BigDecimal> byId = this.history.taxByTransaction();
 		Map<Trade, BigDecimal> taxes = new IdentityHashMap<>();
 		for (ObservedTrade one : observed) {
@@ -276,7 +330,20 @@ public class TradeNormaliserService {
 				taxes.put(one.trade(), tax);
 			}
 		}
-		return new CachedLedger(sorted(observed), taxes);
+		return new CachedLedger(sorted(observed), taxes, foreign);
+	}
+
+	/**
+	 * Whether this trade is in the currency the account reports in.
+	 *
+	 * <p>A trade with none stated counts as the account's: null means never observed — every row
+	 * cached before the field was read carries it — and treating it as foreign would empty the
+	 * ledger on the first run after an upgrade.
+	 */
+	private boolean inAccountCurrency(ObservedTrade observed) {
+		return Objects.isNull(observed.currency())
+				|| Objects.isNull(this.accountCurrency)
+				|| observed.currency().equalsIgnoreCase(this.accountCurrency);
 	}
 
 	/** Whether trade history is being cached at all — false when {@code history-cache} is zero. */
@@ -303,6 +370,13 @@ public class TradeNormaliserService {
 			log.warn("Could not confirm whether trade {} was retracted ({}); keeping it.", txId,
 					ex.getMessage());
 			return false;
+		}
+	}
+
+	/** Writes the cash movements this tick saw, when a store is wired to take them. */
+	private void cacheCashFlows(List<ObservedCashFlow> observed, Instant now) {
+		if (Objects.nonNull(this.cash)) {
+			this.cash.cache(observed, now);
 		}
 	}
 
@@ -342,6 +416,13 @@ public class TradeNormaliserService {
 			return;
 		}
 		this.income.replaceWindow(from, window, now);
+	}
+
+	/** Replaces the cash slice when the sink is wired, and does nothing when it is not. */
+	private void replaceCashWindow(LocalDateTime from, List<ObservedCashFlow> window, Instant now) {
+		if (Objects.nonNull(this.cash)) {
+			this.cash.replaceWindow(from, window, now);
+		}
 	}
 
 	/**
@@ -393,6 +474,12 @@ public class TradeNormaliserService {
 		}
 		this.history.replaceWindow(deepCutoff, window, now, id -> confirmedGone(client, id));
 		replaceIncomeWindow(deepCutoff, incomeWindow, now);
+		// Replaced, not merely written. This path returns before the warm path's write, so a
+		// deposit first observed on a reconcile tick was never stored at all — and a replace is
+		// also the only thing that retracts a movement the broker has since cancelled.
+		replaceCashWindow(deepCutoff, harvest.cashFlows().stream()
+				.filter(observed -> !observed.at().isBefore(deepCutoff))
+				.toList(), now);
 		this.history.stampReconciled(now);
 		log.info("Deep reconciliation: replaced the window from {} with {} trade(s).",
 				deepCutoff, window.size());
@@ -436,6 +523,19 @@ public class TradeNormaliserService {
 		}, client.isOffline()).income();
 	}
 
+	/**
+	 * Cash movements of exactly these kinds, asked of the broker rather than filtered here.
+	 *
+	 * <p>The backfill's call, and the only other place a type filter is used. Without it the walk
+	 * pages the whole transaction history to find a hundred-odd rows.
+	 */
+	public List<ObservedCashFlow> cashFlowsOfKinds(ScClient client, List<String> kinds) {
+		return harvestPages(flags -> {
+			flags.put("type_filter", kinds);
+			return client.run("broker transactions", flags);
+		}, client.isOffline()).cashFlows();
+	}
+
 	/** {@link #fetchSince}, keeping the income the same pages carried. */
 	public Harvest harvestSince(ScClient client, LocalDateTime from) {
 		String fromTime = Objects.isNull(from) ? null : from.toInstant(ZoneOffset.UTC).toString();
@@ -459,7 +559,8 @@ public class TradeNormaliserService {
 	}
 
 	/** Both streams from one walk: what the ledger consumes, and what the income cache stores. */
-	record Harvest(List<ObservedTrade> trades, List<ObservedIncome> income) {
+	record Harvest(List<ObservedTrade> trades, List<ObservedIncome> income,
+			List<ObservedCashFlow> cashFlows) {
 	}
 
 	/** The same walk, stopping short of reducing each record to what the engine needs. */
@@ -478,8 +579,10 @@ public class TradeNormaliserService {
 	Harvest harvestPages(Function<Map<String, Object>, JsonNode> source, boolean offline) {
 		List<ObservedTrade> all = new ArrayList<>();
 		List<ObservedIncome> allIncome = new ArrayList<>();
+		List<ObservedCashFlow> allCash = new ArrayList<>();
 		Set<String> seen = new HashSet<>();
 		Set<String> seenIncome = new HashSet<>();
+		Set<String> seenCash = new HashSet<>();
 		String cursor = null;
 		for (int page = 0; page < MAX_PAGES; page++) {
 			Map<String, Object> flags = new LinkedHashMap<>();
@@ -505,6 +608,13 @@ public class TradeNormaliserService {
 				}
 			}
 
+			// And again for cash: a doubled deposit inflates the one figure it exists to state.
+			for (ObservedCashFlow extracted : extractCashFlows(raw)) {
+				if ("?".equals(extracted.txId()) || seenCash.add(extracted.txId())) {
+					allCash.add(extracted);
+				}
+			}
+
 			String next = cursorOf(raw);
 			// An unchanged cursor is a terminal page wearing a next-page sign. Following it
 			// re-fetches the same page forever.
@@ -519,7 +629,48 @@ public class TradeNormaliserService {
 			}
 			cursor = next;
 		}
-		return new Harvest(List.copyOf(all), List.copyOf(allIncome));
+		return new Harvest(List.copyOf(all), List.copyOf(allIncome), List.copyOf(allCash));
+	}
+
+	/**
+	 * The cash movements on this page — deposits and withdrawals, which {@link #extractIncome}
+	 * steps over.
+	 *
+	 * <p>Read from the same envelope, for the reason income is: the request carries no type filter,
+	 * so these arrive whether or not anything wants them.
+	 *
+	 * <p>The amount keeps the broker's sign. A withdrawal arrives negative and stays negative, so a
+	 * net is a sum rather than a subtraction somebody has to get the right way round.
+	 */
+	private static List<ObservedCashFlow> extractCashFlows(JsonNode raw) {
+		List<ObservedCashFlow> movements = new ArrayList<>();
+
+		for (JsonNode record : items(raw)) {
+			if (isTrue(record, "is_cancellation", "isCancellation")) {
+				continue;
+			}
+			if (!CASH_ADMITTED.contains(lower(text(record, STATUS)))) {
+				continue;   // a booking that has not happened yet
+			}
+			if (Objects.nonNull(kindOf(lower(text(record, SIDE))))) {
+				continue;   // a trade; the trade path owns it
+			}
+			Optional<CashFlowKind> kind = CashFlowKind.of(text(record, CASH_TYPE));
+			if (kind.isEmpty()) {
+				continue;   // income, fees, swaps — not money the user moved in or out
+			}
+			String rawWhen = text(record, WHEN);
+			LocalDate when = dateOf(rawWhen);
+			BigDecimal amount = decimal(record, AMOUNT);
+			if (Objects.isNull(when) || Objects.isNull(amount)) {
+				continue;
+			}
+
+			movements.add(new ObservedCashFlow(textOr(record, TX_ID, "?"),
+					timestampOf(rawWhen, when), kind.get(), textOr(record, STATUS, "unknown"),
+					textOr(record, NAME, ""), text(record, CURRENCY), amount));
+		}
+		return movements;
 	}
 
 	private static List<ObservedTrade> extract(JsonNode raw) {
@@ -551,7 +702,7 @@ public class TradeNormaliserService {
 					new Trade(when, isin, textOr(record, NAME, isin), kind,
 							quantity.abs(), amount),
 					timestampOf(rawWhen, when), textOr(record, TX_ID, "?"),
-					textOr(record, STATUS, "unknown"), false));
+					textOr(record, STATUS, "unknown"), false, text(record, CURRENCY)));
 		}
 		return trades;
 	}
@@ -594,7 +745,7 @@ public class TradeNormaliserService {
 			// a guess would attribute income to a holding that never paid it.
 			income.add(new ObservedIncome(textOr(record, TX_ID, "?"), timestampOf(rawWhen, when),
 					kind.get(), textOr(record, STATUS, "unknown"), text(record, RELATED_ISIN),
-					textOr(record, NAME, ""), textOr(record, CURRENCY, "EUR"), amount));
+					textOr(record, NAME, ""), text(record, CURRENCY), amount));
 		}
 		return income;
 	}

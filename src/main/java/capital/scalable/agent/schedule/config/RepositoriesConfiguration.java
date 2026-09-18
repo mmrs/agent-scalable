@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.broker.repository.TradeHistoryRepository;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
+import capital.scalable.agent.cash.repository.CashFlowHistoryRepository;
 import capital.scalable.agent.income.repository.IncomeHistoryRepository;
 
 import org.springframework.beans.factory.InitializingBean;
@@ -81,6 +82,40 @@ public class RepositoriesConfiguration {
 					+ "no extra broker call.");
 			normaliser.cacheIncomeWith(income);
 		};
+	}
+
+	/**
+	 * Switches the cash sink on, on the same terms as income.
+	 *
+	 * <p>Same fetch, same pages, same gate: cash rides the transactions the trade sync already
+	 * reads, so it costs no extra broker call and cannot be on while that sync is off.
+	 */
+	@Bean
+	InitializingBean enableCashFlowCache(TradeNormaliserService normaliser,
+			CashFlowHistoryRepository cash,
+			@Value("${agent.broker.history-cache}") Duration maxAge) {
+		return () -> {
+			if (maxAge.isZero() || maxAge.isNegative()) {
+				log.info("Cash-flow caching is off with the trade cache; the sync writes neither.");
+				return;
+			}
+			log.info("Cash movements are cached from the transactions the sync already reads; "
+					+ "no extra broker call.");
+			normaliser.cacheCashFlowsWith(cash);
+		};
+	}
+
+	/**
+	 * Tells the ledger which currency it may total in.
+	 *
+	 * <p>Separate bean, and unconditional: this is a refusal to sum across currencies, so it must
+	 * not ride a switch that turns caching off. Every record on this account is EUR, and the guard
+	 * is what keeps that a fact rather than an assumption.
+	 */
+	@Bean
+	InitializingBean nameTheAccountCurrency(TradeNormaliserService normaliser,
+			@Value("${agent.currency}") String currency) {
+		return () -> normaliser.reportInCurrency(currency);
 	}
 
 }

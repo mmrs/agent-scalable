@@ -438,6 +438,9 @@
 		</div>
 		<!-- Normally absent. Named rather than converted or silently summed: a rate nobody
 		     supplied is an invented number. -->
+		<div class="warnbox" th:if="${report.hasForeignCurrencyTrades()}">
+			<span th:text="${report.foreignCurrencyTrades()} + ' trade(s) are in another currency. They were never matched against the rest, so no realized figure below includes them.'"></span>
+		</div>
 		<div class="warnbox" th:if="${report.hasForeignCurrencyIncome()}">
 			<span th:text="${report.foreignCurrencyIncome()} + ' income record(s) are in another currency and are left out of every total below.'"></span>
 		</div>

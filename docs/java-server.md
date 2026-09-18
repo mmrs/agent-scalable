@@ -94,14 +94,14 @@ never sees them, and a build-failing test keeps credential shapes out of every t
 
 ## What it exposes
 
-25 MCP tools and six prompts — the daily market brief, and one per playbook. Nine of the tools
+27 MCP tools and six prompts — the daily market brief, and one per playbook. Nine of the tools
 carry over a terminal subcommand, and
 `FeatureSurfaceTest` maps those against the CLI and fails naming anything claimed but missing;
-the other sixteen — `playbook_list`, `playbook_get`, `threshold_list`, `broker_session_status`, `background_status`,
+the other eighteen — `playbook_list`, `playbook_get`, `threshold_list`, `broker_session_status`, `background_status`,
 `usage_total`, `earnings_digest_send`, `monitor_sample_alert`, `report_send`,
 `earnings_last_report`, `instrument_override`, `reminder_create`, `reminder_list`,
-`reminder_stop`, `portfolio_backfill_income` and `portfolio_backfill_prices` — answer questions the
-CLI never had a command for.
+`reminder_stop`, `portfolio_backfill_income`, `portfolio_backfill_prices`, `portfolio_cash_flow`
+and `portfolio_backfill_cash` — answer questions the CLI never had a command for.
 
 Five of them write. `instrument_override` sets a mute, a per-name threshold or a corrected
 market-data symbol, all per-instrument; `reminder_create` and `reminder_stop` record and withdraw

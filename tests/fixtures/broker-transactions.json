@@ -11,7 +11,7 @@
   "result": {
    "account_id": "acct_0000000000000000",
    "portfolio_id": "pf_00000000000000000",
-   "count": 34,
+   "count": 36,
    "cursor": null,
    "input": {
     "cursor": null,
@@ -20,6 +20,48 @@
     "toTime": null
    },
    "items": [
+    {
+     "id": "tx-9102",
+     "isin": null,
+     "description": "Sent from Revolut",
+     "side": null,
+     "status": "CONFIRMED",
+     "type": "CASH_TRANSACTION",
+     "summary_type": "BrokerCashTransactionSummary",
+     "cash_transaction_type": "DEPOSIT",
+     "security_transaction_type": null,
+     "quantity": null,
+     "amount": 500.0,
+     "limit_price": null,
+     "stop_price": null,
+     "currency": "EUR",
+     "last_event_datetime": "2026-07-16T00:00:00.000Z",
+     "is_cancellation": false,
+     "related_isin": null,
+     "custodian": "BAADER",
+     "documents": []
+    },
+    {
+     "id": "tx-9101",
+     "isin": null,
+     "description": "Scalable Capital Broker withdrawal",
+     "side": null,
+     "status": "SETTLED",
+     "type": "CASH_TRANSACTION",
+     "summary_type": "BrokerCashTransactionSummary",
+     "cash_transaction_type": "WITHDRAWAL",
+     "security_transaction_type": null,
+     "quantity": null,
+     "amount": -150.0,
+     "limit_price": null,
+     "stop_price": null,
+     "currency": "EUR",
+     "last_event_datetime": "2026-07-10T21:23:46.154Z",
+     "is_cancellation": false,
+     "related_isin": null,
+     "custodian": "BAADER",
+     "documents": []
+    },
     {
      "id": "tx-0018",
      "isin": "US5951121038",
@@ -379,7 +421,8 @@
      "last_event_datetime": "2024-06-01T00:00:00.000Z",
      "is_cancellation": false,
      "custodian": "BAADER",
-     "documents": []
+     "documents": [],
+     "cash_transaction_type": "FEE"
     },
     {
      "id": "tx-0001",
@@ -398,7 +441,8 @@
      "last_event_datetime": "2024-03-01T08:00:00.000Z",
      "is_cancellation": false,
      "custodian": "BAADER",
-     "documents": []
+     "documents": [],
+     "cash_transaction_type": "DEPOSIT"
     },
     {
      "id": "tx-9001",
