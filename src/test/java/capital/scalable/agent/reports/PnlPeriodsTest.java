@@ -36,6 +36,45 @@ class PnlPeriodsTest {
 	}
 
 	@Test
+	@DisplayName("the report's own day is reachable, and absent when nothing sold that day")
+	void todayIsItsOwnRow() {
+		// What the close notice and the chat answer both read. The report date is 2026-08-09.
+		PnlReport report = reportOf(
+				sale("2026-08-09", "A", "Alpha", "110", "100"),
+				sale("2026-08-09", "A", "Alpha", "120", "100"),
+				sale("2026-08-08", "A", "Alpha", "500", "400"));
+
+		assertThat(report.today()).get()
+				.satisfies(day -> assertThat(day.sales()).isEqualTo(2))
+				.satisfies(day -> assertThat(day.gain()).isEqualByComparingTo("30"));
+
+		// A day nobody traded has no row: substituting zero would report a flat day where there
+		// was no trading, and the notice would say "nothing realized" on a day it did not read.
+		assertThat(reportOf(sale("2026-08-08", "A", "Alpha", "500", "400")).today()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("the report date's week, month and year are reachable the same way")
+	void everyGrainHasItsCurrentPeriod() {
+		// 2026-08-09 is a Sunday, and ISO puts it in week 32 with the Monday before it — which is
+		// why the week is taken from the grouping's own key rather than counted here.
+		PnlReport report = reportOf(
+				sale("2026-08-09", "A", "Alpha", "110", "100"),
+				sale("2026-08-04", "A", "Alpha", "220", "200"),
+				sale("2026-07-15", "A", "Alpha", "330", "300"),
+				sale("2025-08-09", "A", "Alpha", "440", "400"));
+
+		assertThat(report.current(PnlReport.Granularity.WEEK)).get()
+				.satisfies(week -> assertThat(week.key()).isEqualTo("2026-W32"))
+				.satisfies(week -> assertThat(week.gain()).isEqualByComparingTo("30"));
+		assertThat(report.current(PnlReport.Granularity.MONTH)).get()
+				.satisfies(month -> assertThat(month.gain()).isEqualByComparingTo("30"));
+		assertThat(report.current(PnlReport.Granularity.YEAR)).get()
+				.as("the year holds July too, and not last August")
+				.satisfies(year -> assertThat(year.gain()).isEqualByComparingTo("60"));
+	}
+
+	@Test
 	@DisplayName("the running total accumulates oldest-first while the table reads newest-first")
 	void cumulativeAccumulatesForwards() {
 		PnlReport report = reportOf(

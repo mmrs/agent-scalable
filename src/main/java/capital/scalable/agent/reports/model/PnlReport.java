@@ -637,6 +637,24 @@ public record PnlReport(
 	}
 
 	/**
+	 * The period the report date falls in, at any grouping, present once a sale has landed in it.
+	 *
+	 * <p>Empty and zero are different answers: a period with no sales has no row at all, and a
+	 * caller that substituted zero would report a flat week where there was no trading.
+	 */
+	public Optional<ByPeriod> current(Granularity granularity) {
+		String key = keyFor(this.date, granularity);
+		return byPeriod(granularity).stream()
+				.filter(period -> period.key().equals(key))
+				.findFirst();
+	}
+
+	/** The report date's own day — the newest row of the Daily grouping. */
+	public Optional<ByPeriod> today() {
+		return current(Granularity.DAY);
+	}
+
+	/**
 	 * One instrument's share of the current year's losing sales.
 	 *
 	 * <p>Exists because the by-instrument table cannot answer this: it nets a name's losses away
@@ -934,7 +952,8 @@ public record PnlReport(
 		return List.copyOf(out);
 	}
 
-	private static String keyFor(LocalDate when, Granularity granularity) {
+	/** Public so a caller can ask whether two dates fall in the same period, one definition. */
+	public static String keyFor(LocalDate when, Granularity granularity) {
 		// Zero-padded, because these keys are sorted as text: "2026-9" would sort after
 		// "2026-10" and put the running total out of order without anything looking wrong.
 		return switch (granularity) {

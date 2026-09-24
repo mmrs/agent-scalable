@@ -22,6 +22,7 @@ import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.AlertsProperties;
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.config.EarningsProperties;
+import capital.scalable.agent.config.PnlNoticeProperties;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.config.repository.InstrumentRepository;
 import capital.scalable.agent.config.service.InstrumentTableService;
@@ -54,6 +55,7 @@ import capital.scalable.agent.schedule.service.AlertJournalService;
 import capital.scalable.agent.schedule.service.BackgroundStatusService;
 import capital.scalable.agent.schedule.service.EarningsCalendarScheduleService;
 import capital.scalable.agent.schedule.service.EarningsDigestService;
+import capital.scalable.agent.schedule.service.DailyPnlNoticeService;
 import capital.scalable.agent.schedule.service.EarningsScheduleService;
 import capital.scalable.agent.schedule.service.MarketHoursService;
 import capital.scalable.agent.schedule.service.MonitorCycleService;
@@ -130,7 +132,8 @@ public class ScheduleConfiguration {
 			ObjectProvider<EarningsScheduleService> earnings,
 			ObjectProvider<MonitorScheduleService> monitor,
 			ObjectProvider<ReminderScheduleService> reminders,
-			ObjectProvider<PowerScheduleService> power) {
+			ObjectProvider<PowerScheduleService> power,
+			ObjectProvider<DailyPnlNoticeService> pnlNotice) {
 		return args -> {
 			// First and out of order on purpose: two local file reads, warmed by nothing. The
 			// ticks below run on this thread and reach the network, so a machine booting on
@@ -145,6 +148,10 @@ public class ScheduleConfiguration {
 			// Last, and after the calendar: a reminder resolves against dates the sweep above
 			// has just warmed, and a restart inside a grace window must not lose the one it owes.
 			bootTick("reminder evaluation", reminders, ReminderScheduleService::evaluate);
+			// Only ever sends after the close, so this is a no-op on a daytime start and the
+			// day's notice on a restart that happened between the close and midnight — the one
+			// window where the cron has already been and gone.
+			bootTick("daily P/L notice", pnlNotice, DailyPnlNoticeService::tick);
 		};
 	}
 
@@ -345,6 +352,25 @@ public class ScheduleConfiguration {
 		// travelling laptop must not move when the digest fires.
 		return new EarningsScheduleService(digest, calendar, delivery, earnings, clock,
 				ZoneId.of(properties.marketHours().zone()));
+	}
+
+	/**
+	 * Opt-out like the digest above, and for the same reason: a running schedule writes to a real
+	 * chat. The notice is the one pushed message that may carry a euro figure, so switching it off
+	 * is switching off the only one.
+	 */
+	@Bean
+	@ConditionalOnProperty(name = "agent.pnl-notice.enabled", havingValue = "true",
+			matchIfMissing = true)
+	DailyPnlNoticeService dailyPnlNotice(TradeNormaliserService trades, ScClient client,
+			RealizedLedgerService ledger, AlertDeliveryService delivery,
+			PnlNoticeProperties notice, Clock clock,
+			AgentProperties properties, @Value("${agent.currency}") String currency) {
+		// The exchange's zone for the weekday gate, the clock's own date for the day reported —
+		// see DailyPnlNoticeService#runIfDue for why the two may not be swapped.
+		return new DailyPnlNoticeService(trades, client, ledger, delivery, notice, clock,
+				ZoneId.of(properties.marketHours().zone()), properties.marketHours().close(),
+				currency);
 	}
 
 	@Bean

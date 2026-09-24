@@ -67,6 +67,16 @@ agent:
   power:
     enabled: false
 
+  # Fifth of the same. The close notice keeps its bean and loses its timer — a suite run
+  # in the evening would otherwise push a real day's realized figure to a real phone, and
+  # this is the one pushed message that carries the amount.
+  #
+  # Spring's own disabled marker rather than a far-off date like the reminders line above:
+  # "-" is Scheduled.CRON_DISABLED, so the bean is built and no trigger is registered at
+  # all. A test that wants a pass calls runIfDue() with its own time.
+  pnl-notice:
+    cron: "-"
+
   # The credential blanks below (TELEGRAM_BOT_TOKEN etc.) lose to a real environment
   # variable — env outranks config data — which surefire's argLine corrects for Maven
   # runs, but an IDE run never passes through surefire. Blanking the BOUND properties

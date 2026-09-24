@@ -31,8 +31,8 @@ CLI's logout command and stop.
 **3. Never invent a number.** Every figure shown to the user comes from the server's tools
 (`mcp__scalable__*`). Do not compute a percentage, restate one you have not read from a
 tool's output, or fill a gap with a plausible value. If data is missing, say so. Restored
-06.09.2026 after a code review found the file carried it nowhere: a local model had just
-been caught reporting an action it had not taken, which is the same failure in prose.
+after a code review found the file carried it nowhere: a local model had just been caught
+reporting an action it had not taken, which is the same failure in prose.
 
 **4. The chat tool allow-lists in `application.yaml` — `agent.chat.providers.<name>.extra-args`
 for a CLI that takes a flag, `.permissions` for one that reads rules from its home — may be
@@ -46,8 +46,8 @@ The safety tests that pin all of this — `safety/`, `ChatCannotEndTheSessionTes
 `ProductionCommandSurfaceTest` — are gated by direction rather than by file. An edit that only
 **adds** coverage the agent may make unprompted: registering a message it has just built in the
 pushed-message inventory, adding a case to an existing assertion, listing a new tool in a surface
-test. That is the agent finishing its own work, and on 10.09.2026 the power alerts shipped with
-the inventory silently incomplete because the round trip was easy to defer.
+test. That is the agent finishing its own work, and the power alerts once shipped with the
+inventory silently incomplete because the round trip was easy to defer.
 
 An edit that **removes** an assertion, narrows what one covers, relaxes a bound, or moves an
 entry to an OUTSTANDING or exempt list goes to the user as a draft — including when the effect
@@ -55,15 +55,15 @@ is to make a failing build pass. Name every edit of either kind in the reply, en
 before and after, so a grant is read before it is live.
 
 Grants are one tool per line — `mcp__scalable__portfolio_status`, `mcp(scalable/find)` —
-the user's choice on 06.09.2026, replacing the server prefixes used since the 5th. A prefix
-pre-approved whatever tool that server gained next, which is how `broker_session_end` was
-once reachable from chat. Twenty-one per provider today; a new tool reaches chat only when
+the user's choice, replacing the server prefixes used before it. A prefix pre-approved
+whatever tool that server gained next, which is how `broker_session_end` was once
+reachable from chat. Twenty-one per provider today; a new tool reaches chat only when
 it is named, so adding one to this server is still a decision about chat, now a deliberate
 one. What carries the weight underneath is that the surface cannot grow a dangerous tool at
 all, enforced by the safety tests rather than by any list.
 
 This file is yours to edit whenever something the next session should know belongs here,
-this section included, on the terms the user set on 06.09.2026.
+this section included, on the terms the user set.
 
 Corrections are free: a path that moved, a count that changed, a name that was renamed —
 apply them, and say so in the reply. Rewording a rule, or adding one, is the same: allowed
@@ -213,8 +213,8 @@ collections in place.
 Two consequences, both the point of the arrangement:
 
 - **`./mvnw clean` and `./mvnw package` are safe while production runs.** They touch
-  `target/`, which the live JVM no longer reads. Verified 17.09.2026 by cleaning the tree
-  under a running server: `target/` gone, unit active, zero `(deleted)` entries in
+  `target/`, which the live JVM no longer reads. Verified by cleaning the tree under a
+  running server: `target/` gone, unit active, zero `(deleted)` entries in
   `ls -l /proc/<pid>/fd`. The old prohibition was real and is now obsolete — it existed
   because replacing the running jar's inode kills the JVM silently, with logback the first
   casualty, so `journalctl` stays clean and every startup marker reads healthy while only
@@ -222,7 +222,7 @@ Two consequences, both the point of the arrangement:
   it just no longer lives in `target/`.
 - **An unattended start runs the last confirmed jar.** Starts are not all deliberate — the
   host power-cycles on a smart-socket routine and the unit comes back by itself around
-  07:25. Before 17.09.2026 that rebuilt whatever was checked out at the time.
+  07:25. Before the deploy/ arrangement that rebuilt whatever was checked out at the time.
 
 **Local work must not reach production until a deploy is confirmed.** Develop on the dev
 profile — port 8080, `mongodb://localhost:27017`, `ProdDatabaseGuard` refusing that URI under
@@ -265,10 +265,15 @@ so `mcp__scalable__*` is silently missing for that whole session.
   and the rule that fired.
 - Say when a signal is suppressed and why. A muted rule must never read as one that
   simply did not fire.
-- Every brief and alert states the CLI session mode and the agent mode. Never omit it,
-  and never assert READ-ONLY without having checked. Chat replies carry it too, in the
-  header block the bridge builds itself — the session mode as checked, and the provider
-  and model that actually produced the reply, not the configured default. It was off
-  while only one provider could answer; `agent.chat.header` is the switch.
+- Every brief, report and deploy notice states the CLI session mode and the agent mode.
+  Never omit it there, and never assert READ-ONLY without having checked. Recurring
+  pushed alerts do not carry it — not a verdict, a watchlist move, the earnings digest,
+  the power warning or the market-close P/L notice: they are frequent, they reach a chat
+  that headers its own mode, and a stamp on every one trains the eye past it. The
+  distinction was written down after the P/L notice shipped with a stamp no other alert
+  had. Chat replies carry it too, in the header block the bridge builds itself — the
+  session mode as checked, and the provider and model that actually produced the reply,
+  not the configured default. It was off while only one provider could answer;
+  `agent.chat.header` is the switch.
 - These are mechanical threshold rules, not investment advice, and not alpha. Do not
   editorialise them into confidence.

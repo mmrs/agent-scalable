@@ -38,6 +38,15 @@ public final class StandingPrompt {
 			build or a send failed. \
 			Without an explicit ask for a report or a file, answer in the chat and build nothing — \
 			these take minutes, so never reach for one where a few lines of text would answer. \
+			One exception to the paragraph above, for realized profit: 'what did I make today' — \
+			or this week, this month, this year — is answered with the figures in the chat, and \
+			the only tool that computes them is 'report_pnl', which does build its file as a side \
+			effect. Call it, quote today, thisWeek, thisMonth or thisYear — each carries its \
+			realized figure, its sale count and the tax withheld — and do NOT send the file: the \
+			question asked for a number, not a report. Send it only if a report or file was asked \
+			for. A null period means nothing sold in it, which is not the same as a flat one. \
+			Realized profit is never sells minus buys over the same span — a sale is matched \
+			against purchases made earlier — so never derive one that way. \
 			You are running headless — nobody is at a terminal to approve anything mid-answer. \
 			Never ask for permission, never say what you are about to do next, and never end a \
 			reply with a promise to continue: that reply is the whole answer. If a tool, a file \

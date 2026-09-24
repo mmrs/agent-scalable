@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import capital.scalable.agent.broker.client.ScClient;
@@ -325,7 +326,40 @@ public class ReportTools {
 			 * The total before withholding (settled total plus stored tax), null until any
 			 * sale is enriched. The headline total is settled cash, already net of tax.
 			 */
-			String grossBeforeWithholding, String knownTax, long enrichedSales) {
+			String grossBeforeWithholding, String knownTax, long enrichedSales,
+
+			/**
+			 * The report date's own day, week, month and year — the rows the rendered page shows
+			 * as the newest of each grouping, null where nothing sold in that period.
+			 *
+			 * <p>Returned because chat reads this record and never the file: without them the only
+			 * honest answer to "what did I make today" was that no tool computed one, while the
+			 * page it had just written did.
+			 */
+			Period today, Period thisWeek, Period thisMonth, Period thisYear) {
+	}
+
+	/**
+	 * One period's realized figure, as chat quotes it.
+	 *
+	 * @param key the period as the report labels it — {@code 2026-09-22}, {@code 2026-W39},
+	 *     {@code 2026-09}, {@code 2026}
+	 * @param taxWithheld withholding stored against those sales, null when none of them carries a
+	 *     figure — unknown, not nil
+	 */
+	public record Period(String key, String realized, int sales, String taxWithheld) {
+
+		/** Null rather than a zero row, so a period nobody traded cannot read as a flat one. */
+		static Period from(Optional<PnlReport.ByPeriod> period) {
+			return period.map(row -> new Period(row.key(),
+							row.gain().setScale(2, RoundingMode.HALF_UP).toPlainString(),
+							row.sales(),
+							row.taxKnown()
+									? row.taxWithheld().setScale(2, RoundingMode.HALF_UP)
+											.toPlainString()
+									: null))
+					.orElse(null);
+		}
 	}
 
 	@McpTool(name = "report_pnl",
@@ -380,7 +414,13 @@ public class ReportTools {
 				report.enrichedSales() > 0
 						? report.knownTax().setScale(2, RoundingMode.HALF_UP).toPlainString()
 						: null,
-				report.enrichedSales());
+				report.enrichedSales(),
+				// Taken off the same rows the page renders, for the same reason the year split
+				// above is: the chat answer and the report must not be able to disagree.
+				Period.from(pnl.current(PnlReport.Granularity.DAY)),
+				Period.from(pnl.current(PnlReport.Granularity.WEEK)),
+				Period.from(pnl.current(PnlReport.Granularity.MONTH)),
+				Period.from(pnl.current(PnlReport.Granularity.YEAR)));
 	}
 
 	public record BuiltMarket(String path, int sections) {

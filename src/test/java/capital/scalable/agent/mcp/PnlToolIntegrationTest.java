@@ -2,6 +2,7 @@ package capital.scalable.agent.mcp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,24 @@ class PnlToolIntegrationTest extends BaseIT {
 		// that comparison rather than fail it.
 		assertThat(new java.math.BigDecimal(built.yearGrossGains())).isNotNegative();
 		assertThat(new java.math.BigDecimal(built.yearGrossLosses())).isNotPositive();
+
+		// The period figures exist for chat, which reads this record and never the file.
+		//
+		// Asserted against the fixture's own dates rather than conditionally: the shipped
+		// transactions end in 2026-07-29, so day and week are null on any real run and the year
+		// is not.
+		//
+		// A conditional check would pass over a Period.from that had regressed to null for every
+		// period, which is exactly the regression worth catching.
+		assertThat(built.thisYear()).as("the fixtures' last sales are in this report's year")
+				.isNotNull();
+		assertThat(built.thisYear().sales()).isPositive();
+		assertThat(built.thisYear().key()).isEqualTo(String.valueOf(LocalDate.now().getYear()));
+		assertThat(new java.math.BigDecimal(built.thisYear().realized())).isNotNull();
+
+		// Absent and zero are different claims here too: a period with no sales carries no row at
+		// all, so "nothing sold today" cannot arrive as a flat day.
+		assertThat(built.today()).as("nothing in the fixtures was sold today").isNull();
 	}
 
 	@Test

@@ -45,10 +45,12 @@ spring:
   # monitor is about five calls a cycle and the sync's heavy parts (enrichment, the
   # price top-up) are already batch-capped, but it is the reason to think twice before
   # adding a broker-calling schedule.
+  # One thread per @Scheduled method under schedule/service, which
+  # SchedulerHasAThreadPerJobTest counts and fails the build over.
   task:
     scheduling:
       pool:
-        size: 6
+        size: 7
 
   ai:
     mcp:
@@ -331,6 +333,61 @@ agent:
     before-close:
       days-before: 0
       at: "21:00"
+
+  # The day's realized profit or loss, pushed once the market has closed. Reads the
+  # FIFO ledger the P&L report reads — the same Daily row — and spends no broker
+  # call doing it.
+  pnl-notice:
+    enabled: true
+    # Berlin local, after the 23:10 trade sync — the first one guaranteed to carry every
+    # fill through the 23:00 close, since `filled` counts and `pending` never does. The
+    # wait is therefore broker.history-sync-interval, not settlement.
+    #
+    # The smart socket cuts mains at this same minute on weeknights, which is survivable
+    # and was chosen deliberately: the host drops to battery and ac-loss-shutdown powers
+    # it off at 23:30, so the send has the whole battery window. It stops being
+    # survivable if this machine ever loses its battery, or if the router is ever moved
+    # onto that socket.
+    #
+    # Nothing re-sends: the cron fires once a day, the announced-day guard is in memory,
+    # and the 07:25 restart is before the close gate. A day this window eats is never
+    # sent rather than sent late — true of any firing time, not of this one especially.
+    #
+    # Keep it before midnight UTC (02:00 Berlin) too: past that it reports yesterday.
+    cron: "0 15 23 * * *"
+    # The market week. A Saturday notice reports the Friday it already reported.
+    days:
+      - "MONDAY"
+      - "TUESDAY"
+      - "WEDNESDAY"
+      - "THURSDAY"
+      - "FRIDAY"
+    # Whether the euro figure itself travels to Telegram. This is the ONE pushed
+    # message that carries one: verdict alerts are redacted for a lock screen by
+    # AlertTextService, which holds no flag at all. False keeps the notice and
+    # drops every number but the sale count.
+    amounts: true
+    # Announce a day with no sales too, so silence stays diagnostic: an agent quiet
+    # on a flat day and an agent whose scheduler died say the same thing otherwise.
+    when-nothing-sold: true
+    # The longer periods the notice reports on the day they close, each as its own 🏁
+    # line. Empty since 23.09.2026: the message is the day's figure and the month it
+    # sits in, and nothing else. A 🏁 line every Friday is one the eye stops reading,
+    # the year's closes on a day nobody is reading Telegram, and the month's would
+    # restate the 📅 line directly above it.
+    #
+    # Naming WEEK, MONTH or YEAR here brings that line back and changes nothing else.
+    # The year's own total is what `report_pnl` is for.
+    closes: []
+    # The running total the day is read against, on the 📅 line: month-to-date, so
+    # the number beside today's is one a month of trading can still move, and it
+    # is the one line under the day's own. YEAR is what it said before 23.09.2026 and
+    # restores that line exactly. WEEK, MONTH or YEAR — DAY would restate the day
+    # line above it.
+    #
+    # It is context, not a result, so it gives way on the day its own period closes —
+    # only reachable by naming that period in `closes`, which is empty above.
+    running: "MONTH"
 
   # The calendar bot: who reports today, pushed rather than asked for.
   # `earnings_calendar` answers the same question on request; this is the

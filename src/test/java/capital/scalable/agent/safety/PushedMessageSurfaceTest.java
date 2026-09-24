@@ -3,6 +3,8 @@ package capital.scalable.agent.safety;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,7 +27,10 @@ import capital.scalable.agent.platform.model.PowerSource;
 import capital.scalable.agent.platform.service.DesktopNotifierService;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.schedule.model.Announcement;
+import capital.scalable.agent.engine.service.RealizedLedgerService;
+import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.schedule.service.BackgroundStatusService;
+import capital.scalable.agent.schedule.service.DailyPnlNoticeService;
 import capital.scalable.agent.schedule.service.PowerHealthService;
 import capital.scalable.agent.schedule.service.ShutdownNoticeService;
 import capital.scalable.agent.schedule.service.StartupNoticeService;
@@ -118,7 +123,17 @@ class PushedMessageSurfaceTest {
 					// warning is no longer ambiguous.
 					"shutdown notice — the agent is going down",
 					delivery -> delivery.notifyOperational(ShutdownNoticeService.compose(
-							Duration.ofHours(7), new PowerReading(PowerSource.BATTERY, 62)))));
+							Duration.ofHours(7), new PowerReading(PowerSource.BATTERY, 62))),
+
+					// The one entry here that may carry a euro figure, by the user's own ask on
+					// 22.09.2026: it exists to say what the day made.
+					//
+					// agent.pnl-notice.amounts is the switch, and false gives it the redaction
+					// every other message in this inventory has unconditionally.
+					"market-close notice — what the day realized",
+					delivery -> delivery.notifyOperationalHtml(DailyPnlNoticeService.compose(
+							closedDay(), true, true, List.of(),
+							PnlReport.Granularity.MONTH).orElse(""))));
 
 	/**
 	 * Pushed messages the previous system sends and this one does not yet.
@@ -130,6 +145,16 @@ class PushedMessageSurfaceTest {
 			"earnings digest — who reports today",
 			"`scripts/runners/earnings.py` pushes it via `Alert.from_earnings`; the port has the "
 					+ "`earnings_calendar` tool but nothing that sends the digest unasked");
+
+	/** A day with one sale in it, so the close notice has something to report. */
+	private static PnlReport closedDay() {
+		LocalDate day = LocalDate.of(2026, 9, 22);
+		return PnlReport.from(day, LocalTime.of(23, 15), SessionMode.UNKNOWN, "MONITOR",
+				new RealizedLedgerService.Report(List.of(new RealizedLedgerService.Sale(day,
+						"US30303M1027", "Meta Platforms A", new BigDecimal("1"),
+						new BigDecimal("615.30"), new BigDecimal("471.15"),
+						new BigDecimal("24.50"))), List.of(), "EUR"), 0);
+	}
 
 	private static Verdict verdict() {
 		return new Verdict("US0378331005", "Apple", "AAPL", Action.SELL, false,
@@ -191,10 +216,14 @@ class PushedMessageSurfaceTest {
 	}
 
 	@Test
-	@DisplayName("no pushed message carries a euro amount or a share count")
+	@DisplayName("no pushed message carries a holding's amount or share count")
 	void nothingPushedCarriesAnAmount() {
 		// The one property that must hold across every message in this inventory, checked here
 		// rather than per-message so a new entry cannot be added without it applying.
+		//
+		// One exception, and only one: the market-close notice states the day's realized figure,
+		// by the user's ask. agent.pnl-notice.amounts=false puts it back under the rule, which
+		// theCloseNoticeCanBeRedacted pins.
 		PUSHED.forEach((name, send) -> {
 			Recording telegram = new Recording();
 			send.apply(deliveryTo(telegram));
@@ -202,6 +231,23 @@ class PushedMessageSurfaceTest {
 					.allSatisfy(text -> assertThat(text)
 							.doesNotContain("398.52").doesNotContain(" shares"));
 		});
+	}
+
+	@Test
+	@DisplayName("the close notice's redaction actually redacts")
+	void theCloseNoticeCanBeRedacted() {
+		// The entry above is the one message here that may carry a euro figure. What has to hold
+		// is that agent.pnl-notice.amounts=false puts it back under the rule the rest obey.
+		Recording telegram = new Recording();
+
+		deliveryTo(telegram).notifyOperationalHtml(DailyPnlNoticeService.compose(
+				closedDay(), false, true, List.of(),
+				PnlReport.Granularity.MONTH).orElse(""));
+
+		assertThat(telegram.sent).hasSize(1);
+		assertThat(telegram.sent.get(0)).as("no amount survives the redacted form")
+				.doesNotContain("144.15").doesNotContain("24.50").doesNotContain("€")
+				.contains("A profit day over 1 sale");
 	}
 
 	@Test

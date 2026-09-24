@@ -210,6 +210,29 @@ public class AlertDeliveryService {
 	}
 
 	/**
+	 * An operational message that carries its own HTML.
+	 *
+	 * <p>The same gates and the same containment as {@link #notifyOperational(String)} — what
+	 * differs is the parse mode, and the plain-text fallback {@link #sendAlert} already has: a
+	 * notice Telegram refuses over its markup must still arrive, unformatted.
+	 */
+	public Result notifyOperationalHtml(String message) {
+		if (!StringUtils.hasText(message) || this.offline
+				|| !this.telegram.isConfigured()
+				|| !this.authorisation.decide(this.chatId).authorised()) {
+			return new Result(0, 0);
+		}
+		try {
+			sendAlert(message);
+			return new Result(1, 0);
+		}
+		catch (RuntimeException ex) {
+			// Never rethrown, for the reason notifyOperational gives.
+			return new Result(0, 1);
+		}
+	}
+
+	/**
 	 * A message about the agent itself rather than about a holding.
 	 *
 	 * <p>Goes through the same configured-and-authorised checks as every other alert: a health

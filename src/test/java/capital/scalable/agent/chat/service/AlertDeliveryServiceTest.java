@@ -247,6 +247,19 @@ class AlertDeliveryServiceTest {
 	}
 
 	@Test
+	@DisplayName("an operational notice that carries HTML is sent under the parse mode")
+	void operationalHtmlKeepsItsMarkup() {
+		// The close notice's heading is the only operational text built as markup, and under the
+		// bare sendMessage its tags reach the phone as literal angle brackets. Nothing else pins
+		// this: the pushed-message inventory records the text and discards the mode.
+		RecordingTelegram telegram = new RecordingTelegram(false);
+
+		delivery(telegram, MINE).notifyOperationalHtml("<b>💰 Market close</b>\n📈 +€1.00");
+
+		assertThat(telegram.parseModes).containsExactly("HTML");
+	}
+
+	@Test
 	@DisplayName("a sample is marked, so it cannot be read as a live alert")
 	void sampleIsMarked() {
 		// The card carries a real verdict but synthetic history. Unmarked, it would be

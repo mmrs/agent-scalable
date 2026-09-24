@@ -19,7 +19,7 @@ second instance is ever started against the same database. A manual
 read and write the same alert state, and interleaving them would let one overwrite
 readings the other had just taken.
 
-**The earnings digest is one of the other four**, and the same guarantee does not cover
+**The earnings digest is one of the other five**, and the same guarantee does not cover
 it: a lock serialises a task against *itself*, and says nothing about two
 different schedules. They share nothing that needs protecting — the digest keeps no
 state and writes none — which is why it needs none. It ticks every
@@ -32,7 +32,7 @@ keeps sixty ticks inside a minute from becoming sixty cards. See
 
 ### Trade history sync
 
-**The smallest of the five**: `TradeHistorySyncScheduleService` fires on
+**The smallest of the six**: `TradeHistorySyncScheduleService` fires on
 `agent.broker.history-sync-cron` (every ten minutes, clock-aligned, with
 `history-sync-interval` as the duration status wording reads) and does one thing — call the same
 cache-aware fetch a report used to call itself, so the trade history cache stays warm
@@ -50,7 +50,7 @@ the monitor's cycle does: a scheduled task that throws is never rescheduled, whi
 would end syncing entirely with nothing but that one log line to show it happened. The
 next tick simply tries again.
 
-### The other three
+### The other four
 
 `EarningsCalendarScheduleService` sweeps the stored earnings calendar hourly
 (`agent.earnings.calendar.cron`), so a reporting date the provider moves is followed
@@ -63,9 +63,34 @@ warns the chat once the machine has been on battery for `agent.power.alert-after
 the one ticker with no `@SchedulerLock`: that lock stops two instances doing one job
 twice, and this reading is the host's own.
 
-Six `@Scheduled` methods, and `spring.task.scheduling.pool.size` is set to match. Boot's
+`DailyPnlNoticeService` fires once after the close (`agent.pnl-notice.cron`, 23:15 Berlin —
+after the 23:10 sync that carries the last fills, and on the minute the smart socket cuts
+mains, which the host rides out on battery until 23:30)
+on `agent.pnl-notice.days` and pushes what the day realized — the same Daily row the P&L
+report renders, read from `PnlReport` rather than summed again. `agent.pnl-notice.amounts`
+decides whether the euro figure travels: it is the one pushed message that carries one, and
+false redacts it the way every verdict alert is redacted unconditionally.
+`agent.pnl-notice.when-nothing-sold` keeps the notice on a day with no sales, so silence
+stays diagnostic rather than ambiguous — and the running line below is carried there too, so
+a quiet day still says where the month stands.
+
+`agent.pnl-notice.running` is the period the day is read against, on the 📅 line: MONTH since
+23.09.2026, WEEK or YEAR if that reads better, and never DAY, which the binding rejects
+because the day is already the line above it. It is absent rather than zero when no sale has
+landed in the period at all. `agent.pnl-notice.closes` adds a 🏁 line for each longer period
+ending that day — the week on a Friday, the month on its last weekday, the year on 31
+December — as extra lines on the one message rather than extra messages, since nothing else
+should fire into the 23:15 window. It is empty as shipped, so the notice is the day and the
+month it sits in; a period named in both keys reports once, as a result, and the running line
+gives way.
+
+It is also boot-ticked, and harmless there because it refuses to send before
+`agent.market-hours.close`: a daytime restart says nothing, and a restart between the close
+and midnight still sends the day its cron already missed.
+
+Seven `@Scheduled` methods, and `spring.task.scheduling.pool.size` is set to match. Boot's
 default of one thread for all of them queued the monitor's one-minute cycle behind the
-ten-minute trade-history sync; a seventh job added without raising the pool reintroduces
+ten-minute trade-history sync; an eighth job added without raising the pool reintroduces
 that for whichever job loses the race.
 
 ---
