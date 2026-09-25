@@ -180,6 +180,11 @@ earnings. Same split as the brief: the caller researches, the server renders. Se
 
 Every report written so far, newest first, by type.
 
+The same list for a person is `index.html` in the output directory, rewritten on every
+report write. It opens on the newest of each kind, then one filterable list — the latest
+five, "Show older" for five more — and the alert journal's last three days. Every row is
+in the markup, so with script blocked it still lists everything.
+
 ### `report_send`
 
 Sends an already-built report — the newest of a kind, or a given date's — to the

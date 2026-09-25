@@ -96,6 +96,57 @@ class ArchiveIndexServiceTest {
 	}
 
 	@Test
+	@DisplayName("every row carries the kind and the text the filter reads")
+	void rowsCarryFilterData(@TempDir Path root) throws Exception {
+		ReportArchiveService archive = archiveAt(root);
+		LocalDate day = LocalDate.of(2026, 8, 9);
+		archive.write(ReportArchiveService.Kind.PORTFOLIO, day, "x");
+		archive.write(ReportArchiveService.Kind.PNL, day, "x");
+
+		String page = Files.readString(root.resolve("index.html"));
+
+		// The filter and the pager hide rows that are all present in the markup, so a page opened
+		// with script refused still lists everything.
+		assertThat(page).contains("data-kind=\"brief\"").contains("data-kind=\"pnl\"")
+				.contains("data-text=\"09.08.2026 · sun portfolio brief 20260809 - portfolio brief\"")
+				.contains("id=\"pager\"").contains("id=\"q\"")
+				.contains("data-per-page=\"5\"").contains("data-alert-days=\"3\"");
+	}
+
+	@Test
+	@DisplayName("a row is dated by its filename, not by when the file was last touched")
+	void rowsAreDatedByFilename(@TempDir Path root) throws Exception {
+		// A brief rendered late on the 9th is still the 9th's brief. Touching the file — a copy, a
+		// re-render — must not move the date a reader is scanning for.
+		ReportArchiveService archive = archiveAt(root);
+		archive.write(ReportArchiveService.Kind.PORTFOLIO, LocalDate.of(2026, 8, 9), "x");
+		Files.setLastModifiedTime(
+				root.resolve(archive.filenameFor(ReportArchiveService.Kind.PORTFOLIO,
+						LocalDate.of(2026, 8, 9))),
+				java.nio.file.attribute.FileTime.from(java.time.Instant.parse("2026-09-01T10:00:00Z")));
+
+		new ArchiveIndexService(archive, ZoneId.of("Europe/Berlin"), null).refresh();
+
+		assertThat(Files.readString(root.resolve("index.html")))
+				.contains("<span class=\"when\">09.08.2026 · Sun</span>")
+				.doesNotContain("<span class=\"when\">01.09.2026");
+	}
+
+	@Test
+	@DisplayName("the newest of each kind is linked at the top of the page")
+	void newestOfEachKindIsLinkedFirst(@TempDir Path root) throws Exception {
+		ReportArchiveService archive = archiveAt(root);
+		archive.write(ReportArchiveService.Kind.PORTFOLIO, LocalDate.of(2026, 8, 8), "x");
+		archive.write(ReportArchiveService.Kind.PORTFOLIO, LocalDate.of(2026, 8, 9), "x");
+
+		String page = Files.readString(root.resolve("index.html"));
+
+		assertThat(page.substring(page.indexOf("class=\"jumps"), page.indexOf("id=\"rows")))
+				.contains("20260809 - Portfolio Brief.html")
+				.doesNotContain("20260808");
+	}
+
+	@Test
 	@DisplayName("an empty archive still produces a page rather than a broken link")
 	void emptyArchiveStillRenders(@TempDir Path root) throws Exception {
 		new ArchiveIndexService(archiveAt(root), ZoneId.systemDefault(), null).refresh();

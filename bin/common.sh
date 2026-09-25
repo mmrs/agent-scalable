@@ -26,8 +26,8 @@ DEPLOY_DIR="$ROOT/deploy"
 DEPLOY_POINTER="$DEPLOY_DIR/agent-scalable-do-not-delete.jar"
 DEPLOY_JAR_GLOB="agent-server-*.jar"
 
-# Enough that a jar which turns out bad days later still has predecessors on disk.
-DEPLOY_KEEP=7
+# The new jar plus two rollback targets; bin/rollback.sh lists them.
+DEPLOY_KEEP=3
 
 # Point the pointer at $1 (a bare filename in $DEPLOY_DIR) and restart.
 #

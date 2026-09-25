@@ -145,7 +145,8 @@ public class ReportArchiveService {
 		}
 	}
 
-	private String patternFor(Kind kind) {
+	/** Package-private so the index can read a report's date back out of its filename. */
+	String patternFor(Kind kind) {
 		return switch (kind) {
 			case PORTFOLIO -> this.properties.portfolioFilename();
 			case PNL -> this.properties.pnlFilename();

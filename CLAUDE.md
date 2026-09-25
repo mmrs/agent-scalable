@@ -185,7 +185,7 @@ Never start production any other way:
 **What the account runs is `deploy/agent-scalable-do-not-delete.jar`**, not the build
 tree. `bin/deploy.sh` packages, copies the jar into `deploy/` under a timestamped name
 and repoints that pointer symlink by atomic rename — so a reader never finds a truncated
-jar or a missing link. It keeps the last seven. `deploy/` is gitignored, and only
+jar or a missing link. It keeps the last three. `deploy/` is gitignored, and only
 `deploy.sh` and `rollback.sh` write the pointer — `run-prod.sh` never does, so starting the
 server cannot change which jar is current.
 
