@@ -100,7 +100,7 @@ class PushedMessageSurfaceTest {
 					// message with a different trigger: this one fires on deployment, which is the
 					// one moment nobody is watching the chat for an alert.
 					"deployment notice — what came up, and what did not",
-					delivery -> delivery.notifyOperational(StartupNoticeService.compose(
+					delivery -> delivery.notifyOperationalHtml(StartupNoticeService.compose(
 							List.of(new BackgroundStatusService.Component(
 									"monitor", true, true, "runs on the configured interval")),
 							SessionMode.UNKNOWN)),

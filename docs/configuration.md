@@ -248,7 +248,7 @@ already happened is worse than none.
 ```yaml
 market-hours:
   zone: "Europe/Berlin"
-  open: "07:30"
+  open: "06:00"
   close: "23:00"
   days: [MONDAY, …, FRIDAY]
 ```
@@ -296,9 +296,11 @@ ever added.
 reports:
   output-dir: "output"
   max-news-per-instrument: 2
+  table-page-size: 25
   portfolio-filename: "yyyyMMdd' - Portfolio Brief.html'"
   pnl-filename: "yyyyMMdd' - Realized P&L.html'"
   market-filename: "yyyyMMdd' - Daily Stock Report.html'"
+  alerts-filename: "yyyyMMdd' - Alert Journal.html'"
 ```
 
 `output-dir` is relative to the working directory, so **start the server from the
@@ -308,6 +310,21 @@ into it, and `report_list` finds nothing.
 `max-news-per-instrument` is enforced when the report is built, not requested of whoever
 did the research. The previous system had the same setting with only a skill instruction
 behind it, so the number in configuration and the number in the brief were unrelated.
+
+`alerts-filename` names the alert journal's page, one file per day like the three above it.
+It used to be rendered inside `index.html`, which is rewritten only when a report is written —
+so the one thing on that page that changed hourly stood still from the 08:00 brief to the
+22:30 market report.
+
+`table-page-size` is how many rows a report table shows before it pages — the holdings, the
+watchlist and the per-instrument totals all grow with the account, and a brief that opens on
+two hundred rows is read by scrolling past it. Every table a reader can sort is paged, and one
+shorter than a page gets no controls at all.
+
+Paging is held back from viewers that run no script, exactly as click-to-sort is: the controls
+are built by the page, so a reader in Telegram's viewer keeps the whole table rather than a
+pager that does nothing. It hides rows and never removes them — every row is in the file, on
+every page, whoever opens it.
 
 The three filename patterns are date formats, so the day a report was written is in its own
 name and a directory sorts chronologically. Changing one changes what
@@ -531,7 +548,7 @@ the agy rules under `providers.antigravity.permissions`.
 broker:
   executable: "sc"
   timeout: "30s"
-  session-mode-ttl: "5m"
+  session-mode-ttl: "15m"
   session-file: "${user.home}/.config/scalable-cli/session.json"
   history-cache: "30d"
   reconcile-every: "24h"
@@ -690,6 +707,43 @@ days hide behind it.
 `lock-at-most-for` is the ShedLock ceiling — how long a tick's lock may outlive a crashed
 holder before the schedule frees itself. Above the slowest cycle, below two sync boundaries.
 Per-ticker overrides are the optional keys named on each `@SchedulerLock`.
+
+## Scheduled reports
+
+```yaml
+scheduled-reports:
+  tick: "0 * * * * *"
+  pnl:       { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
+  portfolio: { enabled: true, cron: "0 0 8 * * MON-FRI", research: true }
+  market:    { enabled: true, cron: "0 30 22 * * MON-FRI" }
+  alerts:    { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
+```
+
+Which reports write themselves. Every cron is Berlin wall time, following summer and winter
+time; `enabled: false` stops one kind, `tick: "-"` stops them all — the test and dev profiles
+do that, so a suite or a dev run never spends model tokens. A cron that does not parse refuses
+to start, naming its key, whether or not that kind is enabled.
+
+`portfolio.research` decides whether the brief carries per-holding news and earnings dates.
+They are researched by the chat model, so it costs tokens; false writes the numbers-only
+brief, which states the omission. The market brief is always researched and is the costliest.
+A research-free brief spends no tokens but reads the broker, like the tools. The P&L reads
+neither: it is built from the store.
+
+The P&L runs every quarter hour through market hours rather than once after the close, because
+realized P/L moves whenever a sale settles and it costs no broker call to say so. Its 23:15
+firing must survive any change to that
+cron: it follows the 23:10 sync, it is the last before the host powers off at 23:30, and the
+close notice is written beside it.
+
+`alerts` is the cheapest of the four: it renders journal rows the monitor already wrote, so it
+spends no tokens and reads no portfolio — the session badge comes from the cache the monitor
+keeps warm — and runs every quarter hour instead of once a day. Bounded to market hours because
+that is when alerts fire. The quarter past is what makes the round cron safe: the 23:00 cycle
+still journals, and 23:15 is what renders the day with it.
+
+A firing missed while the host is off is not caught up, and a report already written after
+its firing time is not generated again. See [Scheduling](scheduling.md#scheduled-reports).
 
 ## Per-holding overrides
 

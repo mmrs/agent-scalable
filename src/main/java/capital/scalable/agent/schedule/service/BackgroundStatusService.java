@@ -3,6 +3,10 @@ package capital.scalable.agent.schedule.service;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.time.format.DateTimeFormatter;
+import java.time.ZonedDateTime;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -84,6 +88,20 @@ public class BackgroundStatusService {
 
 	private final PowerSourceService powerSource;
 
+	/** Null until set; unset, the schedule has no line at all. */
+	private ObjectProvider<ReportScheduleService> reportSchedule;
+
+	private Clock zonedClock;
+
+	/**
+	 * The report schedule's line, set after construction like the archive's journal: every test
+	 * of the other lines would otherwise have to build a schedule it does not read.
+	 */
+	public void setReportSchedule(ObjectProvider<ReportScheduleService> schedule, Clock zoned) {
+		this.reportSchedule = schedule;
+		this.zonedClock = zoned;
+	}
+
 	/**
 	 * Whether the broker session can be read at all.
 	 *
@@ -123,7 +141,7 @@ public class BackgroundStatusService {
 		String sessionFault = "the broker session is " + session.label()
 				+ ", so nothing can be read from the account until it is renewed";
 
-		return List.of(
+		List<Component> components = new ArrayList<>(List.of(
 				new Component("monitor", this.monitorEnabled, broker,
 						!broker ? sessionFault
 								: this.monitorEnabled
@@ -146,7 +164,64 @@ public class BackgroundStatusService {
 						broker ? tradeHistoryDetail(caching) : sessionFault),
 				reminders(),
 				earningsCoverage(),
-				power());
+				power()));
+		return List.copyOf(components);
+	}
+
+	/** One scheduled report as a phone reads it: a short label and its time, or "off". */
+	public record ReportTime(String label, String time) {
+	}
+
+	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+
+	/**
+	 * When each report writes itself, earliest first, disabled ones last; empty when nothing is
+	 * scheduled in this context. Times only — the weekday is in the cron, and a date is noise.
+	 */
+	public List<ReportTime> reportTimes() {
+		ReportScheduleService schedule = Objects.isNull(this.reportSchedule) ? null
+				: this.reportSchedule.getIfAvailable();
+		if (Objects.isNull(schedule) || !schedule.isTicking()) {
+			return List.of();
+		}
+		List<ReportScheduleService.Line> lines = new ArrayList<>(
+				schedule.lines(ZonedDateTime.now(this.zonedClock)));
+		lines.sort(java.util.Comparator.comparing((ReportScheduleService.Line line) ->
+				Objects.isNull(line.next()) ? "99:99" : TIME.format(line.next())));
+		return lines.stream().map(line -> new ReportTime(reportLabel(line.kind()), time(line)))
+				.toList();
+	}
+
+	/** "next" where the kind fires again within the day, so a cadence does not read as a slot. */
+	private static String time(ReportScheduleService.Line line) {
+		if (Objects.isNull(line.next())) {
+			return "off";
+		}
+		return (line.recurring() ? "next " : "") + TIME.format(line.next());
+	}
+
+	private static String reportLabel(String kind) {
+		return switch (kind) {
+			case "portfolio" -> "brief";
+			case "pnl" -> "P&L";
+			default -> kind;
+		};
+	}
+
+	/** Scheduled runs that did not go to plan; a success is silent. */
+	private List<String> reportProblems() {
+		ReportScheduleService schedule = Objects.isNull(this.reportSchedule) ? null
+				: this.reportSchedule.getIfAvailable();
+		if (Objects.isNull(schedule)) {
+			return List.of();
+		}
+		return schedule.lines(ZonedDateTime.now(this.zonedClock)).stream()
+				.filter(line -> Objects.nonNull(line.last()))
+				.filter(line -> line.last().text().startsWith("failed")
+						|| line.last().text().startsWith("fell back")
+						|| line.last().text().startsWith("generated without"))
+				.map(line -> reportLabel(line.kind()) + " " + line.last().text())
+				.toList();
 	}
 
 	/**
@@ -279,9 +354,17 @@ public class BackgroundStatusService {
 	 * cannot be written — which surfaces as a report that renders and then cannot be found.
 	 */
 	private String reportsDetail() {
-		return Files.isWritable(this.reportRoot)
-				? "writing to " + this.reportRoot
-				: this.reportRoot + " is not writable, so a rendered report has nowhere to land";
+		if (!Files.isWritable(this.reportRoot)) {
+			return this.reportRoot + " is not writable, so a rendered report has nowhere to land";
+		}
+		StringBuilder detail = new StringBuilder("writing to " + this.reportRoot);
+		List<ReportTime> times = reportTimes();
+		if (!times.isEmpty()) {
+			detail.append(" · auto: ").append(String.join(", ", times.stream()
+					.map(time -> time.label() + " " + time.time()).toList()));
+		}
+		reportProblems().forEach(problem -> detail.append(" · ").append(problem));
+		return detail.toString();
 	}
 
 	/**

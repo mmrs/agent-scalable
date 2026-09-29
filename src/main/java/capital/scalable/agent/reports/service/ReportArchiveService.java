@@ -16,7 +16,6 @@ import java.util.stream.Stream;
 
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.FixtureRun;
-import capital.scalable.agent.reports.repository.AlertJournalRepository;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,7 +35,9 @@ public class ReportArchiveService {
 	public enum Kind {
 		PORTFOLIO,
 		PNL,
-		MARKET
+		MARKET,
+		/** The alert journal: a rendering of what the monitor already wrote, not a fresh reading. */
+		ALERTS
 	}
 
 	private final AgentProperties.ReportProperties properties;
@@ -66,17 +67,6 @@ public class ReportArchiveService {
 	}
 
 	/**
-	 * The journal the index page renders, set after construction.
-	 *
-	 * <p>Not a constructor argument: the reports are written whether or not a journal exists, and
-	 * threading a repository through every test that writes one would make the archive look as
-	 * though it depended on the database. Unset, the page says there is nothing yet.
-	 */
-	public void setJournal(AlertJournalRepository journal) {
-		this.journal = journal;
-	}
-
-	/**
 	 * Where reports are written, with fixture runs sent elsewhere.
 	 *
 	 * <p>A brief rendered from fixtures is indistinguishable from a real one in the output directory
@@ -93,9 +83,6 @@ public class ReportArchiveService {
 		// key — turned `/tmp/run/output` into the relative `tmp.offline/run/output`.
 		return path.resolveSibling(path.getFileName().toString() + ".offline");
 	}
-
-	/** Null until set: the reports are written whether or not a journal exists. */
-	private AlertJournalRepository journal;
 
 	ReportArchiveService(AgentProperties properties, Path root, ZoneId zone) {
 		this.properties = properties.reports();
@@ -119,7 +106,7 @@ public class ReportArchiveService {
 		// Here rather than at each caller. Three tools write reports, and an index refreshed by
 		// convention is one a fourth writer forgets — which shows up as a report that exists and
 		// is unreachable from the page the user has bookmarked.
-		new ArchiveIndexService(this, this.zone, this.journal).refresh();
+		new ArchiveIndexService(this, this.zone).refresh();
 		return target;
 	}
 
@@ -151,6 +138,7 @@ public class ReportArchiveService {
 			case PORTFOLIO -> this.properties.portfolioFilename();
 			case PNL -> this.properties.pnlFilename();
 			case MARKET -> this.properties.marketFilename();
+			case ALERTS -> this.properties.alertsFilename();
 		};
 	}
 

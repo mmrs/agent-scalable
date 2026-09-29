@@ -77,6 +77,11 @@ agent:
   pnl-notice:
     cron: "-"
 
+  # Sixth of the same. A scheduled market brief would spend real tokens mid-suite; the
+  # tick keeps its bean and loses its timer. Tests call runDue() with their own time.
+  scheduled-reports:
+    tick: "-"
+
   # The credential blanks below (TELEGRAM_BOT_TOKEN etc.) lose to a real environment
   # variable — env outranks config data — which surefire's argLine corrects for Maven
   # runs, but an IDE run never passes through surefire. Blanking the BOUND properties

@@ -10,9 +10,9 @@ ticker can ever execute concurrently, even if a second instance appears.
 ### Requirement: Tickers fire on configured cron expressions in the civil zone
 
 Each background ticker — the monitor cycle, the trade-history sync, the earnings digest tick,
-the earnings calendar sweep, and the reminder tick — SHALL fire according to a cron expression
-declared in configuration, evaluated in the configured market-hours zone. No firing time is
-derived from process start.
+the earnings calendar sweep, the reminder tick, and the report-schedule tick — SHALL fire
+according to a cron expression declared in configuration, evaluated in the configured
+market-hours zone. No firing time is derived from process start.
 
 #### Scenario: Sync lands on the boundary
 
@@ -32,6 +32,12 @@ derived from process start.
 - **THEN** the reminder tick's next firing is its next boundary, and the reminder is delivered
   or recorded as missed by that firing according to its own grace period — not replayed from a
   schedule computed before the restart
+
+#### Scenario: A scheduled report is owed while the process is restarting
+
+- **WHEN** a report's cron time passes while the application is down
+- **THEN** the report-schedule tick does not generate it after startup; that kind's next
+  generation is its next cron firing
 
 ### Requirement: Cadence stays in configuration only
 

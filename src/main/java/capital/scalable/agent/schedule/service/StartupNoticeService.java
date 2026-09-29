@@ -9,6 +9,7 @@ import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
+import capital.scalable.agent.chat.service.ChatHeaderService;
 import capital.scalable.agent.schedule.service.BackgroundStatusService.Component;
 
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -45,8 +46,8 @@ public class StartupNoticeService {
 	 */
 	@EventListener(ApplicationReadyEvent.class)
 	public String announce() {
-		String text = compose(this.status.components(), sessionMode());
-		AlertDeliveryService.Result result = this.delivery.notifyOperational(text);
+		String text = compose(this.status.components(), sessionMode(), this.status.reportTimes());
+		AlertDeliveryService.Result result = this.delivery.notifyOperationalHtml(text);
 		if (result.sent() == 0) {
 			// Logged rather than retried. Nothing downstream depends on this message, and a deploy
 			// that fails to announce itself must still be a deploy that started.
@@ -72,6 +73,18 @@ public class StartupNoticeService {
 
 	/** Public so the pushed-message inventory in {@code safety/} sends the real text, not a sample. */
 	public static String compose(List<Component> components, SessionMode mode) {
+		return compose(components, mode, List.of());
+	}
+
+	/**
+	 * Telegram HTML: a monospace table of what works, then what needs attention in full.
+	 *
+	 * <p>Only working rows go in the table. A broken one keeps its whole diagnostic below it, where
+	 * a long reason can wrap without breaking the columns.
+	 */
+	public static String compose(List<Component> components, SessionMode mode,
+			List<BackgroundStatusService.ReportTime> reportTimes) {
+		List<Component> up = components.stream().filter(Component::isOperational).toList();
 		List<Component> down = components.stream().filter(c -> !c.isOperational()).toList();
 
 		StringBuilder text = new StringBuilder(down.isEmpty()
@@ -79,43 +92,70 @@ public class StartupNoticeService {
 				: "🚀 Agent deployed — %d of %d services need attention"
 						.formatted(down.size(), components.size()));
 
-		// The same stamp every brief and alert carries. A deploy notice asserting nothing about the
-		// session would be the one message where READ-ONLY could be quietly assumed.
-		text.append("\nSC SESSION ").append(stamp(mode)).append(" · AGENT MONITOR\n");
+		// The line every chat reply opens with. A deploy notice asserting nothing about the session
+		// would be the one message where READ-ONLY could be quietly assumed.
+		text.append('\n').append(ChatHeaderService.modeLine(mode)).append('\n');
 
-		components.forEach(component -> text
-				.append('\n').append(component.isOperational() ? "✅ " : "⚠️ ")
-				.append(component.name()).append(" — ")
-				.append(component.isOperational() ? capability(component) : component.detail()));
-
+		if (!up.isEmpty()) {
+			int width = up.stream().mapToInt(c -> label(c.name()).length()).max().orElse(0);
+			String indent = " ".repeat(3 + width + 2);
+			text.append("\n<pre>");
+			for (Component component : up) {
+				List<String> cells = cells(component, reportTimes);
+				text.append("✅ ").append(escape(pad(label(component.name()), width))).append("  ")
+						.append(escape(cells.getFirst()));
+				cells.stream().skip(1).forEach(cell ->
+						text.append('\n').append(indent).append(escape(cell)));
+				text.append('\n');
+			}
+			text.setLength(text.length() - 1);
+			text.append("</pre>");
+		}
+		down.forEach(component -> text.append("\n⚠️ ").append(escape(component.name()))
+				.append(" — ").append(escape(component.detail())));
 		return text.toString();
 	}
 
 	/**
-	 * What a working component means for the reader, rather than how it is configured — the status
-	 * reading is for a model diagnosing a fault, this message is for a person on a phone. A broken
-	 * component keeps its diagnostic, as does an unknown name, so one added later still appears.
+	 * What a working component means for the reader, in a few words — the status reading is for a
+	 * model diagnosing a fault, this table is for a person on a phone. An unknown name keeps its
+	 * detail, so one added later still appears.
 	 */
-	private static String capability(Component component) {
+	private static List<String> cells(Component component,
+			List<BackgroundStatusService.ReportTime> reportTimes) {
 		return switch (component.name()) {
-			case "monitor" -> "watching your holdings on schedule while the market is open";
-			case "earnings" -> "you will get the digest when a holding reports";
-			case "reports" -> "ask me for the portfolio, P&L or market brief";
-			case "chat" -> "ask me anything here";
-			case "market-data" -> "prices and earnings dates are available";
-			case "power" -> "you will be told if this machine loses main power";
-			default -> component.detail();
+			case "monitor" -> List.of("watching your holdings");
+			case "earnings" -> List.of("digest on report days");
+			case "reports" -> reportTimes.isEmpty() ? List.of("ask me for any report")
+					: java.util.stream.Stream.concat(
+							reportTimes.stream().map(time -> pad(time.label(), 7) + time.time()),
+							java.util.stream.Stream.of("or ask me any time")).toList();
+			case "chat" -> List.of("ask me anything here");
+			case "market-data" -> List.of("prices, earnings dates");
+			case "trade-history" -> List.of("trade history current");
+			case "reminders" -> List.of("your reminders are on");
+			case "earnings-coverage" -> List.of("every name has a date");
+			case "power" -> List.of("warns if power is lost");
+			default -> List.of(component.detail());
 		};
 	}
 
-	/**
-	 * The badge, from the one place that defines it.
-	 *
-	 * <p>This used to spell READ-ONLY itself and fall back to {@code name()} for everything else,
-	 * so a deploy stamped NOT_LOGGED_IN where every brief and alert says NOT LOGGED IN — the
-	 * comment above already claimed the two carried the same stamp.
-	 */
-	private static String stamp(SessionMode mode) {
-		return mode.label();
+	/** Short enough to keep the table inside a phone's width. */
+	private static String label(String name) {
+		return switch (name) {
+			case "market-data" -> "prices";
+			case "trade-history" -> "trades";
+			case "earnings-coverage" -> "coverage";
+			default -> name;
+		};
+	}
+
+	private static String pad(String text, int width) {
+		return text.length() >= width ? text : text + " ".repeat(width - text.length());
+	}
+
+	/** Every figure and diagnostic is user data to Telegram's HTML parser — P&L included. */
+	private static String escape(String text) {
+		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 }

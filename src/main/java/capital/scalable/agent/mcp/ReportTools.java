@@ -138,11 +138,12 @@ public class ReportTools {
 
 	@McpTool(name = "report_send",
 			description = "Sends an already-built report to the configured chat as an HTML file. "
-					+ "Names a kind — portfolio, pnl or market — and sends that kind's newest "
+					+ "Names a kind — portfolio, pnl, market or alerts — and sends that kind's newest "
 					+ "report, or the one for a given date. Build the report first if none exists; "
 					+ "this only sends what is already on disk.")
 	public SentReport sendReport(
-			@McpToolParam(description = "\"portfolio\", \"pnl\" or \"market\"", required = true)
+			@McpToolParam(description = "\"portfolio\", \"pnl\", \"market\" or \"alerts\"",
+					required = true)
 			String kind,
 			@McpToolParam(description = "ISO date such as 2026-08-10. Omitted sends the newest "
 					+ "report of that kind.", required = false) String date) {
@@ -154,7 +155,7 @@ public class ReportTools {
 		}
 		catch (IllegalArgumentException ex) {
 			return new SentReport(kind, null, 0, 0,
-					"No such report kind. Use portfolio, pnl or market.");
+					"No such report kind. Use portfolio, pnl, market or alerts.");
 		}
 		if (Objects.isNull(this.delivery)) {
 			return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
@@ -163,9 +164,14 @@ public class ReportTools {
 
 		List<ReportArchiveService.Stored> stored = this.archive.list(chosen);
 		if (stored.isEmpty()) {
+			// "Build it first" is an instruction, so it may only be given where a tool can carry
+			// it out. The alert journal has no builder — it is written on its own schedule.
 			return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
-					"No " + chosen.name().toLowerCase(Locale.ROOT)
-							+ " report has been built yet. Build it first, then send it.");
+					chosen == ReportArchiveService.Kind.ALERTS
+							? "No alert journal has been written yet. It is written on its own "
+									+ "schedule, not on request, so there is nothing to build."
+							: "No " + chosen.name().toLowerCase(Locale.ROOT)
+									+ " report has been built yet. Build it first, then send it.");
 		}
 
 		// A named date is matched against the archive's own filename for that day, so the date the
@@ -371,21 +377,22 @@ public class ReportTools {
 					+ "are reported separately and excluded from the total, never given an "
 					+ "invented cost basis.")
 	public BuiltPnl buildPnlReport() {
-		// Reads only: a scheduled sync, not this report, is what talks to the broker for trade
-		// history now — see TradeNormaliserService#cached. The snapshot is still live; positions
-		// and prices are not what the sync keeps warm.
+		// Built entirely from the store: the trades are what the scheduled sync cached, the income
+		// beside them, and the FIFO matching is pure.
+		//
+		// No position is read. This report shows none, and the snapshot that used to stand here
+		// bought a configured currency and two badges for four broker reads. What remains is the
+		// session check, which no artifact may skip.
 		long before = this.client.invocationCount();
-		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
+		PortfolioService.Stamp stamp = this.portfolio.stamp();
 		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger(this.client);
 		RealizedLedgerService.Report report = this.ledger.compute(
-				cached.trades(), snapshot.currency(), cached.taxes());
+				cached.trades(), stamp.currency(), cached.taxes());
 		long spent = this.client.invocationCount() - before;
 
 		LocalDate today = LocalDate.now(this.clock);
-		// Read from the store, like the ledger above it: the sync writes income, this reads it, and
-		// no broker call is spent here.
 		PnlReport pnl = PnlReport.from(today, LocalTime.now(this.clock),
-				snapshot.sessionMode(), snapshot.agentMode(), report, cachedIncome(), spent,
+				stamp.sessionMode(), stamp.agentMode(), report, cachedIncome(), spent,
 				cached.foreignCurrency());
 
 		String path = this.archive

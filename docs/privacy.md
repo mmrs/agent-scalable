@@ -32,7 +32,7 @@ credential file behind it.
 | Generated HTML reports | `output/` (git-ignored) | No |
 | Alert journal — full readings | MongoDB (`alert_journal`) | **Yes**, when the database is hosted — kept 365 days, then deleted by TTL |
 | Chat's database access | the chat child's environment, per answer | **Yes** — a read-only Atlas user of chat's own (`MONGO_CHAT_URI`); the agent's writer is withheld from every chat child |
-| Chat transcript — full Q&A | MongoDB (`chat_audit`) | **Yes**, when the database is hosted — kept 90 days, then deleted by TTL |
+| Chat transcript — full Q&A, and each scheduled report's model run | MongoDB (`chat_audit`) | **Yes**, when the database is hosted — kept 90 days, then deleted by TTL |
 | Trade history — settled transactions, with prices and amounts | MongoDB (`trade_history`) | **Yes**, when the database is hosted — no TTL; the ledger needs the full history |
 | Income history — distributions, interest, tax bookings | MongoDB (`income_history`) | **Yes**, when the database is hosted — no TTL; it is the record |
 | Price history — the observed daily bar per instrument | MongoDB (`price_history`) | **Yes**, when the database is hosted — no TTL; an unobserved day cannot be re-fetched |
@@ -132,6 +132,13 @@ is handled. If full portfolio data transiting Anthropic is a concern, set
 `chat.redact = true` — the system prompt then instructs Claude to keep replies
 redacted — but note that the *input* to Claude (the tool results it reads)
 still contains real figures regardless of that flag.
+
+**Scheduled reports send the same, unasked.** With `agent.scheduled-reports` on, the
+researched portfolio brief (08:00) and the market brief (22:30) run the same headless model
+on weekdays without any question being typed. The prompt is fixed text, but the tool results
+the model reads to research — holdings for the brief, held and watched names for the market
+brief — go to Anthropic exactly as a chat answer's do. `portfolio.research: false` and
+`market.enabled: false` stop that; the P&L and a research-free brief never reach a model.
 
 ### 4. Logo fetches → a third-party CDN
 

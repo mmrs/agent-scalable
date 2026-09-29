@@ -72,7 +72,7 @@ class SessionAwareStatusTest {
 				.as("the header is what a phone's notification preview shows")
 				.doesNotContain("all services operational")
 				.startsWith("🚀 Agent deployed — 2 of 4 services need attention");
-		assertThat(text).contains("SC SESSION NOT LOGGED IN");
+		assertThat(text).contains("🔐 <b>NOT LOGGED IN</b> ⛔");
 		assertThat(text).contains("⚠️ monitor").contains("⚠️ trade-history");
 	}
 

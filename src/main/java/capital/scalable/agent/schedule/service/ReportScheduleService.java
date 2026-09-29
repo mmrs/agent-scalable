@@ -1,0 +1,424 @@
+package capital.scalable.agent.schedule.service;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+
+import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+
+import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.chat.exception.BackendException;
+import capital.scalable.agent.chat.service.AnswerBackendService;
+import capital.scalable.agent.chat.service.ChatAuditService;
+import capital.scalable.agent.chat.service.ChatProviderRegistryService;
+import capital.scalable.agent.config.ScheduledReportsProperties;
+import capital.scalable.agent.mcp.ReportTools;
+import capital.scalable.agent.reports.service.AlertJournalReportService;
+import capital.scalable.agent.reports.service.ReportArchiveService;
+import capital.scalable.agent.reports.service.ReportArchiveService.Kind;
+
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.support.CronExpression;
+import org.springframework.util.StringUtils;
+
+/**
+ * Generates the reports whose cron has come round, one at a time.
+ *
+ * <p>One minute tick over every kind rather than a timer per kind: one lock, one thread, and a
+ * window measured from the previous tick, so a firing that fell inside a long model run is found
+ * by the next tick instead of skipped.
+ *
+ * <p>The window opens at construction, which is what keeps a firing missed while the host was off
+ * from being caught up at boot — and makes the boot tick harmless.
+ *
+ * <p>Token-free kinds call the report tools themselves, so a scheduled report is exactly the
+ * manual one. Model-backed kinds run through the default chat provider under its own allow-list.
+ */
+@Slf4j
+public class ReportScheduleService {
+
+	/** How the last scheduled run of a kind ended. */
+	public record Outcome(ZonedDateTime at, String text) {
+	}
+
+	/**
+	 * One kind as {@code background_status} shows it.
+	 *
+	 * <p>{@code recurring} is what stops a time reading as the time: a kind that fires four times
+	 * an hour has a next firing, not a slot, and a deploy notice naming 19:45 for it invites the
+	 * reader to expect one run.
+	 */
+	public record Line(String kind, boolean enabled, ZonedDateTime next, Outcome last,
+			boolean recurring) {
+	}
+
+	/** A kind whose firing fell inside the window. */
+	private record Due(Kind kind, ZonedDateTime firing, boolean modelBacked) {
+	}
+
+	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
+	/** The portfolio-brief template's notice when no research was supplied; it appears nowhere else. */
+	static final String OMITTED_MARKER = "class=\"omitted\"";
+
+	static final String MARKET_PROMPT = """
+			This is a scheduled run; nobody is waiting for a reply.
+			Produce today's daily market brief: fetch the `market-report` playbook with \
+			playbook_get and follow it. Write the result with report_market.
+			Do not call report_send and do not send the report anywhere — writing it is the whole \
+			task. End with one line naming the file written.""";
+
+	static final String PORTFOLIO_PROMPT = """
+			This is a scheduled run; nobody is waiting for a reply.
+			Produce today's portfolio brief with research: fetch the `portfolio-report` playbook \
+			with playbook_get and follow it. Write the result with report_portfolio, passing the \
+			research you gathered.
+			Do not call report_send and do not send the report anywhere — writing it is the whole \
+			task. End with one line naming the file written.""";
+
+	private final ReportTools reports;
+
+	private final ReportArchiveService archive;
+
+	/** The one kind that needs neither the report tools nor a model. */
+	private final AlertJournalReportService alerts;
+
+	private final ScheduledReportsProperties properties;
+
+	private final ChatProviderRegistryService providers;
+
+	private final ChatAuditService audit;
+
+	private final Supplier<SessionMode> sessionMode;
+
+	private final Clock clock;
+
+	private final ZoneId zone;
+
+	/** The parsed cron of every kind that has one, enabled or not — status names both. */
+	private final Map<Kind, CronExpression> crons = new EnumMap<>(Kind.class);
+
+	/** Concurrent, and read without the tick's lock: status must not wait out a model run. */
+	private final Map<Kind, Outcome> last = new ConcurrentHashMap<>();
+
+	private ZonedDateTime lastChecked;
+
+	public ReportScheduleService(ReportTools reports, ReportArchiveService archive,
+			AlertJournalReportService alerts, ScheduledReportsProperties properties,
+			ChatProviderRegistryService providers, ChatAuditService audit,
+			Supplier<SessionMode> sessionMode, Clock clock, ZoneId zone) {
+		this.reports = reports;
+		this.archive = archive;
+		this.alerts = alerts;
+		this.properties = properties;
+		this.providers = providers;
+		this.audit = audit;
+		this.sessionMode = sessionMode;
+		this.clock = clock;
+		this.zone = zone;
+		parse(Kind.PNL, properties.pnl().cron());
+		parse(Kind.PORTFOLIO, properties.portfolio().cron());
+		parse(Kind.MARKET, properties.market().cron());
+		parse(Kind.ALERTS, properties.alerts().cron());
+		this.lastChecked = ZonedDateTime.now(clock).withZoneSameInstant(zone);
+	}
+
+	private void parse(Kind kind, String cron) {
+		if (StringUtils.hasText(cron)) {
+			this.crons.put(kind, CronExpression.parse(cron));
+		}
+	}
+
+	@Scheduled(cron = "${agent.scheduled-reports.tick}")
+	@SchedulerLock(name = "report-schedule-tick")
+	public void tick() {
+		try {
+			runDue(ZonedDateTime.now(this.clock).withZoneSameInstant(this.zone));
+		}
+		catch (RuntimeException ex) {
+			// A throwing scheduled task is never rescheduled; every later firing would be lost.
+			log.error("Report schedule tick failed", ex);
+		}
+	}
+
+	/** Generates every enabled kind whose firing fell after the previous tick, and returns them. */
+	synchronized List<Kind> runDue(ZonedDateTime now) {
+		List<Due> due = new ArrayList<>();
+		for (Kind kind : Kind.values()) {
+			if (!isEnabled(kind)) {
+				continue;
+			}
+			latestFiring(this.crons.get(kind), this.lastChecked, now)
+					.ifPresent(firing -> due.add(new Due(kind, firing, isModelBacked(kind))));
+		}
+		// The window's end is this tick's start: a firing that lands while the runs below take
+		// their minutes belongs to the next tick's window, not to none.
+		this.lastChecked = now;
+		due.sort(Comparator.comparing(Due::modelBacked));
+
+		List<Kind> ran = new ArrayList<>();
+		for (Due each : due) {
+			ran.add(each.kind());
+			run(each);
+		}
+		return ran;
+	}
+
+	/** The last firing in {@code (after, until]}, or empty when none fell inside it. */
+	static Optional<ZonedDateTime> latestFiring(CronExpression cron, ZonedDateTime after,
+			ZonedDateTime until) {
+		if (Objects.isNull(cron)) {
+			return Optional.empty();
+		}
+		ZonedDateTime found = null;
+		ZonedDateTime next = cron.next(after);
+		while (Objects.nonNull(next) && !next.isAfter(until)) {
+			found = next;
+			next = cron.next(next);
+		}
+		return Optional.ofNullable(found);
+	}
+
+	private void run(Due due) {
+		Kind kind = due.kind();
+		try {
+			if (writtenSince(kind, due.firing().toInstant())) {
+				record(kind, "already written");
+				return;
+			}
+			switch (kind) {
+				case PNL -> {
+					this.reports.buildPnlReport();
+					record(kind, "generated");
+				}
+				case PORTFOLIO -> runPortfolio();
+				case MARKET -> runMarket();
+				case ALERTS -> runAlerts();
+			}
+		}
+		catch (RuntimeException ex) {
+			// One kind failing must not cost the kinds after it in the same tick.
+			log.warn("Scheduled {} report failed: {}", label(kind), ex.getMessage());
+			record(kind, "failed: " + reason(ex));
+		}
+	}
+
+	/** Spends no tokens and reads no portfolio, so it has no fallback: it writes or it throws. */
+	private void runAlerts() {
+		this.alerts.write();
+		record(Kind.ALERTS, "generated");
+	}
+
+	private void runPortfolio() {
+		if (!this.properties.portfolio().isResearched()) {
+			this.reports.buildPortfolioReport(null);
+			record(Kind.PORTFOLIO, "generated");
+			return;
+		}
+		Optional<String> failure = modelRun(Kind.PORTFOLIO, PORTFOLIO_PROMPT);
+		if (failure.isEmpty()) {
+			// A file proves the brief was written, not that research went into it.
+			record(Kind.PORTFOLIO, researchOmitted()
+					? "generated without research: the model supplied none"
+					: "generated with research");
+			return;
+		}
+		// A brief without news is still the brief; no brief is a hole in the archive.
+		log.warn("Scheduled portfolio research failed ({}); writing the brief without it",
+				failure.get());
+		this.reports.buildPortfolioReport(null);
+		record(Kind.PORTFOLIO, "fell back to no research: " + failure.get());
+	}
+
+	private void runMarket() {
+		// No substitute: a market brief without research would be an empty page posing as one.
+		Optional<String> failure = modelRun(Kind.MARKET, MARKET_PROMPT);
+		if (failure.isPresent()) {
+			log.warn("Scheduled market brief failed: {}", failure.get());
+			record(Kind.MARKET, "failed: " + failure.get());
+			return;
+		}
+		record(Kind.MARKET, "generated");
+	}
+
+	/**
+	 * One fresh, one-shot answer from the default provider.
+	 *
+	 * <p>Success is the file on disk, not the model's word for it: a run that says it wrote the
+	 * report and did not is exactly the failure worth catching.
+	 *
+	 * @return empty when the report was written, else why not
+	 */
+	private Optional<String> modelRun(Kind kind, String prompt) {
+		ChatProviderRegistryService.Provider provider = this.providers.defaultProvider();
+		Optional<String> unavailable = this.providers.unavailableReason(provider.name());
+		if (unavailable.isPresent()) {
+			return Optional.of("the " + provider.name() + " provider is unavailable: "
+					+ unavailable.get());
+		}
+
+		Instant started = this.clock.instant();
+		long startedNanos = System.nanoTime();
+		String text = null;
+		String error = null;
+		String sessionId = null;
+		boolean degraded = false;
+		List<String> refusals = List.of();
+		AnswerBackendService.Usage usage = AnswerBackendService.Usage.NONE;
+		try {
+			// Null resume id: a scheduled run must never continue, or pollute, the chat's own.
+			AnswerBackendService.Answer answer = provider.backend().answer(prompt, null);
+			text = answer.text();
+			usage = answer.usage();
+			sessionId = answer.resumeId();
+			degraded = answer.degraded();
+			refusals = answer.refusals();
+		}
+		catch (BackendException ex) {
+			error = ex.getMessage();
+			refusals = ex.refusals();
+		}
+		catch (RuntimeException ex) {
+			error = reason(ex);
+		}
+		if (!refusals.isEmpty()) {
+			log.warn("Scheduled {} run was refused {}", label(kind), String.join(", ", refusals));
+		}
+
+		this.audit.record(new ChatAuditService.Entry(
+				"scheduled-" + label(kind) + "-" + DAY.format(today()), true, null, prompt, text,
+				mode(), error, sessionId, degraded,
+				(System.nanoTime() - startedNanos) / 1_000_000, usage, refusals),
+				new ChatAuditService.Attribution(provider.name(), provider.model()));
+
+		if (writtenSince(kind, started)) {
+			return Optional.empty();
+		}
+		if (Objects.nonNull(error)) {
+			return Optional.of(error);
+		}
+		return Optional.of(refusals.isEmpty()
+				? "the run ended without writing the report"
+				: "the run ended without writing the report; refused " + String.join(", ", refusals));
+	}
+
+	/** Whether today's brief carries the template's research-omitted notice. */
+	private boolean researchOmitted() {
+		try {
+			return Files.readString(file(Kind.PORTFOLIO)).contains(OMITTED_MARKER);
+		}
+		catch (IOException ex) {
+			return false;
+		}
+	}
+
+	private Path file(Kind kind) {
+		return this.archive.root().resolve(this.archive.filenameFor(kind, today()));
+	}
+
+	/** Whether today's file of this kind was written at or after {@code since}. */
+	private boolean writtenSince(Kind kind, Instant since) {
+		Path file = file(kind);
+		try {
+			return Files.isRegularFile(file)
+					&& !Files.getLastModifiedTime(file).toInstant().isBefore(since);
+		}
+		catch (IOException ex) {
+			return false;
+		}
+	}
+
+	/** The Berlin date, which is the date the report tools name their files by. */
+	private LocalDate today() {
+		return LocalDate.now(this.clock.withZone(this.zone));
+	}
+
+	private String mode() {
+		try {
+			return this.sessionMode.get().label();
+		}
+		catch (RuntimeException ex) {
+			return SessionMode.UNKNOWN.label();
+		}
+	}
+
+	private void record(Kind kind, String text) {
+		log.info("Scheduled {} report: {}", label(kind), text);
+		this.last.put(kind, new Outcome(ZonedDateTime.now(this.clock).withZoneSameInstant(this.zone),
+				text));
+	}
+
+	private boolean isEnabled(Kind kind) {
+		return switch (kind) {
+			case PNL -> this.properties.pnl().isEnabled();
+			case PORTFOLIO -> this.properties.portfolio().isEnabled();
+			case MARKET -> this.properties.market().isEnabled();
+			case ALERTS -> this.properties.alerts().isEnabled();
+		};
+	}
+
+	private boolean isModelBacked(Kind kind) {
+		return switch (kind) {
+			case PNL -> false;
+			case PORTFOLIO -> this.properties.portfolio().isResearched();
+			case MARKET -> true;
+			case ALERTS -> false;
+		};
+	}
+
+	static String label(Kind kind) {
+		return kind.name().toLowerCase(Locale.ENGLISH);
+	}
+
+	private static String reason(RuntimeException ex) {
+		return Objects.requireNonNullElse(ex.getMessage(), ex.getClass().getSimpleName());
+	}
+
+	/**
+	 * Every kind, its next firing from {@code now}, and how its last run ended.
+	 *
+	 * <p>Not synchronized: a tick holds its lock through a model run of up to the answer timeout,
+	 * and that run may itself ask for {@code background_status}.
+	 */
+	public List<Line> lines(ZonedDateTime now) {
+		List<Line> lines = new ArrayList<>();
+		for (Kind kind : Kind.values()) {
+			CronExpression cron = this.crons.get(kind);
+			ZonedDateTime next = isEnabled(kind) && Objects.nonNull(cron) ? cron.next(now) : null;
+			lines.add(new Line(label(kind), isEnabled(kind), next, this.last.get(kind),
+					firesAgainSameDay(cron, next)));
+		}
+		return lines;
+	}
+
+	/** Whether another firing follows within the day — a cadence rather than a daily slot. */
+	private static boolean firesAgainSameDay(CronExpression cron, ZonedDateTime next) {
+		if (Objects.isNull(cron) || Objects.isNull(next)) {
+			return false;
+		}
+		ZonedDateTime after = cron.next(next);
+		return Objects.nonNull(after) && after.isBefore(next.plusDays(1));
+	}
+
+	/** Whether the tick has a timer at all; {@code "-"} keeps the bean and registers none. */
+	public boolean isTicking() {
+		return !Scheduled.CRON_DISABLED.equals(this.properties.tick());
+	}
+}

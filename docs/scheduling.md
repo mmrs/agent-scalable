@@ -19,7 +19,7 @@ second instance is ever started against the same database. A manual
 read and write the same alert state, and interleaving them would let one overwrite
 readings the other had just taken.
 
-**The earnings digest is one of the other five**, and the same guarantee does not cover
+**The earnings digest is one of the other seven**, and the same guarantee does not cover
 it: a lock serialises a task against *itself*, and says nothing about two
 different schedules. They share nothing that needs protecting — the digest keeps no
 state and writes none — which is why it needs none. It ticks every
@@ -32,7 +32,7 @@ keeps sixty ticks inside a minute from becoming sixty cards. See
 
 ### Trade history sync
 
-**The smallest of the six**: `TradeHistorySyncScheduleService` fires on
+**The smallest of the eight**: `TradeHistorySyncScheduleService` fires on
 `agent.broker.history-sync-cron` (every ten minutes, clock-aligned, with
 `history-sync-interval` as the duration status wording reads) and does one thing — call the same
 cache-aware fetch a report used to call itself, so the trade history cache stays warm
@@ -88,9 +88,62 @@ It is also boot-ticked, and harmless there because it refuses to send before
 `agent.market-hours.close`: a daytime restart says nothing, and a restart between the close
 and midnight still sends the day its cron already missed.
 
-Seven `@Scheduled` methods, and `spring.task.scheduling.pool.size` is set to match. Boot's
+### Scheduled reports
+
+`ReportScheduleService` ticks every minute (`agent.scheduled-reports.tick`) and generates
+whichever report kinds have come due on their own crons — `agent.scheduled-reports.pnl`,
+`.portfolio`, `.market` and `.alerts`, each switched by `enabled` and read as Berlin wall time.
+One tick for all four rather than a timer each: one lock, one thread, and a window measured from
+the previous tick, so a firing that lands while a model run takes its minutes is found by the
+next tick instead of skipped.
+
+As shipped: the portfolio brief with research at 08:00, the market brief at 22:30, the P&L
+and the alert journal every quarter hour from 06:00 to 23:15, weekdays — 72 firings each, of
+which the last two never run because the host is already off.
+
+The P&L is generated through the day rather than once at the end of it: realized P/L moves
+whenever a sale settles. It costs no broker call at all — the trades come from the store the
+10-minute sync keeps warm, the FIFO matching is pure, and the session badge is served from the
+cache the monitor refreshes every minute. It took a full snapshot until that snapshot was found
+to supply only a configured currency and two badges. Its 23:15 firing is load-bearing and must stay in whatever set the
+cron produces: it follows the 23:10 sync, it is the last before the host powers off at 23:30,
+and the close notice is written beside it.
+
+The alert journal is the odd one: it runs no model and reads no portfolio, because it renders
+journal rows the monitor already wrote. Its whole broker cost is the `sc whoami` behind its
+session badge. That is why it can run seventy times a day where the others run once.
+
+The quarter matters for the alert journal: the market window ends inclusively, so the 23:00
+cycle still runs and journals, and the 23:00 firing renders the day without it. It is 23:15 that
+renders the day complete. A half-hourly cron has no firing between 23:00 and the 23:30 poweroff,
+so it needs an offset — `0 10/30` — to say the same thing.
+
+The alert journal was inlined in `index.html` before, which is rewritten only when a report
+is written — so the alert table stood still from the 08:00 brief to the 22:30 market report,
+the hours it is the only thing on that page that changes.
+
+The P&L and a research-free brief call the report tools in-process and spend no tokens. Portfolio research and the market brief run through the default chat
+provider, fresh and never resuming the chat's conversation, under the same allow-list chat
+uses; each run is recorded in `chat_audit` as `scheduled-<kind>-<date>`. A run only counts if
+the file appears — a failed research run falls back to the research-free brief, a failed
+market brief writes nothing. Nothing is sent to chat: the files land in `output/` and on its
+`index.html`. There is no separate status line for them: `background_status` folds the
+times into its `reports` line (`auto: brief 08:00, P&L next 14:45, alerts next 14:45,
+market 22:30`) and adds a run
+only when it failed or fell back — a success is silent. The deploy notice shows the same times
+as a column of its table. A kind that fires again within the day is written `next 14:45` rather
+than `14:45`: four runs an hour have a next firing, not a slot, and the bare time invited the
+reader to expect one run.
+
+Two guarantees keep it from spending twice. A report of that kind already written after the
+firing time counts as the firing's run, so a restart cannot repeat it. And the window opens at
+construction, so the boot tick finds nothing due and a firing missed while the host was off —
+the socket's 23:15–07:25 window — is not caught up. The P&L's 23:15 sits inside the battery
+window; past 23:30 it would never run on a weeknight.
+
+Eight `@Scheduled` methods, and `spring.task.scheduling.pool.size` is set to match. Boot's
 default of one thread for all of them queued the monitor's one-minute cycle behind the
-ten-minute trade-history sync; an eighth job added without raising the pool reintroduces
+ten-minute trade-history sync; a ninth job added without raising the pool reintroduces
 that for whichever job loses the race.
 
 ---
@@ -175,7 +228,7 @@ candidates seem necessary.
 ```yaml
 market-hours:
   zone: "Europe/Berlin"
-  open: "07:30"
+  open: "06:00"
   close: "23:00"
   days: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY]
 ```
@@ -197,9 +250,10 @@ everything else kept answering.
 - **`portfolio_status`** carries `monitoringCurrent` and a sentence saying how
   current the figures are. It is computed from the stored last-cycle timestamp, so it is
   answerable *while* the monitor is down.
-- **`background_status`** reports the monitor, the earnings digest, report output, the
-  chat poller, market data, the trade-history sync and reminders, each with whether it is
-  configured and why it is in that state, so "off" is never ambiguous.
+- **`background_status`** reports the monitor, the earnings digest and its coverage, report
+  output with the report schedule, the chat poller, market data, the trade-history sync,
+  reminders and the host's power, each with whether it is configured and why it is in that
+  state, so "off" is never ambiguous.
 - **A deployment announces itself to the chat, on the prod profile only.** One message when
   the application is ready, covering the same components the tool reports and reading
   the same `BackgroundStatusService` — so which components are working is decided in one
@@ -207,10 +261,12 @@ everything else kept answering.
 
   The *wording* is deliberately different, as the desktop banner's is from Telegram's. The
   tool is read by a model diagnosing a fault, so it states configuration: `writing to
-  output`, `a key is set`. The notice is read by a person on a phone, so a working component
-  says what they can now do — `ask me for the portfolio, P&L or market brief`. A component
-  that is **not** working keeps the diagnostic instead, because that is the moment the
-  configuration is the answer.
+  output`, `a key is set`. The notice is read by a person on a phone, so it is a short
+  monospace table: each working component with a plain phrase — `watching your holdings`,
+  `digest on report days` — and the report times as a column under `reports`. A component
+  that is **not** working leaves the table and follows it with its full diagnostic, because
+  that is the moment the configuration is the answer, and a long reason would break the
+  columns. The mode line on top is the chat header's own, `🔐 READ-ONLY ✅ · 🤖 MONITOR`.
 
   The header counts what needs attention rather than always claiming health: a notification
   preview shows the first line and nothing else, so a header that always read "all

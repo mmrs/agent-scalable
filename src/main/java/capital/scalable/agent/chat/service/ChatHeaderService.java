@@ -29,15 +29,21 @@ public final class ChatHeaderService {
 
 	public static String render(SessionMode session, String provider, String model,
 			boolean fixtures) {
-		StringBuilder header = new StringBuilder()
-				.append("🔐 <b>").append(session.label()).append("</b> ").append(symbol(session))
-				.append(" · 🤖 ").append(AGENT_MODE).append('\n')
+		StringBuilder header = new StringBuilder(modeLine(session)).append('\n')
 				.append("🧠 <b>Model:</b> ").append(escape(TelegramMarkup.modelLabel(model)))
 				.append(" · ").append(escape(provider));
 		if (fixtures) {
 			header.append('\n').append("🧪 <b>Data:</b> fixtures — not live");
 		}
 		return header.append('\n').append(TelegramMarkup.RULE).toString();
+	}
+
+	/**
+	 * The session and agent mode as one line, Telegram HTML. Shared with the deploy notice, so the
+	 * two places a phone reads the mode cannot come to spell it differently.
+	 */
+	public static String modeLine(SessionMode session) {
+		return "🔐 <b>" + escape(session.label()) + "</b> " + symbol(session) + " · 🤖 " + AGENT_MODE;
 	}
 
 	private static String symbol(SessionMode session) {

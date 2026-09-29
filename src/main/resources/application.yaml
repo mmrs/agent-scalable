@@ -50,7 +50,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 7
+        size: 8
 
   ai:
     mcp:
@@ -97,7 +97,7 @@ server:
 
 # ── Agent configuration ──────────────────────────────────────────────────────
 # Hand-maintained, and the single source of truth: nothing generates this file and
-# nothing overrides it. The server binds 33 keys here plus the instrument table;
+# nothing overrides it. The server binds 35 keys here plus the instrument table;
 # CLI/chat/alert-channel settings live elsewhere or nowhere on purpose. Values are
 # written as the server needs them ("1m", "90d", full DayOfWeek names).
 agent:
@@ -140,7 +140,17 @@ agent:
     executable: "sc"
     timeout: "30s"
     # How long a session-mode answer is reused before asking again.
-    session-mode-ttl: "5m"
+    #
+    # The monitor asks every minute, so this is what stops each cycle costing a second
+    # broker call for a question whose answer changes only when the user signs in or out.
+    #
+    # It bounds one thing: how stale the badge may be after a scope change made by hand in
+    # the app. Nothing inside the agent changes the session, and a failure — UNKNOWN or
+    # NOT LOGGED IN — is never cached, so a dead session is still noticed at once.
+    #
+    # Was 5m, inherited from the retired Python system's header_cache_seconds = 300 rather
+    # than decided here.
+    session-mode-ttl: "15m"
     # Where `sc` keeps its session, read for exactly one string: the scope it recorded when the
     # session was created. The CLI states that scope once, to a human, and no command reports it
     # afterwards — every response is an {ok, command, data} envelope with no scope field — so
@@ -388,6 +398,63 @@ agent:
     # It is context, not a result, so it gives way on the day its own period closes —
     # only reachable by naming that period in `closes`, which is empty above.
     running: "MONTH"
+
+  # Reports that write themselves. Each kind has its own switch and cron, read as Berlin
+  # wall time like every cron here. Files land in output/ and on its index.html — nothing
+  # is sent to chat.
+  #
+  # One minute tick checks all four; a firing missed while the host is off (the socket's
+  # 23:15–07:25 window) is not caught up at boot. A report already written after its
+  # firing time counts as that firing's run, so a restart never repeats a model run.
+  #
+  # The P&L and a research-free brief spend no tokens but read the broker once, like the
+  # tools they call. Portfolio research and the market brief run through the default chat
+  # provider under its own allow-list, and each run's cost lands in chat_audit.
+  scheduled-reports:
+    tick: "0 * * * * *"
+    pnl:
+      enabled: true
+      # Realized P/L moves whenever a sale settles, which is any time the market is open —
+      # so this is generated through the day rather than once at the end of it. The trade
+      # cache it reads is refreshed every `agent.broker.history-sync-interval`, and a
+      # quarter hour is that cadence with slack rather than a race against it.
+      #
+      # Costs nothing at the broker: the ledger is read from the store the sync keeps warm
+      # and the session badge from a cache the monitor refreshes every minute. It took a
+      # full snapshot until that snapshot was found to supply only a configured currency
+      # and two badges.
+      #
+      # The quarter past is load-bearing and must stay in the set: it is the last firing
+      # before the host powers off at 23:30, it follows the 23:10 sync, and it is the one
+      # the close notice is written beside.
+      cron: "0 0/15 6-23 * * MON-FRI"
+    portfolio:
+      enabled: true
+      cron: "0 0 8 * * MON-FRI"
+      # News and earnings dates per holding, researched by the chat model — tokens.
+      # False writes the numbers-only brief, which says research was omitted.
+      research: true
+    market:
+      # The token-heavy one: indices, movers, watchlist news, all web-researched.
+      enabled: true
+      # Half an hour after the US close; ninety minutes after it in the weeks the US and
+      # EU change clocks on different dates.
+      cron: "0 30 22 * * MON-FRI"
+    alerts:
+      enabled: true
+      # Renders rows the monitor already wrote, so it spends no tokens and reads no
+      # portfolio — the session badge comes from the cache the monitor keeps warm. That is
+      # why it runs on the quarter rather than once a day.
+      #
+      # On the quarter and not offset, which the half-hourly version had to be: the 23:00
+      # cycle still runs (the window ends inclusively) and journals, so a 23:00 firing
+      # renders the day without it. At thirty minutes the next firing was 23:30, the
+      # poweroff minute, and that day's page was never rewritten. At fifteen, 23:15 catches
+      # it — the same slot the P&L already uses, on battery after the 23:15 socket cut.
+      #
+      # So the offset is not a free choice to undo: restore a half-hourly cron and it has to
+      # come back.
+      cron: "0 0/15 6-23 * * MON-FRI"
 
   # The calendar bot: who reports today, pushed rather than asked for.
   # `earnings_calendar` answers the same question on request; this is the
@@ -920,7 +987,7 @@ agent:
   # does not change when the market appears to open.
   market-hours:
     zone: "Europe/Berlin"
-    open: "07:30"
+    open: "06:00"
     close: "23:00"
     days: 
       - "MONDAY"
@@ -1028,6 +1095,10 @@ agent:
     # globs for, so it's the one place to change it
     pnl-filename: "yyyyMMdd' - Realized P&L.html'"
     market-filename: "yyyyMMdd' - Daily Stock Report.html'"
+    # The alert journal, one file per day like the three above it. It was inlined in the
+    # index page, which is rewritten only when a report is written — so the table stood
+    # still through the trading day, the hours it is the only thing that changes.
+    alerts-filename: "yyyyMMdd' - Alert Journal.html'"
     # Company logos in the briefs. The ISIN is sent to the CDN once per instrument
     # and the image cached in logo-cache-dir; false renders logo-less and sends
     # nothing — the trade docs/privacy.md §4 describes.
@@ -1041,3 +1112,11 @@ agent:
     # had this setting and only a skill instruction behind it, so the number
     # here and the number in the brief were unrelated.
     max-news-per-instrument: 2
+    # How many rows a report table shows at once before it pages. The holdings,
+    # watchlist and per-instrument tables grow with the account and a brief that
+    # opens on two hundred rows is read by scrolling past it.
+    #
+    # Only where script runs: the controls are built by the page, so a viewer that
+    # strips script keeps the whole table rather than a pager that does nothing —
+    # the same trade the click-to-sort headers already make.
+    table-page-size: 25

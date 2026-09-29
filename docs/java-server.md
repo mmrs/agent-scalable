@@ -38,7 +38,7 @@ Configuration lives in one place. Nothing generates or overrides it at build tim
 file you read is the file that binds.
 
 ```
-application.yaml   the agent section: 33 bound keys
+application.yaml   the agent section: 35 bound keys
                    + every secret declared as ${VARIABLE}, no values
 M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
                    and changed after that only through instrument_override
@@ -88,6 +88,7 @@ never sees them, and a build-failing test keeps credential shapes out of every t
 | `agent.broker.fixtures` | When set, no `sc` process is ever created; recorded envelopes are read instead. |
 | `agent.monitor.enabled` | `false` disables the scheduled cycle. Everything else keeps working. |
 | `agent.reports.output-dir` | Where briefs are written **and read back from**. Relative, so it resolves against the working directory: start the server from the repository root, or it writes beside the real archive and `report_list` returns nothing while the files sit elsewhere. |
+| `agent.scheduled-reports.*` | Which reports write themselves, and when: `pnl`, `portfolio` and `market`, each with `enabled` and a Berlin-time `cron`; `portfolio.research` too. `tick: "-"` turns the whole schedule off for a context. A cron that does not parse refuses to start, naming its key. |
 | `spring.mongodb.uri` | The database. Note the prefix — Spring Boot 4 binds `spring.mongodb`, not `spring.data.mongodb`, which now carries only gridfs and index settings. Set under the old name it binds nothing and the driver quietly uses localhost. |
 
 ---

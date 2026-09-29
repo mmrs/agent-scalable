@@ -39,11 +39,27 @@ publish_pointer_and_restart() {
 	ln -sfn "$name" "$tmp"
 	mv -T "$tmp" "$DEPLOY_POINTER"
 	echo "restarting agent-scalable"
+	local since line
+	since="$(date +%s)"
 	systemctl --user restart agent-scalable
 	systemctl --user is-active agent-scalable >/dev/null \
 		|| { echo "unit is not active — journalctl --user -u agent-scalable" >&2; return 1; }
-	# The journal names what actually started; the pointer only records intent.
-	echo "unit active. What it started:"
-	journalctl --user -u agent-scalable -b --no-pager | grep "bin/run-prod.sh: running" | tail -1
+	# The journal names what actually started; the pointer only records intent. Read only
+	# lines since the restart, and wait for one: read at once, this printed the previous start.
+	for _ in $(seq 30); do
+		line="$(journalctl --user -u agent-scalable --since "@$since" --no-pager \
+			| grep "bin/run-prod.sh: running" | tail -1)"
+		[ -n "$line" ] && break
+		sleep 1
+	done
+	if [ -z "$line" ]; then
+		echo "unit active, but no start line within 30s — journalctl --user -u agent-scalable" >&2
+	elif [[ "$line" != *"$name"* ]]; then
+		echo "unit active, but it started something other than $name:" >&2
+		echo "$line" >&2
+	else
+		echo "unit active. What it started:"
+		echo "$line"
+	fi
 	echo "Markers:  journalctl --user -u agent-scalable -b | grep -E 'profile is active|Registered tools|Chat bridge up|Instrument table ready'"
 }

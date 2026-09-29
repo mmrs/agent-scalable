@@ -41,6 +41,9 @@
 			if (i === index) th.classList.add(dir > 0 ? "asc" : "desc");
 		});
 		table._sort = {index: index, type: type, dir: dir};
+		// The rows moved, so a paged table has to be recut — from the first page, since the
+		// reader asked for a different order and not for a different slice.
+		if (window.repage) window.repage(table, true);
 	}
 
 	window.applySort = function (table) {

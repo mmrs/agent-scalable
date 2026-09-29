@@ -72,7 +72,7 @@ class SendReportToChatTest extends BaseIT {
 				.sendReport("holdings", null);
 
 		assertThat(result.sent()).isZero();
-		assertThat(result.reason()).contains("portfolio, pnl or market");
+		assertThat(result.reason()).contains("portfolio, pnl, market or alerts");
 	}
 
 	@Test

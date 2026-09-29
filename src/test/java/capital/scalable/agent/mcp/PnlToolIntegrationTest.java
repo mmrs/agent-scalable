@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import capital.scalable.agent.BaseIT;
+import capital.scalable.agent.broker.client.ScClient;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -30,6 +31,29 @@ class PnlToolIntegrationTest extends BaseIT {
 
 	@Autowired
 	private ReportTools tools;
+
+	@Autowired
+	private ScClient client;
+
+	@Test
+	@DisplayName("the report reads no position — the ledger is the store, and it shows none")
+	void readsNoPositions() {
+		// It used to take a full snapshot: holdings, watchlist, overview and cash-breakdown, four
+		// broker reads for a configured currency and two badges. That cost is what kept the report
+		// to once a day.
+		long before = this.client.invocationCount();
+
+		this.tools.buildPnlReport();
+
+		// Two here, none in production. The suite runs offline, and cachedForLedger routes
+		// offline through fetch by design — a fixture is a recorded envelope, not a cache.
+		//
+		// Online it reads the store the 10-minute sync keeps warm, and the session check is
+		// served from the shared cache the monitor refreshes every minute.
+		assertThat(this.client.invocationCount() - before)
+				.as("a P/L run costs the session check, plus the fixture envelope when offline")
+				.isLessThanOrEqualTo(2);
+	}
 
 	@Test
 	@DisplayName("the P/L report is built from the real transaction fixtures")

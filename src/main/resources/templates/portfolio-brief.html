@@ -429,6 +429,8 @@
 		<span th:text="${#temporals.format(report.date, 'dd MMM yyyy')}">date</span>
 	</div>
 </div>
+<!-- Paging first: it registers the hook the default sort calls on its way through. -->
+<th:block th:replace="~{fragments/paging :: paging(${pageSize})}"></th:block>
 <th:block th:replace="~{fragments/sorting :: sorting}"></th:block>
 <th:block th:replace="~{fragments/columns :: columns}"></th:block>
 </body>

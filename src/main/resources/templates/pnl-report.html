@@ -230,7 +230,7 @@
 		<details th:if="${!report.currentYearLosses().isEmpty()}" style="margin-top:10px;">
 			<summary th:text="'Losses came from ' + ${#lists.size(report.currentYearLosses())} + ' name(s) — show them'">—</summary>
 			<div class="scroll">
-				<table>
+				<table class="paged">
 					<thead><tr><th>Name</th><th>losing sales</th><th>worst single exit</th>
 						<th>total</th></tr></thead>
 					<tbody>
@@ -691,6 +691,9 @@ function table(data) {
 	// Guarded on both: the first draw runs before the sorting fragment has loaded, and there is
 	// no chosen order to reapply until it has.
 	if (table && table._sort && window.applySort) window.applySort(table);
+	// Sorting recuts the page on its way through; a table with no chosen order still has to be,
+	// and a grain switch changes the row count as well as the rows.
+	else if (table && window.repage) window.repage(table, true);
 }
 
 function draw() {
@@ -800,7 +803,9 @@ document.querySelectorAll(".grainradio").forEach((radio) => {
 setGrain(grain);
 /*]]>*/
 </script>
-<!-- After the first draw, so the period table exists before its default order is applied. -->
+<!-- After the first draw, so the period table exists before its default order is applied, and
+     paging before sorting so the first sort already recuts the page it produced. -->
+<th:block th:replace="~{fragments/paging :: paging(${pageSize})}"></th:block>
 <th:block th:replace="~{fragments/sorting :: sorting}"></th:block>
 </body>
 </html>

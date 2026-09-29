@@ -228,6 +228,12 @@ use (which you can see plan-wide with `/usage` in an interactive session). The
 key is present only when the backend supplies it, so unauthorised attempts,
 errors, and non-Claude backends simply omit it.
 
+Scheduled reports are recorded here too: one document per model-backed run, with
+`chatId` null and `exchangeId` `scheduled-portfolio-<date>` or `scheduled-market-<date>`,
+carrying the same `usage` — so the sums below include them. Add
+`{$match:{exchangeId:{$not:/^scheduled-/}}}` for the bot alone, or `/^scheduled-/` for the
+schedule alone.
+
 Sum output tokens, or total cost, straight from the collection:
 
 ```bash

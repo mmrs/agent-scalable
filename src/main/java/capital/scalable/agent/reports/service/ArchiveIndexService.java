@@ -17,10 +17,6 @@ import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 
-import capital.scalable.agent.reports.entity.AlertJournalEntity;
-import capital.scalable.agent.reports.repository.AlertJournalRepository;
-
-import org.springframework.util.StringUtils;
 
 /**
  * A browsable page listing everything the agent has written.
@@ -43,16 +39,10 @@ public class ArchiveIndexService {
 
 	static final String FILENAME = "index.html";
 
-	/** How many days of the alert journal the page carries. */
-	private static final int JOURNAL_SECTIONS = 60;
-
 	private static final DateTimeFormatter STAMP =
 			DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
-
-	private static final DateTimeFormatter SECTION =
-			DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
 	/** The date as a reader wants it, and the weekday that says whether a gap was a weekend. */
 	private static final DateTimeFormatter ROW_DATE =
@@ -65,13 +55,9 @@ public class ArchiveIndexService {
 
 	private final ZoneId zone;
 
-	private final AlertJournalRepository journal;
-
-	public ArchiveIndexService(ReportArchiveService archive, ZoneId zone,
-			AlertJournalRepository journal) {
+	public ArchiveIndexService(ReportArchiveService archive, ZoneId zone) {
 		this.archive = archive;
 		this.zone = zone;
-		this.journal = journal;
 	}
 
 	/**
@@ -100,6 +86,7 @@ public class ArchiveIndexService {
 				case PORTFOLIO -> "brief";
 				case PNL -> "pnl";
 				case MARKET -> "market";
+				case ALERTS -> "alerts";
 			};
 		}
 
@@ -108,6 +95,7 @@ public class ArchiveIndexService {
 				case PORTFOLIO -> "Portfolio Brief";
 				case PNL -> "Realized P&L";
 				case MARKET -> "Market Report";
+				case ALERTS -> "Alert Journal";
 			};
 		}
 
@@ -125,7 +113,6 @@ public class ArchiveIndexService {
 				+ latest(rows)
 				+ controls(rows)
 				+ reportList(rows)
-				+ alertSection()
 				+ FOOT;
 	}
 
@@ -216,7 +203,6 @@ public class ArchiveIndexService {
 				chips.append(chip(of.getFirst().slug(), of.getFirst().label(), of.size()));
 			}
 		}
-		chips.append(chip("alerts", "Alert log", -1));
 		return """
 				<div class="bar js-only">
 				 <div class="wrap">
@@ -236,7 +222,7 @@ public class ArchiveIndexService {
 	private static String chip(String slug, String label, int count) {
 		return "   <button type=\"button\" class=\"chip\" data-kind=\"" + slug + "\">"
 				+ escape(label)
-				+ (count < 0 ? "" : "<span class=\"n\">" + count + "</span>")
+				+ "<span class=\"n\">" + count + "</span>"
 				+ "</button>\n";
 	}
 
@@ -279,83 +265,6 @@ public class ArchiveIndexService {
 				: escape(ROW_DATE.format(row.date()) + " · " + ROW_DAY.format(row.date()));
 	}
 
-	/**
-	 * The journal, rendered rather than linked.
-	 *
-	 * <p>It was a list of links to per-day markdown files. The journal lives in the database now,
-	 * so there is no file to point at — and inlining it means the page carries the readings
-	 * themselves rather than a promise of them.
-	 *
-	 * <p>A day at a time, folded shut: sixty days of readings open at once is a page nobody scrolls
-	 * to the end of, and the summary line alone answers "did anything fire?".
-	 */
-	private String alertSection() {
-		return """
-				<section id="alerts" class="wrap">
-				 <h2>Alert log</h2>
-				 <ul class="alerts" id="alert-list">
-				""" + alerts() + """
-				 </ul>
-				 <nav class="pager js-only" id="alert-pager" hidden>
-				  <button type="button" class="page" id="more">Show older days</button>
-				 </nav>
-				</section>
-				""";
-	}
-
-	private String alerts() {
-		if (Objects.isNull(this.journal)) {
-			return "  <li class=\"dim\">None yet.</li>\n";
-		}
-		List<AlertJournalEntity> sections;
-		try {
-			sections = this.journal.recent(JOURNAL_SECTIONS);
-		}
-		catch (RuntimeException ex) {
-			// The index is a convenience; an unreachable database must not cost the reports above.
-			return "  <li class=\"dim\">Unavailable.</li>\n";
-		}
-		if (sections.isEmpty()) {
-			return "  <li class=\"dim\">None yet.</li>\n";
-		}
-		StringBuilder items = new StringBuilder();
-		for (AlertJournalEntity section : sections) {
-			StringBuilder body = new StringBuilder();
-			StringBuilder text = new StringBuilder(section.at().format(SECTION));
-			for (AlertJournalEntity.Entry entry : section.entries()) {
-				body.append("   <li><span class=\"tag tag-").append(verdictSlug(entry.kind()))
-						.append("\">").append(escape(entry.kind())).append("</span>")
-						.append("<span class=\"who\">").append(escape(entry.name()))
-						.append("</span><span class=\"said\">").append(escape(entry.headline()))
-						.append("</span></li>\n");
-				text.append(' ').append(entry.kind()).append(' ').append(entry.name())
-						.append(' ').append(entry.headline());
-			}
-			int fired = section.entries().size();
-			items.append("  <li class=\"alert\" data-text=\"")
-					.append(escape(text.toString().toLowerCase(Locale.ENGLISH)))
-					.append("\">\n   <details>\n    <summary><strong>")
-					.append(escape(section.at().format(SECTION))).append("</strong>")
-					.append("<span class=\"meta\">").append(escape(section.sessionMode()))
-					.append(" · ").append(fired).append(fired == 1 ? " alert" : " alerts");
-			if (StringUtils.hasText(section.gapNote())) {
-				items.append(" · ").append(escape(section.gapNote()));
-			}
-			items.append("</span></summary>\n    <ul class=\"entries\">\n").append(body)
-					.append("    </ul>\n   </details>\n  </li>\n");
-		}
-		return items.toString();
-	}
-
-	/** SELL and BUY read as opposite directions, so they are coloured as opposites. */
-	private static String verdictSlug(String kind) {
-		String upper = Objects.toString(kind, "").toUpperCase(Locale.ENGLISH);
-		if (upper.contains("SELL")) {
-			return "sell";
-		}
-		return upper.contains("BUY") ? "buy" : "flat";
-	}
-
 	private static String stem(String filename) {
 		int dot = filename.lastIndexOf('.');
 		return dot <= 0 ? filename : filename.substring(0, dot);
@@ -371,8 +280,7 @@ public class ArchiveIndexService {
 	 * The page's head, sharing the reports' own tokens so the archive and the documents in it read
 	 * as one system rather than as a list page bolted onto them.
 	 *
-	 * <p>{@code data-per-page} and {@code data-alert-days} are layout choices made against a phone's
-	 * height, not tunables.
+	 * <p>{@code data-per-page} is a layout choice made against a phone's height, not a tunable.
 	 */
 	private static final String HEAD = """
 			<!DOCTYPE html>
@@ -415,6 +323,7 @@ public class ArchiveIndexService {
 			 .jump-brief { border-left-color:var(--accent); }
 			 .jump-pnl { border-left-color:var(--up); }
 			 .jump-market { border-left-color:var(--amber); }
+			 .jump-alerts { border-left-color:var(--down); }
 			 .jump-l { display:block; font-weight:650; font-size:13.5px; }
 			 .jump-d { display:block; font-size:12px; color:var(--muted); font-family:var(--mono); }
 
@@ -436,7 +345,7 @@ public class ArchiveIndexService {
 			 .chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
 			 .chip.on .n { opacity:.85; }
 
-			 .rows, .alerts, .entries { list-style:none; padding:0; margin:14px 0 0; }
+			 .rows { list-style:none; padding:0; margin:14px 0 0; }
 			 .row a { display:flex; align-items:center; gap:10px; min-height:56px; padding:10px 14px;
 			          background:var(--card); border:1px solid var(--line); border-radius:12px;
 			          margin-bottom:8px; }
@@ -447,9 +356,9 @@ public class ArchiveIndexService {
 			 .tag { font-size:11px; letter-spacing:.04em; padding:4px 8px; border-radius:999px;
 			        border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
 			 .tag-brief { color:var(--accent); border-color:var(--accent); }
-			 .tag-pnl, .tag-buy { color:var(--up); border-color:var(--up); }
+			 .tag-pnl { color:var(--up); border-color:var(--up); }
 			 .tag-market { color:var(--amber); border-color:var(--amber); }
-			 .tag-sell { color:var(--down); border-color:var(--down); }
+			 .tag-alerts { color:var(--down); border-color:var(--down); }
 
 			 .pager { display:flex; align-items:center; justify-content:center; gap:12px;
 			          margin:16px 0 4px; }
@@ -458,26 +367,11 @@ public class ArchiveIndexService {
 			         cursor:pointer; }
 			 .range { font-family:var(--mono); font-size:12px; color:var(--muted); }
 
-			 .alert { background:var(--card); border:1px solid var(--line); border-radius:12px;
-			          margin-bottom:8px; }
-			 .alert summary { list-style:none; cursor:pointer; padding:13px 34px 13px 14px; font-size:13px;
-			                  position:relative; }
-			 .alert summary::-webkit-details-marker { display:none; }
-			 .alert summary::after { content:"▾"; position:absolute; right:14px; top:50%;
-			                         transform:translateY(-50%); color:var(--muted); font-size:11px; }
-			 .alert details[open] summary::after { content:"▴"; }
-			 .alert .meta { display:block; font-size:11.5px; color:var(--muted); margin-top:3px; }
-			 .entries { margin:0; padding:0 14px 12px; }
-			 .entries li { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;
-			               padding:9px 0; border-top:1px solid var(--line); font-size:13px; }
-			 .who { font-weight:650; }
-			 .said { color:var(--muted); font-size:12.5px; flex:1 1 100%; }
-
 			 .foot { margin:40px auto 0; padding:14px 16px 40px; border-top:1px solid var(--line);
 			         font-size:11.5px; color:var(--muted); }
 			 html:not(.js) .js-only, [hidden] { display:none !important; }
 			</style></head>
-			<body data-per-page="5" data-alert-days="3">
+			<body data-per-page="5">
 			""";
 
 	/**
@@ -495,24 +389,17 @@ public class ArchiveIndexService {
 			/*<![CDATA[*/
 			(function () {
 				var step = parseInt(document.body.getAttribute("data-per-page"), 10) || 5;
-				var alertStep = parseInt(document.body.getAttribute("data-alert-days"), 10) || 3;
 				var rows = [].slice.call(document.querySelectorAll("#rows > li.row"));
-				var alerts = [].slice.call(document.querySelectorAll("#alert-list > li.alert"));
 				var chips = [].slice.call(document.querySelectorAll("#chips .chip"));
-				var reports = document.getElementById("reports");
-				var alertBox = document.getElementById("alerts");
 				var pager = document.getElementById("pager");
 				var range = document.getElementById("range");
 				var older = document.getElementById("older");
-				var more = document.getElementById("more");
-				var alertPager = document.getElementById("alert-pager");
 				var nomatch = document.getElementById("nomatch");
 				var search = document.getElementById("q");
 				var kind = "all";
-				// Both lists open short and grow on request: a phone wants the latest few, and
+				// The list opens short and grows on request: a phone wants the latest few, and
 				// the rest is one tap away rather than a page flip.
 				var shown = step;
-				var alertsShown = alertStep;
 
 				function text(el) { return el.getAttribute("data-text") || ""; }
 
@@ -525,14 +412,9 @@ public class ArchiveIndexService {
 
 				function draw() {
 					var query = search.value.trim().toLowerCase();
-					var onAlerts = kind === "alerts";
-					// The alert log rides along with "All" and stands alone under its own chip;
-					// under a report chip it is not what was asked for.
-					reports.hidden = onAlerts;
-					alertBox.hidden = !(onAlerts || kind === "all");
 
 					var keep = rows.filter(function (row) {
-						return matches(row, query, onAlerts ? "all" : kind);
+						return matches(row, query, kind);
 					});
 					rows.forEach(function (row) { row.hidden = true; });
 					keep.slice(0, shown).forEach(function (row) { row.hidden = false; });
@@ -540,17 +422,9 @@ public class ArchiveIndexService {
 					nomatch.hidden = keep.length > 0 || rows.length === 0;
 					pager.hidden = keep.length <= shown;
 					range.textContent = Math.min(shown, keep.length) + " of " + keep.length;
-
-					var kept = 0;
-					alerts.forEach(function (day) {
-						var hit = matches(day, query, null);
-						day.hidden = !hit || kept >= alertsShown;
-						if (hit) { kept++; }
-					});
-					alertPager.hidden = kept <= alertsShown;
 				}
 
-				function reset() { shown = step; alertsShown = alertStep; draw(); }
+				function reset() { shown = step; draw(); }
 
 				chips.forEach(function (chip) {
 					chip.addEventListener("click", function () {
@@ -563,7 +437,6 @@ public class ArchiveIndexService {
 				});
 				search.addEventListener("input", reset);
 				older.addEventListener("click", function () { shown += step; draw(); });
-				more.addEventListener("click", function () { alertsShown += alertStep; draw(); });
 
 				if (chips.length) { chips[0].classList.add("on"); }
 				draw();

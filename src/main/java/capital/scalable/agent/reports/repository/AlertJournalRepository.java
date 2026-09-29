@@ -16,4 +16,7 @@ public interface AlertJournalRepository {
 
 	/** Most recent first, for the index page. */
 	List<AlertJournalEntity> recent(int limit);
+
+	/** One civil day's sections, newest first, as {@code yyyy-MM-dd} — what a day's report holds. */
+	List<AlertJournalEntity> forDay(String day);
 }

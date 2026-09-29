@@ -198,6 +198,9 @@ public record AgentProperties(
 			@NotNull(message = "agent.reports.market-filename is required")
 			String marketFilename,
 
+			@NotNull(message = "agent.reports.alerts-filename is required")
+			String alertsFilename,
+
 			/**
 			 * How many news items a brief may carry per instrument.
 			 *
@@ -207,6 +210,16 @@ public record AgentProperties(
 			 */
 			@NotNull(message = "agent.reports.max-news-per-instrument is required")
 			Integer maxNewsPerInstrument,
+
+			/**
+			 * How many rows a report table shows before it pages.
+			 *
+			 * <p>Applied only where script runs. The controls are built by the page, so a viewer
+			 * that strips script keeps the whole table — the same trade the click-to-sort headers
+			 * already make, and the reason this is presentation rather than a cap on the findings.
+			 */
+			@NotNull(message = "agent.reports.table-page-size is required")
+			Integer tablePageSize,
 
 			/**
 			 * How long the alert journal is kept.

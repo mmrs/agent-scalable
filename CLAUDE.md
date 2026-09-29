@@ -79,8 +79,8 @@ it exists for.
 ## What it is
 
 One Spring Boot application under `src/main/java/capital/scalable/agent/`: an MCP server
-(streamable HTTP, loopback only, bearer token) with the monitor, the earnings digest and
-the Telegram chat bridge running in-process.
+(streamable HTTP, loopback only, bearer token) with the monitor, the earnings digest, the
+scheduled reports and the Telegram chat bridge running in-process.
 
 - **`application.yaml` holds every global tunable.** No threshold, cooldown or window is
   hardcoded; `ThresholdsAreNeverHardcodedTest` fails the build if one appears. Per-instrument
@@ -106,6 +106,12 @@ the Telegram chat bridge running in-process.
   `/usr/local/sbin/ac-loss-shutdown`, a root-owned script outside this repo. Nothing reads it
   and no test compares the two, so change one and change the other — the copy is quoted in the
   last message anyone reads before the machine goes down.
+- **`schedule/service/ReportScheduleService`** writes the reports on their own crons
+  (`agent.scheduled-reports`, Berlin time, no Telegram). The researched brief and the market
+  brief run through the default chat provider, so they **share chat's account limit** — a
+  spent limit fails them, with the reason in `background_status`. That child reaches the
+  server through `.mcp.json`, which names prod's port: a model-backed run cannot be tested
+  on the dev profile without prod writing the file.
 - **MongoDB is required.** No in-memory fallbacks; a missing collection ends the launch
   naming the bean. Fixture runs write to their own `<database>-fixtures` database.
 

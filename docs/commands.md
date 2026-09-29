@@ -182,8 +182,12 @@ Every report written so far, newest first, by type.
 
 The same list for a person is `index.html` in the output directory, rewritten on every
 report write. It opens on the newest of each kind, then one filterable list — the latest
-five, "Show older" for five more — and the alert journal's last three days. Every row is
-in the markup, so with script blocked it still lists everything.
+five, "Show older" for five more. Every row is in the markup, so with script blocked it
+still lists everything.
+
+The alert journal is one of the kinds listed there rather than a section of the page. It
+was inlined, which tied its freshness to the report crons; it now has its own, every quarter
+hour through market hours.
 
 ### `report_send`
 
@@ -202,12 +206,14 @@ finish, because both read and write the same alert state.
 
 ### `background_status`
 
-What the background work is doing: the scheduled monitor, the earnings digest, report
-output, the chat poller, market data, the trade-history sync and reminders. Each says
-whether it is switched on, whether it has what it needs, and why it is in that state.
+What the background work is doing: the scheduled monitor, the earnings digest and its
+coverage, report output with the report schedule, the chat poller, market data, the
+trade-history sync, reminders and the host's power. Each says whether it is switched on,
+whether it has what it needs, and why it is in that state.
 
-The same reading is sent to the chat once when a prod deployment comes up — see
-[Scheduling](scheduling.md). Tool and notice share one service deliberately, so a
+The same reading is sent to the chat once when a prod deployment comes up, as a short
+table — each working part with a plain phrase, the report times as a column, and anything
+broken below it with its full reason — see [Scheduling](scheduling.md). Tool and notice share one service deliberately, so a
 start-up message cannot claim a component is fine while the tool calls it broken.
 
 Deliberately read-only. There is no start or stop here: that would recreate the process

@@ -92,6 +92,26 @@ class MongoAlertJournalRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("a day reads back its own sections, newest first, and nothing from the day before")
+	void aDayReadsItsOwnSections() {
+		journal.append(sectionAt("2026-08-08T16:00:00", "yesterday"));
+		journal.append(sectionAt("2026-08-09T09:57:00", "morning"));
+		journal.append(sectionAt("2026-08-09T15:30:00", "afternoon"));
+
+		assertThat(journal.forDay("2026-08-09"))
+				.extracting(section -> section.entries().getFirst().name())
+				.containsExactly("afternoon", "morning");
+	}
+
+	@Test
+	@DisplayName("a day with nothing in it reads empty rather than falling back to another day")
+	void aQuietDayReadsEmpty() {
+		journal.append(sectionAt("2026-08-08T16:00:00", "yesterday"));
+
+		assertThat(journal.forDay("2026-08-09")).isEmpty();
+	}
+
+	@Test
 	@DisplayName("a section round-trips with its entries and its gap note")
 	void sectionRoundTrips() {
 		journal.append(new AlertJournalEntity(null, "2026-08-09",

@@ -35,7 +35,8 @@ class ArchiveIndexServiceTest {
 	private static AgentProperties.ReportProperties reportProperties() {
 		return new AgentProperties.ReportProperties("output",
 				"yyyyMMdd' - Portfolio Brief.html'", "yyyyMMdd' - Realized P&L.html'",
-				"yyyyMMdd' - Daily Stock Report.html'", 2, Duration.ofDays(365));
+				"yyyyMMdd' - Daily Stock Report.html'",
+				"yyyyMMdd' - Alert Journal.html'", 2, 25, Duration.ofDays(365));
 	}
 
 	private static ReportArchiveService archiveAt(Path root) {
@@ -66,33 +67,34 @@ class ArchiveIndexServiceTest {
 		archive.write(ReportArchiveService.Kind.PORTFOLIO, day, "x");
 		archive.write(ReportArchiveService.Kind.PNL, day, "x");
 		archive.write(ReportArchiveService.Kind.MARKET, day, "x");
+		archive.write(ReportArchiveService.Kind.ALERTS, day, "x");
 
 		String page = Files.readString(root.resolve("index.html"));
 
 		assertThat(page).contains("Portfolio Brief.html")
 				.contains("Realized P&amp;L.html")
-				.contains("Daily Stock Report.html");
-		// The alert log legitimately says so — no alert has fired here. The three report sections
-		// must not, which is the case that would go unnoticed: a report kind silently unlisted.
-		assertThat(page.split("None yet\\.", -1).length - 1)
-				.as("only the alert log may be empty in this scenario").isEqualTo(1);
+				.contains("Daily Stock Report.html")
+				.contains("Alert Journal.html");
+		// Nothing on the page may be empty here: every kind was written, and a kind silently
+		// unlisted is the case that would otherwise go unnoticed.
+		assertThat(page).doesNotContain("None yet.");
 	}
 
 	@Test
-	@DisplayName("the alert journal is rendered into the index, not linked from it")
-	void rendersTheAlertJournal(@TempDir Path root) throws Exception {
-		// It linked to per-day markdown files. The journal is in the database now, so there is no
-		// file to point at — and the page carries the readings themselves instead.
-		RecordingAlertJournalRepository journal = new RecordingAlertJournalRepository();
-		journal.append(new AlertJournalEntity(null, "2026-08-09",
-				LocalDateTime.parse("2026-08-09T09:57:00"), "READ-ONLY", "EUR", null,
-				List.of(new AlertJournalEntity.Entry("SELL", "ServiceNow", "up 13.77%"))));
+	@DisplayName("the alert journal is linked as a report, never rendered into the page")
+	void linksTheAlertJournal(@TempDir Path root) throws Exception {
+		// It was inlined here, which tied the freshness of the alert table to the three report
+		// crons. It is a report of its own now, on its own cron, and this page only points at it.
+		ReportArchiveService archive = archiveAt(root);
+		archive.write(ReportArchiveService.Kind.ALERTS, LocalDate.of(2026, 8, 9),
+				"<p>ServiceNow up 13.77%</p>");
 
-		new ArchiveIndexService(archiveAt(root), ZoneId.systemDefault(), journal).refresh();
+		String page = Files.readString(root.resolve("index.html"));
 
-		assertThat(Files.readString(root.resolve("index.html")))
-				.contains("ServiceNow").contains("up 13.77%").contains("09.08.2026 09:57")
-				.doesNotContain("href=\"alerts/");
+		assertThat(page).contains("20260809 - Alert Journal.html")
+				.contains("data-kind=\"alerts\"")
+				.doesNotContain("ServiceNow")
+				.doesNotContain("id=\"alert-list\"");
 	}
 
 	@Test
@@ -110,7 +112,7 @@ class ArchiveIndexServiceTest {
 		assertThat(page).contains("data-kind=\"brief\"").contains("data-kind=\"pnl\"")
 				.contains("data-text=\"09.08.2026 · sun portfolio brief 20260809 - portfolio brief\"")
 				.contains("id=\"pager\"").contains("id=\"q\"")
-				.contains("data-per-page=\"5\"").contains("data-alert-days=\"3\"");
+				.contains("data-per-page=\"5\"");
 	}
 
 	@Test
@@ -125,7 +127,7 @@ class ArchiveIndexServiceTest {
 						LocalDate.of(2026, 8, 9))),
 				java.nio.file.attribute.FileTime.from(java.time.Instant.parse("2026-09-01T10:00:00Z")));
 
-		new ArchiveIndexService(archive, ZoneId.of("Europe/Berlin"), null).refresh();
+		new ArchiveIndexService(archive, ZoneId.of("Europe/Berlin")).refresh();
 
 		assertThat(Files.readString(root.resolve("index.html")))
 				.contains("<span class=\"when\">09.08.2026 · Sun</span>")
@@ -149,7 +151,7 @@ class ArchiveIndexServiceTest {
 	@Test
 	@DisplayName("an empty archive still produces a page rather than a broken link")
 	void emptyArchiveStillRenders(@TempDir Path root) throws Exception {
-		new ArchiveIndexService(archiveAt(root), ZoneId.systemDefault(), null).refresh();
+		new ArchiveIndexService(archiveAt(root), ZoneId.systemDefault()).refresh();
 
 		assertThat(Files.readString(root.resolve("index.html"))).contains("None yet.");
 	}

@@ -139,6 +139,42 @@ class SchemaChangelogTest extends MongoBackedIT {
 	}
 
 	@Test
+	@DisplayName("M022 indexes the journal's day, which is what a day's report selects on")
+	void m022IndexesTheDay() {
+		// Without it the day's report is a full scan of a year of sections, every half hour —
+		// and invisible, because the query returns the same rows either way.
+		new M007AlertJournalTtl(this.mongo).changeSet();
+
+		new M022AlertJournalDayIndex(this.mongo).changeSet();
+
+		assertThat(indexes(AlertJournalEntity.COLLECTION)).anySatisfy(index ->
+				assertThat(index.getString("name")).isEqualTo("alert_journal_day"));
+		assertThat(indexes(AlertJournalEntity.COLLECTION)).anySatisfy(index ->
+				assertThat(index.getString("name")).isEqualTo("alert_journal_ttl"));
+	}
+
+	@Test
+	@DisplayName("M022 re-runs over a TTL index built with a different retention")
+	void m022SurvivesAChangedRetention() {
+		// The base class re-issues every declared index, and createIndex refuses a live one whose
+		// options differ — which Mongock turns into a failed boot rather than a warning.
+		this.mongo.indexOps(AlertJournalEntity.class)
+				.createIndex(new org.springframework.data.mongodb.core.index.Index()
+						.on("at", org.springframework.data.domain.Sort.Direction.ASC)
+						.expire(java.time.Duration.ofDays(30))
+						.named("alert_journal_ttl"));
+
+		new M022AlertJournalDayIndex(this.mongo).changeSet();
+
+		assertThat(indexes(AlertJournalEntity.COLLECTION)).anySatisfy(index -> {
+			assertThat(index.getString("name")).isEqualTo("alert_journal_ttl");
+			assertThat(index.get("expireAfterSeconds", Number.class).longValue())
+					.as("the entity's retention wins over whatever was there")
+					.isEqualTo(this.properties.reports().journalRetention().toSeconds());
+		});
+	}
+
+	@Test
 	@DisplayName("M008 bounds the earnings calendar from the reporting date, window from configuration")
 	void m008AppliesEarningsCalendarTtl() {
 		new M008EarningsCalendarIndexes(this.mongo).changeSet();

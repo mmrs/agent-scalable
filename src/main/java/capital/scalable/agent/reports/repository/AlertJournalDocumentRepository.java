@@ -22,4 +22,7 @@ public interface AlertJournalDocumentRepository extends MongoRepository<AlertJou
 	 * sections would get slower every day the agent runs.
 	 */
 	List<AlertJournalEntity> findAllByOrderByAtDesc(Pageable pageable);
+
+	/** A day's sections. Unpaged on purpose: a day holds as many as the monitor spoke that day. */
+	List<AlertJournalEntity> findByDayOrderByAtDesc(String day);
 }

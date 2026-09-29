@@ -36,6 +36,14 @@ public class RecordingAlertJournalRepository implements AlertJournalRepository {
 				.toList();
 	}
 
+	@Override
+	public List<AlertJournalEntity> forDay(String day) {
+		return this.sections.stream()
+				.filter(section -> section.day().equals(day))
+				.sorted(Comparator.comparing(AlertJournalEntity::at).reversed())
+				.toList();
+	}
+
 	/** Everything recorded, oldest first. */
 	public List<AlertJournalEntity> sections() {
 		return List.copyOf(this.sections);

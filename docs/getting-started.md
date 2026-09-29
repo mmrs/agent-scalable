@@ -62,11 +62,12 @@ One thing worth knowing: **no `sc` command reports the *scope* of a session.** T
 prints `Local read-only mode is active for this session.` once, and the session file records
 `mode: local_read_only`; every later command answers in an `{ok, command, data}` envelope that
 says nothing about scope. That file is where the agent reads it, so signing in with the flag
-above stamps `SC SESSION READ-ONLY` on every artifact — meaning the CLI was told to refuse writes
-and does, not that the broker narrowed the token.
+above stamps `SC SESSION READ-ONLY` on every report, and `🔐 READ-ONLY ✅` on chat replies and the
+deploy notice — meaning the CLI was told to refuse writes and does, not that the broker narrowed
+the token.
 
-Sign in without it and nothing declares a scope, so the badge reads `SC SESSION UNKNOWN` rather
-than guessing: a badge claiming read-only when nothing verified it is worse than no badge. Orders
+Sign in without it and nothing declares a scope, so the badge reads `UNKNOWN` rather than
+guessing: a badge claiming read-only when nothing verified it is worse than no badge. Orders
 are blocked by the command allow-list regardless of what the badge says.
 
 ## Configure it

@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.Set;
 
 import capital.scalable.agent.broker.client.ScClient;
@@ -46,6 +47,7 @@ import capital.scalable.agent.reports.repository.AlertJournalDocumentRepository;
 import capital.scalable.agent.reports.repository.AlertJournalRepository;
 import capital.scalable.agent.reports.repository.MongoAlertJournalRepository;
 import capital.scalable.agent.reports.service.AlertArchiveService;
+import capital.scalable.agent.reports.service.AlertJournalReportService;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportRendererService;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
@@ -56,6 +58,11 @@ import capital.scalable.agent.schedule.service.BackgroundStatusService;
 import capital.scalable.agent.schedule.service.EarningsCalendarScheduleService;
 import capital.scalable.agent.schedule.service.EarningsDigestService;
 import capital.scalable.agent.schedule.service.DailyPnlNoticeService;
+import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.chat.service.ChatAuditService;
+import capital.scalable.agent.chat.service.ChatProviderRegistryService;
+import capital.scalable.agent.config.ScheduledReportsProperties;
+import capital.scalable.agent.schedule.service.ReportScheduleService;
 import capital.scalable.agent.schedule.service.EarningsScheduleService;
 import capital.scalable.agent.schedule.service.MarketHoursService;
 import capital.scalable.agent.schedule.service.MonitorCycleService;
@@ -133,7 +140,8 @@ public class ScheduleConfiguration {
 			ObjectProvider<MonitorScheduleService> monitor,
 			ObjectProvider<ReminderScheduleService> reminders,
 			ObjectProvider<PowerScheduleService> power,
-			ObjectProvider<DailyPnlNoticeService> pnlNotice) {
+			ObjectProvider<DailyPnlNoticeService> pnlNotice,
+			ObjectProvider<ReportScheduleService> reportSchedule) {
 		return args -> {
 			// First and out of order on purpose: two local file reads, warmed by nothing. The
 			// ticks below run on this thread and reach the network, so a machine booting on
@@ -152,6 +160,9 @@ public class ScheduleConfiguration {
 			// day's notice on a restart that happened between the close and midnight — the one
 			// window where the cron has already been and gone.
 			bootTick("daily P/L notice", pnlNotice, DailyPnlNoticeService::tick);
+			// Finds nothing due by construction: its window opens at boot, which is what keeps a
+			// firing missed while the host was off from being caught up here.
+			bootTick("report schedule", reportSchedule, ReportScheduleService::tick);
 		};
 	}
 
@@ -244,18 +255,48 @@ public class ScheduleConfiguration {
 	}
 
 	/**
-	 * The journal, and the index page's view of it.
+	 * The journal the monitor writes and the alert-journal report renders.
 	 *
-	 * <p>The archive refreshes the index whenever a report is written, so it is what has to know
-	 * where the journal lives — set here rather than threaded through every caller that writes a
-	 * report.
+	 * <p>The index page no longer reads it: the journal is a report of its own now, linked from
+	 * that page like every other, so the archive has no reason to know a database exists.
 	 */
 	@Bean
-	AlertJournalRepository alertJournalRepository(AlertJournalDocumentRepository documents,
-			ReportArchiveService reports) {
-		AlertJournalRepository journal = new MongoAlertJournalRepository(documents);
-		reports.setJournal(journal);
-		return journal;
+	AlertJournalRepository alertJournalRepository(AlertJournalDocumentRepository documents) {
+		return new MongoAlertJournalRepository(documents);
+	}
+
+	/**
+	 * The alert journal's own report.
+	 *
+	 * <p>Zoned, like the monitor above: the journal stamps its day in the civil zone, so the page
+	 * for "today" has to be chosen in the same one.
+	 */
+	@Bean
+	AlertJournalReportService alertJournalReport(AlertJournalRepository journal,
+			ReportArchiveService archive, ReportRendererService renderer, Clock clock,
+			ZoneId localZone, Supplier<SessionMode> sessionMode) {
+		return new AlertJournalReportService(journal, archive, renderer,
+				clock.withZone(localZone), sessionMode);
+	}
+
+	/**
+	 * How anything scheduled asks what the CLI session may do.
+	 *
+	 * <p>A bean rather than a lambda per caller: it was written inline for the report schedule,
+	 * and the alert journal needs the same answer for the same badge.
+	 *
+	 * <p>UNKNOWN where the broker or the detector is absent — a failure to determine is not a
+	 * determination of safety.
+	 */
+	@Bean
+	Supplier<SessionMode> scheduledSessionMode(ObjectProvider<ScClient> client,
+			ObjectProvider<SessionModeDetectorService> modes) {
+		return () -> {
+			ScClient broker = client.getIfAvailable();
+			SessionModeDetectorService detector = modes.getIfAvailable();
+			return Objects.isNull(broker) || Objects.isNull(detector)
+					? SessionMode.UNKNOWN : detector.detect(broker).session();
+		};
 	}
 
 	/**
@@ -373,6 +414,21 @@ public class ScheduleConfiguration {
 				currency);
 	}
 
+	/**
+	 * Reports that write themselves on their own crons, Berlin wall time.
+	 *
+	 * <p>Always built; {@code tick: "-"} is the off switch for a whole context, per-kind
+	 * {@code enabled} for one report.
+	 */
+	@Bean
+	ReportScheduleService reportSchedule(ReportTools reports, ReportArchiveService archive,
+			ScheduledReportsProperties properties, ChatProviderRegistryService providers,
+			ChatAuditService audit, Supplier<SessionMode> sessionMode, Clock clock,
+			AgentProperties agent, AlertJournalReportService alerts) {
+		return new ReportScheduleService(reports, archive, alerts, properties, providers, audit,
+				sessionMode, clock, ZoneId.of(agent.marketHours().zone()));
+	}
+
 	@Bean
 	BackgroundStatusService backgroundStatusService(
 			ObjectProvider<PollerSupervisorService> supervisor,
@@ -388,11 +444,16 @@ public class ScheduleConfiguration {
 			ObjectProvider<SessionModeDetectorService> modes, ObjectProvider<ScClient> scClient,
 			ObjectProvider<ReminderScheduleService> reminderSchedule,
 			ReminderRepository reminders,
-			ObjectProvider<PowerScheduleService> powerSchedule, PowerSourceService powerSource) {
-		return new BackgroundStatusService(supervisor, chatPoller, telegram, finance,
-				earningsSchedule, reports.root(), monitorEnabled, trades, calendar,
-				historySyncInterval, modes, scClient, reminderSchedule, reminders,
+			ObjectProvider<PowerScheduleService> powerSchedule, PowerSourceService powerSource,
+			ObjectProvider<ReportScheduleService> reportSchedule, Clock clock,
+			AgentProperties agent) {
+		BackgroundStatusService status = new BackgroundStatusService(supervisor, chatPoller,
+				telegram, finance, earningsSchedule, reports.root(), monitorEnabled, trades,
+				calendar, historySyncInterval, modes, scClient, reminderSchedule, reminders,
 				powerSchedule, powerSource);
+		status.setReportSchedule(reportSchedule,
+				clock.withZone(ZoneId.of(agent.marketHours().zone())));
+		return status;
 	}
 
 }

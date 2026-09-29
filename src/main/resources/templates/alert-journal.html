@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<title th:text="'Alert Journal — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Alert Journal</title>
+	<style>
+		:root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
+		        --bg:#fbfbfc; --card:#fff; --warn:#8a6100; --warnline:#e8c37a; }
+		@media (prefers-color-scheme: dark) {
+			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
+			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20; }
+		}
+		* { box-sizing:border-box; }
+		body { margin:0; background:var(--bg); color:var(--ink);
+		       font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+		.wrap { max-width:760px; margin:0 auto; padding:32px 20px 64px; }
+		.kicker { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+		.dateline { font-size:12.5px; color:var(--muted); }
+		h1 { font-size:26px; margin:6px 0 4px; font-weight:650; }
+		.foot { margin-top:44px; padding-top:14px; border-top:1px solid var(--line);
+		        font-size:12px; color:var(--muted); }
+		.badges { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 4px; }
+		.badge { font-size:11px; letter-spacing:.06em; padding:4px 9px; border-radius:999px;
+		         border:1px solid var(--line); color:var(--muted); }
+		.badge.warn { color:var(--warn); border-color:var(--warnline); }
+		.empty { margin-top:18px; padding:12px 14px; border:1px dashed var(--line);
+		         border-radius:10px; font-size:12.5px; color:var(--muted); }
+		.cycles, .entries { list-style:none; padding:0; margin:18px 0 0; }
+		.cycle { background:var(--card); border:1px solid var(--line); border-radius:12px;
+		         padding:12px 14px; margin-bottom:10px; }
+		.head { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+		.at { font-weight:650; font-variant-numeric:tabular-nums; }
+		.meta { font-size:12px; color:var(--muted); }
+		.gap { color:var(--warn); }
+		.entries { margin:10px 0 0; }
+		.entries li { display:flex; gap:9px; align-items:baseline; flex-wrap:wrap;
+		              padding:6px 0; border-top:1px solid var(--line); }
+		.tag { font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; font-weight:650;
+		       border:1px solid var(--line); border-radius:999px; padding:1px 7px; }
+		.tag-sell { color:var(--down); border-color:var(--down); }
+		.tag-buy { color:var(--up); border-color:var(--up); }
+		.who { font-weight:600; }
+		.said { color:var(--muted); font-size:13.5px; }
+	</style>
+</head>
+<body>
+<div class="wrap">
+	<div class="kicker">Scalable Portfolio Agent</div>
+	<h1 th:text="'Alert Journal — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Alert Journal</h1>
+	<!-- The hour it was rendered, because this page is rewritten through the day rather than
+	     once: a reader has to know how much of the day it covers. -->
+	<div class="dateline">
+		<span th:text="${report.dateline()}">generated 00:00</span>
+		<span th:if="${!report.isEmpty()}"
+		      th:text="' · ' + ${report.fired()} + ' alert(s) over ' + ${report.sections.size()} + ' cycle(s)'"></span>
+	</div>
+
+	<!-- Stated on every report, and on a quiet day this is the only thing on the page that
+	     says the session was checked at all. -->
+	<div class="badges">
+		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn'"
+		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
+		<span class="badge" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
+	</div>
+
+	<!-- A quiet day is a result, not a missing page. -->
+	<div th:if="${report.isEmpty()}" class="empty">
+		Nothing fired today. A silent cycle writes nothing at all, so an empty journal means the
+		readings stayed inside their bands — not that the monitor was down.
+	</div>
+
+	<ul class="cycles" th:unless="${report.isEmpty()}">
+		<li class="cycle" th:each="section : ${report.sections}">
+			<div class="head">
+				<span class="at" th:text="${section.time()}">00:00</span>
+				<span class="meta">
+					<span th:text="${section.sessionMode}">READ-ONLY</span>
+					<span th:text="' · ' + ${section.fired()} + (${section.fired()} == 1 ? ' alert' : ' alerts')"></span>
+					<span class="gap" th:if="${section.gapNote != null and !section.gapNote.isBlank()}"
+					      th:text="' · ' + ${section.gapNote}"></span>
+				</span>
+			</div>
+			<ul class="entries">
+				<li th:each="entry : ${section.entries}">
+					<span class="tag" th:classappend="'tag-' + ${entry.tone}" th:text="${entry.kind}">SELL</span>
+					<span class="who" th:text="${entry.name}">Name</span>
+					<span class="said" th:text="${entry.headline}">headline</span>
+				</li>
+			</ul>
+		</li>
+	</ul>
+
+	<footer class="foot">
+		Mechanical threshold rules, not investment advice. Every figure here came from the agent's
+		own tools.
+	</footer>
+</div>
+</body>
+</html>

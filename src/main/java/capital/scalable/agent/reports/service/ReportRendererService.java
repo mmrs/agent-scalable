@@ -5,6 +5,8 @@ import java.util.Map;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 
+import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.reports.model.AlertJournalReport;
 import capital.scalable.agent.reports.model.MarketReport;
 import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.reports.model.PortfolioReport;
@@ -27,10 +29,23 @@ public class ReportRendererService {
 
 	static final String MARKET_TEMPLATE = "market-report";
 
+	static final String ALERTS_TEMPLATE = "alert-journal";
+
 	private final TemplateEngine engine;
 
-	public ReportRendererService(TemplateEngine engine) {
+	private final AgentProperties properties;
+
+	public ReportRendererService(TemplateEngine engine, AgentProperties properties) {
 		this.engine = engine;
+		this.properties = properties;
+	}
+
+	/**
+	 * How many rows a table opens on. Configured rather than written into the templates: it is a
+	 * tunable, and the three reports have to agree on it.
+	 */
+	private int pageSize() {
+		return this.properties.reports().tablePageSize();
 	}
 
 	public String render(PortfolioReport report) {
@@ -46,6 +61,7 @@ public class ReportRendererService {
 		Context context = new Context();
 		context.setVariable("report", report);
 		context.setVariable("logos", logos);
+		context.setVariable("pageSize", pageSize());
 		return this.engine.process(PORTFOLIO_TEMPLATE, context);
 	}
 
@@ -58,13 +74,24 @@ public class ReportRendererService {
 		Context context = new Context();
 		context.setVariable("report", report);
 		context.setVariable("logos", logos);
+		context.setVariable("pageSize", pageSize());
 		return this.engine.process(PNL_TEMPLATE, context);
 	}
 
 	public String render(MarketReport report) {
 		Context context = new Context();
 		context.setVariable("report", report);
+		// Set although this template carries no paged table yet: the fragment reads the size as a
+		// parameter, and a render path that omits it disables paging silently rather than loudly.
+		context.setVariable("pageSize", pageSize());
 		return this.engine.process(MARKET_TEMPLATE, context);
+	}
+
+	/** No page size: the journal is a day's cycles, and a day does not grow a table worth paging. */
+	public String render(AlertJournalReport report) {
+		Context context = new Context();
+		context.setVariable("report", report);
+		return this.engine.process(ALERTS_TEMPLATE, context);
 	}
 
 }

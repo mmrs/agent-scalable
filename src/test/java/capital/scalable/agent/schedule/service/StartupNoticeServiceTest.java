@@ -56,10 +56,10 @@ class StartupNoticeServiceTest {
 	@DisplayName("stamps the session and agent mode, and never softens UNKNOWN")
 	void stampsMode() {
 		assertThat(StartupNoticeService.compose(List.of(up("monitor")), SessionMode.UNKNOWN))
-				.contains("SC SESSION UNKNOWN · AGENT MONITOR")
+				.contains("🔐 <b>UNKNOWN</b> ⚠️ · 🤖 MONITOR")
 				.doesNotContain("READ-ONLY");
 		assertThat(StartupNoticeService.compose(List.of(up("monitor")), SessionMode.READ_ONLY))
-				.contains("SC SESSION READ-ONLY · AGENT MONITOR");
+				.contains("🔐 <b>READ-ONLY</b> ✅ · 🤖 MONITOR");
 	}
 
 	@Test
@@ -70,8 +70,9 @@ class StartupNoticeServiceTest {
 
 		String text = StartupNoticeService.compose(components, SessionMode.UNKNOWN);
 
-		assertThat(components).allSatisfy(component ->
-				assertThat(text).contains(component.name()));
+		// One table row each; the table shortens some names to fit a phone, so rows are counted.
+		assertThat(text.split("✅ ", -1).length - 1).isEqualTo(components.size());
+		assertThat(text).contains("✅ prices");
 	}
 
 	@Test
@@ -84,8 +85,8 @@ class StartupNoticeServiceTest {
 				new Component("market-data", true, true, "a key is set; whether it is accepted...")),
 				SessionMode.UNKNOWN);
 
-		assertThat(text).contains("✅ reports — ask me for the portfolio, P&L or market brief");
-		assertThat(text).contains("✅ market-data — prices and earnings dates are available");
+		assertThat(text).containsPattern("✅ reports +ask me for any report");
+		assertThat(text).containsPattern("✅ prices +prices, earnings dates");
 		assertThat(text).doesNotContain("writing to output").doesNotContain("a key is set");
 	}
 
@@ -111,7 +112,7 @@ class StartupNoticeServiceTest {
 		assertThat(StartupNoticeService.compose(
 				List.of(new Component("something-new", true, true, "wired and idle")),
 				SessionMode.UNKNOWN))
-				.contains("✅ something-new — wired and idle");
+				.containsPattern("✅ something-new +wired and idle");
 	}
 
 	@Test
@@ -124,5 +125,23 @@ class StartupNoticeServiceTest {
 				List.of(up("monitor"), up("earnings")), SessionMode.UNKNOWN);
 
 		assertThat(text).doesNotContain("€").doesNotContain(" shares").doesNotContain("EUR");
+	}
+
+	@Test
+	@DisplayName("working services are a monospace table, with report times as a column")
+	void workingServicesAreATable() {
+		String text = StartupNoticeService.compose(
+				List.of(up("monitor"), up("reports"), down("chat", "agent.chat.enabled is false")),
+				SessionMode.READ_ONLY,
+				List.of(new BackgroundStatusService.ReportTime("brief", "08:00"),
+						new BackgroundStatusService.ReportTime("P&L", "23:15"),
+						new BackgroundStatusService.ReportTime("market", "off")));
+
+		assertThat(text).contains("<pre>✅ monitor  watching your holdings\n"
+				+ "✅ reports  brief  08:00\n            P&amp;L    23:15\n"
+				+ "            market off\n            or ask me any time</pre>");
+		// A broken service is not squeezed into a column; its whole reason follows the table.
+		assertThat(text).endsWith("</pre>\n⚠️ chat — agent.chat.enabled is false");
+		assertThat(text).doesNotContainPattern("\\d{2}\\.\\d{2}\\.\\d{4}");
 	}
 }

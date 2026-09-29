@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.schedule.service.EarningsCalendarScheduleService;
 import capital.scalable.agent.schedule.service.EarningsScheduleService;
 import capital.scalable.agent.schedule.service.MonitorScheduleService;
+import capital.scalable.agent.schedule.service.ReportScheduleService;
 import capital.scalable.agent.schedule.service.TradeHistorySyncScheduleService;
 
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
@@ -30,7 +31,13 @@ class CronPlanTest {
 			MonitorScheduleService.class, "agent.monitor.cron",
 			TradeHistorySyncScheduleService.class, "agent.broker.history-sync-cron",
 			EarningsScheduleService.class, "agent.earnings.cron",
-			EarningsCalendarScheduleService.class, "agent.earnings.calendar.cron");
+			EarningsCalendarScheduleService.class, "agent.earnings.calendar.cron",
+			ReportScheduleService.class, "agent.scheduled-reports.tick");
+
+	/** The report kinds' own crons, read by the tick rather than by an annotation. */
+	private static final java.util.List<String> REPORT_CRONS = java.util.List.of(
+			"agent.scheduled-reports.pnl.cron", "agent.scheduled-reports.portfolio.cron",
+			"agent.scheduled-reports.market.cron", "agent.scheduled-reports.alerts.cron");
 
 	@Test
 	@DisplayName("every ticker's annotation references its configured cron key, zoneless")
@@ -56,7 +63,8 @@ class CronPlanTest {
 		var properties = yaml.getObject();
 		assertThat(properties).isNotNull();
 
-		for (String key : PLAN.values()) {
+		for (String key : java.util.stream.Stream.concat(PLAN.values().stream(),
+				REPORT_CRONS.stream()).toList()) {
 			String expression = properties.getProperty(key);
 			assertThat(expression).as("%s is declared in application.yaml", key).isNotBlank();
 			assertThat(CronExpression.isValidExpression(expression))

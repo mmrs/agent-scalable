@@ -23,4 +23,9 @@ public class MongoAlertJournalRepository implements AlertJournalRepository {
 	public List<AlertJournalEntity> recent(int limit) {
 		return this.documents.findAllByOrderByAtDesc(PageRequest.of(0, limit));
 	}
+
+	@Override
+	public List<AlertJournalEntity> forDay(String day) {
+		return this.documents.findByDayOrderByAtDesc(day);
+	}
 }

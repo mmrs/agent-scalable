@@ -30,15 +30,20 @@ public record AlertJournalEntity(
 
 		@Id String id,
 
-		/** The day, as {@code yyyy-MM-dd}, for reading a section back by date. */
+		/**
+		 * The day, as {@code yyyy-MM-dd}, and what the day's report selects on.
+		 *
+		 * <p>Indexed since the journal became a report of its own: that query runs every quarter
+		 * hour against a collection holding a year, and unindexed it is a full scan each time.
+		 */
+		@Indexed(name = "alert_journal_day")
 		String day,
 
 		/**
-		 * When the cycle ran: what everything sorts by, and what the retention window measures.
+		 * When the cycle ran: what a section sorts by, and what the retention window measures.
 		 *
-		 * <p>One index serves both. It has to be on {@code at} rather than {@code day} because the
-		 * index page asks for the most recent sections by time, and an ascending index answers a
-		 * descending sort by reading backwards.
+		 * <p>Its own index rather than a shared one — the two questions differ. This one answers
+		 * "the most recent sections", which an ascending index serves by reading backwards.
 		 */
 		@Indexed(name = "alert_journal_ttl", expireAfter = "${agent.reports.journal-retention}")
 		LocalDateTime at,

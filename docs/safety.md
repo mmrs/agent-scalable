@@ -123,10 +123,15 @@ not fire without a fudge factor.
 
 ## Mode badge
 
-Every artifact — brief, alert, chat reply — carries:
+Every report, chat reply and deploy notice states two things:
 
-- **SC SESSION** — `READ-ONLY`, `READ-WRITE`, `NOT LOGGED IN`, or `UNKNOWN`
-- **AGENT** — `MONITOR`, which is the only mode there is
+- **the session** — `READ-ONLY`, `READ-WRITE`, `NOT LOGGED IN`, or `UNKNOWN`
+- **the agent** — `MONITOR`, which is the only mode there is
+
+A rendered report writes them as `SC SESSION READ-ONLY · AGENT MONITOR`. A chat reply and the
+deploy notice open with the same facts as one line, `🔐 READ-ONLY ✅ · 🤖 MONITOR` — ✅ for
+`READ-ONLY`, ⚠️ for `READ-WRITE` or `UNKNOWN`, ⛔ for anything that cannot read. Recurring
+pushed alerts carry neither: they are frequent, and a stamp on every one trains the eye past it.
 
 `READ-ONLY` means the session file records the scope declared at sign-in, which the CLI
 enforces. It is the client's constraint rather than the broker's — the token itself is

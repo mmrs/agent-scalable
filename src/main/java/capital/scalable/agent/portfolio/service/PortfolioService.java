@@ -191,6 +191,30 @@ public class PortfolioService {
 		this.currency = currency;
 	}
 
+	/**
+	 * Currency and the two modes, with no position read at all.
+	 *
+	 * <p>What a report built entirely from the store needs. The realized ledger is FIFO over
+	 * cached trades, so a full snapshot there spent four broker reads to obtain a configured
+	 * constant and a badge.
+	 *
+	 * <p>The mode check is still made rather than assumed: no artifact may assert READ-ONLY
+	 * without having looked. It is cached for {@code agent.broker.session-mode-ttl}, so the cost
+	 * is at most one {@code whoami}.
+	 */
+	public Stamp stamp() {
+		return new Stamp(this.modes.detect(this.client).session(), agentMode(), this.currency);
+	}
+
+	/**
+	 * What every report states about itself, without what only some of them read.
+	 *
+	 * <p>No call count: a caller measures its own delta around everything it does, and a second
+	 * count here would be added to that one by whoever trusted the name.
+	 */
+	public record Stamp(SessionMode sessionMode, String agentMode, String currency) {
+	}
+
 	public Snapshot snapshot() {
 		// Counted as a delta rather than assumed. The mode check may be served from cache and the two
 		// optional reads may fail, so what a snapshot actually costs is a range, not a constant — and a

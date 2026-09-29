@@ -33,6 +33,7 @@ class AgentPropertiesTest {
 			"agent.monitor.rate-limit-cool-off=15m",
 			"agent.usage.retention=90d",
 			"agent.reports.max-news-per-instrument=2",
+			"agent.reports.table-page-size=25",
 			"agent.reports.journal-retention=365d",
 			"agent.watch.enabled=true",
 			"agent.watch.up[0]=5.0",
@@ -48,6 +49,7 @@ class AgentPropertiesTest {
 			"agent.reports.portfolio-filename=yyyyMMdd',- Brief.html'",
 			"agent.reports.pnl-filename=yyyyMMdd',- PnL.html'",
 			"agent.reports.market-filename=yyyyMMdd',- Market.html'",
+			"agent.reports.alerts-filename=yyyyMMdd',- Alert Journal.html'",
 	};
 
 	private final ApplicationContextRunner runner = new ApplicationContextRunner()

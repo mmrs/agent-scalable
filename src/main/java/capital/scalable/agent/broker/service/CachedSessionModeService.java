@@ -18,12 +18,12 @@ import capital.scalable.agent.broker.model.SessionMode;
  * costs two. At a one-minute interval that is roughly fourteen hundred extra calls a day against a
  * rate-limited API, re-answering a question that changes only when the user logs in or out.
  *
- * <p>The previous system caches this for the same reason:
- * {@code header_cache_seconds = 300 — re-check the session mode at most this often}.
+ * <p>The window is {@code agent.broker.session-mode-ttl}, and it bounds one thing: how stale the
+ * badge may be after a scope change made by hand in the Scalable app.
  *
  * <p>Failures are <b>not</b> cached. A determination of UNKNOWN or NOT LOGGED IN is exactly the
- * state a user is about to fix, and holding it for five minutes would leave the agent reporting a
- * stale problem after they had already logged back in.
+ * state a user is about to fix, and holding it would leave the agent reporting a stale problem
+ * after they had already logged back in.
  */
 @RequiredArgsConstructor
 public class CachedSessionModeService extends SessionModeDetectorService {

@@ -330,4 +330,68 @@ class BackgroundStatusServiceTest {
 		assertThat(power.isOperational()).isFalse();
 		assertThat(power.detail()).contains("publishes no power source");
 	}
+
+	private static ReportScheduleService scheduleWith(List<ReportScheduleService.Line> lines,
+			boolean ticking) {
+		ReportScheduleService schedule = mock(ReportScheduleService.class);
+		when(schedule.isTicking()).thenReturn(ticking);
+		when(schedule.lines(org.mockito.ArgumentMatchers.any())).thenReturn(lines);
+		return schedule;
+	}
+
+	@Test
+	@DisplayName("the reports line carries the schedule as times, and only what went wrong")
+	void reportsLineCarriesTheSchedule(@TempDir Path reports) {
+		java.time.ZoneId berlin = java.time.ZoneId.of("Europe/Berlin");
+		java.time.ZonedDateTime ran = java.time.ZonedDateTime.of(2026, 9, 28, 23, 15, 0, 0, berlin);
+		BackgroundStatusService service = service(reports, poller(true, ""), null, true);
+		service.setReportSchedule(provider(scheduleWith(List.of(
+				new ReportScheduleService.Line("portfolio", true, ran.plusDays(1).withHour(8)
+						.withMinute(0), new ReportScheduleService.Outcome(ran, "generated"), false),
+				// Recurring: it fires again within the day, so its time is a next, not a slot.
+				new ReportScheduleService.Line("pnl", true, ran.plusDays(1), null, true),
+				new ReportScheduleService.Line("market", true, ran.plusDays(1).withHour(22)
+						.withMinute(30), new ReportScheduleService.Outcome(ran,
+								"failed: session limit"), false)), true)),
+				Clock.fixed(ran.toInstant(), berlin));
+
+		Component line = named(service.components(), "reports");
+
+		assertThat(service.components()).extracting(Component::name)
+				.doesNotContain("scheduled-reports");
+		assertThat(service.reportTimes()).extracting(BackgroundStatusService.ReportTime::label)
+				.containsExactly("brief", "market", "P&L");
+		assertThat(line.detail())
+				.contains("auto: brief 08:00, market 22:30, P&L next 23:15")
+				.contains("market failed: session limit")
+				// A success is silent, and no date is spelled out.
+				.doesNotContain("generated").doesNotContain("29.09");
+	}
+
+	@Test
+	@DisplayName("a kind that fires once a day is named by its slot, with no \"next\"")
+	void aDailyKindIsNamedByItsSlot(@TempDir Path reports) {
+		// The distinction is the whole point of the flag: 08:00 is when the brief runs, while
+		// the P&L's time is only the nearest of seventy.
+		java.time.ZoneId berlin = java.time.ZoneId.of("Europe/Berlin");
+		java.time.ZonedDateTime ran = java.time.ZonedDateTime.of(2026, 9, 28, 23, 15, 0, 0, berlin);
+		BackgroundStatusService service = service(reports, poller(true, ""), null, true);
+		service.setReportSchedule(provider(scheduleWith(List.of(
+				new ReportScheduleService.Line("portfolio", true, ran.plusDays(1).withHour(8)
+						.withMinute(0), null, false)), true)),
+				Clock.fixed(ran.toInstant(), berlin));
+
+		assertThat(service.reportTimes()).singleElement()
+				.extracting(BackgroundStatusService.ReportTime::time).isEqualTo("08:00");
+	}
+
+	@Test
+	@DisplayName("a schedule with no timer adds nothing to the reports line")
+	void scheduleWithoutATimer(@TempDir Path reports) {
+		BackgroundStatusService service = service(reports, poller(true, ""), null, true);
+		service.setReportSchedule(provider(scheduleWith(List.of(), false)), Clock.systemUTC());
+
+		assertThat(service.reportTimes()).isEmpty();
+		assertThat(named(service.components(), "reports").detail()).doesNotContain("auto:");
+	}
 }

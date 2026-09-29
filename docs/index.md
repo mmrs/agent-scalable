@@ -86,7 +86,7 @@ src/main/java/…/agent/
   chat/                       ← Telegram, both directions
   mcp/                        ← the tools a host can call
   reports/                    ← the three rendered documents
-  schedule/                   ← the five in-process schedules
+  schedule/                   ← the eight in-process schedules
   migration/                  ← Mongock change units
 src/main/resources/
   application.yaml            ← every tunable and every declared secret variable
