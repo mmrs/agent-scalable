@@ -116,6 +116,21 @@ class ReportRendererServiceTest extends BaseIT {
 	}
 
 	@Test
+	@DisplayName("upcoming earnings are listed soonest first, not in holding order")
+	void ordersUpcomingEarningsByDate() {
+		// Holdings run Alpha then Beta; Beta reports first, so it must lead the calendar.
+		ReportFindings findings = new ReportFindings(Map.of(
+				"US1", new ReportFindings.InstrumentFindings(List.of(), null, LocalDate.of(2026, 11, 18)),
+				"US2", new ReportFindings.InstrumentFindings(List.of(), null, LocalDate.of(2026, 10, 22))));
+
+		String html = this.renderer.render(report(SessionMode.READ_ONLY, findings, false));
+		String calendar = html.substring(html.indexOf("Upcoming earnings"));
+
+		assertThat(calendar.indexOf("22 Oct 2026")).isLessThan(calendar.indexOf("18 Nov 2026"));
+		assertThat(calendar.indexOf("Beta Ltd")).isLessThan(calendar.indexOf("Alpha Corp"));
+	}
+
+	@Test
 	@DisplayName("a muted verdict is shown and marked, never hidden")
 	void showsMutedDistinctly() {
 		String html = this.renderer.render(report(SessionMode.READ_ONLY, ReportFindings.none(), true));

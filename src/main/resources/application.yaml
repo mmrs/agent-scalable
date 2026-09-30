@@ -297,13 +297,15 @@ agent:
     # The host's own grace period before it powers off, so the warning can name the
     # deadline and not only the condition.
     #
-    # KEEP IN SYNC BY HAND. This is a copy: what powers the machine off is DELAY in
-    # /usr/local/sbin/ac-loss-shutdown (900s as of 10.09.2026), a root-owned script
-    # outside this repo. Nothing reads it and no test compares the two, so they drift
-    # silently — and the copy is quoted in the last message anyone reads before the
-    # machine goes down. Change one, change the other:
+    # A copy: what powers the machine off is DELAY in /usr/local/sbin/ac-loss-shutdown
+    # (900s as of 10.09.2026), a root-owned script outside this repo. Change one and
+    # change the other:
     #
     #   sudo grep '^DELAY=' /usr/local/sbin/ac-loss-shutdown
+    #
+    # ShutdownDeadlineMatchesTheHostTest now compares the two and fails the build on a
+    # mismatch, so the drift is no longer silent — but only on a host that HAS the
+    # script. Elsewhere it skips, and this figure is again a claim nothing checks.
     #
     # Set 0s on a host with no such rule; the warning then names the condition and no
     # figure, which beats naming a wrong one.
@@ -778,7 +780,7 @@ agent:
         # It has explained a denied tool by inventing a CLAUDE.md rule forbidding what
         # was asked, rather than naming the denial. The refusal was real and the
         # citation fabricated, so read replies with that in mind.
-        model: "claude-sonnet-5"
+        model: "claude-sonnet-5-5"
         # What the child may execute, and nothing else. Its PATH names one private
         # directory holding links to exactly these, resolved from the server's own PATH
         # when the bridge starts — and the bridge refuses to start naming any that is

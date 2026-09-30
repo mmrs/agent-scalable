@@ -110,6 +110,104 @@ database.
 
 ---
 
+## The systemd units
+
+All three user units live in `systemd/` and are tracked here. What is under
+`~/.config/systemd/user/` is a **symlink to each**, so there is one copy of every unit and
+no second file to keep in step — edit here, `systemctl --user daemon-reload`, done.
+
+| Unit | What it runs |
+|---|---|
+| `agent-scalable.service` | `bin/run-prod.sh` — the account monitor |
+| `agent-reports.service` | `bin/report-server.py` — the report browser |
+| `claude-remote.service` | the Remote Control tmux session, ordered after the agent |
+
+Installing them on a fresh host is the symlink plus an enable:
+
+```bash
+for u in agent-scalable agent-reports claude-remote; do
+  ln -sf "$PWD/systemd/$u.service" ~/.config/systemd/user/$u.service
+done
+systemctl --user daemon-reload
+systemctl --user enable --now agent-scalable agent-reports claude-remote
+loginctl enable-linger "$USER"      # so they start at boot with nobody logged in
+```
+
+A symlinked unit file is ordinary to systemd, but it does mean **moving or deleting this
+repository breaks all three**, along with the absolute paths inside them.
+
+## The report browser
+
+`output/` is served over HTTP so a brief can be read from another machine.
+
+It serves two named addresses from one process, one socket each — the LAN and the tailnet
+— and refuses a wildcard, so it is never on docker0 or on an interface added later.
+
+**Neither address is written down**, so a DHCP change needs no edit at all. The LAN one is
+the source address of the default route (`ip route get`) — whatever this machine would use
+to reach the network it is actually on, which is not `hostname -I`, since that lists
+docker0 and the tailnet too. The tailnet one comes from `tailscale ip -4`, because
+re-adding this node mints a new `100.x`.
+
+Either may be empty — no network yet, tailscaled not up. The script names what it could not
+bind and serves the rest, so a late tailnet costs the tailnet and not the reports. Binding
+nothing at all is what stops the start, and `Restart=always` tries again.
+
+What the journal prints on every start is the answer to "where is it":
+
+```bash
+journalctl --user -u agent-reports -n 5      # prints every address it bound
+```
+
+From another machine the hostname works as well as the address —
+`http://thinkpad.local:7000/` resolves through mDNS (avahi), which is worth preferring for
+the same reason the addresses are no longer written down. It does not resolve *on* this
+machine, where `thinkpad` is `127.0.1.1` in `/etc/hosts` and nothing is bound there.
+
+Credentials are `REPORTS_USER` and `REPORTS_PASSWORD` in `secret/prod.yaml`, gitignored,
+beside the server's own; an exported `REPORTS_*` variable outranks the file. Missing either
+one stops the start — these pages carry the whole account, so unauthenticated is not a
+fallback.
+
+There are two ways in, because one of them is not always offered. A **form** at `/login`
+sets a signed cookie and is what a browser gets; a managed Mac can have the Basic-auth
+prompt disabled by policy, and there the popup never appears at all. **Basic auth** is still
+accepted, for `curl` and for anything that prefers it — a request that carries an
+`Authorization` header gets `401` rather than the form, so a script still fails like a
+script.
+
+The cookie is signed with the password and a nonce in `secret/reports-session.key`
+(gitignored, `0600`). It survives a restart of this process, and **Sign out really ends it**:
+signing out rotates the nonce, so every cookie issued under the old one stops verifying at
+once. Without that, the button only asked the browser to forget a value that stayed valid
+server-side for its whole week.
+
+One nonce, so signing out anywhere signs out everywhere — the honest reading of the button
+for a single reader. Because it ends every session, signing out is a POST from a signed-in
+page: a link to `/logout` just goes home, and an unauthenticated POST changes nothing.
+
+The cookie is `SameSite=Lax`. It was `Strict`, which withheld it whenever a report was opened
+from a link in Telegram or another app — so the password was asked for almost every time, while
+a reload of the same page worked. Lax still keeps it off cross-site POSTs and subresources. The
+redirect to the form carries the page as `next`, so a login lands where it was going, and a
+browser already holding a valid cookie skips the form. The fields are named `username` and
+`password` with the matching `autocomplete` hints, which is what password managers save and
+fill; on plain HTTP some browsers fill only after a tap in the field. The cookie belongs to the
+host it was set on, so the LAN address and the tailnet name each need their own login.
+
+Sessions expire after a week; changing `REPORTS_PASSWORD` also ends them all. The button itself is injected into every page on the way out, since the reports are
+written by the agent and are not this server's to change on disk.
+
+It used to run `python -m http.server` bound to the tailnet, where the network was the
+access control. That is why a password had to come first: the bind address could not move
+to the LAN while it was the only thing protecting the reports. Basic auth is base64, not
+encryption — on the LAN the password and the pages are both readable by anyone who can see
+the traffic. A lock on the door, not a tunnel.
+
+Moving this repository breaks the symlink and the two absolute paths in the unit.
+
+---
+
 ## Known host quirks
 
 - **Closing the lid suspends the machine**, which freezes the agent rather than killing it: the

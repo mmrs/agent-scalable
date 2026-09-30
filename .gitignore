@@ -60,6 +60,8 @@ target/
 # so a secrets file there would ship the Atlas password inside the build artifact.
 secret/*.yaml
 !secret/*.yaml.example
+# Half of what signs a report-browser session cookie; rotated on every sign-out.
+secret/reports-session.key
 notes/
 
 # Published jars, written only by bin/deploy.sh. Never the build tree: a clean

@@ -1,0 +1,29 @@
+[Unit]
+Description=Scalable portfolio monitoring agent
+Documentation=file:///home/user/workspace/agent-scalable/CLAUDE.md
+
+# [Unit], not [Service]: systemd moved these here in v229 and silently ignores the
+# interval where it used to live, falling back to a 10s default that no restart
+# spaced 10s apart can ever trip.
+StartLimitIntervalSec=600
+StartLimitBurst=30
+
+[Service]
+Type=simple
+WorkingDirectory=/home/user/workspace/agent-scalable
+ExecStart=/usr/bin/bash bin/run-prod.sh
+
+# The launcher builds its own PATH and reads secret/prod.yaml, so it needs no
+# environment beyond what the user manager already supplies (AGENT_TOKEN and
+# MDB_MCP_CONNECTION_STRING come from ~/.config/environment.d/claude-mcp.conf).
+
+# Atlas may not be reachable the instant this starts; the app treats an unreachable
+# database as a failed launch, so retry rather than give up. Since Linger=yes this
+# now runs at boot, where the network is routinely not up for the first half-minute
+# — 5 tries in 300s gave up before it ever came back. 30 covers five minutes of it,
+# and still stops a genuinely broken build from looping forever.
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

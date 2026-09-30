@@ -102,10 +102,12 @@ scheduled reports and the Telegram chat bridge running in-process.
   `schedule/service/PowerScheduleService` warns on Telegram once it has been on battery for
   `agent.power.alert-after`, and sends an all-clear on return — but only if that warning
   actually went out. The warning quotes `agent.power.shutdown-after` as the deadline, and
-  **that number is a hand-synced copy**: what powers the machine off is `DELAY` in
-  `/usr/local/sbin/ac-loss-shutdown`, a root-owned script outside this repo. Nothing reads it
-  and no test compares the two, so change one and change the other — the copy is quoted in the
-  last message anyone reads before the machine goes down.
+  **that number is a copy**: what powers the machine off is `DELAY` in
+  `/usr/local/sbin/ac-loss-shutdown`, a root-owned script outside this repo, so change one and
+  change the other — the copy is quoted in the last message anyone reads before the machine
+  goes down. `ShutdownDeadlineMatchesTheHostTest` compares them and fails the build on a
+  mismatch, but only where that script exists; on any other host it skips and the figure is
+  unchecked again.
 - **`schedule/service/ReportScheduleService`** writes the reports on their own crons
   (`agent.scheduled-reports`, Berlin time, no Telegram). The researched brief and the market
   brief run through the default chat provider, so they **share chat's account limit** — a

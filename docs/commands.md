@@ -59,7 +59,8 @@ question the CLI never had a command for: "what rules are actually in force righ
 The daily brief: every holding with cost basis, price, P/L and verdict; a "what to look
 at" section; the watchlist ordered by the day's move; and the day-change row. Takes
 optional research — news items and earnings dates per instrument — which the server
-renders but never fetches.
+renders but never fetches. Confirmed next-earnings dates are gathered into one calendar
+at the bottom, soonest first.
 
 That split is deliberate. The server cannot search the web, so it cannot silently
 invent a headline; whoever calls it does the research and the server renders exactly

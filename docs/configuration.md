@@ -213,11 +213,13 @@ closed") and the remainder ("about 10 minutes from now"). Set it to `0s` and the
 condition and no figure — which is the right setting for a host with no such rule, since
 naming no deadline beats naming a wrong one.
 
-> **This is a copy, kept in step by hand.** The number that actually powers the machine
-> off is `DELAY` in `/usr/local/sbin/ac-loss-shutdown`, a root-owned script outside this
-> repo. Nothing reads it and no test compares the two, so they can disagree silently — and
-> the copy is quoted in the last message the user reads before the machine goes down.
-> Change one, change the other: `sudo grep '^DELAY=' /usr/local/sbin/ac-loss-shutdown`.
+> **This is a copy.** The number that actually powers the machine off is `DELAY` in
+> `/usr/local/sbin/ac-loss-shutdown`, a root-owned script outside this repo — and the copy
+> is quoted in the last message the user reads before the machine goes down.
+> `ShutdownDeadlineMatchesTheHostTest` compares the two and fails the build on a mismatch,
+> so the drift is no longer silent — but only on a host that *has* the script. Anywhere
+> else it skips and this figure is again a claim nothing checks. Change one, change the
+> other: `sudo grep '^DELAY=' /usr/local/sbin/ac-loss-shutdown`.
 
 ### `reminders` — what the user asked to be told
 
@@ -399,7 +401,7 @@ chat:
     claude:
       cli: "claude"
       command: "claude"
-      model: "claude-sonnet-5"
+      model: "claude-sonnet-5-5"
       executables: [ "claude", "bash", "sh", "env", "python3", "node", "npx", "git" ]
       extra-args: [ "--allowedTools", … ]
     antigravity:

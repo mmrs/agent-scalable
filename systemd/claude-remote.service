@@ -1,0 +1,57 @@
+[Unit]
+Description=Claude Code Remote Control session in tmux
+# The network is routinely not up in the first half-minute after boot;
+# Restart below is what actually copes.
+After=network-online.target
+
+# The MCP client inside `claude` connects once and never retries, so a session
+# started before the agent server is listening runs its whole length with
+# mcp__scalable__* silently missing — the tools are simply absent, with nothing
+# naming the cause. Wants, not Requires: a broken agent must not also cost the
+# remote session, and the agent's own Restart=always brings it back regardless.
+After=agent-scalable.service
+Wants=agent-scalable.service
+
+[Service]
+Type=forking
+Environment=PATH=/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+# claude survives a failed Remote Control registration instead of exiting, so
+# Restart never fires for it; the unit must therefore not start before DNS
+# works. Loop capped under the start timeout — if the network stays down, the
+# pre-step fails and Restart retries the whole unit.
+ExecStartPre=/bin/sh -c 'i=0; until getent hosts claude.ai >/dev/null 2>&1; do i=$((i+1)); [ $i -ge 30 ] && exit 1; sleep 2; done'
+# After= is ordering only, and agent-scalable is Type=simple — so it counts as
+# started the instant the JVM is forked, tens of seconds before Spring is
+# listening and the tools are registered. That gap is exactly where the client's
+# one connection attempt lands, so the ordering alone would not fix anything.
+# Any HTTP answer proves the endpoint is up: no bearer is sent, so a 401 is a
+# success here, and only a refused connection keeps the loop going.
+#
+# ADVISORY, unlike the DNS gate above — it waits five minutes and then starts
+# regardless, saying so in the journal. Failing here instead would be a trap:
+# the unit would fail, Restart would retry it forever, and Remote Control would
+# never come up — precisely when a broken agent is the thing needing fixing, and
+# this session is the hand that fixes it. A session with no tools is worth
+# having; no session at all is not. The leading `-` is the same decision made
+# twice, so no failure mode of this step can ever hold the session back.
+ExecStartPre=-/bin/sh -c 'i=0; until /usr/bin/curl -s -o /dev/null --max-time 2 http://127.0.0.1:8721/mcp; do i=$((i+1)); [ $i -ge 150 ] && { echo "claude-remote: agent-scalable not listening on 8721 after 5min; starting anyway so Remote Control can be used to fix it" >&2; exit 0; }; sleep 2; done'
+# The model is pinned rather than inherited: an unpinned session takes whatever
+# was last selected interactively, so a reboot could silently start the dev&ops
+# session on a different model than the one before it.
+ExecStart=/home/linuxbrew/.linuxbrew/bin/tmux new-session -d -s claude -c /home/user/workspace/agent-scalable 'claude --model claude-opus-5-5 --remote-control "dev&ops" --dangerously-skip-permissions'
+ExecStop=/home/linuxbrew/.linuxbrew/bin/tmux kill-session -t claude
+
+# Both pre-steps are bounded, and their worst case has to fit inside this or
+# systemd kills the unit mid-wait — which for the advisory agent gate would
+# defeat its whole point, turning "start anyway" into a killed unit. 30x2s for
+# DNS plus 150x2s for the agent is 360s, against a 90s default the agent loop
+# alone would have blown. The caps are what decide; this only has to exceed them.
+TimeoutStartSec=420
+# Always: an accidental Ctrl-d inside the pane ends tmux cleanly, and the whole
+# point of the unit is that the session comes back anyway. `systemctl --user
+# stop claude-remote` remains the way to end it on purpose.
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

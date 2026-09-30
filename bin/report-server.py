@@ -1,0 +1,402 @@
+#!/usr/bin/env python3
+"""Serves the report archive over HTTP, behind a login.
+
+`python -m http.server` has no authentication, which is why the unit that ran it could only
+ever bind the tailnet: the network was the whole access control. With a password the bind
+address becomes a choice rather than the only defence.
+
+Credentials come from `secret/prod.yaml`, beside the server's own — one home for the
+account's secrets, one file to protect, and it is already gitignored. A real environment
+variable outranks the file, which is the contract that file states about itself.
+
+Two ways in, because one of them is not always offered. A **form** at /login sets a signed
+cookie, which is what a browser gets; a managed Mac can have the Basic-auth prompt disabled
+by policy, and there the popup simply never appears. **Basic auth** is still accepted for
+curl and for anything that prefers it.
+
+The cookie is signed with the password and a stored nonce, so it survives a restart of this
+process while **Sign out really ends it**: signing out rotates the nonce, and every cookie
+issued under the old one stops verifying at once. Without that, signing out only asked the
+browser to forget a value that stayed valid server-side for its whole week. It is a POST from
+a signed-in session, so neither a link nor a stranger on the LAN can end it.
+
+The cookie is SameSite=Lax, not Strict: reports are opened from links in Telegram and other
+apps, and Strict withheld the cookie on exactly those, asking for the password every time.
+Lax still keeps it off cross-site POSTs and subresources, and no GET here changes anything.
+
+A login remembers where it was going: the redirect to /login carries the page as `next`, and
+a browser that already holds a valid cookie is sent straight on rather than shown the form.
+
+One nonce, so signing out anywhere signs out everywhere. For a single reader that is the
+honest reading of the button; a per-session nonce and a revoked set would be the answer for
+more than one.
+
+Serves on every address it is given, one socket each, so the LAN and the tailnet can both
+reach it without either becoming 0.0.0.0. A wildcard is refused outright: these pages are
+one careless interface away from somewhere they should not be, and "all of them" is never
+the answer to which one.
+
+An address that cannot be bound is named and skipped — tailscaled may not be up yet at
+boot, and the LAN should not wait for it. Only binding *nothing* is fatal.
+
+Two refusals rather than defaults, for the reason the unit already gives about the address:
+one that is not given must never become "every interface", and a password that is not set
+must never become "no password". Both stop the process.
+
+Basic auth and this cookie are both sent in the clear. Over the tailnet that is inside
+WireGuard; over a LAN both the password and the pages are readable by anyone who can see
+the traffic. A lock on the door, not a tunnel.
+"""
+
+import base64
+import hashlib
+import hmac
+import html
+import os
+import re
+import secrets as randomness
+import sys
+import threading
+import time
+import urllib.parse
+from functools import partial
+from http import HTTPStatus
+from http.cookies import SimpleCookie
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+REALM = "Portfolio reports"
+
+COOKIE = "reports_session"
+
+# A week. Long enough not to be a daily chore, short enough that a forgotten laptop stops
+# working before it is forgotten about.
+SESSION_SECONDS = 7 * 24 * 3600
+
+# Every spelling of "every interface". Refused rather than bound.
+WILDCARDS = {"", "0.0.0.0", "::", "[::]", "*"}
+
+# Bigger than any login form, small enough that nothing can post the machine out of memory.
+MAX_FORM_BYTES = 4096
+
+SECRETS = Path(__file__).resolve().parent.parent / "secret" / "prod.yaml"
+
+# Beside the credentials it is mixed with, and gitignored with them. Not in the environment:
+# signing out has to change it, and a process cannot rewrite the environment it was given.
+SESSION_KEY = SECRETS.with_name("reports-session.key")
+
+# The shape bin/run-prod.sh reads, and the only shape: flat KEY: "value" lines. Anything
+# else in the file is ignored rather than guessed at.
+ASSIGNMENT = re.compile(r'^([A-Z_]+): "(.*)"$')
+
+LOGIN_PAGE = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Portfolio reports</title>
+<style>
+ :root {{ --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --bg:#fbfbfc; --card:#fff;
+         --accent:#1d4ed8; --down:#b3261e; }}
+ @media (prefers-color-scheme: dark) {{
+  :root {{ --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --bg:#131517; --card:#1b1e21;
+          --accent:#7aa2f7; --down:#ef8b82; }}
+ }}
+ * {{ box-sizing:border-box; }}
+ body {{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+        background:var(--bg); color:var(--ink); padding:24px;
+        font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }}
+ form {{ width:100%; max-width:320px; background:var(--card); border:1px solid var(--line);
+        border-radius:14px; padding:22px; }}
+ .kicker {{ font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }}
+ h1 {{ font-size:19px; margin:6px 0 18px; font-weight:650; }}
+ label {{ display:block; font-size:12px; color:var(--muted); margin:0 0 4px; }}
+ input {{ width:100%; padding:10px 12px; margin:0 0 14px; font:15px/1.2 inherit;
+         color:var(--ink); background:transparent; border:1px solid var(--line);
+         border-radius:9px; }}
+ button {{ width:100%; min-height:44px; font:600 15px/1 inherit; color:#fff;
+          background:var(--accent); border:0; border-radius:9px; cursor:pointer; }}
+ .bad {{ color:var(--down); font-size:13px; margin:0 0 14px; }}
+</style></head>
+<body>
+<form method="POST" action="/login" id="login" autocomplete="on">
+ <div class="kicker">Scalable Portfolio Agent</div>
+ <h1>Reports</h1>
+ {error}
+ <input type="hidden" name="next" value="{next}">
+ <label for="u">User</label>
+ <input id="u" name="username" type="text" autocomplete="username" autocapitalize="off"
+        spellcheck="false" required autofocus>
+ <label for="p">Password</label>
+ <input id="p" name="password" type="password" autocomplete="current-password" required>
+ <button type="submit">Sign in</button>
+</form>
+</body></html>
+"""
+
+# Injected into every page served, so signing out does not mean clearing cookies by hand.
+# A form, not a link: signing out ends every session, so a GET must not be able to do it.
+LOGOUT_BUTTON = b"""
+<style>
+ .rs-out { position:fixed; right:14px; bottom:14px; z-index:2147483647; margin:0; }
+ .rs-out button { font:600 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+           color:#fff; background:#6b7280; padding:9px 13px; border:0; border-radius:999px;
+           box-shadow:0 1px 4px rgba(0,0,0,.28); opacity:.72; cursor:pointer; }
+ .rs-out button:hover { opacity:1; }
+ @media print { .rs-out { display:none; } }
+</style>
+<form class="rs-out" method="POST" action="/logout"><button type="submit">Sign out</button></form>
+"""
+
+
+def safe_next(target):
+    """A same-site path to return to after login, or "/" — never an open redirect."""
+    if not target.startswith("/") or target.startswith("//") or "\\" in target:
+        return "/"
+    return target
+
+
+def secret(key):
+    """The environment first — prod.yaml says an exported variable outranks it."""
+    from_env = os.environ.get(key, "")
+    if from_env:
+        return from_env
+    if not SECRETS.is_file():
+        return ""
+    for line in SECRETS.read_text().splitlines():
+        found = ASSIGNMENT.match(line.strip())
+        if found and found.group(1) == key:
+            return found.group(2)
+    return ""
+
+
+class Credentials:
+    """The one password, and the two things that can be checked against it."""
+
+    def __init__(self, user, password):
+        self.basic = base64.b64encode(f"{user}:{password}".encode()).decode()
+        self.password = password
+        self.lock = threading.Lock()
+
+    def nonce(self):
+        """The stored half of the signing key, minted on first use.
+
+        <p>Read per request rather than held: rotating it is what makes signing out mean
+        something, and a cached copy would keep honouring the sessions it just ended.
+        """
+        with self.lock:
+            if not SESSION_KEY.is_file():
+                self.rotate()
+            return SESSION_KEY.read_text().strip()
+
+    def rotate(self):
+        """Ends every session at once. Written 0600 — it is half of what signs a cookie."""
+        SESSION_KEY.write_text(randomness.token_hex(32) + "\n")
+        os.chmod(SESSION_KEY, 0o600)
+
+    def session(self, expires=None):
+        expires = expires or int(time.time()) + SESSION_SECONDS
+        key = f"{self.password}:{self.nonce()}".encode()
+        signature = hmac.new(key, str(expires).encode(), hashlib.sha256).hexdigest()
+        return f"{expires}.{signature}"
+
+    def session_valid(self, token):
+        expires, _, signature = (token or "").partition(".")
+        if not signature or not expires.isdigit():
+            return False
+        # Expiry first: a signature check on an expired token proves nothing worth knowing.
+        if int(expires) <= time.time():
+            return False
+        return hmac.compare_digest(self.session(int(expires)), token)
+
+    def basic_valid(self, header):
+        # compare_digest on the whole header value: comparing user and password separately
+        # leaks which of the two was wrong through timing.
+        return header.startswith("Basic ") and hmac.compare_digest(header[6:].strip(), self.basic)
+
+
+class AuthenticatingHandler(SimpleHTTPRequestHandler):
+    """Every path is behind the login except the login itself."""
+
+    def __init__(self, *args, credentials, **kwargs):
+        self.credentials = credentials
+        super().__init__(*args, **kwargs)
+
+    # ── routing ──────────────────────────────────────────────────────────────────────
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        if path == "/login":
+            target = safe_next(urllib.parse.parse_qs(parsed.query).get("next", ["/"])[0])
+            if self.authenticated():
+                return self.redirect(target)
+            return self.login_page(target=target)
+        if path == "/logout":
+            # Signing out is a POST; a link that still points here just goes home.
+            return self.redirect("/")
+        if not self.authenticated():
+            return self.ask()
+        page = self.html_file()
+        if page:
+            return self.serve_with_button(page)
+        super().do_GET()
+
+    def do_HEAD(self):
+        if self.authenticated():
+            super().do_HEAD()
+        else:
+            self.ask(body=False)
+
+    def do_POST(self):
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/logout":
+            # Only a signed-in session may end them all. A cross-site POST carries no Lax
+            # cookie, so it lands here unauthenticated and changes nothing.
+            if not self.authenticated():
+                return self.redirect("/login")
+            return self.sign_out()
+        if path != "/login":
+            return self.send_error(HTTPStatus.NOT_FOUND)
+        length = min(int(self.headers.get("Content-Length") or 0), MAX_FORM_BYTES)
+        form = urllib.parse.parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
+        # "username" is the name password managers look for; "user" is what older saved forms post.
+        user = (form.get("username") or form.get("user") or [""])[0]
+        password = form.get("password", [""])[0]
+        target = safe_next(form.get("next", ["/"])[0])
+        offered = base64.b64encode(f"{user}:{password}".encode()).decode()
+        if not hmac.compare_digest(offered, self.credentials.basic):
+            # The same message for a wrong user as for a wrong password: which of the two
+            # was right is not something a stranger should learn.
+            return self.login_page(error="That user and password do not match.",
+                                   status=HTTPStatus.UNAUTHORIZED, target=target)
+        self.send_response(HTTPStatus.SEE_OTHER)
+        self.send_header("Location", target)
+        self.send_header("Set-Cookie", self.cookie(self.credentials.session(), SESSION_SECONDS))
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    # ── authentication ───────────────────────────────────────────────────────────────
+
+    def authenticated(self):
+        header = self.headers.get("Authorization", "")
+        if header:
+            return self.credentials.basic_valid(header)
+        cookies = SimpleCookie(self.headers.get("Cookie", ""))
+        return COOKIE in cookies and self.credentials.session_valid(cookies[COOKIE].value)
+
+    def ask(self, body=True):
+        """A browser gets the form; anything that offered Basic auth gets told it failed."""
+        if self.headers.get("Authorization"):
+            self.send_response(HTTPStatus.UNAUTHORIZED)
+            self.send_header("WWW-Authenticate", f'Basic realm="{REALM}", charset="UTF-8"')
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.redirect("/login?next=" + urllib.parse.quote(self.path, safe=""))
+
+    def redirect(self, location):
+        self.send_response(HTTPStatus.SEE_OTHER)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def sign_out(self):
+        # The cookie is cleared AND the key it was signed with is rotated, so the copy the
+        # browser is being asked to forget stops working whether it forgets it or not.
+        self.credentials.rotate()
+        self.send_response(HTTPStatus.SEE_OTHER)
+        self.send_header("Location", "/login")
+        self.send_header("Set-Cookie", self.cookie("", 0))
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    @staticmethod
+    def cookie(value, max_age):
+        # HttpOnly so a script cannot read it, SameSite=Lax so a link from another app still
+        # carries it while a cross-site POST does not. Not Secure: there is no TLS here, and a
+        # Secure cookie would simply be dropped.
+        return (f"{COOKIE}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax")
+
+    def login_page(self, error="", status=HTTPStatus.OK, target="/"):
+        page = LOGIN_PAGE.format(error=f'<p class="bad">{error}</p>' if error else "",
+                                 next=html.escape(target, quote=True))
+        self.reply(page.encode(), status)
+
+    def reply(self, body, status=HTTPStatus.OK):
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        # These bodies are assembled per request — the page with its button, or the form —
+        # so a cached copy is a copy of something this server no longer says. It is also
+        # how a signed-out browser could still show the last page it was given.
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    # ── serving ──────────────────────────────────────────────────────────────────────
+
+    def html_file(self):
+        """The HTML this request resolves to, or None — everything else is served as it is."""
+        path = Path(self.translate_path(self.path))
+        if path.is_dir():
+            index = path / "index.html"
+            return index if index.is_file() else None
+        return path if path.suffix == ".html" and path.is_file() else None
+
+    def serve_with_button(self, page):
+        """Adds the sign-out button on the way out.
+
+        The reports are written by the agent and are not this server's to change on disk.
+        Appended before the closing tag, or at the end of a page that has none, and the
+        length is recomputed because the body no longer matches the file.
+        """
+        body = page.read_bytes()
+        closing = body.rfind(b"</body>")
+        body = (body[:closing] + LOGOUT_BUTTON + body[closing:]) if closing >= 0 \
+            else body + LOGOUT_BUTTON
+        self.reply(body)
+
+    def log_message(self, fmt, *args):
+        # The default logs the request line only, but be explicit: an Authorization header
+        # or a session cookie must never reach the journal.
+        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+
+
+def main():
+    if len(sys.argv) < 4:
+        sys.exit("usage: report-server.py <port> <directory> <address> [address...]")
+    port, directory, addresses = int(sys.argv[1]), sys.argv[2], sys.argv[3:]
+
+    wildcard = [a for a in addresses if a.strip() in WILDCARDS]
+    if wildcard:
+        sys.exit(f"refusing to start: {wildcard} would bind every interface. Name the "
+                 f"addresses these reports may be reached on.")
+
+    user, password = secret("REPORTS_USER"), secret("REPORTS_PASSWORD")
+    if not user or not password:
+        sys.exit(f"refusing to start: REPORTS_USER and REPORTS_PASSWORD must both be set, "
+                 f"in the environment or in {SECRETS}. These reports are a brokerage "
+                 f"account's; unauthenticated is not a fallback.")
+
+    handler = partial(AuthenticatingHandler, directory=directory,
+                      credentials=Credentials(user, password))
+
+    servers = []
+    for address in addresses:
+        try:
+            servers.append(ThreadingHTTPServer((address, port), handler))
+            print(f"serving {directory} on {address}:{port}, authenticated", flush=True)
+        except OSError as failed:
+            # Named, not swallowed: a tailnet address that is not up yet is expected at
+            # boot, but a permanently wrong one must be readable in the journal.
+            print(f"could not bind {address}:{port} — {failed}", file=sys.stderr, flush=True)
+    if not servers:
+        sys.exit("refusing to run: not one address could be bound.")
+
+    for server in servers[1:]:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    servers[0].serve_forever()
+
+
+if __name__ == "__main__":
+    main()

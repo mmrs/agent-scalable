@@ -412,9 +412,7 @@
 		<div th:if="${report.hasUpcomingEarnings()}" class="card">
 			<strong>Upcoming earnings</strong>
 			<table class="earningslist">
-				<tr th:each="v : ${report.holdings}"
-				    th:if="${report.findingsFor(v.isin()) != null
-				            and report.findingsFor(v.isin()).nextEarnings() != null}"
+				<tr th:each="v : ${report.upcomingEarnings()}"
 				    th:with="f=${report.findingsFor(v.isin())}">
 					<td th:text="${v.name()}">Name</td>
 					<td class="earnings"

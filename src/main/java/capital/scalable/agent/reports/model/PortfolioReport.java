@@ -323,9 +323,18 @@ public record PortfolioReport(
 	 * as "no date was confirmed".
 	 */
 	public boolean hasUpcomingEarnings() {
+		return !upcomingEarnings().isEmpty();
+	}
+
+	/** Holdings with a confirmed next-earnings date, soonest first — the calendar reads as one. */
+	public List<Verdict> upcomingEarnings() {
 		return this.holdings.stream()
-				.map(holding -> findingsFor(holding.isin()))
-				.anyMatch(found -> Objects.nonNull(found) && Objects.nonNull(found.nextEarnings()));
+				.filter(holding -> Objects.nonNull(findingsFor(holding.isin()))
+						&& Objects.nonNull(findingsFor(holding.isin()).nextEarnings()))
+				.sorted(Comparator.comparing(
+						(Verdict holding) -> findingsFor(holding.isin()).nextEarnings())
+						.thenComparing(Verdict::name))
+				.toList();
 	}
 
 	/** Whether today's move can be stated at all. */
