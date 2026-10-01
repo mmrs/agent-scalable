@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<!-- Set before the body paints, as the P&L does: where no script runs the class never
+	     appears, and the static blocks show instead. -->
+	<script>document.documentElement.className = "js";</script>
+	<title th:text="'Trading Volume — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Trading Volume</title>
+	<style>
+		/* The P&L's palette. Volume takes the accent, bought and sold take up and down: a buy is
+		   money going in and a sale money coming out, not a gain or a loss. */
+		:root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
+		        --bg:#fbfbfc; --card:#fff; --warn:#8a6100; --warnline:#e8c37a; --accent:#1d4ed8;
+		        --grid:#eceef1;
+		        --text:'Verdana','Geneva','Tahoma',sans-serif;
+		        --mono:'Consolas','SF Mono','Menlo','DejaVu Sans Mono','Roboto Mono',ui-monospace,
+		               monospace; }
+		@media (prefers-color-scheme: dark) {
+			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
+			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20;
+			        --accent:#7aa2f7; --grid:#23272b; }
+		}
+		* { box-sizing:border-box; }
+		body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.55 var(--text); }
+		.wrap { max-width:940px; margin:0 auto; padding:32px 20px 64px; }
+		.kicker { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+		h1 { font-size:26px; margin:6px 0 4px; font-weight:650; }
+		h2 { font-size:15px; margin:34px 0 12px; font-weight:650; }
+		.badges { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 26px; }
+		.badge { font-size:11px; letter-spacing:.06em; padding:4px 9px; border-radius:999px;
+		         border:1px solid var(--line); color:var(--muted); }
+		.badge.warn { color:var(--warn); border-color:var(--warnline); }
+		.dateline { font-size:12.5px; color:var(--muted); }
+		.privacy { margin:14px 0 0; padding:9px 12px; border-left:3px solid var(--line);
+		           font-size:12.5px; color:var(--muted); }
+		.note { font-size:12.5px; color:var(--muted); margin-top:10px; }
+		.warnbox { margin:16px 0; padding:12px 14px; border:1px solid var(--warnline);
+		           border-radius:10px; color:var(--warn); font-size:13px; }
+		.strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+		.stat { padding:14px 16px; background:var(--card); border:1px solid var(--line);
+		        border-radius:12px; }
+		.stat .k { font-size:11px; letter-spacing:.06em; text-transform:uppercase;
+		           color:var(--muted); font-weight:700; }
+		.stat .v { font-family:var(--mono); font-size:22px; font-weight:700; margin:4px 0 2px;
+		           font-variant-numeric:tabular-nums; }
+		.stat .split { font-family:var(--mono); font-size:12px; color:var(--muted);
+		               font-variant-numeric:tabular-nums; }
+		.stat .none { font-size:13px; color:var(--muted); margin-top:8px; }
+		table { width:100%; border-collapse:collapse; font-size:13.5px; }
+		th,td { text-align:right; padding:9px 10px; border-bottom:1px solid var(--line);
+		        white-space:nowrap; }
+		td { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+		th:first-child, td:first-child { text-align:left; }
+		th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
+		     font-weight:700; font-family:var(--text); }
+		th.sort { cursor:pointer; user-select:none; }
+		th.sort:hover { color:var(--accent); }
+		th.sort::after { content:"\2195"; opacity:.35; margin-left:4px; font-size:9px; }
+		th.sort.asc::after { content:"\2191"; opacity:.9; }
+		th.sort.desc::after { content:"\2193"; opacity:.9; }
+		.scroll { overflow-x:auto; border:1px solid var(--line); border-radius:12px;
+		          background:var(--card); margin-top:12px; }
+		.foot { margin-top:44px; padding-top:14px; border-top:1px solid var(--line);
+		        font-size:12px; color:var(--muted); display:flex; gap:10px; flex-wrap:wrap;
+		        justify-content:space-between; }
+
+		.periodhead { display:flex; align-items:flex-end; justify-content:space-between;
+		              gap:0 16px; flex-wrap:wrap; }
+		.controls { display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+		            margin:0 0 12px; font-size:12.5px; color:var(--muted); }
+		.controls label { display:flex; align-items:center; gap:6px; }
+		.controls input { font:inherit; color:var(--ink); background:var(--card);
+		                  border:1px solid var(--line); border-radius:8px; padding:4px 7px; }
+		.plain { font:inherit; cursor:pointer; color:var(--muted); background:var(--card);
+		         border:1px solid var(--line); border-radius:8px; padding:5px 11px; }
+		.grainradio { position:absolute; width:0; height:0; opacity:0; pointer-events:none; }
+		.seg { display:flex; gap:6px; flex-wrap:wrap; }
+		.seg label { display:inline-block; cursor:pointer; font-weight:700; padding:5px 11px;
+		             border:1px solid var(--line); border-radius:999px; background:var(--card); }
+		.range { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+		.grainstatic, .js-only { display:none; }
+		html.js .js-only { display:block; }
+		html.js .range { display:flex; }
+		html:not(.js) th.sort { cursor:default; }
+		html:not(.js) th.sort::after { content:none; }
+
+		.chartcard { border:1px solid var(--line); border-radius:12px; background:var(--card);
+		             padding:14px 14px 10px; }
+		#chart { position:relative; }
+		#chart svg, .chart svg { width:100%; height:auto; display:block; }
+		.grid { stroke:var(--grid); stroke-width:1; }
+		.zero { stroke:var(--muted); stroke-width:1; opacity:.55; }
+		.ylab, .xlab { fill:var(--muted); font-size:11px; }
+		.ylab { text-anchor:end; } .xlab { text-anchor:middle; }
+		/* Told apart by weight and dash as well as hue, so the three read without colour. */
+		polyline.volline { fill:none; stroke:var(--accent); stroke-width:3; }
+		polyline.buyline { fill:none; stroke:var(--up); stroke-width:2; }
+		polyline.sellline { fill:none; stroke:var(--down); stroke-width:2; stroke-dasharray:6 4; }
+		.dot { stroke:var(--card); stroke-width:2; }
+		circle.volline { fill:var(--accent); } circle.buyline { fill:var(--up); }
+		circle.sellline { fill:var(--down); }
+		.hit { fill:transparent; }
+		.guide { stroke:var(--muted); stroke-dasharray:3 3; }
+		.legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--muted);
+		          padding:10px 2px 2px; align-items:center; }
+		.legend svg { width:26px; height:10px; margin-right:6px; vertical-align:middle; }
+		.tip { position:absolute; pointer-events:none; opacity:0; transform:translate(-50%,-100%);
+		       background:var(--card); border:1px solid var(--line); border-radius:9px;
+		       padding:7px 10px; font-size:12.5px; color:var(--ink); white-space:nowrap;
+		       box-shadow:0 6px 20px rgba(0,0,0,.13); transition:opacity .08s; }
+		.tip b { display:block; margin-bottom:3px; }
+		.tip .k { color:var(--muted); } .tip .v { font-variant-numeric:tabular-nums; }
+		@media (prefers-reduced-motion: reduce) { .tip { transition:none; } }
+	</style>
+	<style th:utext="${report.grainCss()}"></style>
+</head>
+<body>
+<div class="wrap">
+	<div class="kicker">Scalable Portfolio Agent</div>
+	<h1 th:text="'Trading Volume — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Trading Volume</h1>
+	<div class="dateline" th:text="${report.dateline()}">generated 00:00 · 0 trade(s)</div>
+
+	<div class="privacy">
+		A personal account statement, generated for its owner. If it reached you and was not meant
+		to, please delete it rather than keep or pass it on.
+	</div>
+
+	<div class="badges">
+		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn'"
+		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
+		<span class="badge" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
+	</div>
+
+	<div class="strip">
+		<div class="stat" th:each="c : ${report.headline()}">
+			<div class="k" th:text="${c.label()}">Today</div>
+			<th:block th:if="${c.period().isPresent()}" th:with="p=${c.period().get()}">
+				<div class="v" th:text="${report.currencySign()} + ${#numbers.formatDecimal(p.volume(), 1, 'COMMA', 2, 'POINT')}">—</div>
+				<div class="split" th:text="'bought ' + ${report.currencySign()} + ${#numbers.formatDecimal(p.bought(), 1, 'COMMA', 2, 'POINT')}">—</div>
+				<div class="split" th:text="'sold ' + ${report.currencySign()} + ${#numbers.formatDecimal(p.sold(), 1, 'COMMA', 2, 'POINT')}">—</div>
+				<div class="split" th:text="${p.trades()} + ' trade(s)'">—</div>
+			</th:block>
+			<!-- No row is not a zero row: nothing traded is said in words. -->
+			<div class="none" th:unless="${c.period().isPresent()}">No trades</div>
+		</div>
+	</div>
+
+	<div th:if="${report.settledOnly() > 0}" class="warnbox"
+	     th:text="${report.settledOnly()} + ' sale(s) are counted at the cash they settled for, because their tax detail has not arrived yet. Their value before withholding may be higher.'">—</div>
+	<div th:if="${report.foreignCurrencyTrades() > 0}" class="warnbox"
+	     th:text="${report.foreignCurrencyTrades()} + ' trade(s) in another currency are left out, never converted.'">—</div>
+
+	<div class="note">
+		Volume is bought plus sold. A sale counts at its value before the tax withheld on it.
+		Order fees are billed separately by the broker and are not counted. Savings-plan
+		purchases are included.
+	</div>
+
+	<div th:unless="${report.hasTrades()}" class="note">
+		No trades in the available history, so there is nothing to count.
+	</div>
+
+	<div th:if="${report.hasTrades()}" class="overtime" th:with="grains=${report.grains()}">
+		<input class="grainradio" type="radio" name="grain" th:each="g : ${grains}"
+		       th:id="'grain-' + ${g.key()}" th:checked="${g.initial()}"/>
+
+		<div class="periodhead">
+			<h2>Over time</h2>
+			<div class="controls">
+				<span class="seg">
+					<label th:each="g : ${grains}" th:for="'grain-' + ${g.key()}"
+					       th:text="${g.label()}">Monthly</label>
+				</span>
+				<span th:replace="~{fragments/range :: controls}"></span>
+			</div>
+		</div>
+
+		<div class="grainstatic" th:each="g : ${grains}" th:attr="data-grain=${g.key()}">
+			<div class="chartcard">
+				<div class="chart" th:utext="${g.chart()}"></div>
+				<div th:replace="~{::legend}"></div>
+			</div>
+			<div class="scroll">
+				<table class="periods paged">
+					<thead><tr>
+						<th th:text="${g.heading()}">Month</th>
+						<th>Volume</th><th>Bought</th><th>Sold</th><th>Trades</th></tr></thead>
+					<tbody>
+					<tr th:each="row : ${g.rows()}">
+						<td th:text="${row.key()}">2026-08</td>
+						<td th:text="${#numbers.formatDecimal(row.volume(), 1, 'COMMA', 2, 'POINT')}">0</td>
+						<td th:text="${#numbers.formatDecimal(row.bought(), 1, 'COMMA', 2, 'POINT')}">0</td>
+						<td th:text="${#numbers.formatDecimal(row.sold(), 1, 'COMMA', 2, 'POINT')}">0</td>
+						<td th:text="${row.trades()}">0</td>
+					</tr>
+					</tbody>
+				</table>
+			</div>
+		</div>
+
+		<!-- What a browser gets instead: the same figures, plus the range filter and the tooltip. -->
+		<div class="js-only">
+			<div class="chartcard">
+				<div id="chart"></div>
+				<div class="legend" th:fragment="legend">
+					<span><svg viewBox="0 0 26 10"><line x1="0" y1="5" x2="26" y2="5"
+						style="stroke:var(--accent);stroke-width:3"/></svg>Volume</span>
+					<span><svg viewBox="0 0 26 10"><line x1="0" y1="5" x2="26" y2="5"
+						style="stroke:var(--up);stroke-width:2"/></svg>Bought</span>
+					<span><svg viewBox="0 0 26 10"><line x1="0" y1="5" x2="26" y2="5"
+						style="stroke:var(--down);stroke-width:2;stroke-dasharray:6 4"/></svg>Sold</span>
+				</div>
+			</div>
+			<div class="scroll">
+				<table class="sortable periods" data-sort="0:text:desc">
+					<thead><tr>
+						<th class="sort" data-type="text" id="periodHead">Month</th>
+						<th class="sort" data-type="num">Volume</th>
+						<th class="sort" data-type="num">Bought</th>
+						<th class="sort" data-type="num">Sold</th>
+						<th class="sort" data-type="num">Trades</th></tr></thead>
+					<tbody id="periodBody"></tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+
+	<div class="foot">
+		<span>Scalable Portfolio Agent · volume from your broker's own trade history</span>
+		<span th:text="${report.currency} + ' · ' + ${#temporals.format(report.date, 'dd MMM yyyy')}">EUR</span>
+	</div>
+</div>
+
+<script th:replace="~{fragments/range :: bounds}"></script>
+<script th:inline="javascript">
+/*<![CDATA[*/
+// Every grouping, as the server computed and rounded it. The page filters and formats; it never
+// derives a figure.
+const SERIES = /*[[${report.series()}]]*/ {"month": []};
+const CURRENCY = /*[[${report.currencySign()}]]*/ "€";
+
+const checkedGrain = () => (document.querySelector(".grainradio:checked") || {id: "grain-month"})
+		.id.replace("grain-", "");
+
+let grain = checkedGrain();
+let from = "";
+let to = "";
+
+const el = (id) => document.getElementById(id);
+const fmt = (v) => CURRENCY + Math.abs(v).toLocaleString(undefined,
+		{minimumFractionDigits: 2, maximumFractionDigits: 2});
+const plain = (v) => Number(v).toLocaleString(undefined,
+		{minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+function rows() {
+	return (SERIES[grain] || []).filter((d) => PeriodRange.within(grain, d.key, from, to));
+}
+
+function heading(key) {
+	const head = document.querySelector('[data-grain="' + key + '"] thead th');
+	return head ? head.textContent : "Period";
+}
+
+function setGrain(next) {
+	grain = next;
+	el("periodHead").textContent = heading(next);
+	draw();
+}
+
+function applyRange() {
+	from = el("from").value;
+	to = el("to").value;
+	draw();
+}
+
+function resetRange() {
+	from = to = "";
+	el("from").value = el("to").value = "";
+	draw();
+}
+
+function table(data) {
+	el("periodBody").innerHTML = data.map((d) => `<tr><td>${d.key}</td>`
+			+ `<td>${plain(d.volume)}</td><td>${plain(d.bought)}</td>`
+			+ `<td>${plain(d.sold)}</td><td>${d.trades}</td></tr>`).join("");
+	const t = el("periodBody").closest("table");
+	if (t && t._sort && window.applySort) window.applySort(t);
+	else if (t && window.repage) window.repage(t, true);
+}
+
+// Drawn in this order, so volume sits on top where a period with no sales makes it equal bought.
+const LINES = [
+	{key: "sold", cls: "sellline", label: "sold"},
+	{key: "bought", cls: "buyline", label: "bought"},
+	{key: "volume", cls: "volline", label: "volume"}];
+
+function draw() {
+	const visible = rows();
+	const chart = el("chart");
+	table(visible);
+	const data = [...visible].sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+	if (!data.length) {
+		chart.innerHTML = '<p class="note">No trades in this range.</p>';
+		return;
+	}
+
+	// The server chart's geometry, so the two worlds draw the same picture.
+	const W = 860, H = 340, ml = 74, mr = 16, mt = 16, mb = 44;
+	const iw = W - ml - mr, ih = H - mt - mb, n = data.length;
+	const all = data.flatMap((d) => LINES.map((l) => d[l.key]));
+	let lo = Math.min(0, ...all), hi = Math.max(0, ...all);
+	if (lo === hi) hi = lo + 1;
+	const pad = (hi - lo) * 0.08;
+	// Volume is never negative, so the axis starts at zero, as the server's chart does.
+	lo = lo < 0 ? lo - pad : 0; hi += pad;
+	const y = (v) => mt + ih * (1 - (v - lo) / (hi - lo));
+	const x = (i) => n === 1 ? ml + iw / 2 : ml + iw * (i / (n - 1));
+
+	let s = "";
+	for (let t = 0; t <= 4; t++) {
+		const v = lo + (hi - lo) * t / 4, yy = y(v).toFixed(1);
+		s += `<line class="grid" x1="${ml}" y1="${yy}" x2="${W - mr}" y2="${yy}"/>`;
+		const label = Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + "k" : Math.round(v);
+		s += `<text class="ylab" x="${ml - 9}" y="${(y(v) + 4).toFixed(1)}">${label}</text>`;
+	}
+	s += `<line class="zero" x1="${ml}" y1="${y(0).toFixed(1)}" x2="${W - mr}" y2="${y(0).toFixed(1)}"/>`;
+	LINES.forEach((l) => {
+		s += `<polyline class="${l.cls}" points="${data.map((d, i) =>
+				`${x(i).toFixed(1)},${y(d[l.key]).toFixed(1)}`).join(" ")}"/>`;
+	});
+	if (n <= 40) {
+		LINES.forEach((l) => data.forEach((d, i) => {
+			s += `<circle class="dot ${l.cls}" cx="${x(i).toFixed(1)}" cy="${y(d[l.key]).toFixed(1)}" r="4"/>`;
+		}));
+	}
+	// The server chart's rule: the last period keeps its label, and a regular one closer to it
+	// than a full step gives way rather than overprinting it.
+	const step = Math.max(1, Math.ceil(n / 10));
+	const lastRegular = (n - 1) - (n - 1) % step;
+	const dropped = lastRegular < n - 1 ? lastRegular : -1;
+	data.forEach((d, i) => {
+		if ((i % step === 0 && i !== dropped) || i === n - 1) {
+			// The last label ends at the plot edge; centred there, its tail runs off the chart.
+			const end = i === n - 1 && n > 1 ? ' style="text-anchor:end"' : "";
+			s += `<text class="xlab"${end} x="${x(i).toFixed(1)}" y="${H - mb + 22}">${d.key}</text>`;
+		}
+	});
+	s += `<line id="guide" class="guide" x1="0" y1="${mt}" x2="0" y2="${H - mb}" opacity="0"/>`;
+	s += `<rect class="hit" x="${ml}" y="${mt}" width="${iw}" height="${ih}"/>`;
+	chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Traded volume, bought `
+			+ `and sold per period">${s}</svg><div class="tip"></div>`;
+
+	const svg = chart.querySelector("svg"), tip = chart.querySelector(".tip");
+	const guide = chart.querySelector("#guide");
+	const show = (i) => {
+		const d = data[i], gx = x(i);
+		guide.setAttribute("x1", gx); guide.setAttribute("x2", gx); guide.setAttribute("opacity", "1");
+		const box = svg.getBoundingClientRect();
+		tip.style.left = (box.width * gx / W) + "px";
+		tip.style.top = (box.height * (y(d.volume) - 8) / H) + "px";
+		tip.innerHTML = `<b>${d.key}</b>` + [...LINES].reverse().map((l) =>
+				`<span class="k">${l.label}</span> <span class="v">${fmt(d[l.key])}</span>`).join("<br>")
+				+ `<br><span class="k">${d.trades} trade(s)</span>`;
+		tip.style.opacity = 1;
+	};
+	const nearest = (ev) => {
+		const box = svg.getBoundingClientRect();
+		const px = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - box.left) / box.width * W;
+		let best = 0;
+		for (let i = 1; i < n; i++) {
+			if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i;
+		}
+		show(best);
+	};
+	const hit = svg.querySelector(".hit");
+	hit.addEventListener("mousemove", nearest);
+	hit.addEventListener("touchmove", nearest);
+	hit.addEventListener("touchstart", nearest);
+	hit.addEventListener("mouseleave", () => {
+		tip.style.opacity = 0;
+		guide.setAttribute("opacity", "0");
+	});
+}
+
+document.querySelectorAll(".grainradio").forEach((radio) => {
+	radio.addEventListener("change", () => {
+		if (radio.checked) setGrain(radio.id.replace("grain-", ""));
+	});
+});
+
+if (el("periodBody")) setGrain(grain);
+/*]]>*/
+</script>
+<th:block th:replace="~{fragments/paging :: paging(${pageSize})}"></th:block>
+<th:block th:replace="~{fragments/sorting :: sorting}"></th:block>
+</body>
+</html>

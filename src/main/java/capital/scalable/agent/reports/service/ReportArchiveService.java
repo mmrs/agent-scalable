@@ -35,6 +35,8 @@ public class ReportArchiveService {
 	public enum Kind {
 		PORTFOLIO,
 		PNL,
+		/** Trading volume, from the same cached trades as the P&L. */
+		VOLUME,
 		MARKET,
 		/** The alert journal: a rendering of what the monitor already wrote, not a fresh reading. */
 		ALERTS
@@ -137,6 +139,7 @@ public class ReportArchiveService {
 		return switch (kind) {
 			case PORTFOLIO -> this.properties.portfolioFilename();
 			case PNL -> this.properties.pnlFilename();
+			case VOLUME -> this.properties.volumeFilename();
 			case MARKET -> this.properties.marketFilename();
 			case ALERTS -> this.properties.alertsFilename();
 		};

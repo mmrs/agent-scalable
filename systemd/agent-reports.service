@@ -13,15 +13,13 @@ After=network-online.target
 # Two named addresses, one socket each, and never 0.0.0.0 — the reports stay off every
 # other interface, docker0 included. bin/report-server.py refuses a wildcard outright.
 #
-# The LAN address is the source address of the default route: whatever this machine would
-# use to reach the network it is actually on. Not `hostname -I`, which lists docker0 and
-# the tailnet too, and not a literal, which is a second place for a DHCP change to be
-# forgotten. The tailnet address comes from tailscaled for the same reason: re-adding this
-# node mints a new 100.x.
+# `lan` and `tailnet` are names, looked up by the script itself and again on every retry: the
+# LAN is the source address of the default route, the tailnet comes from tailscaled. Resolved
+# here in the shell they were frozen at start, and on 01.10.2026 the DHCP lease landed two
+# seconds after it, so the LAN went unserved until a manual restart.
 #
-# Either may be empty — no network yet, tailscaled not up. The script names what it could
-# not bind and serves the rest, so a late tailnet costs the tailnet and not the reports.
-# Binding nothing at all is what stops the start, and Restart brings it back to try again.
+# The script serves each address as it binds and retries the rest for up to 90s, then names
+# what it could not bind. Binding nothing at all stops the start, and Restart brings it back.
 #
 # The journal names every address it bound, on every start:
 #   journalctl --user -u agent-reports -n 5
@@ -33,10 +31,8 @@ After=network-online.target
 # Basic auth and the session cookie are both sent in the clear. On the LAN the password
 # and the pages are readable by anyone who can see the traffic — a lock on the door, not a
 # tunnel. Over the tailnet it is inside WireGuard.
-ExecStart=/bin/sh -c 'lan=$(ip -4 route get 1.1.1.1 2>/dev/null | grep -oP "src \\K\\S+"); \
-  exec /home/user/workspace/agent-scalable/bin/report-server.py \
-    7000 /home/user/workspace/agent-scalable/output \
-    $lan $(/usr/bin/tailscale ip -4 2>/dev/null)'
+ExecStart=/home/user/workspace/agent-scalable/bin/report-server.py \
+    7000 /home/user/workspace/agent-scalable/output lan tailnet
 # An address may not exist yet at boot, and a report browser that gave up once is one
 # nobody notices is gone.
 Restart=always

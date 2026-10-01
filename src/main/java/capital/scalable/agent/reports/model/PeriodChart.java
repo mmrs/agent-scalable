@@ -5,6 +5,8 @@ import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import capital.scalable.agent.reports.model.PnlReport.ByPeriod;
 
@@ -63,37 +65,16 @@ final class PeriodChart {
 		int inner = WIDTH - LEFT - RIGHT;
 		int tall = HEIGHT - TOP - BOTTOM;
 
-		// Zero is always in view: an axis starting at the smallest value makes a modest gain look
-		// like a reversal. Both series share one scale — two y-axes would let them be scaled into
-		// any relationship the reader cares to see.
-		double low = 0;
-		double high = 0;
-		for (ByPeriod row : data) {
-			low = Math.min(low, Math.min(row.gain().doubleValue(), row.cumulative().doubleValue()));
-			high = Math.max(high,
-					Math.max(row.gain().doubleValue(), row.cumulative().doubleValue()));
-		}
-		if (low == high) {
-			high = low + 1;
-		}
-		double pad = (high - low) * HEADROOM;
-		low -= pad;
-		high += pad;
+		// Both series share one scale — two y-axes would let them be scaled into any relationship
+		// the reader cares to see.
+		double[] span = span(data.stream()
+				.flatMap(row -> Stream.of(row.gain(), row.cumulative()))
+				.toList());
+		double low = span[0];
+		double high = span[1];
 
 		StringBuilder out = new StringBuilder();
-		for (int rule = 0; rule <= RULES; rule++) {
-			double value = low + (high - low) * rule / RULES;
-			double yy = y(value, low, high, tall);
-			out.append("<line class=\"grid\" x1=\"").append(LEFT).append("\" y1=\"")
-					.append(num(yy)).append("\" x2=\"").append(WIDTH - RIGHT).append("\" y2=\"")
-					.append(num(yy)).append("\"/>");
-			out.append("<text class=\"ylab\" x=\"").append(LEFT - 9).append("\" y=\"")
-					.append(num(yy + 4)).append("\">").append(axisLabel(value)).append("</text>");
-		}
-		double zero = y(0, low, high, tall);
-		out.append("<line class=\"zero\" x1=\"").append(LEFT).append("\" y1=\"").append(num(zero))
-				.append("\" x2=\"").append(WIDTH - RIGHT).append("\" y2=\"").append(num(zero))
-				.append("\"/>");
+		double zero = frame(out, low, high, tall);
 
 		StringBuilder points = new StringBuilder();
 		StringBuilder running = new StringBuilder();
@@ -132,24 +113,128 @@ final class PeriodChart {
 			}
 		}
 
-		// The last period always keeps its label; the regular one beside it is what gives way.
-		// Both drawn, they overprint into an unreadable smear — which is what a day grouping did
-		// at a phone's width.
-		int step = Math.max(1, (int) Math.ceil((double) count / X_LABELS));
-		int lastRegular = (count - 1) - (count - 1) % step;
-		int dropped = lastRegular < count - 1 && count - 1 - lastRegular < (step + 1) / 2
-				? lastRegular : -1;
-		for (int index = 0; index < count; index++) {
-			if ((index % step == 0 && index != dropped) || index == count - 1) {
-				out.append("<text class=\"xlab\" x=\"").append(num(x(index, count, inner)))
-						.append("\" y=\"").append(HEIGHT - BOTTOM + 22).append("\">")
-						.append(data.get(index).key()).append("</text>");
-			}
+		xLabels(out, data.stream().map(ByPeriod::key).toList());
+		return wrap(out, "Realized profit and loss per period with the running cumulative");
+	}
+
+	/**
+	 * One line per series over shared period keys, on one scale. Each series names the CSS class
+	 * that styles it, so a page can tell them apart by dash as well as by colour.
+	 */
+	record Series(String cssClass, List<BigDecimal> values) {
+	}
+
+	/**
+	 * Several series over the same periods, oldest first. Rows arrive newest-first like
+	 * {@link #svg}'s, and are sorted by key here for the same reason.
+	 *
+	 * <p>Series are drawn in order, so the last sits on top where two coincide. An axis whose
+	 * values are never negative starts at zero rather than padding below it.
+	 */
+	static String lines(List<String> keys, List<Series> series, String label, String empty) {
+		if (keys.isEmpty()) {
+			return "<p class=\"note\">" + empty + "</p>";
+		}
+		List<Integer> order = IntStream.range(0, keys.size()).boxed()
+				.sorted(Comparator.comparing(keys::get))
+				.toList();
+		int count = keys.size();
+		int inner = WIDTH - LEFT - RIGHT;
+		int tall = HEIGHT - TOP - BOTTOM;
+		List<BigDecimal> all = series.stream().flatMap(each -> each.values().stream()).toList();
+		double[] span = span(all);
+		if (all.stream().allMatch(value -> value.signum() >= 0)) {
+			span[0] = 0;
 		}
 
+		StringBuilder out = new StringBuilder();
+		frame(out, span[0], span[1], tall);
+		for (Series each : series) {
+			StringBuilder points = new StringBuilder();
+			for (int index = 0; index < count; index++) {
+				points.append(index > 0 ? " " : "").append(num(x(index, count, inner))).append(',')
+						.append(num(y(each.values().get(order.get(index)).doubleValue(), span[0],
+								span[1], tall)));
+			}
+			out.append("<polyline class=\"").append(each.cssClass()).append("\" points=\"")
+					.append(points).append("\"/>");
+		}
+		if (count <= MARKER_CEILING) {
+			for (Series each : series) {
+				for (int index = 0; index < count; index++) {
+					out.append("<circle class=\"dot ").append(each.cssClass()).append("\" cx=\"")
+							.append(num(x(index, count, inner))).append("\" cy=\"")
+							.append(num(y(each.values().get(order.get(index)).doubleValue(),
+									span[0], span[1], tall)))
+							.append("\" r=\"4\"/>");
+				}
+			}
+		}
+		xLabels(out, order.stream().map(keys::get).toList());
+		return wrap(out, label);
+	}
+
+	/**
+	 * The low and high of the value axis. Zero is always in view: an axis starting at the smallest
+	 * value makes a modest gain look like a reversal.
+	 */
+	private static double[] span(List<BigDecimal> values) {
+		double low = 0;
+		double high = 0;
+		for (BigDecimal value : values) {
+			low = Math.min(low, value.doubleValue());
+			high = Math.max(high, value.doubleValue());
+		}
+		if (low == high) {
+			high = low + 1;
+		}
+		double pad = (high - low) * HEADROOM;
+		return new double[] {low - pad, high + pad};
+	}
+
+	/** Grid, value labels and the zero line; returns the zero line's y. */
+	private static double frame(StringBuilder out, double low, double high, int tall) {
+		for (int rule = 0; rule <= RULES; rule++) {
+			double value = low + (high - low) * rule / RULES;
+			double yy = y(value, low, high, tall);
+			out.append("<line class=\"grid\" x1=\"").append(LEFT).append("\" y1=\"")
+					.append(num(yy)).append("\" x2=\"").append(WIDTH - RIGHT).append("\" y2=\"")
+					.append(num(yy)).append("\"/>");
+			out.append("<text class=\"ylab\" x=\"").append(LEFT - 9).append("\" y=\"")
+					.append(num(yy + 4)).append("\">").append(axisLabel(value)).append("</text>");
+		}
+		double zero = y(0, low, high, tall);
+		out.append("<line class=\"zero\" x1=\"").append(LEFT).append("\" y1=\"").append(num(zero))
+				.append("\" x2=\"").append(WIDTH - RIGHT).append("\" y2=\"").append(num(zero))
+				.append("\"/>");
+		return zero;
+	}
+
+	/** Period labels along the bottom, keys already oldest-first. */
+	private static void xLabels(StringBuilder out, List<String> keys) {
+		int count = keys.size();
+		int inner = WIDTH - LEFT - RIGHT;
+		// The last period always keeps its label; a regular one closer to it than a full step is
+		// what gives way. Both drawn, they overprint into an unreadable smear — at a step of two,
+		// one period apart, the half-step rule this replaced still let them.
+		int step = Math.max(1, (int) Math.ceil((double) count / X_LABELS));
+		int lastRegular = (count - 1) - (count - 1) % step;
+		int dropped = lastRegular < count - 1 ? lastRegular : -1;
+		for (int index = 0; index < count; index++) {
+			if ((index % step == 0 && index != dropped) || index == count - 1) {
+				// The last label ends at the plot edge; centred there, its tail runs off the chart.
+				String end = index == count - 1 && count > 1 ? " style=\"text-anchor:end\"" : "";
+				out.append("<text class=\"xlab\"").append(end).append(" x=\"")
+						.append(num(x(index, count, inner)))
+						.append("\" y=\"").append(HEIGHT - BOTTOM + 22).append("\">")
+						.append(keys.get(index)).append("</text>");
+			}
+		}
+	}
+
+	private static String wrap(StringBuilder out, String label) {
 		return "<svg viewBox=\"0 0 " + WIDTH + ' ' + HEIGHT + "\" role=\"img\" aria-label=\""
-				+ "Realized profit and loss per period with the running cumulative\">" + out
-				+ "</svg>";
+				+ label + "\">" + out + "</svg>";
 	}
 
 	private static double x(int index, int count, int inner) {

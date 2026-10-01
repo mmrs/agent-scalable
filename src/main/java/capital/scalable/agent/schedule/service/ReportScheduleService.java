@@ -134,6 +134,7 @@ public class ReportScheduleService {
 		this.clock = clock;
 		this.zone = zone;
 		parse(Kind.PNL, properties.pnl().cron());
+		parse(Kind.VOLUME, properties.volume().cron());
 		parse(Kind.PORTFOLIO, properties.portfolio().cron());
 		parse(Kind.MARKET, properties.market().cron());
 		parse(Kind.ALERTS, properties.alerts().cron());
@@ -206,6 +207,10 @@ public class ReportScheduleService {
 			switch (kind) {
 				case PNL -> {
 					this.reports.buildPnlReport();
+					record(kind, "generated");
+				}
+				case VOLUME -> {
+					this.reports.buildVolumeReport();
 					record(kind, "generated");
 				}
 				case PORTFOLIO -> runPortfolio();
@@ -368,6 +373,7 @@ public class ReportScheduleService {
 	private boolean isEnabled(Kind kind) {
 		return switch (kind) {
 			case PNL -> this.properties.pnl().isEnabled();
+			case VOLUME -> this.properties.volume().isEnabled();
 			case PORTFOLIO -> this.properties.portfolio().isEnabled();
 			case MARKET -> this.properties.market().isEnabled();
 			case ALERTS -> this.properties.alerts().isEnabled();
@@ -377,6 +383,7 @@ public class ReportScheduleService {
 	private boolean isModelBacked(Kind kind) {
 		return switch (kind) {
 			case PNL -> false;
+			case VOLUME -> false;
 			case PORTFOLIO -> this.properties.portfolio().isResearched();
 			case MARKET -> true;
 			case ALERTS -> false;

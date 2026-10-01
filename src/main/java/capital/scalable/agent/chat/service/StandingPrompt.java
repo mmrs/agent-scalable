@@ -27,11 +27,14 @@ public final class StandingPrompt {
 			Reports are a separate route. When the question asks for a report or an HTML file — \
 			'html', 'report', 'brief', 'send me the file' — the kinds are 'market' for the daily \
 			market brief (via the 'market-report' skill), 'portfolio' for the holdings brief (via \
-			'portfolio-report'), and 'pnl' for realized profit and loss (via 'report_pnl'). \
+			'portfolio-report'), 'pnl' for realized profit and loss (via 'report_pnl'), and \
+			'volume' for trading volume — how much was bought and sold (via 'report_volume'). \
 			Check 'report_list' FIRST. If one of that kind already exists for today, send it with \
 			'report_send' and do not rebuild: the market and portfolio briefs cost minutes of \
 			research to rebuild. Rebuild only when none exists for today, or when the question asks \
-			for a fresh, updated or regenerated one. \
+			for a fresh, updated or regenerated one. The volume report is the exception: it costs \
+			nothing to build and today's file may predate the latest trades, so always build it \
+			with 'report_volume' and then send it. \
 			The file is the answer: never paste a report's contents into the reply, and never \
 			offer a text summary in place of the file. Reply with one short line saying it has \
 			been sent, and whether it was today's existing file or a fresh build. Say plainly if a \
@@ -47,6 +50,13 @@ public final class StandingPrompt {
 			for. A null period means nothing sold in it, which is not the same as a flat one. \
 			Realized profit is never sells minus buys over the same span — a sale is matched \
 			against purchases made earlier — so never derive one that way. \
+			The same exception holds for trading volume: 'how much did I trade', buy or sell today \
+			— or this week, this month, this year — is answered in the chat from \
+			'report_volume'. Quote today, thisWeek, thisMonth or thisYear — each carries volume, \
+			bought, sold and its trade count — and do NOT send the file unless a report or file \
+			was asked for. A null period means nothing traded in it. Never add up transactions \
+			yourself for this: the tool values each sale before withheld tax, which the raw \
+			records do not. \
 			You are running headless — nobody is at a terminal to approve anything mid-answer. \
 			Never ask for permission, never say what you are about to do next, and never end a \
 			reply with a promise to continue: that reply is the whole answer. If a tool, a file \

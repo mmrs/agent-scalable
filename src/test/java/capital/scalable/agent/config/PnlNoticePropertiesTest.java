@@ -6,7 +6,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.reports.model.PnlReport;
+import capital.scalable.agent.reports.model.Granularity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 @DisplayName("the market-close notice refuses a running period the day already states")
 class PnlNoticePropertiesTest {
 
-	private static PnlNoticeProperties with(PnlReport.Granularity running) {
+	private static PnlNoticeProperties with(Granularity running) {
 		return new PnlNoticeProperties(true, List.of(DayOfWeek.MONDAY), true, true,
 				List.of(), running);
 	}
@@ -31,15 +31,15 @@ class PnlNoticePropertiesTest {
 	@DisplayName("DAY is rejected at bind time, naming the key")
 	void refusesDay() {
 		assertThatIllegalArgumentException()
-				.isThrownBy(() -> with(PnlReport.Granularity.DAY))
+				.isThrownBy(() -> with(Granularity.DAY))
 				.withMessageContaining("agent.pnl-notice.running");
 	}
 
 	@Test
 	@DisplayName("every longer period is accepted")
 	void acceptsTheLongerPeriods() {
-		for (PnlReport.Granularity running : List.of(PnlReport.Granularity.WEEK,
-				PnlReport.Granularity.MONTH, PnlReport.Granularity.YEAR)) {
+		for (Granularity running : List.of(Granularity.WEEK,
+				Granularity.MONTH, Granularity.YEAR)) {
 			assertThatCode(() -> with(running)).doesNotThrowAnyException();
 			assertThat(with(running).running()).isEqualTo(running);
 		}

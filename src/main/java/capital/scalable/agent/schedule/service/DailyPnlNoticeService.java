@@ -24,6 +24,7 @@ import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.PnlNoticeProperties;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
+import capital.scalable.agent.reports.model.Granularity;
 import capital.scalable.agent.reports.model.PnlReport;
 
 import org.springframework.scheduling.annotation.Scheduled;
@@ -181,8 +182,8 @@ public class DailyPnlNoticeService {
 	 *     {@code agent.pnl-notice.running}
 	 */
 	public static Optional<String> compose(PnlReport pnl, boolean amounts,
-			boolean whenNothingSold, List<PnlReport.Granularity> closing,
-			PnlReport.Granularity running) {
+			boolean whenNothingSold, List<Granularity> closing,
+			Granularity running) {
 		Optional<PnlReport.ByPeriod> today = pnl.today();
 		if (today.isEmpty() && !whenNothingSold) {
 			return Optional.empty();
@@ -249,7 +250,7 @@ public class DailyPnlNoticeService {
 	 * is the variation they asked to be rid of.
 	 */
 	private static void appendRunning(StringBuilder text, PnlReport pnl, boolean amounts,
-			List<PnlReport.Granularity> closing, PnlReport.Granularity running) {
+			List<Granularity> closing, Granularity running) {
 		if (!amounts || closing.contains(running)) {
 			return;
 		}
@@ -260,8 +261,8 @@ public class DailyPnlNoticeService {
 
 	/** One line per period ending today, longest last, so the biggest number reads last. */
 	private static void appendClosing(StringBuilder text, PnlReport pnl, boolean amounts,
-			List<PnlReport.Granularity> closing) {
-		for (PnlReport.Granularity granularity : ORDER) {
+			List<Granularity> closing) {
+		for (Granularity granularity : ORDER) {
 			if (!closing.contains(granularity)) {
 				continue;
 			}
@@ -276,8 +277,8 @@ public class DailyPnlNoticeService {
 	}
 
 	/** Longest last, and the order the lines are written in whatever order they were configured. */
-	private static final List<PnlReport.Granularity> ORDER = List.of(PnlReport.Granularity.WEEK,
-			PnlReport.Granularity.MONTH, PnlReport.Granularity.YEAR);
+	private static final List<Granularity> ORDER = List.of(Granularity.WEEK,
+			Granularity.MONTH, Granularity.YEAR);
 
 	/**
 	 * The period as a person names it: the month by name, the week by its ISO number.
@@ -285,7 +286,7 @@ public class DailyPnlNoticeService {
 	 * <p>Built from the report's own key rather than from today's date, so the label can never
 	 * name a different period than the figure beside it.
 	 */
-	private static String label(PnlReport.Granularity granularity, String key) {
+	private static String label(Granularity granularity, String key) {
 		return switch (granularity) {
 			case WEEK -> "Week " + key.substring(key.indexOf('W') + 1);
 			case MONTH -> Month.of(Integer.parseInt(key.substring(key.indexOf('-') + 1)))
@@ -300,8 +301,8 @@ public class DailyPnlNoticeService {
 	 * <p>A period closes on the last trading day inside it, found by looking at the next one: if
 	 * it falls in a different week, month or year, this is the last day of that period.
 	 */
-	static List<PnlReport.Granularity> closing(LocalDate day, List<DayOfWeek> tradingDays,
-			List<PnlReport.Granularity> wanted) {
+	static List<Granularity> closing(LocalDate day, List<DayOfWeek> tradingDays,
+			List<Granularity> wanted) {
 		if (wanted.isEmpty() || tradingDays.isEmpty()) {
 			return List.of();
 		}
@@ -312,8 +313,8 @@ public class DailyPnlNoticeService {
 		LocalDate following = next;
 		return ORDER.stream()
 				.filter(wanted::contains)
-				.filter(granularity -> !PnlReport.keyFor(following, granularity)
-						.equals(PnlReport.keyFor(day, granularity)))
+				.filter(granularity -> !Granularity.keyFor(following, granularity)
+						.equals(Granularity.keyFor(day, granularity)))
 				.toList();
 	}
 

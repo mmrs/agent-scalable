@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
+import capital.scalable.agent.reports.model.Granularity;
 import capital.scalable.agent.reports.model.PnlReport;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,7 +48,7 @@ class DailyPnlNoticeServiceTest {
 				sale("2026-09-21", "500.00", "400.00", "16.00"));
 
 		String text = DailyPnlNoticeService
-				.compose(report, true, true, List.of(), PnlReport.Granularity.MONTH)
+				.compose(report, true, true, List.of(), Granularity.MONTH)
 				.orElseThrow();
 
 		// Only today's two sales, never the whole ledger: the message names a day.
@@ -66,13 +67,13 @@ class DailyPnlNoticeServiceTest {
 
 		// The same report, three ways: each line names its own period and sums only that period.
 		assertThat(DailyPnlNoticeService
-				.compose(report, true, true, List.of(), PnlReport.Granularity.WEEK))
+				.compose(report, true, true, List.of(), Granularity.WEEK))
 				.get().asString().contains("Week 39 so far: +€244.15");
 		assertThat(DailyPnlNoticeService
-				.compose(report, true, true, List.of(), PnlReport.Granularity.MONTH))
+				.compose(report, true, true, List.of(), Granularity.MONTH))
 				.get().asString().contains("September 2026 so far: +€244.15");
 		assertThat(DailyPnlNoticeService
-				.compose(report, true, true, List.of(), PnlReport.Granularity.YEAR))
+				.compose(report, true, true, List.of(), Granularity.YEAR))
 				.get().asString().contains("2026 so far: +€294.15");
 	}
 
@@ -81,7 +82,7 @@ class DailyPnlNoticeServiceTest {
 	void reportsALoss() {
 		String text = DailyPnlNoticeService
 				.compose(reportOf(sale("2026-09-22", "400.00", "471.15", null)),
-						true, true, List.of(), PnlReport.Granularity.MONTH)
+						true, true, List.of(), Granularity.MONTH)
 				.orElseThrow();
 
 		assertThat(text).contains("📉").contains("-€71.15").doesNotContain("+€71.15");
@@ -96,11 +97,11 @@ class DailyPnlNoticeServiceTest {
 		String mixed = DailyPnlNoticeService
 				.compose(reportOf(sale("2026-09-22", "615.30", "471.15", "24.50"),
 						sale("2026-09-22", "614.40", "471.15", null)),
-						true, true, List.of(), PnlReport.Granularity.MONTH)
+						true, true, List.of(), Granularity.MONTH)
 				.orElseThrow();
 		String known = DailyPnlNoticeService
 				.compose(reportOf(sale("2026-09-22", "615.30", "471.15", "24.50")),
-						true, true, List.of(), PnlReport.Granularity.MONTH)
+						true, true, List.of(), Granularity.MONTH)
 				.orElseThrow();
 
 		assertThat(mixed).contains("⚠️ Tax not yet reported for 1 of 2 sales")
@@ -114,7 +115,7 @@ class DailyPnlNoticeServiceTest {
 	void redactsAmounts() {
 		String text = DailyPnlNoticeService
 				.compose(reportOf(sale("2026-09-22", "615.30", "471.15", "24.50")),
-						false, true, List.of(), PnlReport.Granularity.MONTH)
+						false, true, List.of(), Granularity.MONTH)
 				.orElseThrow();
 
 		// The posture every verdict alert has unconditionally, offered here as a choice — so what
@@ -129,12 +130,12 @@ class DailyPnlNoticeServiceTest {
 		PnlReport nothingToday = reportOf(sale("2026-09-21", "500.00", "400.00", "16.00"));
 
 		assertThat(DailyPnlNoticeService
-				.compose(nothingToday, true, true, List.of(), PnlReport.Granularity.MONTH))
+				.compose(nothingToday, true, true, List.of(), Granularity.MONTH))
 				.get().asString().contains("No sales today")
 				.as("the month it sits in is what makes a quiet day worth reading")
 				.contains("September 2026 so far: +€100.00");
 		assertThat(DailyPnlNoticeService
-				.compose(nothingToday, true, false, List.of(), PnlReport.Granularity.MONTH))
+				.compose(nothingToday, true, false, List.of(), Granularity.MONTH))
 				.as("switched off, a quiet day produces no message at all rather than an empty one")
 				.isEqualTo(Optional.empty());
 	}
@@ -149,9 +150,9 @@ class DailyPnlNoticeServiceTest {
 				sale("2026-03-02", "200.00", "150.00", "8.00"));
 
 		String text = DailyPnlNoticeService.compose(report, true, true,
-				List.of(PnlReport.Granularity.WEEK, PnlReport.Granularity.MONTH,
-						PnlReport.Granularity.YEAR),
-				PnlReport.Granularity.MONTH).orElseThrow();
+				List.of(Granularity.WEEK, Granularity.MONTH,
+						Granularity.YEAR),
+				Granularity.MONTH).orElseThrow();
 
 		// The week holds the 21st and 22nd, the month adds the 2nd, the year adds March.
 		assertThat(text).contains("🏁 Week 39 closed: +€244.15 over 2 sales");
@@ -168,8 +169,8 @@ class DailyPnlNoticeServiceTest {
 	void reportsAClosingPeriodOnAQuietDay() {
 		String text = DailyPnlNoticeService
 				.compose(reportOf(sale("2026-09-21", "500.00", "400.00", "16.00")),
-						true, true, List.of(PnlReport.Granularity.WEEK),
-						PnlReport.Granularity.MONTH)
+						true, true, List.of(Granularity.WEEK),
+						Granularity.MONTH)
 				.orElseThrow();
 
 		assertThat(text).contains("No sales today").contains("🏁 Week 39 closed: +€100.00");
@@ -180,8 +181,8 @@ class DailyPnlNoticeServiceTest {
 	void redactsClosingPeriods() {
 		String text = DailyPnlNoticeService
 				.compose(reportOf(sale("2026-09-22", "400.00", "471.15", null)),
-						false, true, List.of(PnlReport.Granularity.WEEK),
-						PnlReport.Granularity.MONTH)
+						false, true, List.of(Granularity.WEEK),
+						Granularity.MONTH)
 				.orElseThrow();
 
 		assertThat(text).contains("🏁 Week 39 closed: A losing period over 1 sale")
@@ -194,21 +195,21 @@ class DailyPnlNoticeServiceTest {
 		List<java.time.DayOfWeek> week = List.of(java.time.DayOfWeek.MONDAY,
 				java.time.DayOfWeek.TUESDAY, java.time.DayOfWeek.WEDNESDAY,
 				java.time.DayOfWeek.THURSDAY, java.time.DayOfWeek.FRIDAY);
-		List<PnlReport.Granularity> all = List.of(PnlReport.Granularity.WEEK,
-				PnlReport.Granularity.MONTH, PnlReport.Granularity.YEAR);
+		List<Granularity> all = List.of(Granularity.WEEK,
+				Granularity.MONTH, Granularity.YEAR);
 
 		// Tuesday: nothing ends. Friday: the week does, because the next trading day is Monday.
 		assertThat(DailyPnlNoticeService.closing(LocalDate.of(2026, 9, 22), week, all)).isEmpty();
 		assertThat(DailyPnlNoticeService.closing(LocalDate.of(2026, 9, 25), week, all))
-				.containsExactly(PnlReport.Granularity.WEEK);
+				.containsExactly(Granularity.WEEK);
 
 		// 30.09.2026 is a Wednesday — the month ends midweek, and the week does not.
 		assertThat(DailyPnlNoticeService.closing(LocalDate.of(2026, 9, 30), week, all))
-				.containsExactly(PnlReport.Granularity.MONTH);
+				.containsExactly(Granularity.MONTH);
 
 		// 31.12.2026 is a Thursday: the year and the month end, the ISO week runs into 2027.
 		assertThat(DailyPnlNoticeService.closing(LocalDate.of(2026, 12, 31), week, all))
-				.containsExactly(PnlReport.Granularity.MONTH, PnlReport.Granularity.YEAR);
+				.containsExactly(Granularity.MONTH, Granularity.YEAR);
 
 		// Nothing wanted, nothing found — the configured list is what decides.
 		assertThat(DailyPnlNoticeService.closing(LocalDate.of(2026, 9, 25), week, List.of()))
@@ -223,7 +224,7 @@ class DailyPnlNoticeServiceTest {
 		// line that comes and goes is the case variation it was meant to remove.
 		String only = DailyPnlNoticeService
 				.compose(reportOf(sale("2026-09-22", "615.30", "471.15", "24.50")),
-						true, true, List.of(), PnlReport.Granularity.MONTH)
+						true, true, List.of(), Granularity.MONTH)
 				.orElseThrow();
 
 		assertThat(only).contains("+€144.15 over 1 sale")
@@ -232,7 +233,7 @@ class DailyPnlNoticeServiceTest {
 		String more = DailyPnlNoticeService
 				.compose(reportOf(sale("2026-09-22", "615.30", "471.15", "24.50"),
 						sale("2026-09-08", "500.00", "400.00", "16.00")),
-						true, true, List.of(), PnlReport.Granularity.MONTH)
+						true, true, List.of(), Granularity.MONTH)
 				.orElseThrow();
 
 		assertThat(more).contains("September 2026 so far: +€244.15");
@@ -245,7 +246,7 @@ class DailyPnlNoticeServiceTest {
 		// +€0.00 would report a flat month rather than an untraded one.
 		String text = DailyPnlNoticeService
 				.compose(reportOf(sale("2026-03-02", "200.00", "150.00", "8.00")),
-						true, true, List.of(), PnlReport.Granularity.MONTH)
+						true, true, List.of(), Granularity.MONTH)
 				.orElseThrow();
 
 		assertThat(text).contains("No sales today").doesNotContain("so far");
@@ -256,7 +257,7 @@ class DailyPnlNoticeServiceTest {
 	void formatsTheHeading() {
 		String text = DailyPnlNoticeService
 				.compose(reportOf(sale("2026-09-22", "615.30", "471.15", "24.50")),
-						true, true, List.of(), PnlReport.Granularity.MONTH)
+						true, true, List.of(), Granularity.MONTH)
 				.orElseThrow();
 
 		// The tags are why this message goes out through notifyOperationalHtml and not the bare
@@ -272,7 +273,7 @@ class DailyPnlNoticeServiceTest {
 		// does, and a message that mentions no session cannot assert an unchecked one.
 		String text = DailyPnlNoticeService
 				.compose(reportOf(sale("2026-09-22", "615.30", "471.15", "24.50")),
-						true, true, List.of(), PnlReport.Granularity.MONTH)
+						true, true, List.of(), Granularity.MONTH)
 				.orElseThrow();
 
 		assertThat(text).doesNotContain("SC SESSION").doesNotContain("READ-ONLY");

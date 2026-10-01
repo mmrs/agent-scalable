@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.DayOfWeek;
 import java.util.List;
 
-import capital.scalable.agent.reports.model.PnlReport;
+import capital.scalable.agent.reports.model.Granularity;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -61,7 +61,7 @@ public record PnlNoticeProperties(
 		 * that day moves the line a day early rather than losing it.
 		 */
 		@NotNull(message = "agent.pnl-notice.closes is required (empty for none)")
-		List<PnlReport.Granularity> closes,
+		List<Granularity> closes,
 
 		/**
 		 * The running period reported beside the day — month-to-date, year-to-date.
@@ -73,12 +73,12 @@ public record PnlNoticeProperties(
 		 * <p>WEEK, MONTH or YEAR. DAY would restate the day line above it.
 		 */
 		@NotNull(message = "agent.pnl-notice.running is required")
-		PnlReport.Granularity running) {
+		Granularity running) {
 
 	public PnlNoticeProperties {
 		// Rejected at bind time rather than documented: DAY names the same period the day line
 		// above it already states, and prints its raw ISO key because no label is written for it.
-		if (PnlReport.Granularity.DAY.equals(running)) {
+		if (Granularity.DAY.equals(running)) {
 			throw new IllegalArgumentException(
 					"agent.pnl-notice.running must be WEEK, MONTH or YEAR, not DAY: "
 							+ "the day is already the line above it");

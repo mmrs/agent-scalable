@@ -286,12 +286,17 @@ If a question needs headless permission flags for read-only tools to run
 unattended, add them to `chat.providers.claude.extra-args` — no code change. Keep the
 block-trading hook in place; it denies trades regardless of permission mode.
 
-The standing prompt in ``ClaudeBackendService`` also fixes two failure modes
-worth knowing about, because both produced a useless reply in practice:
+The standing prompt in ``StandingPrompt``, shared by every chat CLI, also fixes three failure
+modes worth knowing about, because each produced a useless reply in practice:
 
 - **Routing.** *"What's happening with X"* is the `research` skill, not
   `portfolio-report` — the report skills build an HTML file and take minutes,
   which no phone question wants. They are named and ruled out explicitly.
+- **Numbers, not files.** *"What did I make today"* and *"how much did I trade this week"*
+  are answered in the chat from `report_pnl` and `report_volume`, which return each period's
+  figures; the file goes out only when a report is asked for. A report that exists for today
+  is sent rather than rebuilt, except the volume report: it costs nothing and today's file can
+  predate the latest trades, so it is always built fresh first.
 - **No mid-answer permission.** A headless run has nobody to approve a tool, so
   the model is told never to ask for one, never to narrate what it is about to
   do, and never to promise a follow-up: the one reply *is* the answer. If a

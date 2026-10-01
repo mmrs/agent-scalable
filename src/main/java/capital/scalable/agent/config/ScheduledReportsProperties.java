@@ -28,6 +28,10 @@ public record ScheduledReportsProperties(
 		@Valid @NotNull(message = "agent.scheduled-reports.pnl is required")
 		Schedule pnl,
 
+		/** Trading volume, from the same cached trades as the P&L; spends no tokens. */
+		@Valid @NotNull(message = "agent.scheduled-reports.volume is required")
+		Schedule volume,
+
 		@Valid @NotNull(message = "agent.scheduled-reports.portfolio is required")
 		PortfolioSchedule portfolio,
 
@@ -44,6 +48,9 @@ public record ScheduledReportsProperties(
 		}
 		if (Objects.nonNull(pnl)) {
 			pnl.check("pnl");
+		}
+		if (Objects.nonNull(volume)) {
+			volume.check("volume");
 		}
 		if (Objects.nonNull(portfolio)) {
 			portfolio.check();

@@ -10,6 +10,7 @@ import capital.scalable.agent.reports.model.AlertJournalReport;
 import capital.scalable.agent.reports.model.MarketReport;
 import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.reports.model.PortfolioReport;
+import capital.scalable.agent.reports.model.VolumeReport;
 
 import org.springframework.stereotype.Service;
 
@@ -26,6 +27,8 @@ public class ReportRendererService {
 	static final String PORTFOLIO_TEMPLATE = "portfolio-brief";
 
 	static final String PNL_TEMPLATE = "pnl-report";
+
+	static final String VOLUME_TEMPLATE = "volume-report";
 
 	static final String MARKET_TEMPLATE = "market-report";
 
@@ -76,6 +79,13 @@ public class ReportRendererService {
 		context.setVariable("logos", logos);
 		context.setVariable("pageSize", pageSize());
 		return this.engine.process(PNL_TEMPLATE, context);
+	}
+
+	public String render(VolumeReport report) {
+		Context context = new Context();
+		context.setVariable("report", report);
+		context.setVariable("pageSize", pageSize());
+		return this.engine.process(VOLUME_TEMPLATE, context);
 	}
 
 	public String render(MarketReport report) {

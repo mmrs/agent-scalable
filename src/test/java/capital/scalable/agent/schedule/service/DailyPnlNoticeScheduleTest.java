@@ -17,7 +17,7 @@ import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.PnlNoticeProperties;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
-import capital.scalable.agent.reports.model.PnlReport;
+import capital.scalable.agent.reports.model.Granularity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -53,7 +53,7 @@ class DailyPnlNoticeScheduleTest {
 		PnlNoticeProperties properties = new PnlNoticeProperties(true,
 				List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 						DayOfWeek.THURSDAY, DayOfWeek.FRIDAY),
-				true, true, List.of(), PnlReport.Granularity.MONTH);
+				true, true, List.of(), Granularity.MONTH);
 		return new DailyPnlNoticeService(this.trades, this.client, new RealizedLedgerService(),
 				this.delivery, properties,
 				Clock.fixed(Instant.parse("2026-09-22T21:15:00Z"), ZoneId.of("UTC")), BERLIN,
@@ -121,7 +121,7 @@ class DailyPnlNoticeScheduleTest {
 	@DisplayName("switched off, it is inert")
 	void refusesWhenDisabled() {
 		PnlNoticeProperties off = new PnlNoticeProperties(false, List.of(DayOfWeek.TUESDAY),
-				true, true, List.of(), PnlReport.Granularity.MONTH);
+				true, true, List.of(), Granularity.MONTH);
 		DailyPnlNoticeService service = new DailyPnlNoticeService(this.trades, this.client,
 				new RealizedLedgerService(), this.delivery, off,
 				Clock.fixed(Instant.parse("2026-09-22T21:15:00Z"), ZoneId.of("UTC")), BERLIN,

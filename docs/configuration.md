@@ -301,6 +301,7 @@ reports:
   table-page-size: 25
   portfolio-filename: "yyyyMMdd' - Portfolio Brief.html'"
   pnl-filename: "yyyyMMdd' - Realized P&L.html'"
+  volume-filename: "yyyyMMdd' - Trading Volume.html'"
   market-filename: "yyyyMMdd' - Daily Stock Report.html'"
   alerts-filename: "yyyyMMdd' - Alert Journal.html'"
 ```
@@ -716,6 +717,7 @@ Per-ticker overrides are the optional keys named on each `@SchedulerLock`.
 scheduled-reports:
   tick: "0 * * * * *"
   pnl:       { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
+  volume:    { enabled: true, cron: "0 15 23 * * MON-FRI" }
   portfolio: { enabled: true, cron: "0 0 8 * * MON-FRI", research: true }
   market:    { enabled: true, cron: "0 30 22 * * MON-FRI" }
   alerts:    { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
@@ -729,8 +731,8 @@ to start, naming its key, whether or not that kind is enabled.
 `portfolio.research` decides whether the brief carries per-holding news and earnings dates.
 They are researched by the chat model, so it costs tokens; false writes the numbers-only
 brief, which states the omission. The market brief is always researched and is the costliest.
-A research-free brief spends no tokens but reads the broker, like the tools. The P&L reads
-neither: it is built from the store.
+A research-free brief spends no tokens but reads the broker, like the tools. The P&L and the
+volume report read neither: both are built from the store.
 
 The P&L runs every quarter hour through market hours rather than once after the close, because
 realized P/L moves whenever a sale settles and it costs no broker call to say so. Its 23:15
@@ -738,7 +740,10 @@ firing must survive any change to that
 cron: it follows the 23:10 sync, it is the last before the host powers off at 23:30, and the
 close notice is written beside it.
 
-`alerts` is the cheapest of the four: it renders journal rows the monitor already wrote, so it
+`volume` runs once, at 23:15: the first firing after the 23:10 sync, which carries every fill
+up to the close.
+
+`alerts` is the cheapest of the five: it renders journal rows the monitor already wrote, so it
 spends no tokens and reads no portfolio — the session badge comes from the cache the monitor
 keeps warm — and runs every quarter hour instead of once a day. Bounded to market hours because
 that is when alerts fire. The quarter past is what makes the round cron safe: the 23:00 cycle

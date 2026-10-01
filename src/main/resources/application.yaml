@@ -430,6 +430,12 @@ agent:
       # before the host powers off at 23:30, it follows the 23:10 sync, and it is the one
       # the close notice is written beside.
       cron: "0 0/15 6-23 * * MON-FRI"
+    volume:
+      enabled: true
+      # Once a weekday, after the 23:10 sync — the first that carries every fill up to the
+      # 23:00 close — and inside the battery window before the 23:30 poweroff. Shares the
+      # minute with the P&L; both are token-free and queue one after the other.
+      cron: "0 15 23 * * MON-FRI"
     portfolio:
       enabled: true
       cron: "0 0 8 * * MON-FRI"
@@ -864,6 +870,7 @@ agent:
           - "mcp__scalable__report_list"
           - "mcp__scalable__report_market"
           - "mcp__scalable__report_pnl"
+          - "mcp__scalable__report_volume"
           - "mcp__scalable__report_portfolio"
           - "mcp__scalable__report_send"
           - "mcp__scalable__threshold_list"
@@ -947,6 +954,7 @@ agent:
           - "mcp(scalable/report_list)"
           - "mcp(scalable/report_market)"
           - "mcp(scalable/report_pnl)"
+          - "mcp(scalable/report_volume)"
           - "mcp(scalable/report_portfolio)"
           - "mcp(scalable/report_send)"
           - "mcp(scalable/threshold_list)"
@@ -1096,6 +1104,7 @@ agent:
     # pattern is what render_report.latest_report()
     # globs for, so it's the one place to change it
     pnl-filename: "yyyyMMdd' - Realized P&L.html'"
+    volume-filename: "yyyyMMdd' - Trading Volume.html'"
     market-filename: "yyyyMMdd' - Daily Stock Report.html'"
     # The alert journal, one file per day like the three above it. It was inlined in the
     # index page, which is rewritten only when a report is written — so the table stood

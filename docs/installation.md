@@ -149,9 +149,11 @@ to reach the network it is actually on, which is not `hostname -I`, since that l
 docker0 and the tailnet too. The tailnet one comes from `tailscale ip -4`, because
 re-adding this node mints a new `100.x`.
 
-Either may be empty — no network yet, tailscaled not up. The script names what it could not
-bind and serves the rest, so a late tailnet costs the tailnet and not the reports. Binding
-nothing at all is what stops the start, and `Restart=always` tries again.
+The unit passes the names `lan` and `tailnet`, and the script looks them up itself, again on
+every retry, for up to 90s at start — a lookup done once by the unit was frozen, and a DHCP
+lease two seconds late once left the LAN unserved all morning. Each address is served the
+moment it binds, so a late tailnet costs the tailnet and not the reports; whatever is still
+missing after 90s is named in the journal and skipped until the next restart. Binding nothing at all is what stops the start, and `Restart=always` tries again.
 
 What the journal prints on every start is the answer to "where is it":
 

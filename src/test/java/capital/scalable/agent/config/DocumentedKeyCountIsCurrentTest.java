@@ -168,7 +168,8 @@ class DocumentedKeyCountIsCurrentTest {
 	private static final List<String> NUMBER_WORDS = List.of(
 			"ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
 			"seventeen", "eighteen", "nineteen", "twenty", "twenty-one", "twenty-two",
-			"twenty-three", "twenty-four", "twenty-five", "twenty-six");
+			"twenty-three", "twenty-four", "twenty-five", "twenty-six", "twenty-seven",
+			"twenty-eight", "twenty-nine", "thirty");
 
 	private static String numberWord(long n) {
 		return switch ((int) n) {
@@ -189,6 +190,10 @@ class DocumentedKeyCountIsCurrentTest {
 			case 24 -> "twenty-four";
 			case 25 -> "twenty-five";
 			case 26 -> "twenty-six";
+			case 27 -> "twenty-seven";
+			case 28 -> "twenty-eight";
+			case 29 -> "twenty-nine";
+			case 30 -> "thirty";
 			// Falls through to digits rather than guessing: a doc that says "18" and a count that
 			// says 18 still agree, which is the property being checked.
 			default -> String.valueOf(n);

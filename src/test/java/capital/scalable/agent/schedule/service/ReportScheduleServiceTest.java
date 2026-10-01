@@ -78,6 +78,7 @@ class ReportScheduleServiceTest {
 		AgentProperties properties = new AgentProperties(null, null, null, null, null,
 				new AgentProperties.ReportProperties(this.root.toString(),
 						"yyyyMMdd' - Portfolio Brief.html'", "yyyyMMdd' - Realized P&L.html'",
+						"yyyyMMdd' - Trading Volume.html'",
 						"yyyyMMdd' - Daily Stock Report.html'",
 				"yyyyMMdd' - Alert Journal.html'", 2, 25, Duration.ofDays(365)),
 				null);
@@ -100,12 +101,24 @@ class ReportScheduleServiceTest {
 			boolean research, boolean market) {
 		return new ScheduledReportsProperties("0 * * * * *",
 				new ScheduledReportsProperties.Schedule(pnl, "0 15 23 * * MON-FRI"),
+				// Off here for the same reason the alert journal is below.
+				new ScheduledReportsProperties.Schedule(false, "0 15 23 * * MON-FRI"),
 				new ScheduledReportsProperties.PortfolioSchedule(portfolio, "0 0 8 * * MON-FRI",
 						research),
 				new ScheduledReportsProperties.Schedule(market, "0 30 22 * * MON-FRI"),
 				// Off in the shared fixture: every existing case asserts the three that were here
 				// first, and a fourth kind firing inside their windows would change their counts.
 				new ScheduledReportsProperties.Schedule(false, "0 0/30 6-23 * * MON-FRI"));
+	}
+
+	/** The P&L and the volume report on their shipped 23:15, everything else off. */
+	private static ScheduledReportsProperties evening(boolean pnl, boolean volume) {
+		return new ScheduledReportsProperties("0 * * * * *",
+				new ScheduledReportsProperties.Schedule(pnl, "0 15 23 * * MON-FRI"),
+				new ScheduledReportsProperties.Schedule(volume, "0 15 23 * * MON-FRI"),
+				new ScheduledReportsProperties.PortfolioSchedule(false, null, false),
+				new ScheduledReportsProperties.Schedule(false, null),
+				new ScheduledReportsProperties.Schedule(false, null));
 	}
 
 	/** Constructed at {@code boot}: the schedule's window opens there. */
@@ -180,6 +193,7 @@ class ReportScheduleServiceTest {
 		// PORTFOLIO precedes PNL among the kinds, so only the sort can put the P&L first.
 		ScheduledReportsProperties properties = new ScheduledReportsProperties("0 * * * * *",
 				new ScheduledReportsProperties.Schedule(true, "0 30 22 * * MON-FRI"),
+				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.PortfolioSchedule(true, "0 30 22 * * MON-FRI", true),
 				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null));
@@ -194,6 +208,29 @@ class ReportScheduleServiceTest {
 		InOrder order = inOrder(this.reports, this.backend);
 		order.verify(this.reports).buildPnlReport();
 		order.verify(this.backend).answer(anyString(), isNull());
+	}
+
+	@Test
+	@DisplayName("the volume report fires at 23:15 Berlin, queued behind the P&L in that minute")
+	void volumeFollowsThePnl() {
+		ReportScheduleService service = service(evening(true, true), at(23, 14, 30));
+
+		assertThat(service.runDue(at(23, 15, 0))).containsExactly(Kind.PNL, Kind.VOLUME);
+		InOrder order = inOrder(this.reports);
+		order.verify(this.reports).buildPnlReport();
+		order.verify(this.reports).buildVolumeReport();
+	}
+
+	@Test
+	@DisplayName("the volume report has its own switch, independent of the P&L's")
+	void volumeHasItsOwnSwitch() {
+		ReportScheduleService pnlOnly = service(evening(true, false), at(23, 14, 30));
+		assertThat(pnlOnly.runDue(at(23, 15, 0))).containsExactly(Kind.PNL);
+		verify(this.reports, never()).buildVolumeReport();
+
+		ReportScheduleService volumeOnly = service(evening(false, true), at(23, 14, 30));
+		assertThat(volumeOnly.runDue(at(23, 15, 0))).containsExactly(Kind.VOLUME);
+		verify(this.reports).buildVolumeReport();
 	}
 
 	@Test
@@ -358,6 +395,7 @@ class ReportScheduleServiceTest {
 	void oneFailureDoesNotStopTheRest() throws Exception {
 		ScheduledReportsProperties properties = new ScheduledReportsProperties("0 * * * * *",
 				new ScheduledReportsProperties.Schedule(true, "0 30 22 * * MON-FRI"),
+				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.PortfolioSchedule(false, null, false),
 				new ScheduledReportsProperties.Schedule(true, "0 30 22 * * MON-FRI"),
 				new ScheduledReportsProperties.Schedule(false, null));
@@ -379,11 +417,11 @@ class ReportScheduleServiceTest {
 		List<ReportScheduleService.Line> lines = service.lines(at(9, 0, 0));
 
 		assertThat(lines).extracting(ReportScheduleService.Line::kind)
-				.containsExactly("portfolio", "pnl", "market", "alerts");
+				.containsExactly("portfolio", "pnl", "volume", "market", "alerts");
 		assertThat(lines.get(1).next()).isEqualTo(at(23, 15, 0));
 		assertThat(lines.get(0).next()).isEqualTo(at(8, 0, 0).plusDays(1));
-		assertThat(lines.get(2).enabled()).isFalse();
-		assertThat(lines.get(2).next()).isNull();
+		assertThat(lines.get(3).enabled()).isFalse();
+		assertThat(lines.get(3).next()).isNull();
 		assertThat(lines).allSatisfy(line -> assertThat(line.last()).isNull());
 	}
 
@@ -395,7 +433,7 @@ class ReportScheduleServiceTest {
 			// Another thread, as the background_status tool would be: it must not wait for us.
 			var read = java.util.concurrent.CompletableFuture
 					.supplyAsync(() -> service.lines(at(22, 30, 30)));
-			assertThat(read.get(2, java.util.concurrent.TimeUnit.SECONDS)).hasSize(4);
+			assertThat(read.get(2, java.util.concurrent.TimeUnit.SECONDS)).hasSize(5);
 			written(Kind.MARKET, at(22, 29, 0));
 			return new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, null,
 					false);

@@ -85,6 +85,7 @@ public class ArchiveIndexService {
 			return switch (this.kind) {
 				case PORTFOLIO -> "brief";
 				case PNL -> "pnl";
+				case VOLUME -> "volume";
 				case MARKET -> "market";
 				case ALERTS -> "alerts";
 			};
@@ -94,6 +95,7 @@ public class ArchiveIndexService {
 			return switch (this.kind) {
 				case PORTFOLIO -> "Portfolio Brief";
 				case PNL -> "Realized P&L";
+				case VOLUME -> "Trading Volume";
 				case MARKET -> "Market Report";
 				case ALERTS -> "Alert Journal";
 			};
@@ -322,6 +324,7 @@ public class ArchiveIndexService {
 			 .jump:active { background:var(--chip); }
 			 .jump-brief { border-left-color:var(--accent); }
 			 .jump-pnl { border-left-color:var(--up); }
+			 .jump-volume { border-left-color:var(--muted); }
 			 .jump-market { border-left-color:var(--amber); }
 			 .jump-alerts { border-left-color:var(--down); }
 			 .jump-l { display:block; font-weight:650; font-size:13.5px; }
@@ -357,6 +360,7 @@ public class ArchiveIndexService {
 			        border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
 			 .tag-brief { color:var(--accent); border-color:var(--accent); }
 			 .tag-pnl { color:var(--up); border-color:var(--up); }
+			 .tag-volume { color:var(--muted); border-color:var(--muted); }
 			 .tag-market { color:var(--amber); border-color:var(--amber); }
 			 .tag-alerts { color:var(--down); border-color:var(--down); }
 

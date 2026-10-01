@@ -57,7 +57,7 @@ before and after, so a grant is read before it is live.
 Grants are one tool per line — `mcp__scalable__portfolio_status`, `mcp(scalable/find)` —
 the user's choice, replacing the server prefixes used before it. A prefix pre-approved
 whatever tool that server gained next, which is how `broker_session_end` was once
-reachable from chat. Twenty-one per provider today; a new tool reaches chat only when
+reachable from chat. Twenty-two per provider today; a new tool reaches chat only when
 it is named, so adding one to this server is still a decision about chat, now a deliberate
 one. What carries the weight underneath is that the surface cannot grow a dangerous tool at
 all, enforced by the safety tests rather than by any list.
@@ -246,7 +246,7 @@ the work being finished.
 A deploy is finished when all of these hold — check, do not assume:
 
 - the unit is `active (running)`;
-- the log shows `profile is active: "prod"`, `Registered tools: 27`, `Chat bridge up`
+- the log shows `profile is active: "prod"`, `Registered tools: 28`, `Chat bridge up`
   and `Instrument table ready`;
 - `claude mcp list` reports `scalable` and `MongoDB` connected.
 

@@ -31,7 +31,9 @@ import capital.scalable.agent.portfolio.model.WindowChange;
 import capital.scalable.agent.portfolio.service.PriceWindowService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.reports.model.ReportFindings;
+import capital.scalable.agent.reports.model.VolumeReport;
 import capital.scalable.agent.reports.model.MarketReport;
+import capital.scalable.agent.reports.model.Granularity;
 import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.reports.model.InstrumentPrices;
 import capital.scalable.agent.reports.model.PortfolioReport;
@@ -138,12 +140,12 @@ public class ReportTools {
 
 	@McpTool(name = "report_send",
 			description = "Sends an already-built report to the configured chat as an HTML file. "
-					+ "Names a kind — portfolio, pnl, market or alerts — and sends that kind's newest "
-					+ "report, or the one for a given date. Build the report first if none exists; "
-					+ "this only sends what is already on disk.")
+					+ "Names a kind — portfolio, pnl, volume, market or alerts — and sends that "
+					+ "kind's newest report, or the one for a given date. Build the report first if "
+					+ "none exists; this only sends what is already on disk.")
 	public SentReport sendReport(
-			@McpToolParam(description = "\"portfolio\", \"pnl\", \"market\" or \"alerts\"",
-					required = true)
+			@McpToolParam(description = "\"portfolio\", \"pnl\", \"volume\", \"market\" or "
+					+ "\"alerts\"", required = true)
 			String kind,
 			@McpToolParam(description = "ISO date such as 2026-08-10. Omitted sends the newest "
 					+ "report of that kind.", required = false) String date) {
@@ -155,7 +157,7 @@ public class ReportTools {
 		}
 		catch (IllegalArgumentException ex) {
 			return new SentReport(kind, null, 0, 0,
-					"No such report kind. Use portfolio, pnl, market or alerts.");
+					"No such report kind. Use portfolio, pnl, volume, market or alerts.");
 		}
 		if (Objects.isNull(this.delivery)) {
 			return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
@@ -424,10 +426,62 @@ public class ReportTools {
 				report.enrichedSales(),
 				// Taken off the same rows the page renders, for the same reason the year split
 				// above is: the chat answer and the report must not be able to disagree.
-				Period.from(pnl.current(PnlReport.Granularity.DAY)),
-				Period.from(pnl.current(PnlReport.Granularity.WEEK)),
-				Period.from(pnl.current(PnlReport.Granularity.MONTH)),
-				Period.from(pnl.current(PnlReport.Granularity.YEAR)));
+				Period.from(pnl.current(Granularity.DAY)),
+				Period.from(pnl.current(Granularity.WEEK)),
+				Period.from(pnl.current(Granularity.MONTH)),
+				Period.from(pnl.current(Granularity.YEAR)));
+	}
+
+	/**
+	 * The volume report as chat reads it: the file, and the report date's own day, week, month and
+	 * year, each null where nothing traded — the same rows the page renders.
+	 *
+	 * @param settledOnly sales counted at settled cash because their tax detail has not arrived
+	 * @param foreignCurrency trades left out because their currency is not the report's
+	 */
+	public record BuiltVolume(String path, int trades, String currency, long settledOnly,
+			long foreignCurrency, VolumePeriod today, VolumePeriod thisWeek,
+			VolumePeriod thisMonth, VolumePeriod thisYear) {
+	}
+
+	/** One period's figures, already rounded by the report; volume is bought plus sold. */
+	public record VolumePeriod(String key, String volume, String bought, String sold,
+			int trades) {
+
+		static VolumePeriod from(Optional<VolumeReport.ByPeriod> period) {
+			return period.map(row -> new VolumePeriod(row.key(), row.volume().toPlainString(),
+							row.bought().toPlainString(), row.sold().toPlainString(),
+							row.trades()))
+					.orElse(null);
+		}
+	}
+
+	@McpTool(name = "report_volume",
+			description = "Writes the trading volume report — how much was bought and sold, per "
+					+ "day, week, month and year — and returns today, this week, this month and "
+					+ "this year. A buy counts at its amount, a sale at its value before withheld "
+					+ "tax; volume is bought plus sold. Order fees are not counted. A null period "
+					+ "means nothing traded in it. Built from the cached trade history, no broker "
+					+ "read beyond the session check.")
+	public BuiltVolume buildVolumeReport() {
+		long before = this.client.invocationCount();
+		PortfolioService.Stamp stamp = this.portfolio.stamp();
+		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger(this.client);
+		long spent = this.client.invocationCount() - before;
+
+		LocalDate today = LocalDate.now(this.clock);
+		VolumeReport volume = VolumeReport.from(today, LocalTime.now(this.clock),
+				stamp.currency(), stamp.sessionMode(), stamp.agentMode(), cached, spent);
+		String path = this.archive
+				.write(ReportArchiveService.Kind.VOLUME, today, this.renderer.render(volume))
+				.toString();
+
+		return new BuiltVolume(path, volume.trades().size(), volume.currency(),
+				volume.settledOnly(), volume.foreignCurrencyTrades(),
+				VolumePeriod.from(volume.current(Granularity.DAY)),
+				VolumePeriod.from(volume.current(Granularity.WEEK)),
+				VolumePeriod.from(volume.current(Granularity.MONTH)),
+				VolumePeriod.from(volume.current(Granularity.YEAR)));
 	}
 
 	public record BuiltMarket(String path, int sections) {

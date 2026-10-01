@@ -280,14 +280,7 @@
 					<label th:each="g : ${grains}" th:for="'grain-' + ${g.key()}"
 					       th:text="${g.label()}">Monthly</label>
 				</span>
-				<!-- Dates, not months: one input has to bound all four grains, and a date is the
-				     only one that can express a bound inside a week. Hidden until script runs —
-				     where it does not, these three filtered nothing and read as broken. -->
-				<span class="range js-only">
-					<label>From <input type="date" id="from" onchange="applyRange()"/></label>
-					<label>To <input type="date" id="to" onchange="applyRange()"/></label>
-					<button type="button" class="plain" onclick="resetRange()">All</button>
-				</span>
+				<span th:replace="~{fragments/range :: controls}"></span>
 			</div>
 		</div>
 
@@ -594,6 +587,7 @@
 	</div>
 </div>
 
+<script th:replace="~{fragments/range :: bounds}"></script>
 <script th:inline="javascript">
 /*<![CDATA[*/
 // Both groupings, as the engine computed them. The page never derives a figure — it filters
@@ -618,38 +612,8 @@ const fmt = (v) => (v < 0 ? "-" : "") + CURRENCY
 		+ Math.abs(v).toLocaleString(undefined,
 				{minimumFractionDigits: 2, maximumFractionDigits: 2});
 
-// The keys are "2026-08-10", "2026-W32", "2026-08" and "2026" — all zero-padded, so within one
-// grouping they sort as text in true order. A bound therefore has to be rewritten into the shape
-// of the grouping it filters, not compared across shapes: "2026-08-10" sorts before "2026-W32"
-// and would hide the whole year.
-function bound(value) {
-	if (grain === "year") return value.slice(0, 4);
-	if (grain === "month") return value.slice(0, 7);
-	if (grain === "week") return isoWeek(value);
-	return value;
-}
-
-// ISO-8601, matching the server's key: the week belongs to the year containing its Thursday, so
-// the days either side of New Year land in the same week the ledger put them in.
-function isoWeek(iso) {
-	const d = new Date(iso + "T00:00:00Z");
-	if (isNaN(d)) return iso;
-	const monday = (d.getUTCDay() + 6) % 7;
-	d.setUTCDate(d.getUTCDate() - monday + 3);
-	const thursdayYear = d.getUTCFullYear();
-	const jan4 = new Date(Date.UTC(thursdayYear, 0, 4));
-	const firstThursday = new Date(jan4);
-	firstThursday.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + 3);
-	const week = 1 + Math.round((d - firstThursday) / 604800000);
-	return thursdayYear + "-W" + String(week).padStart(2, "0");
-}
-
 function rows() {
-	return (SERIES[grain] || []).filter((d) => {
-		if (from && d.key < bound(from)) return false;
-		if (to && d.key > bound(to)) return false;
-		return true;
-	});
+	return (SERIES[grain] || []).filter((d) => PeriodRange.within(grain, d.key, from, to));
 }
 
 // Taken from the rendered block rather than restated here: the server already headed each
@@ -749,10 +713,16 @@ function draw() {
 		});
 	}
 
-	const step = Math.ceil(n / 10);
+	// The server chart's rule: the last period keeps its label, and a regular one closer to it
+	// than a full step gives way rather than overprinting it.
+	const step = Math.max(1, Math.ceil(n / 10));
+	const lastRegular = (n - 1) - (n - 1) % step;
+	const dropped = lastRegular < n - 1 ? lastRegular : -1;
 	data.forEach((d, i) => {
-		if (i % step === 0 || i === n - 1) {
-			s += `<text class="xlab" x="${x(i).toFixed(1)}" y="${H - mb + 22}">${d.key}</text>`;
+		if ((i % step === 0 && i !== dropped) || i === n - 1) {
+			// The last label ends at the plot edge; centred there, its tail runs off the chart.
+			const end = i === n - 1 && n > 1 ? ' style="text-anchor:end"' : "";
+			s += `<text class="xlab"${end} x="${x(i).toFixed(1)}" y="${H - mb + 22}">${d.key}</text>`;
 		}
 	});
 

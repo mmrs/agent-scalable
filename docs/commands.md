@@ -1,6 +1,6 @@
 # Tools
 
-There is no command line any more. The agent exposes **twenty-seven MCP tools and one
+There is no command line any more. The agent exposes **twenty-eight MCP tools and one
 prompt**, and you reach them by asking — in Claude, or over Telegram.
 
 That is the substantive change, not a cosmetic one. A CLI subcommand is a string a
@@ -8,7 +8,7 @@ model assembles and a shell interprets; a tool is a typed call with named parame
 that either exists or does not. "Never place an order" stops being a rule about what
 not to type and becomes the absence of anything to call.
 
-Nine of the twenty-three carry over a former `./sc-agent` subcommand. A test maps those
+Nine of the twenty-eight carry over a former `./sc-agent` subcommand. A test maps those
 against the retired CLI and fails naming anything claimed but missing, so this list
 cannot quietly shrink.
 
@@ -150,6 +150,23 @@ pages the broker. How fresh that is, and the settings that bound it, are in
 [Scheduling](scheduling.md#trade-history-sync) and
 [Configuration](configuration.md#broker-market-notifications).
 
+### `report_volume`
+
+How much was traded: per day, week, month and year, the volume, what was bought, what was sold
+and the trade count, with a chart of all three. Volume is bought plus sold. A buy counts at its
+amount; a sale at its value **before** the tax withheld on it, because the stored amount is the
+cash that settled after that deduction. A sale whose tax detail has not arrived yet counts at its
+settled amount, and the page says how many did — an estimated tax would be an invented number.
+
+Order fees are not counted: the broker bills them as separate cash transactions. Savings-plan
+purchases are, since the cache cannot tell them from any other buy. Trades in another currency
+are left out and counted, never converted. Cancelled and pending orders are not trades.
+
+It reads the same cached trades as `report_pnl`, with the same grouping switch, the same From/To
+range and a chart drawn on the server so the page works where script is stripped. The tool
+returns today, this week, this month and this year, each null where nothing traded, so a chat
+answer quotes the page's own figures.
+
 ### `portfolio_backfill_prices`
 
 Seeds the daily price store from the broker's own chart history — one read per
@@ -192,8 +209,8 @@ hour through market hours.
 
 ### `report_send`
 
-Sends an already-built report — the newest of a kind, or a given date's — to the
-configured chat as an HTML file. It only sends what is already on disk; build first.
+Sends an already-built report — the newest of a kind (`portfolio`, `pnl`, `volume`, `market`
+or `alerts`), or a given date's — to the configured chat as an HTML file. It only sends what is already on disk; build first.
 
 ---
 

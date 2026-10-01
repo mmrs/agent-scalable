@@ -83,6 +83,24 @@ class PeriodChartTest {
 	}
 
 	@Test
+	@DisplayName("a label one period from the final one gives way at a step of two as well")
+	void labelsTheFinalPeriodWithoutOverprintingAtStepTwo() {
+		List<ByPeriod> days = new ArrayList<>();
+		for (int index = 1; index <= 16; index++) {
+			days.add(period("2026-01-%02d".formatted(index), "1", String.valueOf(index)));
+		}
+
+		String svg = PeriodChart.svg(days);
+
+		// Every second period is labelled, so the 15th sat one period from the 16th.
+		assertThat(svg).contains(">2026-01-16</text>").doesNotContain(">2026-01-15</text>");
+		assertThat(svg).contains(">2026-01-13</text>");
+		// Ended at the plot edge rather than centred on it, where its tail ran off the chart.
+		assertThat(svg).containsPattern("style=\"text-anchor:end\"[^>]*>2026-01-16</text>");
+		assertThat(svg).doesNotContainPattern("style=\"text-anchor:end\"[^>]*>2026-01-13</text>");
+	}
+
+	@Test
 	@DisplayName("no periods says so rather than drawing an empty frame")
 	void statesAnEmptyChart() {
 		assertThat(PeriodChart.svg(List.of())).contains("No sales to plot").doesNotContain("<svg");

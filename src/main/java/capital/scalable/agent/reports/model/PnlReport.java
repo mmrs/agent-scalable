@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.temporal.IsoFields;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Collections;
@@ -643,7 +642,7 @@ public record PnlReport(
 	 * caller that substituted zero would report a flat week where there was no trading.
 	 */
 	public Optional<ByPeriod> current(Granularity granularity) {
-		String key = keyFor(this.date, granularity);
+		String key = Granularity.keyFor(this.date, granularity);
 		return byPeriod(granularity).stream()
 				.filter(period -> period.key().equals(key))
 				.findFirst();
@@ -686,43 +685,6 @@ public record PnlReport(
 		List<YearLoss> out = new ArrayList<>(byName.values());
 		out.sort(Comparator.comparing(YearLoss::loss));
 		return List.copyOf(out);
-	}
-
-	/**
-	 * How periods are grouped.
-	 *
-	 * <p>All four exist because each hides the one below it: a year hides a bad quarter inside a
-	 * good one, and a month hides the single day that made it.
-	 */
-	public enum Granularity {
-		DAY("Daily", "Day"),
-		WEEK("Weekly", "Week"),
-		MONTH("Monthly", "Month"),
-		YEAR("Yearly", "Year");
-
-		private final String label;
-
-		private final String heading;
-
-		Granularity(String label, String heading) {
-			this.label = label;
-			this.heading = heading;
-		}
-
-		/** The identifier the page uses — element ids, {@code data-grain}, the series map. */
-		public String key() {
-			return name().toLowerCase(Locale.ROOT);
-		}
-
-		/** What the switch is labelled. */
-		public String label() {
-			return this.label;
-		}
-
-		/** What the period column is headed once this grouping is showing. */
-		public String heading() {
-			return this.heading;
-		}
 	}
 
 	/** The grouping a reader who changes nothing is looking at. */
@@ -929,7 +891,7 @@ public record PnlReport(
 		Map<String, BigDecimal> taxes = new TreeMap<>();
 		Map<String, Integer> taxed = new TreeMap<>();
 		for (RealizedLedgerService.Sale sale : this.sales) {
-			String key = keyFor(sale.when(), granularity);
+			String key = Granularity.keyFor(sale.when(), granularity);
 			gains.merge(key, sale.gain(), BigDecimal::add);
 			counts.merge(key, 1, Integer::sum);
 			if (Objects.nonNull(sale.tax())) {
@@ -950,22 +912,5 @@ public record PnlReport(
 		List<ByPeriod> out = new ArrayList<>(ascending);
 		Collections.reverse(out);
 		return List.copyOf(out);
-	}
-
-	/** Public so a caller can ask whether two dates fall in the same period, one definition. */
-	public static String keyFor(LocalDate when, Granularity granularity) {
-		// Zero-padded, because these keys are sorted as text: "2026-9" would sort after
-		// "2026-10" and put the running total out of order without anything looking wrong.
-		return switch (granularity) {
-			case YEAR -> String.valueOf(when.getYear());
-			case MONTH -> "%04d-%02d".formatted(when.getYear(), when.getMonthValue());
-			// ISO week, with ISO's own week-based year: the days around New Year belong to a week
-			// that can sit in the adjacent year, and pairing an ISO week number with the calendar
-			// year would file 29 December 2025 under 2025-W01 — a week that runs in 2026.
-			case WEEK -> "%04d-W%02d".formatted(
-					when.get(IsoFields.WEEK_BASED_YEAR),
-					when.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));
-			case DAY -> when.toString();
-		};
 	}
 }

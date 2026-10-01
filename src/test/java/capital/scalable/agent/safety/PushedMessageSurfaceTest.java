@@ -28,6 +28,7 @@ import capital.scalable.agent.platform.service.DesktopNotifierService;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
+import capital.scalable.agent.reports.model.Granularity;
 import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.schedule.service.BackgroundStatusService;
 import capital.scalable.agent.schedule.service.DailyPnlNoticeService;
@@ -133,7 +134,7 @@ class PushedMessageSurfaceTest {
 					"market-close notice — what the day realized",
 					delivery -> delivery.notifyOperationalHtml(DailyPnlNoticeService.compose(
 							closedDay(), true, true, List.of(),
-							PnlReport.Granularity.MONTH).orElse(""))));
+							Granularity.MONTH).orElse(""))));
 
 	/**
 	 * Pushed messages the previous system sends and this one does not yet.
@@ -242,7 +243,7 @@ class PushedMessageSurfaceTest {
 
 		deliveryTo(telegram).notifyOperationalHtml(DailyPnlNoticeService.compose(
 				closedDay(), false, true, List.of(),
-				PnlReport.Granularity.MONTH).orElse(""));
+				Granularity.MONTH).orElse(""));
 
 		assertThat(telegram.sent).hasSize(1);
 		assertThat(telegram.sent.get(0)).as("no amount survives the redacted form")

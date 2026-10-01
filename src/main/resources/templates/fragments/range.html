@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  The From–To filter over a report's period groupings, shared by the P&L and the trading volume
+  report. Only the controls and the bound arithmetic live here; each page filters its own series
+  and draws its own chart, and calls applyRange()/resetRange() of its own.
+-->
+<!-- Dates, not months: one input has to bound all four grains, and a date is the only one that
+     can express a bound inside a week. Hidden until script runs — where it does not, these
+     three filtered nothing and read as broken. -->
+<span th:fragment="controls" class="range js-only">
+	<label>From <input type="date" id="from" onchange="applyRange()"/></label>
+	<label>To <input type="date" id="to" onchange="applyRange()"/></label>
+	<button type="button" class="plain" onclick="resetRange()">All</button>
+</span>
+
+<script th:fragment="bounds">
+// The keys are "2026-08-10", "2026-W32", "2026-08" and "2026" — all zero-padded, so within one
+// grouping they sort as text in true order. A bound therefore has to be rewritten into the shape
+// of the grouping it filters, not compared across shapes: "2026-08-10" sorts before "2026-W32"
+// and would hide the whole year.
+var PeriodRange = (function () {
+	// ISO-8601, matching the server's key: the week belongs to the year containing its Thursday,
+	// so the days either side of New Year land in the same week the ledger put them in.
+	function isoWeek(iso) {
+		const d = new Date(iso + "T00:00:00Z");
+		if (isNaN(d)) return iso;
+		const monday = (d.getUTCDay() + 6) % 7;
+		d.setUTCDate(d.getUTCDate() - monday + 3);
+		const thursdayYear = d.getUTCFullYear();
+		const jan4 = new Date(Date.UTC(thursdayYear, 0, 4));
+		const firstThursday = new Date(jan4);
+		firstThursday.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + 3);
+		const week = 1 + Math.round((d - firstThursday) / 604800000);
+		return thursdayYear + "-W" + String(week).padStart(2, "0");
+	}
+
+	function bound(grain, value) {
+		if (grain === "year") return value.slice(0, 4);
+		if (grain === "month") return value.slice(0, 7);
+		if (grain === "week") return isoWeek(value);
+		return value;
+	}
+
+	// Whether a period key falls inside the chosen dates; an empty bound is open.
+	function within(grain, key, from, to) {
+		if (from && key < bound(grain, from)) return false;
+		if (to && key > bound(grain, to)) return false;
+		return true;
+	}
+
+	return {bound: bound, isoWeek: isoWeek, within: within};
+})();
+</script>
+</body>
+</html>

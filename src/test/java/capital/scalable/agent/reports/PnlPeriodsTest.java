@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
+import capital.scalable.agent.reports.model.Granularity;
 import capital.scalable.agent.reports.model.PnlReport;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -64,12 +65,12 @@ class PnlPeriodsTest {
 				sale("2026-07-15", "A", "Alpha", "330", "300"),
 				sale("2025-08-09", "A", "Alpha", "440", "400"));
 
-		assertThat(report.current(PnlReport.Granularity.WEEK)).get()
+		assertThat(report.current(Granularity.WEEK)).get()
 				.satisfies(week -> assertThat(week.key()).isEqualTo("2026-W32"))
 				.satisfies(week -> assertThat(week.gain()).isEqualByComparingTo("30"));
-		assertThat(report.current(PnlReport.Granularity.MONTH)).get()
+		assertThat(report.current(Granularity.MONTH)).get()
 				.satisfies(month -> assertThat(month.gain()).isEqualByComparingTo("30"));
-		assertThat(report.current(PnlReport.Granularity.YEAR)).get()
+		assertThat(report.current(Granularity.YEAR)).get()
 				.as("the year holds July too, and not last August")
 				.satisfies(year -> assertThat(year.gain()).isEqualByComparingTo("60"));
 	}
@@ -177,10 +178,10 @@ class PnlPeriodsTest {
 				sale("2026-05-04", "B", "Beta", "220", "200"),
 				sale("2026-05-19", "A", "Alpha", "330", "300"));
 
-		assertThat(report.byPeriod(PnlReport.Granularity.DAY))
+		assertThat(report.byPeriod(Granularity.DAY))
 				.extracting(PnlReport.ByPeriod::key)
 				.containsExactly("2026-05-19", "2026-05-04");
-		assertThat(report.byPeriod(PnlReport.Granularity.DAY).get(1).sales())
+		assertThat(report.byPeriod(Granularity.DAY).get(1).sales())
 				.as("two sales on one day are one row, not two")
 				.isEqualTo(2);
 	}
@@ -195,10 +196,10 @@ class PnlPeriodsTest {
 				sale("2025-12-29", "A", "Alpha", "110", "100"),
 				sale("2026-01-04", "A", "Alpha", "220", "200"));
 
-		assertThat(report.byPeriod(PnlReport.Granularity.WEEK))
+		assertThat(report.byPeriod(Granularity.WEEK))
 				.extracting(PnlReport.ByPeriod::key)
 				.containsExactly("2026-W01");
-		assertThat(report.byPeriod(PnlReport.Granularity.WEEK).get(0).sales()).isEqualTo(2);
+		assertThat(report.byPeriod(Granularity.WEEK).get(0).sales()).isEqualTo(2);
 	}
 
 	@Test
@@ -210,7 +211,7 @@ class PnlPeriodsTest {
 
 		// "2026-W6" would sort after "2026-W23" and put the running total out of order while
 		// every individual row still looked right.
-		assertThat(report.byPeriod(PnlReport.Granularity.WEEK))
+		assertThat(report.byPeriod(Granularity.WEEK))
 				.extracting(PnlReport.ByPeriod::key)
 				.containsExactly("2026-W23", "2026-W06");
 	}

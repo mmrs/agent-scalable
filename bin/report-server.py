@@ -36,8 +36,11 @@ reach it without either becoming 0.0.0.0. A wildcard is refused outright: these 
 one careless interface away from somewhere they should not be, and "all of them" is never
 the answer to which one.
 
-An address that cannot be bound is named and skipped — tailscaled may not be up yet at
-boot, and the LAN should not wait for it. Only binding *nothing* is fatal.
+An address may be given as `lan` or `tailnet` rather than a literal, and is then looked up
+here, again on every attempt. At boot the start waits up to WAIT_SECONDS for every address,
+because a value resolved once by the unit is frozen: on 01.10.2026 the DHCP lease landed two
+seconds after start and the LAN went unserved all morning. What is still missing when the
+wait runs out is named and skipped; only binding *nothing* is fatal.
 
 Two refusals rather than defaults, for the reason the unit already gives about the address:
 one that is not given must never become "every interface", and a password that is not set
@@ -55,6 +58,7 @@ import html
 import os
 import re
 import secrets as randomness
+import subprocess
 import sys
 import threading
 import time
@@ -75,6 +79,10 @@ SESSION_SECONDS = 7 * 24 * 3600
 
 # Every spelling of "every interface". Refused rather than bound.
 WILDCARDS = {"", "0.0.0.0", "::", "[::]", "*"}
+
+# How long a start waits for every address before serving the ones it has.
+WAIT_SECONDS = 90
+RETRY_SECONDS = 2
 
 # Bigger than any login form, small enough that nothing can post the machine out of memory.
 MAX_FORM_BYTES = 4096
@@ -362,9 +370,65 @@ class AuthenticatingHandler(SimpleHTTPRequestHandler):
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
 
 
+def resolve(address):
+    """A literal as given; `lan` or `tailnet` looked up now, or "" while there is none yet."""
+    commands = {
+        # The source address of the default route, not `hostname -I`, which lists docker0 too.
+        "lan": ["ip", "-4", "route", "get", "1.1.1.1"],
+        "tailnet": ["/usr/bin/tailscale", "ip", "-4"],
+    }
+    if address not in commands:
+        return address
+    try:
+        run = subprocess.run(commands[address], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    if run.returncode != 0:
+        return ""
+    out = run.stdout
+    if address == "lan":
+        found = re.search(r"\bsrc (\S+)", out)
+        return found.group(1) if found else ""
+    return out.split()[0] if out.split() else ""
+
+
+def bind_all(addresses, port, handler):
+    """Binds and serves every address it can, retrying the rest until WAIT_SECONDS have passed.
+
+    Returns the serving threads."""
+    servers, pending = [], list(addresses)
+    deadline = time.monotonic() + WAIT_SECONDS
+    failures = {}
+    while pending:
+        for address in list(pending):
+            resolved = resolve(address)
+            if resolved.strip() in WILDCARDS:
+                failures[address] = "no address yet" if not resolved else "a wildcard"
+                continue
+            try:
+                server = ThreadingHTTPServer((resolved, port), handler)
+                # Served at once: an address already bound must not wait out the others.
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                servers.append(thread)
+                pending.remove(address)
+                print(f"serving on {resolved}:{port} ({address}), authenticated", flush=True)
+            except OSError as failed:
+                failures[address] = f"{resolved}: {failed}"
+        if pending and time.monotonic() < deadline:
+            time.sleep(RETRY_SECONDS)
+        else:
+            break
+    for address in pending:
+        # Named, not swallowed: a permanently wrong address must be readable in the journal.
+        print(f"could not bind {address}:{port} after {WAIT_SECONDS}s — {failures[address]}",
+              file=sys.stderr, flush=True)
+    return servers
+
+
 def main():
     if len(sys.argv) < 4:
-        sys.exit("usage: report-server.py <port> <directory> <address> [address...]")
+        sys.exit("usage: report-server.py <port> <directory> <address|lan|tailnet> [...]")
     port, directory, addresses = int(sys.argv[1]), sys.argv[2], sys.argv[3:]
 
     wildcard = [a for a in addresses if a.strip() in WILDCARDS]
@@ -381,21 +445,13 @@ def main():
     handler = partial(AuthenticatingHandler, directory=directory,
                       credentials=Credentials(user, password))
 
-    servers = []
-    for address in addresses:
-        try:
-            servers.append(ThreadingHTTPServer((address, port), handler))
-            print(f"serving {directory} on {address}:{port}, authenticated", flush=True)
-        except OSError as failed:
-            # Named, not swallowed: a tailnet address that is not up yet is expected at
-            # boot, but a permanently wrong one must be readable in the journal.
-            print(f"could not bind {address}:{port} — {failed}", file=sys.stderr, flush=True)
+    print(f"serving {directory}", flush=True)
+    servers = bind_all(addresses, port, handler)
     if not servers:
         sys.exit("refusing to run: not one address could be bound.")
 
-    for server in servers[1:]:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-    servers[0].serve_forever()
+    for thread in servers:
+        thread.join()
 
 
 if __name__ == "__main__":

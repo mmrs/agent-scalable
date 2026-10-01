@@ -47,6 +47,7 @@ class AlertJournalReportServiceTest {
 						List.of(new BigDecimal("3")), new BigDecimal("40")),
 				new AgentProperties.ReportProperties(root.toString(),
 						"yyyyMMdd' - Portfolio Brief.html'", "yyyyMMdd' - Realized P&L.html'",
+						"yyyyMMdd' - Trading Volume.html'",
 						"yyyyMMdd' - Daily Stock Report.html'",
 						"yyyyMMdd' - Alert Journal.html'", 2, 25, Duration.ofDays(365)),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
