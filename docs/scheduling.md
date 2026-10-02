@@ -92,19 +92,23 @@ and midnight still sends the day its cron already missed.
 
 `ReportScheduleService` ticks every minute (`agent.scheduled-reports.tick`) and generates
 whichever report kinds have come due on their own crons — `agent.scheduled-reports.pnl`,
-`.volume`, `.portfolio`, `.market` and `.alerts`, each switched by `enabled` and read as Berlin
-wall time. One tick for all five rather than a timer each: one lock, one thread, and a window measured from
+`.volume`, `.projection`, `.portfolio`, `.market` and `.alerts`, each switched by `enabled` and
+read as Berlin wall time. One tick for all six rather than a timer each: one lock, one thread, and a window measured from
 the previous tick, so a firing that lands while a model run takes its minutes is found by the
 next tick instead of skipped.
 
 As shipped: the portfolio brief with research at 08:00, the market brief at 22:30, the P&L
 and the alert journal every quarter hour from 06:00 to 23:15, weekdays — 72 firings each, of
 which the last two never run because the host is already off — and the trading volume report
-once, at 23:15.
+once, at 23:15, with the projection behind it.
 
 The volume report is once a day because it answers a question about whole days: 23:15 is the
 first firing after the 23:10 sync, which is the first to carry every fill up to the 23:00 close.
 Like the P&L it reads only the store, and when both fall due in that minute the P&L runs first.
+
+The projection follows them in that minute. It is the one 23:15 kind that reads the broker — the
+total, the cash balance and the holdings, after the close so the total is the closing one — and a
+run without the total writes its page anyway, saying why, and is recorded as failed.
 
 The P&L is generated through the day rather than once at the end of it: realized P/L moves
 whenever a sale settles. It costs no broker call at all — the trades come from the store the

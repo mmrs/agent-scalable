@@ -11,6 +11,7 @@ import java.util.Set;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
+import capital.scalable.agent.cash.service.ProjectionService;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
@@ -335,13 +336,15 @@ public class ScheduleConfiguration {
 			TradeNormaliserService trades,
 			RealizedLedgerService ledger, IncomeHistoryRepository income,
 			ObjectProvider<LogoCache> logos,
-			ObjectProvider<AlertDeliveryService> delivery, PriceWindowService prices) {
+			ObjectProvider<AlertDeliveryService> delivery, PriceWindowService prices,
+			ProjectionService projection) {
 		// Zoned: every use of the clock in here is the date and time stamped on a rendered report.
 		ReportTools tools = new ReportTools(portfolio, renderer, archive, clock.withZone(localZone),
 				client, trades, ledger, income, logos.getIfAvailable(), delivery.getIfAvailable());
 		// What replaced one broker quote per tracked name: the brief's change columns now read the
 		// price store, which is why a brief costs the portfolio read and nothing more.
 		tools.setPrices(prices);
+		tools.setProjection(projection);
 		return tools;
 	}
 

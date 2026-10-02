@@ -21,6 +21,7 @@ class ScheduledReportsPropertiesTest {
 		return new ScheduledReportsProperties(tick,
 				new ScheduledReportsProperties.Schedule(pnlOn, pnlCron),
 				new ScheduledReportsProperties.Schedule(false, null),
+				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.PortfolioSchedule(true, WEEKDAY_EIGHT, true),
 				new ScheduledReportsProperties.Schedule(false, marketCron),
 				new ScheduledReportsProperties.Schedule(true, "0 0/30 6-23 * * MON-FRI"));

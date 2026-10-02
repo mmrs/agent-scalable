@@ -215,6 +215,39 @@ public class PortfolioService {
 	public record Stamp(SessionMode sessionMode, String agentMode, String currency) {
 	}
 
+	/**
+	 * The broker's own total (cash included), cash balance and open positions' unrealized P/L.
+	 *
+	 * <p>Three reads and the cached mode check, not a snapshot: the watchlist and the verdicts are
+	 * never used here, and it runs at 23:15 on battery near the rate limit. Each read that fails
+	 * leaves its figure null; none of them costs the caller the others.
+	 */
+	public AccountTotals totals() {
+		Stamp stamp = stamp();
+		BigDecimal total = decimalAt(optional("broker overview"), "result", "valuation", "total");
+		BigDecimal cash = decimalAt(optional("broker cash-breakdown"), "result", "cash_balance");
+		JsonNode holdings = optional("broker holdings");
+		if (Objects.isNull(holdings)) {
+			return new AccountTotals(stamp, total, cash, null, null);
+		}
+		NormaliserService.Result positions = this.normaliser.normaliseHoldings(holdings,
+				this.currency);
+		BigDecimal unrealized = positions.holdings().stream()
+				.map(Holding::unrealizedAbsolute)
+				.filter(Objects::nonNull)
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
+		return new AccountTotals(stamp, total, cash, unrealized,
+				positions.unpricedIsins().size());
+	}
+
+	/**
+	 * @param unrealized the priced holdings' unrealized P/L, or null when holdings were not read
+	 * @param unpriced holdings the broker named but gave no price for, or null likewise
+	 */
+	public record AccountTotals(Stamp stamp, BigDecimal total, BigDecimal cash,
+			BigDecimal unrealized, Integer unpriced) {
+	}
+
 	public Snapshot snapshot() {
 		// Counted as a delta rather than assumed. The mode check may be served from cache and the two
 		// optional reads may fail, so what a snapshot actually costs is a range, not a constant — and a

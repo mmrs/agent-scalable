@@ -49,6 +49,7 @@ class AgentPropertiesTest {
 			"agent.reports.portfolio-filename=yyyyMMdd',- Brief.html'",
 			"agent.reports.pnl-filename=yyyyMMdd',- PnL.html'",
 			"agent.reports.volume-filename=yyyyMMdd',- Volume.html'",
+			"agent.reports.projection-filename=yyyyMMdd',- Projection.html'",
 			"agent.reports.market-filename=yyyyMMdd',- Market.html'",
 			"agent.reports.alerts-filename=yyyyMMdd',- Alert Journal.html'",
 	};

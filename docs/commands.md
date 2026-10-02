@@ -1,6 +1,6 @@
 # Tools
 
-There is no command line any more. The agent exposes **twenty-eight MCP tools and one
+There is no command line any more. The agent exposes **twenty-nine MCP tools and one
 prompt**, and you reach them by asking — in Claude, or over Telegram.
 
 That is the substantive change, not a cosmetic one. A CLI subcommand is a string a
@@ -8,7 +8,7 @@ model assembles and a shell interprets; a tool is a typed call with named parame
 that either exists or does not. "Never place an order" stops being a rule about what
 not to type and becomes the absence of anything to call.
 
-Nine of the twenty-eight carry over a former `./sc-agent` subcommand. A test maps those
+Nine of the twenty-nine carry over a former `./sc-agent` subcommand. A test maps those
 against the retired CLI and fails naming anything claimed but missing, so this list
 cannot quietly shrink.
 
@@ -167,6 +167,38 @@ range and a chart drawn on the server so the page works where script is stripped
 returns today, this week, this month and this year, each null where nothing traded, so a chat
 answer quotes the page's own figures.
 
+### `report_projection`
+
+How much of the account is the user's own money, and where its total goes. **Net contribution**
+is cash paid in less cash taken out, over the whole cached history, on both settlement bases.
+Bookings the broker files as deposits or withdrawals that are not new money — a dividend
+transferred in, a subscription credit — are matched by `agent.projection.excluded-descriptions`
+and listed by name, never dropped silently. **Lifetime P/L** is the broker's own total, cash
+included, less net contribution. When a trade predates the first cash movement held, the
+history is incomplete and neither lifetime P/L nor the rate is stated.
+
+The **rate** is the money-weighted annual return (XIRR) the dated, settled flows and today's
+total imply, solved by bisection inside `agent.projection.solver`'s bounds; a root outside them
+is reported as undetermined, never as the nearer bound. Each horizon in
+`agent.projection.horizons-months` is then projected at the measured rate, at zero and at every
+configured rate, the annual rate compounded into a monthly one rather than divided by twelve. A
+scenario a negative contribution runs dry reports the month it does, never a negative value.
+
+Without `monthlyContribution` it writes the day's page; with one it returns the figures for that
+amount and writes nothing, so the archived page always means "no further contribution". Every
+answer carries its basis: an extrapolation of past cash flows, pre-tax on unrealized gains, not a
+forecast and not advice. Three broker reads — the total, the cash balance and the holdings —
+beside the cached session check; the cash, trade and income histories are the stores the sync
+fills.
+
+Lifetime P/L comes with its parts, which sum to it: realized (the same ledger and the same total
+as `report_pnl`), unrealized on the open positions the broker prices, dividends and interest,
+standalone tax bookings, and *other* — order fees, holdings the broker gives no price for,
+anything the named parts miss. That is what reconciles the two reports: the realized P&L counts
+only what was sold, while lifetime P/L also carries what is still open. The chart is drawn on the server,
+so the page is whole where script is stripped; a hover adds each month's values from the
+server's own figures and computes none.
+
 ### `portfolio_backfill_prices`
 
 Seeds the daily price store from the broker's own chart history — one read per
@@ -209,8 +241,8 @@ hour through market hours.
 
 ### `report_send`
 
-Sends an already-built report — the newest of a kind (`portfolio`, `pnl`, `volume`, `market`
-or `alerts`), or a given date's — to the configured chat as an HTML file. It only sends what is already on disk; build first.
+Sends an already-built report — the newest of a kind (`portfolio`, `pnl`, `volume`, `projection`,
+`market` or `alerts`), or a given date's — to the configured chat as an HTML file. It only sends what is already on disk; build first.
 
 ---
 

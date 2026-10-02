@@ -135,6 +135,7 @@ public class ReportScheduleService {
 		this.zone = zone;
 		parse(Kind.PNL, properties.pnl().cron());
 		parse(Kind.VOLUME, properties.volume().cron());
+		parse(Kind.PROJECTION, properties.projection().cron());
 		parse(Kind.PORTFOLIO, properties.portfolio().cron());
 		parse(Kind.MARKET, properties.market().cron());
 		parse(Kind.ALERTS, properties.alerts().cron());
@@ -213,6 +214,7 @@ public class ReportScheduleService {
 					this.reports.buildVolumeReport();
 					record(kind, "generated");
 				}
+				case PROJECTION -> runProjection();
 				case PORTFOLIO -> runPortfolio();
 				case MARKET -> runMarket();
 				case ALERTS -> runAlerts();
@@ -223,6 +225,16 @@ public class ReportScheduleService {
 			log.warn("Scheduled {} report failed: {}", label(kind), ex.getMessage());
 			record(kind, "failed: " + reason(ex));
 		}
+	}
+
+	/**
+	 * Always with no monthly contribution. A page written without the broker's total still lands,
+	 * stating why, but the run is recorded as failed so status says so too.
+	 */
+	private void runProjection() {
+		ReportTools.BuiltProjection built = this.reports.buildProjectionReport(null);
+		record(Kind.PROJECTION, Objects.isNull(built.unavailable()) ? "generated"
+				: "failed: " + built.unavailable());
 	}
 
 	/** Spends no tokens and reads no portfolio, so it has no fallback: it writes or it throws. */
@@ -374,6 +386,7 @@ public class ReportScheduleService {
 		return switch (kind) {
 			case PNL -> this.properties.pnl().isEnabled();
 			case VOLUME -> this.properties.volume().isEnabled();
+			case PROJECTION -> this.properties.projection().isEnabled();
 			case PORTFOLIO -> this.properties.portfolio().isEnabled();
 			case MARKET -> this.properties.market().isEnabled();
 			case ALERTS -> this.properties.alerts().isEnabled();
@@ -384,6 +397,7 @@ public class ReportScheduleService {
 		return switch (kind) {
 			case PNL -> false;
 			case VOLUME -> false;
+			case PROJECTION -> false;
 			case PORTFOLIO -> this.properties.portfolio().isResearched();
 			case MARKET -> true;
 			case ALERTS -> false;

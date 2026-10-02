@@ -38,7 +38,7 @@ Configuration lives in one place. Nothing generates or overrides it at build tim
 file you read is the file that binds.
 
 ```
-application.yaml   the agent section: 36 bound keys
+application.yaml   the agent section: 37 bound keys
                    + every secret declared as ${VARIABLE}, no values
 M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
                    and changed after that only through instrument_override
@@ -95,12 +95,12 @@ never sees them, and a build-failing test keeps credential shapes out of every t
 
 ## What it exposes
 
-28 MCP tools and six prompts — the daily market brief, and one per playbook. Nine of the tools
+29 MCP tools and six prompts — the daily market brief, and one per playbook. Nine of the tools
 carry over a terminal subcommand, and
 `FeatureSurfaceTest` maps those against the CLI and fails naming anything claimed but missing;
-the other nineteen — `playbook_list`, `playbook_get`, `threshold_list`, `broker_session_status`, `background_status`,
+the other twenty — `playbook_list`, `playbook_get`, `threshold_list`, `broker_session_status`, `background_status`,
 `usage_total`, `earnings_digest_send`, `monitor_sample_alert`, `report_send`, `report_volume`,
-`earnings_last_report`, `instrument_override`, `reminder_create`, `reminder_list`,
+`report_projection`, `earnings_last_report`, `instrument_override`, `reminder_create`, `reminder_list`,
 `reminder_stop`, `portfolio_backfill_income`, `portfolio_backfill_prices`, `portfolio_cash_flow`
 and `portfolio_backfill_cash` — answer questions the CLI never had a command for.
 
@@ -114,7 +114,8 @@ rest, but they get what they write by reading the broker — income history and 
 they are the only writes here that cost a broker call.
 
 - `portfolio_status`, `portfolio_explain_verdict` — holdings and the arithmetic behind a verdict
-- `report_portfolio`, `report_pnl`, `report_volume`, `report_market`, `report_list`,
+- `report_portfolio`, `report_pnl`, `report_volume`, `report_projection`, `report_market`,
+  `report_list`,
   `report_send` — the last sends a built report to the chat as a file, by kind rather
   than by path, so a chat answer cannot name an arbitrary file to upload
 - `monitor_run_cycle`, `monitor_sample_alert`, `background_status`

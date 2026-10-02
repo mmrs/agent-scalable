@@ -401,6 +401,34 @@ agent:
     # only reachable by naming that period in `closes`, which is empty above.
     running: "MONTH"
 
+  # Net contribution, the money-weighted return and where the account's total goes
+  # at a stated rate. Every figure is an extrapolation of past cash flows, pre-tax on
+  # unrealized gains — the report and the tool say so on every answer.
+  projection:
+    # Months ahead each projection is stated for. The longest also bounds the chart.
+    horizons-months: [3, 6, 12, 24, 60]
+    # Annual rates, as fractions (0.05 = 5%), projected beside the measured rate and
+    # zero. Labelled "configured" wherever they appear, so an assumption never reads
+    # as an observation. Empty for none.
+    scenario-rates: []
+    # Movements the broker books as deposits or withdrawals that are not new money.
+    # Case-insensitive globs over the description; a match leaves net contribution
+    # and the rate, and is listed by name on the report.
+    #
+    # "Migration Cash" is deliberately absent: only its withdrawal carries that text,
+    # the matching 300.00 deposit has none. Excluding one half would overstate the
+    # contribution; counting both nets them to zero.
+    excluded-descriptions:
+      - "Dividend * (Transfer *)"
+      - "Scalable Broker PRIME*"
+    # The bisection for the annual rate. A root outside [lower, upper] is reported
+    # as undetermined, never as the nearer bound. lower must stay above -1.
+    solver:
+      lower: -0.99
+      upper: 10.0
+      tolerance: 1.0e-9
+      max-iterations: 200
+
   # Reports that write themselves. Each kind has its own switch and cron, read as Berlin
   # wall time like every cron here. Files land in output/ and on its index.html — nothing
   # is sent to chat.
@@ -435,6 +463,14 @@ agent:
       # Once a weekday, after the 23:10 sync — the first that carries every fill up to the
       # 23:00 close — and inside the battery window before the 23:30 poweroff. Shares the
       # minute with the P&L; both are token-free and queue one after the other.
+      cron: "0 15 23 * * MON-FRI"
+    projection:
+      enabled: true
+      # Once a weekday after the 23:00 close, so the broker's total is the closing one,
+      # and inside the battery window before the 23:30 poweroff. Queues behind the
+      # P&L and volume in that minute. Three broker reads — the total, the cash
+      # balance and the holdings — beside the cached session check; no tokens, no
+      # chat message.
       cron: "0 15 23 * * MON-FRI"
     portfolio:
       enabled: true
@@ -871,6 +907,7 @@ agent:
           - "mcp__scalable__report_market"
           - "mcp__scalable__report_pnl"
           - "mcp__scalable__report_volume"
+          - "mcp__scalable__report_projection"
           - "mcp__scalable__report_portfolio"
           - "mcp__scalable__report_send"
           - "mcp__scalable__threshold_list"
@@ -955,6 +992,7 @@ agent:
           - "mcp(scalable/report_market)"
           - "mcp(scalable/report_pnl)"
           - "mcp(scalable/report_volume)"
+          - "mcp(scalable/report_projection)"
           - "mcp(scalable/report_portfolio)"
           - "mcp(scalable/report_send)"
           - "mcp(scalable/threshold_list)"
@@ -1105,6 +1143,7 @@ agent:
     # globs for, so it's the one place to change it
     pnl-filename: "yyyyMMdd' - Realized P&L.html'"
     volume-filename: "yyyyMMdd' - Trading Volume.html'"
+    projection-filename: "yyyyMMdd' - Projection.html'"
     market-filename: "yyyyMMdd' - Daily Stock Report.html'"
     # The alert journal, one file per day like the three above it. It was inlined in the
     # index page, which is rewritten only when a report is written — so the table stood

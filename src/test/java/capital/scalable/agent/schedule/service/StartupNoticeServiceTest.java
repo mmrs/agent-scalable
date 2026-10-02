@@ -144,4 +144,15 @@ class StartupNoticeServiceTest {
 		assertThat(text).endsWith("</pre>\n⚠️ chat — agent.chat.enabled is false");
 		assertThat(text).doesNotContainPattern("\\d{2}\\.\\d{2}\\.\\d{4}");
 	}
+
+	@Test
+	@DisplayName("a label longer than the column still keeps a space, and the column widens for all")
+	void longLabelKeepsItsSpace() {
+		String text = StartupNoticeService.compose(List.of(up("reports")), SessionMode.READ_ONLY,
+				List.of(new BackgroundStatusService.ReportTime("brief", "08:00"),
+						new BackgroundStatusService.ReportTime("projection", "23:15")));
+
+		assertThat(text).contains("✅ reports  brief      08:00\n"
+				+ "            projection 23:15\n");
+	}
 }

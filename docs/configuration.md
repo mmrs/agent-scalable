@@ -302,6 +302,7 @@ reports:
   portfolio-filename: "yyyyMMdd' - Portfolio Brief.html'"
   pnl-filename: "yyyyMMdd' - Realized P&L.html'"
   volume-filename: "yyyyMMdd' - Trading Volume.html'"
+  projection-filename: "yyyyMMdd' - Projection.html'"
   market-filename: "yyyyMMdd' - Daily Stock Report.html'"
   alerts-filename: "yyyyMMdd' - Alert Journal.html'"
 ```
@@ -711,6 +712,26 @@ days hide behind it.
 holder before the schedule frees itself. Above the slowest cycle, below two sync boundaries.
 Per-ticker overrides are the optional keys named on each `@SchedulerLock`.
 
+## Projection
+
+```yaml
+projection:
+  horizons-months: [3, 6, 12, 24, 60]
+  scenario-rates: []
+  excluded-descriptions:
+    - "Dividend * (Transfer *)"
+    - "Scalable Broker PRIME*"
+  solver: { lower: -0.99, upper: 10.0, tolerance: 1.0e-9, max-iterations: 200 }
+```
+
+What `report_projection` states and how far ahead. `scenario-rates` are annual fractions
+(`0.05` is 5%) projected beside the measured rate and zero, and labelled *configured* wherever
+they appear. `excluded-descriptions` are case-insensitive globs over a cash movement's
+description; a match is not new money and leaves both net contribution and the rate. "Migration
+Cash" is deliberately absent: only its withdrawal carries that text, so excluding it would leave
+the matching deposit counted alone. The solver's bounds are where the rate is looked for — a root
+outside them is undetermined, not clamped — and `lower` must stay above −1.
+
 ## Scheduled reports
 
 ```yaml
@@ -718,6 +739,7 @@ scheduled-reports:
   tick: "0 * * * * *"
   pnl:       { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
   volume:    { enabled: true, cron: "0 15 23 * * MON-FRI" }
+  projection: { enabled: true, cron: "0 15 23 * * MON-FRI" }
   portfolio: { enabled: true, cron: "0 0 8 * * MON-FRI", research: true }
   market:    { enabled: true, cron: "0 30 22 * * MON-FRI" }
   alerts:    { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
@@ -743,7 +765,12 @@ close notice is written beside it.
 `volume` runs once, at 23:15: the first firing after the 23:10 sync, which carries every fill
 up to the close.
 
-`alerts` is the cheapest of the five: it renders journal rows the monitor already wrote, so it
+`projection` runs once, at 23:15, after the close so the broker's total is the closing one. It
+spends no tokens and reads the broker three times — the total, the cash balance and the holdings
+— beside the cached session check. A run without the total still writes its page, saying why,
+and is recorded as failed in `background_status`.
+
+`alerts` is the cheapest of the six: it renders journal rows the monitor already wrote, so it
 spends no tokens and reads no portfolio — the session badge comes from the cache the monitor
 keeps warm — and runs every quarter hour instead of once a day. Bounded to market hours because
 that is when alerts fire. The quarter past is what makes the round cron safe: the 23:00 cycle

@@ -296,7 +296,10 @@ modes worth knowing about, because each produced a useless reply in practice:
   are answered in the chat from `report_pnl` and `report_volume`, which return each period's
   figures; the file goes out only when a report is asked for. A report that exists for today
   is sent rather than rebuilt, except the volume report: it costs nothing and today's file can
-  predate the latest trades, so it is always built fresh first.
+  predate the latest trades, so it is always built fresh first. *"How much have I put in"* and
+  *"what if I add 500 a month"* are answered from `report_projection` the same way, with its
+  notices quoted beside the figures; a what-if writes no page, so a projection asked for as a
+  file is built without a contribution first.
 - **No mid-answer permission.** A headless run has nobody to approve a tool, so
   the model is told never to ask for one, never to narrate what it is about to
   do, and never to promise a follow-up: the one reply *is* the answer. If a

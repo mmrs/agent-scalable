@@ -29,6 +29,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class StartupNoticeService {
 
+	/** The report column's narrowest width, which keeps the table inside a phone's. */
+	private static final int REPORT_LABEL_WIDTH = 7;
+
 	private final BackgroundStatusService status;
 
 	private final AlertDeliveryService delivery;
@@ -128,7 +131,8 @@ public class StartupNoticeService {
 			case "earnings" -> List.of("digest on report days");
 			case "reports" -> reportTimes.isEmpty() ? List.of("ask me for any report")
 					: java.util.stream.Stream.concat(
-							reportTimes.stream().map(time -> pad(time.label(), 7) + time.time()),
+							reportTimes.stream().map(time -> pad(time.label(),
+									labelWidth(reportTimes)) + time.time()),
 							java.util.stream.Stream.of("or ask me any time")).toList();
 			case "chat" -> List.of("ask me anything here");
 			case "market-data" -> List.of("prices, earnings dates");
@@ -148,6 +152,15 @@ public class StartupNoticeService {
 			case "earnings-coverage" -> "coverage";
 			default -> name;
 		};
+	}
+
+	/**
+	 * Seven, or one past the longest label: a fixed seven ran "projection" into its time with no
+	 * space between them.
+	 */
+	private static int labelWidth(List<BackgroundStatusService.ReportTime> reportTimes) {
+		return Math.max(REPORT_LABEL_WIDTH, reportTimes.stream()
+				.mapToInt(time -> time.label().length() + 1).max().orElse(0));
 	}
 
 	private static String pad(String text, int width) {

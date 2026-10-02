@@ -32,6 +32,10 @@ public record ScheduledReportsProperties(
 		@Valid @NotNull(message = "agent.scheduled-reports.volume is required")
 		Schedule volume,
 
+		/** Net contribution and the projection; three broker reads, no tokens. */
+		@Valid @NotNull(message = "agent.scheduled-reports.projection is required")
+		Schedule projection,
+
 		@Valid @NotNull(message = "agent.scheduled-reports.portfolio is required")
 		PortfolioSchedule portfolio,
 
@@ -51,6 +55,9 @@ public record ScheduledReportsProperties(
 		}
 		if (Objects.nonNull(volume)) {
 			volume.check("volume");
+		}
+		if (Objects.nonNull(projection)) {
+			projection.check("projection");
 		}
 		if (Objects.nonNull(portfolio)) {
 			portfolio.check();

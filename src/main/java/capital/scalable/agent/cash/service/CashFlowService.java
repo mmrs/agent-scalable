@@ -130,7 +130,7 @@ public class CashFlowService {
 				|| movement.currency().equalsIgnoreCase(this.accountCurrency);
 	}
 
-	private static Totals totals(List<ObservedCashFlow> movements) {
+	public static Totals totals(List<ObservedCashFlow> movements) {
 		BigDecimal in = movements.stream()
 				.filter(movement -> movement.kind().isInbound())
 				.map(ObservedCashFlow::amount)
@@ -149,7 +149,7 @@ public class CashFlowService {
 	 *
 	 * <p>Compared case-insensitively because the feed mixes spellings.
 	 */
-	private static boolean isSettled(ObservedCashFlow movement) {
+	public static boolean isSettled(ObservedCashFlow movement) {
 		return Objects.nonNull(movement.status())
 				&& SETTLED.contains(movement.status().strip().toLowerCase(Locale.ROOT));
 	}

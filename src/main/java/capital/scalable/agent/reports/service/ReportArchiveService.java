@@ -37,6 +37,8 @@ public class ReportArchiveService {
 		PNL,
 		/** Trading volume, from the same cached trades as the P&L. */
 		VOLUME,
+		/** Net contribution and where the total goes; the broker's total and cash, nothing else. */
+		PROJECTION,
 		MARKET,
 		/** The alert journal: a rendering of what the monitor already wrote, not a fresh reading. */
 		ALERTS
@@ -140,6 +142,7 @@ public class ReportArchiveService {
 			case PORTFOLIO -> this.properties.portfolioFilename();
 			case PNL -> this.properties.pnlFilename();
 			case VOLUME -> this.properties.volumeFilename();
+			case PROJECTION -> this.properties.projectionFilename();
 			case MARKET -> this.properties.marketFilename();
 			case ALERTS -> this.properties.alertsFilename();
 		};

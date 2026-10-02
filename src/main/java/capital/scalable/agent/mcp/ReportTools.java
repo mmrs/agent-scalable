@@ -19,6 +19,8 @@ import java.util.stream.Stream;
 
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
+import capital.scalable.agent.cash.service.ProjectionCalculatorService;
+import capital.scalable.agent.cash.service.ProjectionService;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.Verdict;
@@ -37,6 +39,7 @@ import capital.scalable.agent.reports.model.Granularity;
 import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.reports.model.InstrumentPrices;
 import capital.scalable.agent.reports.model.PortfolioReport;
+import capital.scalable.agent.reports.model.ProjectionReport;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportRendererService;
 
@@ -91,6 +94,13 @@ public class ReportTools {
 		this.prices = prices;
 	}
 
+	/** The projection's inputs, or null in a run that wires none — the tool then says so. */
+	private ProjectionService projection;
+
+	public void setProjection(ProjectionService projection) {
+		this.projection = projection;
+	}
+
 	/** Without an income store — the shape a test that only exercises realized figures wants. */
 	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
 			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedgerService ledger) {
@@ -140,12 +150,12 @@ public class ReportTools {
 
 	@McpTool(name = "report_send",
 			description = "Sends an already-built report to the configured chat as an HTML file. "
-					+ "Names a kind — portfolio, pnl, volume, market or alerts — and sends that "
-					+ "kind's newest report, or the one for a given date. Build the report first if "
+					+ "Names a kind — portfolio, pnl, volume, projection, market or alerts — and "
+					+ "sends that kind's newest report, or the one for a given date. Build the report first if "
 					+ "none exists; this only sends what is already on disk.")
 	public SentReport sendReport(
-			@McpToolParam(description = "\"portfolio\", \"pnl\", \"volume\", \"market\" or "
-					+ "\"alerts\"", required = true)
+			@McpToolParam(description = "\"portfolio\", \"pnl\", \"volume\", \"projection\", "
+					+ "\"market\" or \"alerts\"", required = true)
 			String kind,
 			@McpToolParam(description = "ISO date such as 2026-08-10. Omitted sends the newest "
 					+ "report of that kind.", required = false) String date) {
@@ -157,7 +167,7 @@ public class ReportTools {
 		}
 		catch (IllegalArgumentException ex) {
 			return new SentReport(kind, null, 0, 0,
-					"No such report kind. Use portfolio, pnl, volume, market or alerts.");
+					"No such report kind. Use portfolio, pnl, volume, projection, market or alerts.");
 		}
 		if (Objects.isNull(this.delivery)) {
 			return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
@@ -482,6 +492,129 @@ public class ReportTools {
 				VolumePeriod.from(volume.current(Granularity.WEEK)),
 				VolumePeriod.from(volume.current(Granularity.MONTH)),
 				VolumePeriod.from(volume.current(Granularity.YEAR)));
+	}
+
+	/**
+	 * The projection as chat reads it: every figure the page shows, as scaled strings.
+	 *
+	 * @param path the page written, or null when a monthly contribution was supplied — the
+	 *     archived page is always the zero-contribution one
+	 * @param unavailable why nothing past net contribution is stated, or null when it is
+	 * @param breakdown lifetime P/L's parts, or null wherever lifetime P/L is
+	 */
+	public record BuiltProjection(String path, String currency, String netContribution,
+			String netContributionAllStatuses, boolean historyComplete, String historyFrom,
+			String total, String cash, String lifetime, ProjectionBreakdown breakdown,
+			String ratePercent, String rateReason,
+			String monthlyContribution, List<ProjectionScenario> scenarios,
+			List<ProjectionExclusion> excluded, List<String> notices, String unavailable) {
+	}
+
+	/**
+	 * Lifetime P/L in parts that sum to it; {@code realized} is {@code report_pnl}'s own total.
+	 *
+	 * @param unavailable why the parts are not stated, or null when they are
+	 */
+	public record ProjectionBreakdown(String realized, String unrealized,
+			String dividendsAndInterest, String taxBookings, String other, String unavailable) {
+	}
+
+	/** One scenario: where its rate came from — measured, zero or configured — and its horizons. */
+	public record ProjectionScenario(String basis, String ratePercent,
+			List<ProjectionHorizon> horizons) {
+	}
+
+	/** A horizon's value, or null with the month the scenario ran out. Never negative. */
+	public record ProjectionHorizon(int months, String value, Integer depletedInMonth) {
+	}
+
+	public record ProjectionExclusion(String date, String kind, String amount,
+			String description, String pattern) {
+	}
+
+	@McpTool(name = "report_projection",
+			description = "Net contribution (cash paid in less cash taken out), the broker's total, "
+					+ "lifetime P/L (the total less net contribution), the money-weighted annual "
+					+ "return, and the total projected over each configured horizon at the measured "
+					+ "rate, at zero and at any configured rate. Without monthlyContribution it "
+					+ "writes today's projection report and returns its path; with one it returns "
+					+ "the figures for that monthly amount and writes nothing. An extrapolation of "
+					+ "past cash flows, pre-tax on unrealized gains — not a forecast and not advice; "
+					+ "quote the notices with the figures. Lifetime P/L comes with its parts — "
+					+ "realized (the same total report_pnl states), unrealized, dividends and "
+					+ "interest, tax bookings, and other — which sum to it; quote them when the two "
+					+ "reports are compared. Reads the broker's total, cash balance and holdings, "
+					+ "and nothing that touches transactions.")
+	public BuiltProjection buildProjectionReport(
+			@McpToolParam(description = "Amount added at the end of every month, e.g. \"500\"; "
+					+ "negative for a monthly withdrawal. Omitted assumes none and writes the "
+					+ "report.", required = false) String monthlyContribution) {
+		if (Objects.isNull(this.projection)) {
+			throw new IllegalStateException("The projection is not wired in this run.");
+		}
+		BigDecimal monthly = null;
+		if (StringUtils.hasText(monthlyContribution)) {
+			try {
+				monthly = new BigDecimal(monthlyContribution.strip());
+			}
+			catch (NumberFormatException ex) {
+				throw new IllegalArgumentException("monthlyContribution (" + monthlyContribution
+						+ ") is not a number; pass digits such as \"500\" or \"-200\".");
+			}
+		}
+		long before = this.client.invocationCount();
+		LocalDate today = LocalDate.now(this.clock);
+		ProjectionService.Generated generated = this.projection.generate(today, monthly);
+		long spent = this.client.invocationCount() - before;
+		ProjectionCalculatorService.Projection result = generated.projection();
+
+		String path = null;
+		if (Objects.isNull(monthly)) {
+			ProjectionReport report = new ProjectionReport(today, LocalTime.now(this.clock),
+					generated.stamp().sessionMode(), generated.stamp().agentMode(), result, spent);
+			path = this.archive
+					.write(ReportArchiveService.Kind.PROJECTION, today, this.renderer.render(report))
+					.toString();
+		}
+
+		ProjectionCalculatorService.Contribution contribution = result.contribution();
+		return new BuiltProjection(path, result.currency(),
+				plain(contribution.settled().net()),
+				contribution.basesAgree() ? null : plain(contribution.allStatuses().net()),
+				contribution.complete(),
+				Objects.isNull(contribution.historyFrom()) ? null
+						: contribution.historyFrom().toString(),
+				plain(result.total()), plain(result.cash()), plain(result.lifetime()),
+				Objects.isNull(result.breakdown()) ? null : new ProjectionBreakdown(
+						plain(result.breakdown().realized()),
+						plain(result.breakdown().unrealized()),
+						plain(result.breakdown().income()),
+						plain(result.breakdown().taxBookings()),
+						plain(result.breakdown().other()), result.breakdown().unavailable()),
+				Objects.isNull(result.rate().percent()) ? null
+						: result.rate().percent().toPlainString(),
+				result.rate().reason(),
+				result.monthlyContribution().setScale(2, RoundingMode.HALF_UP).toPlainString(),
+				result.scenarios().stream()
+						.map(scenario -> new ProjectionScenario(
+								scenario.basis().name().toLowerCase(Locale.ROOT),
+								scenario.percent().toPlainString(),
+								scenario.horizons().stream()
+										.map(horizon -> new ProjectionHorizon(horizon.months(),
+												plain(horizon.value()), horizon.depletedInMonth()))
+										.toList()))
+						.toList(),
+				contribution.excluded().stream()
+						.map(exclusion -> new ProjectionExclusion(exclusion.date().toString(),
+								exclusion.kind().name(), plain(exclusion.amount()),
+								exclusion.description(), exclusion.pattern()))
+						.toList(),
+				result.notices(), result.unavailable());
+	}
+
+	private static String plain(BigDecimal value) {
+		return Objects.isNull(value) ? null
+				: value.setScale(2, RoundingMode.HALF_UP).toPlainString();
 	}
 
 	public record BuiltMarket(String path, int sections) {

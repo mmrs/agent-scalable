@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<title th:text="'Projection — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Projection</title>
+	<!-- The chart is the server's, so the page is whole where script is stripped (Telegram's
+	     viewer). The one script below adds a hover that looks values up; it computes none. -->
+	<style>
+		:root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
+		        --bg:#fbfbfc; --card:#fff; --warn:#8a6100; --warnline:#e8c37a; --accent:#1d4ed8;
+		        --grid:#eceef1; --amber:#b45309;
+		        --text:'Verdana','Geneva','Tahoma',sans-serif;
+		        --mono:'Consolas','SF Mono','Menlo','DejaVu Sans Mono','Roboto Mono',ui-monospace,
+		               monospace; }
+		@media (prefers-color-scheme: dark) {
+			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
+			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20;
+			        --accent:#7aa2f7; --grid:#23272b; --amber:#f0b45e; }
+		}
+		* { box-sizing:border-box; }
+		body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.55 var(--text); }
+		.wrap { max-width:940px; margin:0 auto; padding:32px 16px 64px; }
+		.kicker { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+		h1 { font-size:26px; margin:6px 0 4px; font-weight:650; }
+		h2 { font-size:15px; margin:34px 0 12px; font-weight:650; }
+		.badges { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 26px; }
+		.badge { font-size:11px; letter-spacing:.06em; padding:4px 9px; border-radius:999px;
+		         border:1px solid var(--line); color:var(--muted); }
+		.badge.warn { color:var(--warn); border-color:var(--warnline); }
+		.dateline { font-size:12.5px; color:var(--muted); }
+		.privacy { margin:14px 0 0; padding:9px 12px; border-left:3px solid var(--line);
+		           font-size:12.5px; color:var(--muted); }
+		.note { font-size:12.5px; color:var(--muted); margin-top:10px; }
+		.warnbox { margin:16px 0; padding:12px 14px; border:1px solid var(--warnline);
+		           border-radius:10px; color:var(--warn); font-size:13px; }
+		.basis { margin:18px 0 0; padding:12px 14px 12px 30px; border:1px solid var(--line);
+		         border-radius:10px; background:var(--card); font-size:12.5px; color:var(--muted); }
+		.basis li { margin:2px 0; }
+		.strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+		.stat { padding:14px 16px; background:var(--card); border:1px solid var(--line);
+		        border-radius:12px; }
+		.stat .k { font-size:11px; letter-spacing:.06em; text-transform:uppercase;
+		           color:var(--muted); font-weight:700; }
+		.stat .v { font-family:var(--mono); font-size:21px; font-weight:700; margin:4px 0 2px;
+		           font-variant-numeric:tabular-nums; white-space:nowrap; }
+		/* A sign must not wrap away from its figure; narrow cards get a smaller one instead. */
+		@media (max-width:480px) { .stat .v { font-size:17px; } }
+		.stat .v.up { color:var(--up); } .stat .v.down { color:var(--down); }
+		.stat .split { font-family:var(--mono); font-size:12px; color:var(--muted);
+		               font-variant-numeric:tabular-nums; }
+		.stat .none { font-size:13px; color:var(--muted); margin-top:8px; }
+		table { width:100%; border-collapse:collapse; font-size:13.5px; }
+		th,td { text-align:right; padding:9px 10px; border-bottom:1px solid var(--line);
+		        white-space:nowrap; }
+		td { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+		td.text { font-family:var(--text); white-space:normal; text-align:left; }
+		td.out { color:var(--down); font-family:var(--text); }
+		table.breakdown td.text { white-space:normal; }
+		/* Months right-aligned in a fixed width, so the dates beside them line up too. */
+		td.horizon .mo { display:inline-block; min-width:6ch; text-align:right; }
+		td.horizon .when { margin-left:1.5ch; color:var(--muted); }
+		table.breakdown tr.sum td { font-weight:700; border-top:2px solid var(--line); }
+		th:first-child, td:first-child { text-align:left; }
+		th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
+		     font-weight:700; font-family:var(--text); }
+		.scroll { overflow-x:auto; border:1px solid var(--line); border-radius:12px;
+		          background:var(--card); margin-top:12px; }
+		.foot { margin-top:44px; padding-top:14px; border-top:1px solid var(--line);
+		        font-size:12px; color:var(--muted); display:flex; gap:10px; flex-wrap:wrap;
+		        justify-content:space-between; }
+
+		.chartcard { border:1px solid var(--line); border-radius:12px; background:var(--card);
+		             padding:14px 14px 10px; }
+		.chart { position:relative; }
+		.chart svg { width:100%; height:auto; display:block; }
+		.hit { fill:transparent; }
+		.guide { stroke:var(--muted); stroke-dasharray:3 3; }
+		.tip { position:absolute; pointer-events:none; opacity:0; background:var(--card);
+		       border:1px solid var(--line); border-radius:9px; padding:7px 10px; font-size:12.5px;
+		       color:var(--ink); white-space:nowrap; box-shadow:0 6px 20px rgba(0,0,0,.13);
+		       transition:opacity .08s; }
+		.tip b { display:block; margin-bottom:3px; }
+		.tip .k { color:var(--muted); } .tip .v { font-family:var(--mono);
+		       font-variant-numeric:tabular-nums; }
+		@media (prefers-reduced-motion: reduce) { .tip { transition:none; } }
+		.grid { stroke:var(--grid); stroke-width:1; }
+		.zero { stroke:var(--muted); stroke-width:1; opacity:.55; }
+		.ylab, .xlab { fill:var(--muted); font-size:11px; }
+		.ylab { text-anchor:end; } .xlab { text-anchor:middle; }
+		/* Told apart by weight and dash as well as hue, so the lines read without colour. */
+		polyline.measuredline { fill:none; stroke:var(--accent); stroke-width:3; }
+		polyline.zeroline { fill:none; stroke:var(--muted); stroke-width:2; stroke-dasharray:2 4; }
+		polyline.configline { fill:none; stroke:var(--amber); stroke-width:2; }
+		polyline.configline.c0 { stroke-dasharray:8 4; }
+		polyline.configline.c1 { stroke-dasharray:4 3; }
+		polyline.configline.c2 { stroke-dasharray:12 3 2 3; }
+		.legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--muted);
+		          padding:10px 2px 2px; align-items:center; }
+		.legend svg { width:26px; height:10px; margin-right:6px; vertical-align:middle; }
+		.legend line.measuredline { stroke:var(--accent); stroke-width:3; }
+		.legend line.zeroline { stroke:var(--muted); stroke-width:2; stroke-dasharray:2 4; }
+		.legend line.configline { stroke:var(--amber); stroke-width:2; }
+		.legend line.configline.c0 { stroke-dasharray:8 4; }
+		.legend line.configline.c1 { stroke-dasharray:4 3; }
+		.legend line.configline.c2 { stroke-dasharray:12 3 2 3; }
+	</style>
+</head>
+<body th:with="p=${report.projection}, c=${report.projection.contribution}, sign=${report.currencySign()}">
+<div class="wrap">
+	<div class="kicker">Scalable Portfolio Agent</div>
+	<h1 th:text="'Projection — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Projection</h1>
+	<div class="dateline" th:text="${report.dateline()}">generated 00:00</div>
+
+	<div class="privacy">
+		A personal account statement, generated for its owner. If it reached you and was not meant
+		to, please delete it rather than keep or pass it on.
+	</div>
+
+	<div class="badges">
+		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn'"
+		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
+		<span class="badge" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
+	</div>
+
+	<div th:unless="${report.available()}" class="warnbox" th:text="${p.unavailable}">—</div>
+
+	<div class="strip">
+		<div class="stat">
+			<div class="k">Net contribution</div>
+			<div class="v" th:text="${sign} + ${report.money(c.settled.net)}">—</div>
+			<div class="split" th:text="'in ' + ${sign} + ${report.money(c.settled.in)}">—</div>
+			<div class="split" th:text="'out ' + ${sign} + ${report.money(c.settled.out.negate())}">—</div>
+			<div class="split" th:unless="${c.basesAgree()}"
+			     th:text="'all statuses ' + ${sign} + ${report.money(c.allStatuses.net)}">—</div>
+		</div>
+		<div class="stat">
+			<div class="k">Broker total</div>
+			<th:block th:if="${p.total != null}">
+				<div class="v" th:text="${sign} + ${report.money(p.total)}">—</div>
+				<div class="split" th:if="${p.cash != null}"
+				     th:text="'of which cash ' + ${sign} + ${report.money(p.cash)}">—</div>
+			</th:block>
+			<div class="none" th:if="${p.total == null}">Not supplied by the broker</div>
+		</div>
+		<div class="stat">
+			<div class="k">Lifetime P/L</div>
+			<th:block th:if="${p.lifetime != null}">
+				<div class="v" th:classappend="${p.lifetime.signum() >= 0} ? 'up' : 'down'"
+				     th:text="(${p.lifetime.signum() >= 0} ? '+' : '−') + ${sign} + ${report.money(p.lifetime.abs())}">—</div>
+				<div class="split">broker total less net contribution</div>
+			</th:block>
+			<div class="none" th:if="${p.lifetime == null}">Not stated</div>
+		</div>
+		<div class="stat">
+			<div class="k">Money-weighted return</div>
+			<th:block th:if="${p.rate.determined()}">
+				<div class="v" th:text="${p.rate.percent()} + '%'">—</div>
+				<div class="split">a year, over the whole cash history</div>
+			</th:block>
+			<div class="none" th:unless="${p.rate.determined()}" th:text="${p.rate.reason}">Undetermined</div>
+		</div>
+	</div>
+
+	<th:block th:if="${p.breakdown != null}" th:with="b=${p.breakdown}">
+		<h2>Where lifetime P/L comes from</h2>
+		<div th:if="${b.unavailable != null}" class="note" th:text="${b.unavailable}">—</div>
+		<div th:if="${b.unavailable == null}" class="scroll">
+			<table class="breakdown">
+				<tbody>
+				<tr><td class="text">Realized — sales matched FIFO, after withheld tax (the P&amp;L report's total)</td>
+					<td th:text="${report.signed(b.realized)}">0.00</td></tr>
+				<tr><td class="text">Unrealized — the open positions, at the broker's prices</td>
+					<td th:text="${report.signed(b.unrealized)}">0.00</td></tr>
+				<tr><td class="text">Dividends and interest received</td>
+					<td th:text="${report.signed(b.income)}">0.00</td></tr>
+				<tr><td class="text">Tax bookings outside any sale</td>
+					<td th:text="${report.signed(b.taxBookings)}">0.00</td></tr>
+				<tr><td class="text">Other — order fees, unpriced holdings, anything the parts above do not name</td>
+					<td th:text="${report.signed(b.other)}">0.00</td></tr>
+				<tr class="sum"><td class="text">Lifetime P/L</td>
+					<td th:text="${report.signed(p.lifetime)}">0.00</td></tr>
+				</tbody>
+			</table>
+		</div>
+	</th:block>
+
+	<ul class="basis">
+		<li th:each="notice : ${p.notices}" th:text="${notice}">notice</li>
+	</ul>
+
+	<th:block th:if="${!p.scenarios.isEmpty()}">
+		<h2>Where the total goes</h2>
+		<div class="chartcard">
+			<div class="chart" id="chart" th:utext="${report.chart()}"></div>
+			<div class="legend">
+				<span th:each="col : ${report.columns()}"><svg viewBox="0 0 26 10"><line x1="0" y1="5" x2="26" y2="5"
+					th:class="${col.cssClass()}"/></svg><th:block th:text="${col.label()}">Measured</th:block></span>
+			</div>
+		</div>
+
+		<div class="scroll">
+			<table class="horizons">
+				<thead><tr>
+					<th>Horizon</th>
+					<th th:each="col : ${report.columns()}" th:text="${col.label()}">Scenario</th>
+				</tr></thead>
+				<tbody>
+				<tr th:each="row : ${report.rows()}">
+					<td class="horizon"><span class="mo" th:text="${row.months()} + ' mo'">12 mo</span><span
+						class="when" th:text="${row.month()}">2027-10</span></td>
+					<th:block th:each="cell : ${row.cells()}">
+						<td th:if="${cell.value() != null}"
+						    th:text="${report.money(cell.value())}">0.00</td>
+						<td th:if="${cell.value() == null}" class="out"
+						    th:text="'runs out in month ' + ${cell.depletedInMonth()}">runs out</td>
+					</th:block>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+	</th:block>
+
+	<h2>Not counted as contribution</h2>
+	<div th:if="${c.excluded.isEmpty()}" class="note">Every deposit and withdrawal held is counted.</div>
+	<div th:unless="${c.excluded.isEmpty()}" class="scroll">
+		<table class="exclusions">
+			<thead><tr><th>Date</th><th>Kind</th><th>Amount</th><th>Description</th><th>Pattern</th></tr></thead>
+			<tbody>
+			<tr th:each="x : ${c.excluded}">
+				<td th:text="${x.date()}">2026-01-01</td>
+				<td class="text" th:text="${x.kind()}">DEPOSIT</td>
+				<td th:text="${report.money(x.amount())}">0.00</td>
+				<td class="text" th:text="${x.description()}">—</td>
+				<td class="text" th:text="${x.pattern()}">—</td>
+			</tr>
+			</tbody>
+		</table>
+	</div>
+
+	<div class="foot">
+		<span>Scalable Portfolio Agent · from your broker's cash history and its own total</span>
+		<span th:text="${report.currency()} + ' · ' + ${#temporals.format(report.date, 'dd MMM yyyy')}">EUR</span>
+	</div>
+</div>
+
+<script th:inline="javascript">
+/*<![CDATA[*/
+// The server's own monthly values, rounded there. This looks one up per month and formats it;
+// it never derives a figure.
+const KEYS = /*[[${report.months()}]]*/ [];
+const LINES = /*[[${report.lines()}]]*/ [];
+const CURRENCY = /*[[${report.currencySign()}]]*/ "€";
+
+(function () {
+	const chart = document.getElementById("chart");
+	const svg = chart && chart.querySelector("svg");
+	if (!svg || !KEYS.length) return;
+
+	// PeriodChart's geometry, so the guide lands on the point the server drew.
+	const W = 860, H = 340, ml = 74, mr = 16, mt = 16, mb = 44;
+	const iw = W - ml - mr, n = KEYS.length;
+	const x = (i) => n === 1 ? ml + iw / 2 : ml + iw * (i / (n - 1));
+	const NS = "http://www.w3.org/2000/svg";
+	const guide = document.createElementNS(NS, "line");
+	guide.setAttribute("class", "guide");
+	guide.setAttribute("y1", mt);
+	guide.setAttribute("y2", H - mb);
+	guide.setAttribute("opacity", "0");
+	svg.appendChild(guide);
+	const hit = document.createElementNS(NS, "rect");
+	hit.setAttribute("class", "hit");
+	hit.setAttribute("x", ml);
+	hit.setAttribute("y", mt);
+	hit.setAttribute("width", iw);
+	hit.setAttribute("height", H - mt - mb);
+	svg.appendChild(hit);
+	const tip = document.createElement("div");
+	tip.className = "tip";
+	chart.appendChild(tip);
+
+	const fmt = (v) => CURRENCY + Number(v).toLocaleString(undefined,
+			{minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+	const show = (i) => {
+		const gx = x(i);
+		guide.setAttribute("x1", gx);
+		guide.setAttribute("x2", gx);
+		guide.setAttribute("opacity", "1");
+		const box = svg.getBoundingClientRect();
+		tip.innerHTML = `<b>${KEYS[i]}</b>` + LINES.map((l) =>
+				`<span class="k">${l.label}</span> <span class="v">${fmt(l.values[i])}</span>`)
+				.join("<br>");
+		// Kept inside the card: anchored left of the guide past the middle, right of it before.
+		const px = box.width * gx / W;
+		tip.style.left = (i > n / 2 ? px - tip.offsetWidth - 10 : px + 10) + "px";
+		tip.style.top = (box.height * mt / H) + "px";
+		tip.style.opacity = 1;
+	};
+	const nearest = (ev) => {
+		const box = svg.getBoundingClientRect();
+		const px = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - box.left) / box.width * W;
+		let best = 0;
+		for (let i = 1; i < n; i++) {
+			if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i;
+		}
+		show(best);
+	};
+	hit.addEventListener("mousemove", nearest);
+	hit.addEventListener("touchmove", nearest);
+	hit.addEventListener("touchstart", nearest);
+	hit.addEventListener("mouseleave", () => {
+		tip.style.opacity = 0;
+		guide.setAttribute("opacity", "0");
+	});
+})();
+/*]]>*/
+</script>
+</body>
+</html>
