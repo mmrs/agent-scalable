@@ -63,7 +63,7 @@ startup rather than running stateless. See
 ## What it looks like
 
 Alerts on the phone, watch and desktop, the two-way Telegram chat, the earnings
-digest, reminder cards and the rendered reports — all shown in
+digest, reminder cards, the rendered reports and the password-protected report browser — all shown in
 [`demo/`](demo/README.md), built entirely from fixture data.
 
 ## Documentation

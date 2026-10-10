@@ -160,6 +160,34 @@
 		.logo { width:20px; height:20px; vertical-align:middle; border-radius:4px;
 		        margin-right:6px; object-fit:contain; }
 	</style>
+	<!-- The colour layer: tokens and accents over the base styles above, in both themes. -->
+	<style>
+		:root { --violet:#7c3aed; --teal:#0f766e; --amber:#b45309; --accent:#1d4ed8;
+		        --hero1:#1d4ed8; --hero2:#7c3aed; --herobg1:#eef2ff; --herobg2:#f4f1fd; --heroline:#e0e4f7;
+		        --uptint:rgba(15,122,61,.07); --downtint:rgba(179,38,30,.07);
+		        --accenttint:rgba(29,78,216,.06); --violettint:rgba(124,58,237,.07); }
+		@media (prefers-color-scheme: dark) {
+			:root { --violet:#b79cff; --teal:#5eead4; --amber:#f0b45e; --accent:#7aa2f7;
+			        --hero1:#1e3a8a; --hero2:#4c1d95; --herobg1:#191d2a; --herobg2:#1d1a28; --heroline:#2a2f45;
+			        --uptint:rgba(91,209,139,.08); --downtint:rgba(239,139,130,.08);
+			        --accenttint:rgba(122,162,247,.08); --violettint:rgba(183,156,255,.08); }
+		}
+		.hero { padding:16px 18px 14px; border-radius:14px; border:1px solid var(--heroline);
+		        border-left:4px solid var(--hero1);
+		        background:linear-gradient(135deg,var(--herobg1),var(--herobg2)); }
+		.hero .kicker { color:var(--hero1); }
+		.hero h1 { margin-top:4px; }
+		h2 { display:flex; align-items:center; gap:9px; }
+		h2::before { content:""; flex:none; width:4px; height:16px; border-radius:2px;
+		             background:linear-gradient(var(--hero1),var(--hero2)); }
+		.badge.ok { color:var(--up); border-color:var(--up); background:var(--uptint); }
+		.badge.agent { color:var(--violet); border-color:var(--violet); }
+		.headline { border-top:4px solid var(--accent); }
+		.headline:has(> .v.up) { border-top-color:var(--up); background:var(--uptint); }
+		.headline:has(> .v.down) { border-top-color:var(--down); background:var(--downtint); }
+		.headline + .headline { border-top-color:var(--violet); }
+		tbody tr:hover td { background:var(--accenttint); }
+	</style>
 	<!-- Generated per grouping and per sortable column, so both controls work with no script at
 	     all — which is the case that matters: Telegram's viewer renders a control and ignores
 	     every move of it. -->
@@ -167,9 +195,11 @@
 </head>
 <body>
 <div class="wrap">
-	<div class="kicker">Scalable Portfolio Agent</div>
-	<h1 th:text="'Realized P&amp;L — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Realized P&amp;L</h1>
-	<div class="dateline" th:text="${report.dateline()}">generated 00:00 · 0 sale(s)</div>
+	<div class="hero">
+		<div class="kicker">Scalable Portfolio Agent</div>
+		<h1 th:text="'Realized P&amp;L — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Realized P&amp;L</h1>
+		<div class="dateline" th:text="${report.dateline()}">generated 00:00 · 0 sale(s)</div>
+	</div>
 
 	<!-- Said on the file itself rather than in the message that carried it: a report is forwarded,
 	     saved and synced away from whatever was said when it was sent, and this is the one place
@@ -180,9 +210,9 @@
 	</div>
 
 	<div class="badges">
-		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn'"
+		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn' : 'ok'"
 		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
-		<span class="badge" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
+		<span class="badge agent" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
 	</div>
 
 	<div class="headline">

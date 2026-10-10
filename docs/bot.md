@@ -316,6 +316,7 @@ modes worth knowing about, because each produced a useless reply in practice:
   reply; the log records the rejected chat id.
 - **Answers the real thing.** *"how am I doing?"* returns a concise answer whose
   figures match `broker_session_status` and `portfolio_status`. Whether amounts are
-  redacted follows `agent.chat.redact` (shipped **false**), and chat replies carry no
-  session-mode header by design — `agent.chat.header` is off, and the reports they
-  deliver state the mode themselves. Do not read a missing header as a fault.
+  redacted follows `agent.chat.redact` (shipped **false**). The reply opens with the
+  header block (`agent.chat.header` is on): the checked session mode, the agent mode,
+  and the model and provider that answered. A reply without it means the switch was
+  turned off, not that the check failed.

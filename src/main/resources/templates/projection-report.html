@@ -9,25 +9,41 @@
 	<style>
 		:root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
 		        --bg:#fbfbfc; --card:#fff; --warn:#8a6100; --warnline:#e8c37a; --accent:#1d4ed8;
-		        --grid:#eceef1; --amber:#b45309;
+		        --grid:#eceef1; --amber:#b45309; --violet:#7c3aed; --teal:#0f766e;
+		        --hero1:#1d4ed8; --hero2:#7c3aed; --herobg1:#eef2ff; --herobg2:#f4f1fd; --heroline:#e0e4f7;
+		        --uptint:rgba(15,122,61,.07); --downtint:rgba(179,38,30,.07);
+		        --accenttint:rgba(29,78,216,.06); --ambertint:rgba(180,83,9,.07);
 		        --text:'Verdana','Geneva','Tahoma',sans-serif;
 		        --mono:'Consolas','SF Mono','Menlo','DejaVu Sans Mono','Roboto Mono',ui-monospace,
 		               monospace; }
 		@media (prefers-color-scheme: dark) {
 			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
 			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20;
-			        --accent:#7aa2f7; --grid:#23272b; --amber:#f0b45e; }
+			        --accent:#7aa2f7; --grid:#23272b; --amber:#f0b45e; --violet:#b79cff;
+			        --teal:#5eead4; --hero1:#1e3a8a; --hero2:#4c1d95; --herobg1:#191d2a; --herobg2:#1d1a28; --heroline:#2a2f45;
+			        --uptint:rgba(91,209,139,.08); --downtint:rgba(239,139,130,.08);
+			        --accenttint:rgba(122,162,247,.08); --ambertint:rgba(240,180,94,.08); }
 		}
 		* { box-sizing:border-box; }
 		body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.55 var(--text); }
 		.wrap { max-width:940px; margin:0 auto; padding:32px 16px 64px; }
 		.kicker { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
 		h1 { font-size:26px; margin:6px 0 4px; font-weight:650; }
-		h2 { font-size:15px; margin:34px 0 12px; font-weight:650; }
+		h2 { font-size:15px; margin:34px 0 12px; font-weight:650; display:flex; align-items:center;
+		     gap:9px; }
+		h2::before { content:""; width:4px; height:16px; border-radius:2px;
+		             background:linear-gradient(var(--hero1),var(--hero2)); }
+		.hero { padding:16px 18px 14px; border-radius:14px; border:1px solid var(--heroline);
+		        border-left:4px solid var(--hero1);
+		        background:linear-gradient(135deg,var(--herobg1),var(--herobg2)); }
+		.hero .kicker { color:var(--hero1); }
+		.hero h1 { margin-top:4px; }
 		.badges { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 26px; }
 		.badge { font-size:11px; letter-spacing:.06em; padding:4px 9px; border-radius:999px;
 		         border:1px solid var(--line); color:var(--muted); }
 		.badge.warn { color:var(--warn); border-color:var(--warnline); }
+		.badge.ok { color:var(--up); border-color:var(--up); background:var(--uptint); }
+		.badge.agent { color:var(--violet); border-color:var(--violet); }
 		.dateline { font-size:12.5px; color:var(--muted); }
 		.privacy { margin:14px 0 0; padding:9px 12px; border-left:3px solid var(--line);
 		           font-size:12.5px; color:var(--muted); }
@@ -40,6 +56,12 @@
 		.strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
 		.stat { padding:14px 16px; background:var(--card); border:1px solid var(--line);
 		        border-radius:12px; }
+		.stat { border-top:4px solid var(--line); }
+		.stat.contribution { border-top-color:var(--accent); background:var(--accenttint); }
+		.stat.total { border-top-color:var(--teal); }
+		.stat.lifetime.up { border-top-color:var(--up); background:var(--uptint); }
+		.stat.lifetime.down { border-top-color:var(--down); background:var(--downtint); }
+		.stat.rate { border-top-color:var(--amber); background:var(--ambertint); }
 		.stat .k { font-size:11px; letter-spacing:.06em; text-transform:uppercase;
 		           color:var(--muted); font-weight:700; }
 		.stat .v { font-family:var(--mono); font-size:21px; font-weight:700; margin:4px 0 2px;
@@ -55,7 +77,19 @@
 		        white-space:nowrap; }
 		td { font-family:var(--mono); font-variant-numeric:tabular-nums; }
 		td.text { font-family:var(--text); white-space:normal; text-align:left; }
-		td.out { color:var(--down); font-family:var(--text); }
+		td.out { color:var(--down); font-family:var(--text); background:var(--downtint); }
+		td.up { color:var(--up); } td.down { color:var(--down); }
+		/* A swatch per part, so the rows read as distinct sources at a glance. */
+		table.breakdown td.text::before { content:""; display:inline-block; width:9px; height:9px;
+		        border-radius:50%; margin-right:9px; vertical-align:middle;
+		        background:var(--sw,var(--muted)); }
+		table.breakdown tr.realized { --sw:var(--accent); }
+		table.breakdown tr.unrealized { --sw:var(--violet); }
+		table.breakdown tr.income { --sw:var(--up); }
+		table.breakdown tr.tax { --sw:var(--amber); }
+		table.breakdown tr.sum td.text::before { display:none; }
+		table.breakdown tr.sum td { background:var(--accenttint); }
+		th.measuredline { color:var(--accent); } th.configline { color:var(--amber); }
 		table.breakdown td.text { white-space:normal; }
 		/* Months right-aligned in a fixed width, so the dates beside them line up too. */
 		td.horizon .mo { display:inline-block; min-width:6ch; text-align:right; }
@@ -108,9 +142,11 @@
 </head>
 <body th:with="p=${report.projection}, c=${report.projection.contribution}, sign=${report.currencySign()}">
 <div class="wrap">
-	<div class="kicker">Scalable Portfolio Agent</div>
-	<h1 th:text="'Projection — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Projection</h1>
-	<div class="dateline" th:text="${report.dateline()}">generated 00:00</div>
+	<div class="hero">
+		<div class="kicker">Scalable Portfolio Agent</div>
+		<h1 th:text="'Projection — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Projection</h1>
+		<div class="dateline" th:text="${report.dateline()}">generated 00:00</div>
+	</div>
 
 	<div class="privacy">
 		A personal account statement, generated for its owner. If it reached you and was not meant
@@ -118,15 +154,15 @@
 	</div>
 
 	<div class="badges">
-		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn'"
+		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn' : 'ok'"
 		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
-		<span class="badge" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
+		<span class="badge agent" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
 	</div>
 
 	<div th:unless="${report.available()}" class="warnbox" th:text="${p.unavailable}">—</div>
 
 	<div class="strip">
-		<div class="stat">
+		<div class="stat contribution">
 			<div class="k">Net contribution</div>
 			<div class="v" th:text="${sign} + ${report.money(c.settled.net)}">—</div>
 			<div class="split" th:text="'in ' + ${sign} + ${report.money(c.settled.in)}">—</div>
@@ -134,7 +170,7 @@
 			<div class="split" th:unless="${c.basesAgree()}"
 			     th:text="'all statuses ' + ${sign} + ${report.money(c.allStatuses.net)}">—</div>
 		</div>
-		<div class="stat">
+		<div class="stat total">
 			<div class="k">Broker total</div>
 			<th:block th:if="${p.total != null}">
 				<div class="v" th:text="${sign} + ${report.money(p.total)}">—</div>
@@ -143,7 +179,8 @@
 			</th:block>
 			<div class="none" th:if="${p.total == null}">Not supplied by the broker</div>
 		</div>
-		<div class="stat">
+		<div class="stat lifetime"
+		     th:classappend="${p.lifetime != null} ? (${p.lifetime.signum() >= 0} ? 'up' : 'down')">
 			<div class="k">Lifetime P/L</div>
 			<th:block th:if="${p.lifetime != null}">
 				<div class="v" th:classappend="${p.lifetime.signum() >= 0} ? 'up' : 'down'"
@@ -152,10 +189,10 @@
 			</th:block>
 			<div class="none" th:if="${p.lifetime == null}">Not stated</div>
 		</div>
-		<div class="stat">
+		<div class="stat rate">
 			<div class="k">Money-weighted return</div>
 			<th:block th:if="${p.rate.determined()}">
-				<div class="v" th:text="${p.rate.percent()} + '%'">—</div>
+				<div class="v" th:classappend="${p.rate.annual >= 0} ? 'up' : 'down'" th:text="${p.rate.percent()} + '%'">—</div>
 				<div class="split">a year, over the whole cash history</div>
 			</th:block>
 			<div class="none" th:unless="${p.rate.determined()}" th:text="${p.rate.reason}">Undetermined</div>
@@ -168,16 +205,21 @@
 		<div th:if="${b.unavailable == null}" class="scroll">
 			<table class="breakdown">
 				<tbody>
-				<tr><td class="text">Realized — sales matched FIFO, after withheld tax (the P&amp;L report's total)</td>
-					<td th:text="${report.signed(b.realized)}">0.00</td></tr>
-				<tr><td class="text">Unrealized — the open positions, at the broker's prices</td>
-					<td th:text="${report.signed(b.unrealized)}">0.00</td></tr>
-				<tr><td class="text">Dividends and interest received</td>
-					<td th:text="${report.signed(b.income)}">0.00</td></tr>
-				<tr><td class="text">Tax bookings outside any sale</td>
-					<td th:text="${report.signed(b.taxBookings)}">0.00</td></tr>
-				<tr><td class="text">Other — order fees, unpriced holdings, anything the parts above do not name</td>
-					<td th:text="${report.signed(b.other)}">0.00</td></tr>
+				<tr class="realized"><td class="text">Realized — sales matched FIFO, after withheld tax (the P&amp;L report's total)</td>
+					<td th:classappend="${b.realized.signum() > 0} ? 'up' : (${b.realized.signum() < 0} ? 'down')"
+					    th:text="${report.signed(b.realized)}">0.00</td></tr>
+				<tr class="unrealized"><td class="text">Unrealized — the open positions, at the broker's prices</td>
+					<td th:classappend="${b.unrealized.signum() > 0} ? 'up' : (${b.unrealized.signum() < 0} ? 'down')"
+					    th:text="${report.signed(b.unrealized)}">0.00</td></tr>
+				<tr class="income"><td class="text">Dividends and interest received</td>
+					<td th:classappend="${b.income.signum() > 0} ? 'up' : (${b.income.signum() < 0} ? 'down')"
+					    th:text="${report.signed(b.income)}">0.00</td></tr>
+				<tr class="tax"><td class="text">Tax bookings outside any sale</td>
+					<td th:classappend="${b.taxBookings.signum() > 0} ? 'up' : (${b.taxBookings.signum() < 0} ? 'down')"
+					    th:text="${report.signed(b.taxBookings)}">0.00</td></tr>
+				<tr class="other"><td class="text">Other — order fees, unpriced holdings, anything the parts above do not name</td>
+					<td th:classappend="${b.other.signum() > 0} ? 'up' : (${b.other.signum() < 0} ? 'down')"
+					    th:text="${report.signed(b.other)}">0.00</td></tr>
 				<tr class="sum"><td class="text">Lifetime P/L</td>
 					<td th:text="${report.signed(p.lifetime)}">0.00</td></tr>
 				</tbody>
@@ -203,7 +245,7 @@
 			<table class="horizons">
 				<thead><tr>
 					<th>Horizon</th>
-					<th th:each="col : ${report.columns()}" th:text="${col.label()}">Scenario</th>
+					<th th:each="col : ${report.columns()}" th:class="${col.cssClass()}" th:text="${col.label()}">Scenario</th>
 				</tr></thead>
 				<tbody>
 				<tr th:each="row : ${report.rows()}">

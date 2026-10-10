@@ -13,8 +13,8 @@
 		}
 		* { box-sizing:border-box; }
 		body { margin:0; background:var(--bg); color:var(--ink);
-		       font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-		.wrap { max-width:1040px; margin:0 auto; padding:32px 20px 64px; }
+		       font:14px/1.55 var(--text); }
+		.wrap { max-width:940px; margin:0 auto; padding:32px 20px 64px; }
 		.kicker { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
 		.dateline { font-size:12.5px; color:var(--muted); }
 		.foot { margin-top:44px; padding-top:14px; border-top:1px solid var(--line);
@@ -29,7 +29,7 @@
 		        padding:14px 16px; }
 		.lvl { display:flex; justify-content:space-between; gap:12px; align-items:baseline; }
 		.lvl-n { font-weight:600; }
-		.lvl-v { font-variant-numeric:tabular-nums; }
+		.lvl-v { font-family:var(--mono); font-variant-numeric:tabular-nums; }
 		.chg { font-size:13px; }
 		.up { color:var(--up); } .down { color:var(--down); }
 		.note, .empty { font-size:12.5px; color:var(--muted); }
@@ -44,14 +44,48 @@
 		          background:var(--card); }
 		a { color:inherit; }
 	</style>
+	<!-- The colour layer: tokens and accents over the base styles above, in both themes. -->
+	<style>
+		:root { --text:'Verdana','Geneva','Tahoma',sans-serif;
+		        --mono:'Consolas','SF Mono','Menlo','DejaVu Sans Mono','Roboto Mono',ui-monospace,
+		               monospace; }
+		:root { --violet:#7c3aed; --teal:#0f766e; --amber:#b45309; --accent:#1d4ed8;
+		        --hero1:#1d4ed8; --hero2:#7c3aed; --herobg1:#eef2ff; --herobg2:#f4f1fd; --heroline:#e0e4f7;
+		        --uptint:rgba(15,122,61,.07); --downtint:rgba(179,38,30,.07);
+		        --accenttint:rgba(29,78,216,.06); --violettint:rgba(124,58,237,.07); }
+		@media (prefers-color-scheme: dark) {
+			:root { --violet:#b79cff; --teal:#5eead4; --amber:#f0b45e; --accent:#7aa2f7;
+			        --hero1:#1e3a8a; --hero2:#4c1d95; --herobg1:#191d2a; --herobg2:#1d1a28; --heroline:#2a2f45;
+			        --uptint:rgba(91,209,139,.08); --downtint:rgba(239,139,130,.08);
+			        --accenttint:rgba(122,162,247,.08); --violettint:rgba(183,156,255,.08); }
+		}
+		.hero { padding:16px 18px 14px; border-radius:14px; border:1px solid var(--heroline);
+		        border-left:4px solid var(--hero1);
+		        background:linear-gradient(135deg,var(--herobg1),var(--herobg2)); }
+		.hero .kicker { color:var(--hero1); }
+		.hero h1 { margin-top:4px; }
+		h2 { display:flex; align-items:center; gap:9px; }
+		h2::before { content:""; flex:none; width:4px; height:16px; border-radius:2px;
+		             background:linear-gradient(var(--hero1),var(--hero2)); }
+		.badge.ok { color:var(--up); border-color:var(--up); background:var(--uptint); }
+		.badge.agent { color:var(--violet); border-color:var(--violet); }
+		.cols .card { border-left:4px solid var(--line); }
+		.cols .card:has(.chg.up) { border-left-color:var(--up); background:var(--uptint); }
+		.cols .card:has(.chg.down) { border-left-color:var(--down); background:var(--downtint); }
+		.card.story { border-left:4px solid var(--accent); }
+		.card.story h3 { color:var(--accent); }
+		tbody tr:hover td { background:var(--accenttint); }
+	</style>
 </head>
 <body>
 <div class="wrap">
-	<div class="kicker">Scalable Portfolio Agent</div>
-	<h1 th:text="'Market Report — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Market Report</h1>
-	<!-- The hour, not just the day: a market brief goes stale within one, and a reader opening it
-	     after lunch needs to know whether it was written before the open. -->
-	<div class="dateline" th:text="${report.dateline()}">generated 00:00</div>
+	<div class="hero">
+		<div class="kicker">Scalable Portfolio Agent</div>
+		<h1 th:text="'Market Report — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Market Report</h1>
+		<!-- The hour, not just the day: a market brief goes stale within one, and a reader opening it
+		     after lunch needs to know whether it was written before the open. -->
+		<div class="dateline" th:text="${report.dateline()}">generated 00:00</div>
+	</div>
 
 	<!-- A stale close is never presented as live. -->
 	<div th:if="${report.asOfNote != null and !report.asOfNote.isBlank()}" class="notice"

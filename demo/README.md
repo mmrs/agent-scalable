@@ -29,9 +29,10 @@ boards, which had been cropped on the right by a content-box sizing slip.
 
 **Two-way chat** (`telegram-chat.png`). Ask a question, get an answer. Every
 figure comes from the server's tools, never from the model's memory, and a muted
-holding is reported as muted, distinguishable from calm. Replies no longer carry a
-mode header (`agent.chat.header` is off — it repeated on every message); briefs,
-alerts and report files carry the checked mode themselves.
+holding is reported as muted, distinguishable from calm. Every reply opens with the
+header block the bot builds (`agent.chat.header` is on). It shows the checked session
+mode, the agent mode, and the model and provider that actually answered, because `/use`
+can change them. A fixture run adds the `🧪 Data: fixtures — not live` line.
 
 ## Earnings digest
 
@@ -59,8 +60,25 @@ not. Both cards read exactly as `ReminderCardTest` pins them.
 | --- | --- |
 | ![Portfolio brief](report-portfolio-brief.png) | **Portfolio brief** (`report-portfolio-brief.png`). Built by `report_portfolio`: totals, every holding with its verdict and the arithmetic behind it, and the watchlist. The session badge on top is checked, not assumed. |
 | ![Realized P&L](report-realized-pnl.png) | **Realized P&L** (`report-realized-pnl.png`). Built by `report_pnl` from the broker's own transaction history — FIFO, each sale paired against the oldest still-open buys. |
-| ![Market report](report-market-daily.png) | **Daily market report** (`report-market-daily.png`). Built by `report_market`; the host researches, the server renders — it cannot invent a headline. |
+| ![Trading volume](report-trading-volume.png) | **Trading volume** (`report-trading-volume.png`). Built by `report_volume`: money in and out per day, week, month and year, from the same trade history. A buy is money going in, not a loss, so it is not coloured as one. |
+| ![Projection](report-projection.png) | **Projection** (`report-projection.png`). Built by `report_projection`: lifetime P/L split into its parts, the money-weighted return over the whole cash history, and where the total goes at that rate and at zero. An extrapolation, and it says so. Needs `portfolio_backfill_cash` first on a fresh database. |
+| ![Market report](report-market-daily.png) | **Daily market report** (`report-market-daily.png`). Built by `report_market`; the host researches, the server renders — it cannot invent a headline. These figures are the 8 October 2026 closes, sourced on the page, and the stale-close notice says so. |
 | ![Archive](report-archive-index.png) | **Report archive** (`report-archive-index.png`). Every report written so far, browsable; the same list `report_list` answers as data. |
+
+All of them carry one colour theme since 09.10.2026: the soft header, the gradient bars on the
+headings and the green and violet mode badges. The alert journal has no capture here. It is
+written on a schedule rather than by a tool, and a fixture run would need a monitor cycle to
+give it anything to show.
+
+## Report browser
+
+| | |
+| --- | --- |
+| ![Sign in](report-browser-login.png) | **Sign in** (`report-browser-login.png`). `bin/report-server.py` puts `output/` behind a password on port 7000, on the LAN and the tailnet. The form sets a signed cookie for a week and returns to the page that was asked for. |
+| ![Index on a phone](report-browser-index-phone.png) | **The index on a phone** (`report-browser-index-phone.png`). The newest report of each kind on top, then a filter, the kind chips and the list. The **Sign out** button is injected into every page the server sends, and signing out ends every session at once. |
+
+Every screen, on a phone, on a desktop and in dark mode, is laid out on the **"Report Browser"**
+design canvas. The canvas holds the captures from this same fixture run.
 
 ## Editing the mockups
 
@@ -99,9 +117,16 @@ java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
   --spring.profiles.active=dev \
   --agent.broker.fixtures=tests/fixtures \
   --agent.monitor.enabled=false \
+  --agent.chat.enabled=false \
+  --TELEGRAM_BOT_TOKEN= --TELEGRAM_CHAT_ID= \
   --agent.security.token=any-32-character-demo-token-here-x \
   --server.port=8899
 ```
+
+**Blank the Telegram credentials.** The `dev` profile imports `secret/dev.yaml`, which holds
+the real bot token. A demo run without these flags polls that token beside production.
+Telegram allows one poller per token, so production's chat logs a conflict until the demo
+stops. That happened on 09.10.2026.
 
 A profile is required (a launch naming none resolves no `MONGO_URI` and stops), and the
 `dev` profile expects the local MongoDB above; the fixture guard rewrites the database to
@@ -125,7 +150,21 @@ enrichment fills tax by writing that cache. The figures are in the fixtures rega
 settled sale has its own `broker-transaction-details-transaction-id-*.json`, including a
 negative loss-pot refund. They are simply not read on this path.
 
-Then call `report_portfolio`, `report_pnl` and `report_market`
-through any MCP client. With fixtures set, no `sc` process is ever created and
-reports land in an `.offline` directory beside the configured output, so a demo
-run can never touch the live archive.
+Then call `report_portfolio`, `report_pnl`, `report_volume`, `report_market` and,
+after `portfolio_backfill_cash`, `report_projection` with no arguments (a monthly
+contribution returns the figures without writing the file), through any MCP client.
+With fixtures set, no `sc` process is ever created and reports land in an `.offline`
+directory beside the configured output, so a demo run can never touch the live archive.
+
+To capture the report browser, run a **copy** of `bin/report-server.py` from a scratch
+directory with its own `REPORTS_USER` and `REPORTS_PASSWORD` exported. The script keeps its
+session key beside `secret/`, relative to itself. Run in place, it would share the real
+key, so the demo's Sign out would sign the real browser out too.
+
+```bash
+mkdir -p /tmp/rs/bin /tmp/rs/secret && cp bin/report-server.py /tmp/rs/bin/
+REPORTS_USER=demo REPORTS_PASSWORD=demo python3 /tmp/rs/bin/report-server.py 7099 output.offline 127.0.0.1
+```
+
+The fixed Sign out button sits at the bottom of the window. A full-page capture taller than
+the window draws it halfway down the page, so the full-page captures above leave it out.

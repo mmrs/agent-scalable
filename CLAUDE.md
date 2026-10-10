@@ -15,9 +15,23 @@ Enforced in layers, not requested: the MCP server defines no trading tool and
 or login verb, however it is composed. Never work around a layer, and never suggest a
 workaround when one fires.
 
-**2. Never log in or out.** Do not run `sc login` or `sc installation-code` — not to fix
-an expired session, not as a setup step, not ever. Authentication is the user's own
-supervised action. When a session is stale, print the command and stop:
+**2. Never log in or out on your own.** Do not run `sc login` or `sc installation-code` —
+not to fix an expired session, not as a setup step. There are two exceptions, and both are
+the same read-only sign-in, started only because the user asked for it:
+
+- The `broker_sign_in_read_only` tool, when the user asks for it in a Claude Code session.
+- The Telegram bot's `/login` command, sent by the user from the authorised chat. The bot's
+  own command handler starts it, as it handles `/use`; the chat model never does, and no
+  chat tool grant names the sign-in. The session-expiry reminder may invite the user to
+  send `/login`, but it never starts a sign-in or sends a link by itself.
+
+Either way it starts `sc login --local-read-only` and returns the link and code the CLI
+prints, and the user finishes the sign-in in their own browser with their own credentials
+and MFA. Never start it unprompted or to retry a failed read, and never open or fill the
+sign-in page. Afterwards the session must read READ-ONLY: the bot confirms it in the chat,
+and any other mode is reported and goes no further. Any other form of `login`, and `logout`,
+stays the user's own terminal action. When a session is stale and the user has not asked,
+print the command and stop:
 
 ```bash
 sc login --local-read-only
@@ -90,8 +104,10 @@ scheduled reports and the Telegram chat bridge running in-process.
   `reports`, `schedule`, `mcp`, `migration`, `security`, `portfolio`, `platform`, `config`,
   `usage` — each layered as `entity/`, `repository/`, `service/`, `client/`, `model/`,
   `config/`. `docs/conventions.md` is the authority on shape and naming.
-- **`broker/client/ScClient`** is the only class that runs `sc`. Read commands only;
-  `CommandGuard` rejects `trade` and `login` before a subprocess exists.
+- **`broker/client/ScClient`** is the only class that runs `sc`. Read commands only, plus
+  the one read-only sign-in the user asks for (`startReadOnlySignIn`, a fixed argv behind
+  `CommandGuard.checkReadOnlySignIn`); `CommandGuard` rejects `trade` and every other `login`
+  before a subprocess exists.
 - **`engine/service/VerdictEngineService`** is pure and deterministic: same inputs, same
   verdicts. **`RealizedLedgerService`** is a FIFO ledger over the full trade history, so
   realized P/L names the purchase it refers to.
@@ -246,7 +262,7 @@ the work being finished.
 A deploy is finished when all of these hold — check, do not assume:
 
 - the unit is `active (running)`;
-- the log shows `profile is active: "prod"`, `Registered tools: 29`, `Chat bridge up`
+- the log shows `profile is active: "prod"`, `Registered tools: 30`, `Chat bridge up`
   and `Instrument table ready`;
 - `claude mcp list` reports `scalable` and `MongoDB` connected.
 

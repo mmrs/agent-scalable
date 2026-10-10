@@ -12,25 +12,41 @@
 		   money going in and a sale money coming out, not a gain or a loss. */
 		:root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
 		        --bg:#fbfbfc; --card:#fff; --warn:#8a6100; --warnline:#e8c37a; --accent:#1d4ed8;
-		        --grid:#eceef1;
+		        --grid:#eceef1; --violet:#7c3aed; --teal:#0f766e; --amber:#b45309;
+		        --hero1:#1d4ed8; --hero2:#7c3aed; --herobg1:#eef2ff; --herobg2:#f4f1fd; --heroline:#e0e4f7;
+		        --uptint:rgba(15,122,61,.07); --downtint:rgba(179,38,30,.07);
+		        --accenttint:rgba(29,78,216,.06);
 		        --text:'Verdana','Geneva','Tahoma',sans-serif;
 		        --mono:'Consolas','SF Mono','Menlo','DejaVu Sans Mono','Roboto Mono',ui-monospace,
 		               monospace; }
 		@media (prefers-color-scheme: dark) {
 			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
 			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20;
-			        --accent:#7aa2f7; --grid:#23272b; }
+			        --accent:#7aa2f7; --grid:#23272b; --violet:#b79cff; --teal:#5eead4;
+			        --amber:#f0b45e; --hero1:#1e3a8a; --hero2:#4c1d95; --herobg1:#191d2a; --herobg2:#1d1a28; --heroline:#2a2f45;
+			        --uptint:rgba(91,209,139,.08); --downtint:rgba(239,139,130,.08);
+			        --accenttint:rgba(122,162,247,.08); }
 		}
 		* { box-sizing:border-box; }
 		body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.55 var(--text); }
 		.wrap { max-width:940px; margin:0 auto; padding:32px 20px 64px; }
 		.kicker { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
 		h1 { font-size:26px; margin:6px 0 4px; font-weight:650; }
-		h2 { font-size:15px; margin:34px 0 12px; font-weight:650; }
+		h2 { font-size:15px; margin:34px 0 12px; font-weight:650; display:flex; align-items:center;
+		     gap:9px; }
+		h2::before { content:""; width:4px; height:16px; border-radius:2px;
+		             background:linear-gradient(var(--hero1),var(--hero2)); }
+		.hero { padding:16px 18px 14px; border-radius:14px; border:1px solid var(--heroline);
+		        border-left:4px solid var(--hero1);
+		        background:linear-gradient(135deg,var(--herobg1),var(--herobg2)); }
+		.hero .kicker { color:var(--hero1); }
+		.hero h1 { margin-top:4px; }
 		.badges { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 26px; }
 		.badge { font-size:11px; letter-spacing:.06em; padding:4px 9px; border-radius:999px;
 		         border:1px solid var(--line); color:var(--muted); }
 		.badge.warn { color:var(--warn); border-color:var(--warnline); }
+		.badge.ok { color:var(--up); border-color:var(--up); background:var(--uptint); }
+		.badge.agent { color:var(--violet); border-color:var(--violet); }
 		.dateline { font-size:12.5px; color:var(--muted); }
 		.privacy { margin:14px 0 0; padding:9px 12px; border-left:3px solid var(--line);
 		           font-size:12.5px; color:var(--muted); }
@@ -40,6 +56,12 @@
 		.strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
 		.stat { padding:14px 16px; background:var(--card); border:1px solid var(--line);
 		        border-radius:12px; }
+		/* One hue per headline period, in order, so the cards read apart at a glance. */
+		.stat { border-top:4px solid var(--accent); }
+		.stat:nth-child(4n+2) { border-top-color:var(--teal); }
+		.stat:nth-child(4n+3) { border-top-color:var(--violet); }
+		.stat:nth-child(4n+4) { border-top-color:var(--amber); }
+		.stat .split.bought { color:var(--up); } .stat .split.sold { color:var(--down); }
 		.stat .k { font-size:11px; letter-spacing:.06em; text-transform:uppercase;
 		           color:var(--muted); font-weight:700; }
 		.stat .v { font-family:var(--mono); font-size:22px; font-weight:700; margin:4px 0 2px;
@@ -52,6 +74,11 @@
 		        white-space:nowrap; }
 		td { font-family:var(--mono); font-variant-numeric:tabular-nums; }
 		th:first-child, td:first-child { text-align:left; }
+		/* Volume, Bought, Sold take their chart lines' hues, in the server's table and the page's. */
+		table.periods td:nth-child(2) { color:var(--accent); font-weight:700; }
+		table.periods td:nth-child(3) { color:var(--up); }
+		table.periods td:nth-child(4) { color:var(--down); }
+		table.periods tbody tr:hover td { background:var(--accenttint); }
 		th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
 		     font-weight:700; font-family:var(--text); }
 		th.sort { cursor:pointer; user-select:none; }
@@ -76,6 +103,7 @@
 		         border:1px solid var(--line); border-radius:8px; padding:5px 11px; }
 		.grainradio { position:absolute; width:0; height:0; opacity:0; pointer-events:none; }
 		.seg { display:flex; gap:6px; flex-wrap:wrap; }
+		.seg label:hover { border-color:var(--accent); }
 		.seg label { display:inline-block; cursor:pointer; font-weight:700; padding:5px 11px;
 		             border:1px solid var(--line); border-radius:999px; background:var(--card); }
 		.range { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -117,9 +145,11 @@
 </head>
 <body>
 <div class="wrap">
-	<div class="kicker">Scalable Portfolio Agent</div>
-	<h1 th:text="'Trading Volume — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Trading Volume</h1>
-	<div class="dateline" th:text="${report.dateline()}">generated 00:00 · 0 trade(s)</div>
+	<div class="hero">
+		<div class="kicker">Scalable Portfolio Agent</div>
+		<h1 th:text="'Trading Volume — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Trading Volume</h1>
+		<div class="dateline" th:text="${report.dateline()}">generated 00:00 · 0 trade(s)</div>
+	</div>
 
 	<div class="privacy">
 		A personal account statement, generated for its owner. If it reached you and was not meant
@@ -127,9 +157,9 @@
 	</div>
 
 	<div class="badges">
-		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn'"
+		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn' : 'ok'"
 		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
-		<span class="badge" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
+		<span class="badge agent" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
 	</div>
 
 	<div class="strip">
@@ -137,8 +167,8 @@
 			<div class="k" th:text="${c.label()}">Today</div>
 			<th:block th:if="${c.period().isPresent()}" th:with="p=${c.period().get()}">
 				<div class="v" th:text="${report.currencySign()} + ${#numbers.formatDecimal(p.volume(), 1, 'COMMA', 2, 'POINT')}">—</div>
-				<div class="split" th:text="'bought ' + ${report.currencySign()} + ${#numbers.formatDecimal(p.bought(), 1, 'COMMA', 2, 'POINT')}">—</div>
-				<div class="split" th:text="'sold ' + ${report.currencySign()} + ${#numbers.formatDecimal(p.sold(), 1, 'COMMA', 2, 'POINT')}">—</div>
+				<div class="split bought" th:text="'bought ' + ${report.currencySign()} + ${#numbers.formatDecimal(p.bought(), 1, 'COMMA', 2, 'POINT')}">—</div>
+				<div class="split sold" th:text="'sold ' + ${report.currencySign()} + ${#numbers.formatDecimal(p.sold(), 1, 'COMMA', 2, 'POINT')}">—</div>
 				<div class="split" th:text="${p.trades()} + ' trade(s)'">—</div>
 			</th:block>
 			<!-- No row is not a zero row: nothing traded is said in words. -->
