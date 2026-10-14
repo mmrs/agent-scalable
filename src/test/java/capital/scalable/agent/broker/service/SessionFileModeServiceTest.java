@@ -1,8 +1,10 @@
 package capital.scalable.agent.broker.service;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -77,5 +79,53 @@ class SessionFileModeServiceTest {
 	@DisplayName("disabled never reads anything")
 	void disabled() {
 		assertThat(SessionFileModeService.disabled().declaredMode()).isEmpty();
+		assertThat(SessionFileModeService.disabled().sessionFingerprint()).isEmpty();
+	}
+
+	/** A session file whose access token carries these claims, the way `sc` writes one. */
+	private Path session(String claimsJson) throws IOException {
+		Base64.Encoder url = Base64.getUrlEncoder().withoutPadding();
+		String token = url.encodeToString("{\"alg\":\"none\"}".getBytes(StandardCharsets.UTF_8))
+				+ "." + url.encodeToString(claimsJson.getBytes(StandardCharsets.UTF_8)) + ".sig";
+		return write("{\"mode\": \"local_read_only\", \"session\": {\"access_token\": \""
+				+ token + "\", \"refresh_token\": \"rt\"}}");
+	}
+
+	@Test
+	@DisplayName("the fingerprint is stable across a refresh and new at the next sign-in")
+	void fingerprintTracksTheSignIn() throws IOException {
+		String first = new SessionFileModeService(session("""
+				{"https://de.scalable.capital/session_id": "sess-1", "iat": 100, "exp": 1300}"""))
+				.sessionFingerprint();
+		String refreshed = new SessionFileModeService(session("""
+				{"https://de.scalable.capital/session_id": "sess-1", "iat": 1200, "exp": 2400}"""))
+				.sessionFingerprint();
+		String next = new SessionFileModeService(session("""
+				{"https://de.scalable.capital/session_id": "sess-2", "iat": 100, "exp": 1300}"""))
+				.sessionFingerprint();
+
+		assertThat(first).hasSize(64).isEqualTo(refreshed).isNotEqualTo(next);
+	}
+
+	@Test
+	@DisplayName("the fingerprint carries neither the claim nor any token")
+	void fingerprintRevealsNothing() throws IOException {
+		String fingerprint = new SessionFileModeService(session("""
+				{"https://de.scalable.capital/session_id": "sess-visible"}""")).sessionFingerprint();
+
+		assertThat(fingerprint).doesNotContain("sess", "rt").matches("[0-9a-f]{64}");
+	}
+
+	@Test
+	@DisplayName("no session, no claim, or a malformed token gives no fingerprint")
+	void noFingerprintWithoutASession() throws IOException {
+		assertThat(new SessionFileModeService(this.directory.resolve("absent.json"))
+				.sessionFingerprint()).isEmpty();
+		assertThat(new SessionFileModeService(session("{\"iat\": 100}")).sessionFingerprint())
+				.isEmpty();
+		assertThat(new SessionFileModeService(write(
+				"{\"session\": {\"access_token\": \"not-a-jwt\"}}")).sessionFingerprint()).isEmpty();
+		assertThat(new SessionFileModeService(write("not json at all")).sessionFingerprint())
+				.isEmpty();
 	}
 }

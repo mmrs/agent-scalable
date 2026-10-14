@@ -2,6 +2,7 @@ package capital.scalable.agent.chat.config;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.broker.service.SessionFileModeService;
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.repository.ChatAuditDocumentRepository;
@@ -20,12 +22,14 @@ import capital.scalable.agent.chat.repository.ChatOffsetRepository;
 import capital.scalable.agent.chat.repository.ChatProviderRepository;
 import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
 import capital.scalable.agent.chat.repository.MongoChatAuditRepository;
+import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.chat.service.AntigravityBackendService;
 import capital.scalable.agent.chat.service.ChatAuditService;
 import capital.scalable.agent.chat.service.ChatAuthorisationService;
 import capital.scalable.agent.chat.service.ChatPollerService;
 import capital.scalable.agent.chat.service.ChatProviderRegistryService;
 import capital.scalable.agent.chat.service.ChatProviderRegistryService.Provider;
+import capital.scalable.agent.chat.service.ChatSignInService;
 import capital.scalable.agent.chat.service.ChildEnvironmentService;
 import capital.scalable.agent.chat.service.ChildRootService;
 import capital.scalable.agent.chat.service.ClaudeBackendService;
@@ -36,6 +40,7 @@ import capital.scalable.agent.chat.service.ReplyExpiryService;
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.config.ChatProperties.ProviderProperties;
 import capital.scalable.agent.config.FixtureRun;
+import capital.scalable.agent.schedule.service.SessionExpiryService;
 import capital.scalable.agent.usage.service.UsageRecorderService;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -185,11 +190,29 @@ public class ChatConfiguration {
 			ChatConversationRepository conversations, ChatProviderRepository selections,
 			ChatAuditService audit, Clock clock, ObjectProvider<ScClient> client,
 			ObjectProvider<SessionModeDetectorService> modes,
+			ObjectProvider<SessionFileModeService> sessionFile,
+			ObjectProvider<AlertDeliveryService> delivery,
+			ObjectProvider<SessionExpiryService> expiry,
+			@Value("${agent.broker.sign-in.timeout}") Duration signInTimeout,
 			@Value("${agent.broker.fixtures:}") String fixtures) {
-		return new ChatPollerService(properties, telegram, new ChatAuthorisationService(properties.id()),
+		ChatPollerService poller = new ChatPollerService(properties, telegram,
+				new ChatAuthorisationService(properties.id()),
 				providers, offsets, conversations, selections, audit,
 				new ReplyExpiryService(telegram, properties.expireRepliesAfter(), clock),
 				() -> detect(client, modes), FixtureRun.isFixtureRun(fixtures), clock);
+		// /login, wired only where every part exists. The mode check after a sign-in reads the
+		// session file afresh rather than through the badge's cache, which could still hold the
+		// session this sign-in replaced.
+		ScClient broker = client.getIfAvailable();
+		SessionFileModeService reader = sessionFile.getIfAvailable();
+		AlertDeliveryService alerts = delivery.getIfAvailable();
+		SessionExpiryService ends = expiry.getIfAvailable();
+		if (Objects.nonNull(broker) && Objects.nonNull(reader) && Objects.nonNull(alerts)
+				&& Objects.nonNull(ends)) {
+			poller.signInWith(new ChatSignInService(broker, new SessionModeDetectorService(reader),
+					alerts, ends, clock, signInTimeout));
+		}
+		return poller;
 	}
 
 	private static SessionMode detect(ObjectProvider<ScClient> client,

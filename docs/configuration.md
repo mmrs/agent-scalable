@@ -554,9 +554,16 @@ broker:
   timeout: "30s"
   session-mode-ttl: "15m"
   session-file: "${user.home}/.config/scalable-cli/session.json"
+  sign-in:
+    link-wait: "30s"
+    timeout: "15m"
+  session-expiry:
+    lifetime: "7d"
+    remind-before: "24h"
+    cron: "0 */5 * * * *"
   history-cache: "30d"
   reconcile-every: "24h"
-  history-refetch-window: "12h"
+  history-refetch-window: "36h"
   history-sync-interval: "10m"
   retry-attempts: 3
   retry-backoff: "2s"
@@ -585,6 +592,18 @@ The file also holds the broker tokens, so exactly one class opens it,
 other production class so much as names the path. Set it empty to switch the probe off, which
 the test profile does so no test reads a real session; the badge then falls back to UNKNOWN.
 
+`sign-in` bounds the read-only sign-in the user asks for, through `broker_sign_in_read_only` in
+Claude Code or `/login` in the Telegram chat (rule 2). `link-wait` is how long to wait for the
+CLI to print its link; `timeout` is how long the started sign-in waits for the user to finish it
+in the browser before it is stopped.
+
+`session-expiry` is the reminder before the broker session ends and the notice when it has.
+A sign-in lasts `lifetime`, seven days as observed, because `sc` writes the refresh token's
+lifetime nowhere. The end is estimated from when the agent first saw the sign-in, so the
+reminder goes out `remind-before` ahead of that estimate. `cron` is how often the session file is
+read, which costs no broker call; the test and dev profiles set it to `"-"`. Both messages invite
+the user to reply `/login`; neither starts a sign-in.
+
 Trade history has its own schedule, separate from the monitor and the earnings digest —
 see [Scheduling](scheduling.md#trade-history-sync). With caching on, `report_pnl`
 only ever reads what that sync last wrote; it never calls the broker itself. Three
@@ -596,7 +615,9 @@ settings bound it:
   It slides on the timestamp the broker stamps a record with, not on when the record
   reached the feed, so a record that appears backdated by longer than this window is
   never picked up by a warm tick at all — only by the `history-cache` rebuild. That is
-  why it is hours wide rather than minutes.
+  why it is hours wide rather than minutes — and a day and a half rather than half a
+  day, because cash and income are stamped midnight UTC and can reach the feed late
+  that same afternoon.
 - `history-sync-interval` is how often that tick runs, which is the entire answer to
   "how soon does a report reflect a trade I just made" — tighten this, not the report.
 - `history-cache` is the age at which the whole cache is rebuilt from scratch, for the

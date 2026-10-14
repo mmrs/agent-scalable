@@ -50,7 +50,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 8
+        size: 9
 
   ai:
     mcp:
@@ -135,8 +135,9 @@ agent:
     lock-at-most-for: "15m"
 
   broker:
-    # The CLI the agent shells out to. Read commands only — ScClient rejects
-    # trade and login before a process exists.
+    # The CLI the agent shells out to. Read commands only, plus the read-only sign-in
+    # the user asks for — ScClient rejects trade and every other login before a process
+    # exists.
     executable: "sc"
     timeout: "30s"
     # How long a session-mode answer is reused before asking again.
@@ -160,6 +161,24 @@ agent:
     # allowed to open it and returns nothing else. Empty switches the probe off and the badge
     # falls back to UNKNOWN, which is what a machine with no CLI installed already sees.
     session-file: "${user.home}/.config/scalable-cli/session.json"
+    # The read-only sign-in the user asks for through broker_sign_in_read_only. The agent
+    # starts it and returns the link; the user signs in on the phone with their own
+    # credentials and MFA. Nothing here signs in on its own.
+    sign-in:
+      # How long to wait for the CLI to print the link before returning what it printed.
+      link-wait: "30s"
+      # How long the started sign-in may wait for the user before it is stopped.
+      timeout: "15m"
+    # The reminder before the session ends, and the notice when it has. Both invite the
+    # user to reply /login; neither signs in. The end is estimated from when a sign-in
+    # was first seen, because `sc` writes the refresh token's lifetime nowhere.
+    session-expiry:
+      # Observed: sign-ins on 25.09 and 02.10.2026 each ended seven days later.
+      lifetime: "7d"
+      # How long before the estimated end the reminder goes out.
+      remind-before: "24h"
+      # How often the session file is read. Costs no broker call. "-" turns it off.
+      cron: "0 */5 * * * *"
     # Retry around a broker read. The multiplier makes the wait grow between attempts,
     # so a rate-limited window is backed off rather than hammered.
     retry-attempts: 3
@@ -190,7 +209,10 @@ agent:
     # and this window slides on that stamp, not on when the record appeared — so anything
     # arriving more than a window late is never seen again by a warm tick — a backdated
     # buy that surfaces hours after its stamp is lost exactly that way.
-    history-refetch-window: "12h"
+    #
+    # 36h because cash and income carry a date, not a time: stamped 00:00Z, a deposit that
+    # reached the feed that afternoon slipped past 12h and waited a day for the deep pass.
+    history-refetch-window: "36h"
     # How often the sync alone talks to the broker — see TradeHistorySyncScheduleService. The
     # report never does; it only reads what the last sync wrote. This is therefore the entire
     # answer to "how soon does a report reflect a trade I just made" — tighten it for that,

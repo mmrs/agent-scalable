@@ -25,12 +25,19 @@ at the CLI configuration level, independently of the login flag.
 
 The layer that replaced a rule with an absence, and the reason the migration happened.
 
-The server declares twenty-nine MCP tools. None places, cancels or modifies an order;
-none establishes a session. There is no command string to assemble and nothing to intercept,
-because there is nothing to call.
+The server declares thirty MCP tools. None places, cancels or modifies an order, and none
+signs out. There is no command string to assemble and nothing to intercept, because there is
+nothing to call.
+
+One tool starts a sign-in: `broker_sign_in_read_only`, for the user to ask for in a Claude Code
+session (rule 2). It runs a fixed argv, `login --local-read-only`, behind its own gate
+(`CommandGuard.checkReadOnlySignIn`, on only where `PortfolioConfiguration` names it), and returns
+the link the CLI prints. The user finishes the sign-in in a browser with their own credentials
+and MFA, so the agent never holds a password and never completes a sign-in itself. Every other
+form of `login` stays denied, and no chat grant names the tool.
 
 `SafetyPerimeterTest` enumerates every declared tool and fails if a trading or login
-capability ever appears. It counts **declared** tools rather than wired ones — an earlier
+capability ever appears, apart from that one tool, which it exempts by exact name. It counts **declared** tools rather than wired ones — an earlier
 version inspected only the beans in the context, and a tool behind an unsatisfied
 condition was invisible to it.
 
@@ -78,9 +85,13 @@ one that can be talked around.
 
 ## Login is deliberately asymmetric
 
-**Logging in** grants a brokerage session and is never initiated by the agent — not
-for setup, not to recover from an expired session, not ever. When a session has
-expired the agent prints the command to run and stops:
+**Logging in** grants a brokerage session and is never initiated by the agent on its own —
+not for setup, not to recover from an expired session. The one read-only sign-in starts only
+when the user asks: `broker_sign_in_read_only` in a Claude Code session, or `/login` sent from
+the authorised Telegram chat, which the bot's own command handler runs before any model is
+reached. Either way the user finishes it in a browser. The session-expiry reminder invites
+`/login` but never starts one. When a session has expired and nobody asked, the agent prints
+the command to run and stops:
 
 ```
 sc login --local-read-only

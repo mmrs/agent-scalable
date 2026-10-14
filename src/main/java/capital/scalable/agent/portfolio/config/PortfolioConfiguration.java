@@ -44,9 +44,16 @@ public class PortfolioConfiguration {
 			"broker transaction details",
 			"broker cash-breakdown", "broker chart");
 
+	/**
+	 * Whether the user may ask for the read-only sign-in to be started and its link handed back
+	 * (`broker_sign_in_read_only`). The user finishes it with their own credentials and MFA.
+	 * Every other `login` stays denied above.
+	 */
+	private static final boolean READ_ONLY_SIGN_IN = true;
+
 	@Bean
 	CommandGuard commandGuard() {
-		return new CommandGuard(DENIED, ALLOWED);
+		return new CommandGuard(DENIED, ALLOWED, READ_ONLY_SIGN_IN);
 	}
 
 	/**
@@ -56,11 +63,19 @@ public class PortfolioConfiguration {
 	@Bean
 	SessionModeDetectorService sessionModeDetector(
 			@Value("${agent.broker.session-mode-ttl}") Duration ttl,
-			@Value("${agent.broker.session-file}") String sessionFile,
-			Clock clock) {
-		SessionFileModeService declared = sessionFile.isBlank() ? SessionFileModeService.disabled()
+			SessionFileModeService sessionFile, Clock clock) {
+		return new CachedSessionModeService(new SessionModeDetectorService(sessionFile), ttl, clock);
+	}
+
+	/**
+	 * The one reader of the session file, shared by the mode badge and the session-expiry
+	 * reminder. Empty switches it off, which is what a machine with no CLI already sees.
+	 */
+	@Bean
+	SessionFileModeService sessionFileReader(
+			@Value("${agent.broker.session-file}") String sessionFile) {
+		return sessionFile.isBlank() ? SessionFileModeService.disabled()
 				: new SessionFileModeService(Path.of(sessionFile));
-		return new CachedSessionModeService(new SessionModeDetectorService(declared), ttl, clock);
 	}
 
 	/**
@@ -74,12 +89,15 @@ public class PortfolioConfiguration {
 			@Value("${agent.broker.retry-attempts}") int retryAttempts,
 			@Value("${agent.broker.retry-backoff}") Duration retryBackoff,
 			@Value("${agent.broker.retry-multiplier}") int retryMultiplier,
+			@Value("${agent.broker.sign-in.link-wait}") Duration signInLinkWait,
+			@Value("${agent.broker.sign-in.timeout}") Duration signInTimeout,
 			UsageRecorderService usage) {
 		ScClient client = FixtureRun.isFixtureRun(fixtures)
 				? ScClient.offline(guard, Path.of(fixtures))
 				: ScClient.live(executable, guard, timeout);
 		// Counted where the call happens, not at each call site.
 		client.retryWith(new RetryPolicy(retryAttempts, retryBackoff, retryMultiplier));
+		client.signInWith(signInLinkWait, signInTimeout);
 		client.recordUsageWith((command, offline) -> usage.record(
 				UsageKind.CLI, command,
 				Boolean.TRUE.equals(offline) ? "fixture" : "live"));

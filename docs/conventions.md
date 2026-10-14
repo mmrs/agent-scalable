@@ -275,7 +275,7 @@ something else.
 
 ## Safety rules override all of this
 
-`CLAUDE.md` states four absolute rules — never trade, never log in or out, never invent a
+`CLAUDE.md` states four absolute rules — never trade, never log in or out on your own, never invent a
 number, never change safety settings. Nothing in this file licenses touching what those
 protect. A refactor
 that would make the safety perimeter less enforceable is not a refactor worth having.

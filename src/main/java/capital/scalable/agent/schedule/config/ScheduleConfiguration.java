@@ -13,6 +13,8 @@ import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.cash.service.ProjectionService;
 import capital.scalable.agent.chat.client.TelegramClient;
+import capital.scalable.agent.broker.repository.SessionSightingRepository;
+import capital.scalable.agent.broker.service.SessionFileModeService;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import capital.scalable.agent.market.service.EarningsCalendarSweepService;
@@ -21,6 +23,7 @@ import capital.scalable.agent.chat.service.ChatAuthorisationService;
 import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.SessionExpiryProperties;
 import capital.scalable.agent.config.AlertsProperties;
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.config.EarningsProperties;
@@ -54,6 +57,8 @@ import capital.scalable.agent.reports.service.ReportRendererService;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
 import capital.scalable.agent.schedule.repository.CycleStateRepository;
 import capital.scalable.agent.schedule.repository.ExtremeStateRepository;
+import capital.scalable.agent.schedule.service.SessionExpiryScheduleService;
+import capital.scalable.agent.schedule.service.SessionExpiryService;
 import capital.scalable.agent.schedule.service.AlertJournalService;
 import capital.scalable.agent.schedule.service.BackgroundStatusService;
 import capital.scalable.agent.schedule.service.EarningsCalendarScheduleService;
@@ -142,12 +147,20 @@ public class ScheduleConfiguration {
 			ObjectProvider<ReminderScheduleService> reminders,
 			ObjectProvider<PowerScheduleService> power,
 			ObjectProvider<DailyPnlNoticeService> pnlNotice,
-			ObjectProvider<ReportScheduleService> reportSchedule) {
+			ObjectProvider<ReportScheduleService> reportSchedule,
+			ObjectProvider<SessionExpiryScheduleService> sessionExpiry,
+			SessionExpiryProperties expiry) {
 		return args -> {
 			// First and out of order on purpose: two local file reads, warmed by nothing. The
 			// ticks below run on this thread and reach the network, so a machine booting on
 			// battery starts its clock before they take their time.
 			bootTick("power watch", power, PowerScheduleService::tick);
+			// A local file read too. Records the sign-in in use, so its countdown starts at boot.
+			// Skipped where the timer is off: the dev profile reads the real session file and
+			// carries the real bot token, so a boot tick there would push a second reminder.
+			if (!"-".equals(expiry.cron())) {
+				bootTick("session expiry", sessionExpiry, SessionExpiryScheduleService::tick);
+			}
 			// Calendar before the digest tick, sync before the monitor: each later tick reads
 			// what an earlier one warms.
 			bootTick("earnings calendar sweep", calendar, EarningsCalendarScheduleService::sweep);
@@ -415,6 +428,23 @@ public class ScheduleConfiguration {
 		return new DailyPnlNoticeService(trades, client, ledger, delivery, notice, clock,
 				ZoneId.of(properties.marketHours().zone()), properties.marketHours().close(),
 				currency);
+	}
+
+	/**
+	 * The broker session's end: a reminder before it and a notice when it has happened. Always
+	 * built; {@code cron: "-"} turns the timer off, as the test and dev profiles do.
+	 */
+	@Bean
+	SessionExpiryService sessionExpiry(SessionExpiryProperties expiry, AgentProperties properties) {
+		return new SessionExpiryService(expiry.lifetime(), expiry.remindBefore(),
+				ZoneId.of(properties.marketHours().zone()));
+	}
+
+	@Bean
+	SessionExpiryScheduleService sessionExpirySchedule(SessionFileModeService sessionFile,
+			SessionSightingRepository sightings, SessionExpiryService decisions,
+			AlertDeliveryService delivery, Clock clock) {
+		return new SessionExpiryScheduleService(sessionFile, sightings, decisions, delivery, clock);
 	}
 
 	/**

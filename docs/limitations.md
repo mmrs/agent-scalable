@@ -16,6 +16,12 @@ The `sc` CLI is not available on Windows natively. macOS and Linux are the
 supported platforms; Windows users can run the agent under WSL (Windows
 Subsystem for Linux), which is the recommended path.
 
+A broker session **lasts seven days**, then ends, and nothing reports that end in advance. The
+agent estimates it from when it first saw the sign-in, so the reminder is late by however long
+the agent was down when you signed in. The end itself is not estimated: the "session ended"
+notice follows the CLI removing the session. Signing in again is yours, through `/login` in the
+chat, `broker_sign_in_read_only` in Claude Code, or the CLI yourself.
+
 The session that `sc login` creates is **machine-bound**. You cannot run
 the agent in a cloud environment or on a remote server against a local account —
 the broker rejects authentication from unrecognised machines.

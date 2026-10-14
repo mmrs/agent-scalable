@@ -36,6 +36,16 @@ There is nothing to re-implement, and no way for the bot to place an order.
   current choice stands. A switch severs the conversation: the next question
   starts fresh, and no provider is ever handed a resume id another one issued.
   Changing a provider's *model* is configuration and takes a restart.
+- **`/login` signs in, read-only, when you ask.** Send `/login` and the bot itself, not the
+  chat model, starts the read-only sign-in and replies with its link and code. Open the link,
+  sign in with your own credentials and approve in the app. When the sign-in finishes, the
+  bot checks the session and confirms READ-ONLY with the date the next sign-in is due, or says
+  what went wrong. Only the authorised chat can start one, one at a time, and the chat model has
+  no grant that reaches it (rule 2). Text that merely mentions `/login` is a question, not
+  the command.
+- **It reminds you before the session ends.** About a day before the weekly sign-in runs out,
+  the chat gets a reminder with the estimated end; if the session lapses anyway, it says so.
+  Both ask you to reply `/login`. Neither starts a sign-in.
 - **The database, read-only.** With `MONGO_CHAT_URI` set to a read-only Atlas user of
   chat's own, every chat child is handed the MongoDB MCP server as well — pinned,
   started `--readOnly`, registered from the checked-in `mcp/chat/database.json` — and

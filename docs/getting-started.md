@@ -47,8 +47,11 @@ real portfolio information.
 Agentic Investing** and enable it there first; without that the sign-in below cannot complete.
 That toggle is yours alone, as is everything on this page.
 
-Authentication is always a supervised, human-initiated step. The agent will never run
-`sc login` for you — not to set up, not to recover from an expired session.
+Authentication is always a supervised, human-initiated step. The agent will never sign in
+on its own, not to set up and not to recover from an expired session. Run the command below
+yourself, ask for it in a Claude Code session, or send `/login` to the Telegram bot: the
+`broker_sign_in_read_only` tool and the bot's `/login` start this same read-only sign-in and
+hand you its link, and you finish it in your browser with your own credentials and MFA.
 
 ```bash
 sc login --local-read-only

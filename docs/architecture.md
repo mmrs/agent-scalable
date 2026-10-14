@@ -11,7 +11,7 @@ src/main/java/capital/scalable/agent/
   market/     the market-data client, the logo cache, the earnings calendar store
   reminders/  what the user asked to be told, and when it comes due
   chat/       Telegram in both directions, and the text each audience gets
-  mcp/        the twenty-nine MCP tools and six prompts a host can call
+  mcp/        the thirty MCP tools and six prompts a host can call
   reports/    the three rendered documents and the archive they live in
   schedule/   the in-process schedules, market hours, coverage, health
   migration/  Mongock M00N change units applying entity-declared indexes

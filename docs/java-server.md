@@ -16,7 +16,7 @@ Exposing the system as an MCP server moves that perimeter from the host into cod
 | Rule | Before | Now |
 |---|---|---|
 | 1 Never trade | hook + permission globs + allow-list | no trading tool is **defined**; `SafetyPerimeterTest` enumerates the surface and fails if one appears |
-| 2 Never log in or out | same | no login tool exists and no logout tool either — both are the user's own terminal commands |
+| 2 Never log in or out on your own | same | no logout tool exists; the one sign-in tool, `broker_sign_in_read_only`, runs a fixed read-only argv the user asked for and returns the link for the user to finish; the bot's `/login` starts the same one from its command handler, never through the chat model |
 | 3 Never invent a number | prose only | tools return typed values; an absent figure is `null`, never `0` |
 | 4 Never change safety settings | prose only | `ConfigWriteGuard` refuses `[safety]`, the mode, and the command lists in code |
 
@@ -95,10 +95,11 @@ never sees them, and a build-failing test keeps credential shapes out of every t
 
 ## What it exposes
 
-29 MCP tools and six prompts — the daily market brief, and one per playbook. Nine of the tools
+30 MCP tools and six prompts — the daily market brief, and one per playbook. Nine of the tools
 carry over a terminal subcommand, and
 `FeatureSurfaceTest` maps those against the CLI and fails naming anything claimed but missing;
-the other twenty — `playbook_list`, `playbook_get`, `threshold_list`, `broker_session_status`, `background_status`,
+the other twenty-one — `playbook_list`, `playbook_get`, `threshold_list`, `broker_session_status`,
+`broker_sign_in_read_only`, `background_status`,
 `usage_total`, `earnings_digest_send`, `monitor_sample_alert`, `report_send`, `report_volume`,
 `report_projection`, `earnings_last_report`, `instrument_override`, `reminder_create`, `reminder_list`,
 `reminder_stop`, `portfolio_backfill_income`, `portfolio_backfill_prices`, `portfolio_cash_flow`
@@ -119,7 +120,8 @@ they are the only writes here that cost a broker call.
   `report_send` — the last sends a built report to the chat as a file, by kind rather
   than by path, so a chat answer cannot name an arbitrary file to upload
 - `monitor_run_cycle`, `monitor_sample_alert`, `background_status`
-- `broker_session_status`
+- `broker_session_status`, `broker_sign_in_read_only` — the second only when the user asks, from
+  Claude Code; it returns a read-only sign-in link for the user to finish
 - `threshold_list`, `usage_today`, `usage_total`, `earnings_calendar`,
   `earnings_last_report`, `earnings_digest_send`
 - `playbook_list`, `playbook_get` — the playbooks the chat model follows, as text; the

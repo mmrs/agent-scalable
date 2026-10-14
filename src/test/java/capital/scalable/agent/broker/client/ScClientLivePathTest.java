@@ -137,4 +137,86 @@ class ScClientLivePathTest {
 
 		assertThat(data.get("subject").asString()).isEqualTo("someone");
 	}
+
+	/** A stand-in CLI that records its argv, prints a sign-in link and waits like the real one. */
+	private static String signInScript(Path dir, Path argsFile) throws IOException {
+		Path file = dir.resolve("sc-sign-in");
+		Files.writeString(file, "#!/bin/sh\n"
+				+ "echo \"$@\" > '" + argsFile + "'\n"
+				+ "printf '\\033[1mSign in here:\\033[0m\\n'\n"
+				+ "echo 'Open https://example.test/device?code=ABCD-1234 and approve in the app.'\n"
+				+ "sleep 5\n");
+		Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwxr-xr-x"));
+		return file.toString();
+	}
+
+	private static ScClient signInClient(String cli, boolean enabled) {
+		ScClient client = ScClient.live(cli,
+				new CommandGuard(List.of("login", "logout"), List.of("whoami"), enabled),
+				Duration.ofSeconds(5));
+		client.signInWith(Duration.ofSeconds(5), Duration.ofSeconds(10));
+		return client;
+	}
+
+	@Test
+	@DisplayName("the sign-in runs exactly the read-only argv and returns the link it printed")
+	void signInReturnsTheLink(@TempDir Path dir) throws IOException {
+		Path args = dir.resolve("args");
+		ScClient client = signInClient(signInScript(dir, args), true);
+
+		ScClient.SignInStart start = client.startReadOnlySignIn();
+
+		assertThat(Files.readString(args).strip()).isEqualTo("login --local-read-only");
+		assertThat(start.link()).isEqualTo("https://example.test/device?code=ABCD-1234");
+		assertThat(start.lines()).contains("Sign in here:");
+		assertThat(start.waiting()).isTrue();
+		assertThat(start.exitCode()).isNull();
+	}
+
+	@Test
+	@DisplayName("a second sign-in while one waits is refused rather than raced")
+	void oneSignInAtATime(@TempDir Path dir) throws IOException {
+		ScClient client = signInClient(signInScript(dir, dir.resolve("args")), true);
+		client.startReadOnlySignIn();
+
+		assertThatThrownBy(client::startReadOnlySignIn)
+				.isInstanceOf(BrokerException.class)
+				.hasMessageContaining("already waiting");
+	}
+
+	@Test
+	@DisplayName("with the guard off, the sign-in is refused before any process exists")
+	void signInOffStartsNothing(@TempDir Path dir) throws IOException {
+		Path args = dir.resolve("args");
+		ScClient client = signInClient(signInScript(dir, args), false);
+
+		assertThatThrownBy(client::startReadOnlySignIn)
+				.isInstanceOf(CommandGuard.SupervisedCommandException.class);
+		assertThat(args).doesNotExist();
+	}
+
+	@Test
+	@DisplayName("a fixture client never starts a sign-in")
+	void fixtureClientRefusesSignIn() {
+		ScClient offline = ScClient.offline(
+				new CommandGuard(List.of("login"), List.of("whoami"), true),
+				Path.of("tests", "fixtures").toAbsolutePath().normalize());
+
+		assertThatThrownBy(offline::startReadOnlySignIn)
+				.isInstanceOf(BrokerException.class)
+				.hasMessageContaining("fixture");
+	}
+
+	@Test
+	@DisplayName("an unconfigured sign-in refuses to start instead of using a default")
+	void unconfiguredSignInRefuses(@TempDir Path dir) throws IOException {
+		Path args = dir.resolve("args");
+		ScClient client = ScClient.live(signInScript(dir, args),
+				new CommandGuard(List.of("login"), List.of("whoami"), true), Duration.ofSeconds(5));
+
+		assertThatThrownBy(client::startReadOnlySignIn)
+				.isInstanceOf(BrokerException.class)
+				.hasMessageContaining("not configured");
+		assertThat(args).doesNotExist();
+	}
 }

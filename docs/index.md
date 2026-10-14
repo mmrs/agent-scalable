@@ -7,7 +7,8 @@ It gives each of your holdings a single verdict — **SELL / BUY / HOLD** — fr
 blended average cost the broker reports, watches your watchlist for price moves against
 a rolling anchor — the last level it told you about, not where you first saw it — and
 pushes alerts to your desktop and/or Telegram.
-It never places, cancels or modifies an order, and never logs in on your behalf.
+It never places, cancels or modifies an order, and never signs in on your behalf: at most it
+starts a read-only sign-in you asked for, which you finish yourself.
 
 ---
 

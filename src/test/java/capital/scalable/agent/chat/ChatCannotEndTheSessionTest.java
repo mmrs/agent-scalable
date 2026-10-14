@@ -75,6 +75,11 @@ class ChatCannotEndTheSessionTest extends BaseIT {
 		String shipped = Files.readString(Path.of("src/main/resources/application.yaml"));
 
 		assertThat(shipped).doesNotContain("\"mcp__scalable__broker_session_end\"");
+		// Rule 2: the read-only sign-in is the user's to ask for in a Claude Code session. No
+		// chat grant may name it, in either grant form. The yaml's own comments may.
+		assertThat(shipped).as("chat must never be able to start a sign-in")
+				.doesNotContain("\"mcp__scalable__broker_sign_in_read_only\"")
+				.doesNotContain("\"mcp(scalable/broker_sign_in_read_only)\"");
 		// mcp(*) belongs here too: application.yaml's own comment calls it "everything", so it is
 		// broader than either server grant below.
 		assertThat(shipped).as("a bare grant pre-approves whatever the server gains next")

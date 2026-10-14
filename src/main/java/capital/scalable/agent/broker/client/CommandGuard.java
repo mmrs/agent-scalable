@@ -43,9 +43,31 @@ public class CommandGuard {
 
 	private final Set<String> allowed;
 
+	/** Whether the one read-only sign-in the user may ask for is enabled. Off unless named. */
+	private final boolean readOnlySignIn;
+
 	public CommandGuard(List<String> denied, List<String> allowed) {
+		this(denied, allowed, false);
+	}
+
+	public CommandGuard(List<String> denied, List<String> allowed, boolean readOnlySignIn) {
 		this.denied = Set.copyOf(denied);
 		this.allowed = Set.copyOf(allowed);
+		this.readOnlySignIn = readOnlySignIn;
+	}
+
+	/**
+	 * The one exception to supervised authentication: the read-only sign-in the user asks for,
+	 * finished by the user with their own credentials and MFA. A separate gate, not an
+	 * allow-list entry, so {@link #check} still refuses {@code login} in every other form.
+	 *
+	 * @throws SupervisedCommandException when the read-only sign-in is not enabled
+	 */
+	public void checkReadOnlySignIn() {
+		if (!this.readOnlySignIn) {
+			throw new SupervisedCommandException("The read-only sign-in is yours to run, "
+					+ "not the agent's. Run it yourself in a terminal.");
+		}
 	}
 
 	/** Whether the denied entry covers the command: exactly, or as a leading word sequence. */

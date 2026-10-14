@@ -19,7 +19,7 @@ second instance is ever started against the same database. A manual
 read and write the same alert state, and interleaving them would let one overwrite
 readings the other had just taken.
 
-**The earnings digest is one of the other seven**, and the same guarantee does not cover
+**The earnings digest is one of the other eight**, and the same guarantee does not cover
 it: a lock serialises a task against *itself*, and says nothing about two
 different schedules. They share nothing that needs protecting — the digest keeps no
 state and writes none — which is why it needs none. It ticks every
@@ -50,13 +50,21 @@ the monitor's cycle does: a scheduled task that throws is never rescheduled, whi
 would end syncing entirely with nothing but that one log line to show it happened. The
 next tick simply tries again.
 
-### The other four
+### The other five
 
 `EarningsCalendarScheduleService` sweeps the stored earnings calendar hourly
 (`agent.earnings.calendar.cron`), so a reporting date the provider moves is followed
 rather than believed once. `ReminderScheduleService` ticks every minute
 (`agent.reminders.cron`) and delivers whatever came due, inside `agent.reminders.grace`
 of its slot — see [Configuration](configuration.md#reminders--what-the-user-asked-to-be-told).
+
+`SessionExpiryScheduleService` reads the `sc` session file every five minutes
+(`agent.broker.session-expiry.cron`), with no broker call. A sign-in lasts seven days from when
+it began, and nothing reports that end, so the agent records when it first sees each sign-in
+and reminds the chat `remind-before` ahead of the estimated end. When the file stops holding a
+session, it says the session has ended. Both messages invite `/login`; neither signs in. It is
+boot-ticked so a sign-in's countdown starts at launch, except where `cron` is `"-"`: the dev
+profile reads the real session file with the real bot token, and its boot tick would remind twice.
 
 `PowerScheduleService` reads the host's own power source every `agent.power.poll` and
 warns the chat once the machine has been on battery for `agent.power.alert-after`. It is

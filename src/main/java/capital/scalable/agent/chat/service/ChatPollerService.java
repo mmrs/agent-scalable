@@ -141,6 +141,31 @@ public class ChatPollerService implements ChatBridgeStatusService {
 				this.fixtures) + "\n" + body).strip();
 	}
 
+	/** The control command that starts the user's read-only sign-in (rule 2). */
+	static final String LOGIN = "/login";
+
+	/** Null where no sign-in is wired, and then {@code /login} says so rather than guessing. */
+	private ChatSignInService signIn;
+
+	public void signInWith(ChatSignInService signIn) {
+		this.signIn = signIn;
+	}
+
+	/**
+	 * Starts the sign-in and replies with its link. No model is involved, exactly as for
+	 * {@code /use}: whether a sign-in starts must never follow from the wording of a question.
+	 */
+	private boolean startSignIn(String chat, String text) {
+		String reply = Objects.isNull(this.signIn)
+				? "Sign-in isn't available here. Run it yourself: sc login --local-read-only"
+				: this.signIn.start();
+		String message = TelegramMarkup.toHtml(reply);
+		this.audit.record(new ChatAuditService.Entry(UUID.randomUUID().toString(), true, chat,
+				text, TelegramMarkup.htmlToPlain(message), currentMode().label(), null, null, null,
+				0, AnswerBackendService.Usage.NONE), ChatAuditService.Attribution.NONE);
+		return deliver(chat, message).delivered();
+	}
+
 	/** The control command that selects a provider: {@code /use} or {@code /use <name>}. */
 	static final String SWITCH = "/use";
 
@@ -271,6 +296,9 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		// Recognised before any model is reached, and only from the authorised chat above.
 		if (isSwitchCommand(text)) {
 			return switchProvider(chat, text);
+		}
+		if (text.equals(LOGIN)) {
+			return startSignIn(chat, text);
 		}
 		Provider provider = activeProvider(chat);
 		ChatAuditService.Attribution by = new ChatAuditService.Attribution(provider.name(),

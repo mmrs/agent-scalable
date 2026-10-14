@@ -2,6 +2,10 @@ package capital.scalable.agent.safety;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.ZoneOffset;
+import java.time.ZoneId;
+import java.time.Clock;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -15,6 +19,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.chat.client.TelegramClient;
+import capital.scalable.agent.schedule.service.SessionExpiryService;
+import capital.scalable.agent.chat.service.ChatSignInService;
+import capital.scalable.agent.broker.service.SessionModeDetectorService;
+import capital.scalable.agent.broker.entity.SessionSightingEntity;
+import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.chat.service.AlertTextService;
 import capital.scalable.agent.broker.model.SessionMode;
@@ -37,6 +47,9 @@ import capital.scalable.agent.schedule.service.ShutdownNoticeService;
 import capital.scalable.agent.schedule.service.StartupNoticeService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.any;
 
 /**
  * The second inventory: what the agent says when nobody asked.
@@ -135,6 +148,46 @@ class PushedMessageSurfaceTest {
 					delivery -> delivery.notifyOperationalHtml(DailyPnlNoticeService.compose(
 							closedDay(), true, true, List.of(),
 							Granularity.MONTH).orElse(""))));
+
+	private static final Instant SIGNED_IN = Instant.parse("2026-10-10T10:05:00Z");
+
+	static {
+		// The session's end, which only the user can act on (rule 2). Both invite /login and
+		// neither signs in. Added here rather than in Map.of above, which holds at most ten.
+		PUSHED.put("session reminder — the broker session ends within a day",
+				delivery -> delivery.notifyOperationalHtml(sessionExpiry().observe("fp",
+						new SessionSightingEntity("fp", SIGNED_IN, null),
+						SIGNED_IN.plus(Duration.ofDays(6))).message()));
+		PUSHED.put("session ended — the broker session has lapsed",
+				delivery -> {
+					SessionExpiryService expiry = sessionExpiry();
+					expiry.observe("fp", new SessionSightingEntity("fp", SIGNED_IN, null),
+							SIGNED_IN);
+					return delivery.notifyOperationalHtml(
+							expiry.observe("", null, SIGNED_IN.plus(Duration.ofDays(7))).message());
+				});
+		// Follows a /login the user sent, but arrives minutes later and unannounced, when the
+		// browser sign-in finishes.
+		PUSHED.put("sign-in outcome — READ-ONLY confirmed after /login",
+				delivery -> delivery.notifyOperationalHtml(signInOutcome()));
+	}
+
+	private static SessionExpiryService sessionExpiry() {
+		return new SessionExpiryService(Duration.ofDays(7), Duration.ofHours(24),
+				ZoneId.of("Europe/Berlin"));
+	}
+
+	private static String signInOutcome() {
+		SessionModeDetectorService modes = mock(SessionModeDetectorService.class);
+		when(modes.detect(any())).thenReturn(
+				new SessionModeDetectorService.Status(SessionMode.READ_ONLY, "someone", "test"));
+		return new ChatSignInService(
+				ScClient.offline(new CommandGuard(List.of("login"), List.of("whoami"), true),
+						Path.of("tests", "fixtures").toAbsolutePath().normalize()),
+				modes, mock(AlertDeliveryService.class), sessionExpiry(),
+				Clock.fixed(SIGNED_IN, ZoneOffset.UTC), Duration.ofMinutes(15))
+				.outcome(new ScClient.SignInEnd(false, 0));
+	}
 
 	/**
 	 * Pushed messages the previous system sends and this one does not yet.

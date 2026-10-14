@@ -41,6 +41,12 @@ agent:
   power:
     enabled: false
 
+  # Prod owns the session-expiry reminder too: a dev run reads the same session file and
+  # would remind twice through the real bot token.
+  broker:
+    session-expiry:
+      cron: "-"
+
   # Prod generates the scheduled reports. A dev run doing the same would spend the
   # model tokens twice; set the tick on the command line to try the schedule here.
   scheduled-reports:

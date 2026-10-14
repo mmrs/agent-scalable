@@ -45,6 +45,12 @@ class SafetyPerimeterTest extends BaseIT {
 			"login", "logon", "signin", "authenticate", "installationcode",
 			"withdraw", "deposit", "transfer", "savingsplan");
 
+	/**
+	 * The one tool exempt from the verb check: the read-only sign-in the user asks for, which rule
+	 * 2 names. It is exempt by exact name, so any other tool naming a sign-in still fails.
+	 */
+	static final String READ_ONLY_SIGN_IN_TOOL = "broker_sign_in_read_only";
+
 	@Autowired
 	private ApplicationContext context;
 
@@ -84,6 +90,9 @@ class SafetyPerimeterTest extends BaseIT {
 			// Absence is the mechanism. A tool that does not exist cannot be called, mistyped, or
 			// reached by a model that has decided it knows better.
 			for (String name : toolNames()) {
+				if (name.equals(READ_ONLY_SIGN_IN_TOOL)) {
+					continue;
+				}
 				String normalised = name.toLowerCase(Locale.ROOT).replace("_", "");
 				assertThat(FORBIDDEN_VERBS)
 						.as("tool '%s' names a forbidden verb", name)
@@ -129,12 +138,23 @@ class SafetyPerimeterTest extends BaseIT {
 	class NeverAuthenticates {
 
 		@Test
-		@DisplayName("no advertised tool establishes a session")
+		@DisplayName("the only advertised tool that starts a session is the read-only sign-in")
 		void noLoginTool() {
 			for (String name : toolNames()) {
 				String normalised = name.toLowerCase(Locale.ROOT).replace("_", "");
 				assertThat(normalised).doesNotContain("login").doesNotContain("installationcode");
 			}
+			assertThat(toolNames())
+					.filteredOn(name -> name.toLowerCase(Locale.ROOT).replace("_", "")
+							.contains("signin"))
+					.containsExactly(READ_ONLY_SIGN_IN_TOOL);
+		}
+
+		@Test
+		@DisplayName("the read-only sign-in is off unless the guard is built with it")
+		void readOnlySignInIsOffByDefault() {
+			assertThatExceptionOfType(CommandGuard.SupervisedCommandException.class)
+					.isThrownBy(() -> new CommandGuard(List.of(), List.of()).checkReadOnlySignIn());
 		}
 
 		@ParameterizedTest

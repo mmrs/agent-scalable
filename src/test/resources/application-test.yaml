@@ -33,6 +33,10 @@ agent:
   # file it wrote to a temp directory.
   broker:
     session-file: ""
+    # The session-expiry watch would read the developer's real session file and push a
+    # real reminder mid-suite. The bean stays; the timer goes.
+    session-expiry:
+      cron: "-"
 
   # The desktop channel's off switch. Telegram is silenced below by a blank token; this
   # channel had no equivalent, so every integration test that delivered an alert popped a
@@ -66,6 +70,7 @@ agent:
   # real "ON BATTERY" to a real phone about a machine nothing was wrong with.
   power:
     enabled: false
+
 
   # Fifth of the same. The close notice keeps its bean and loses its timer — a suite run
   # in the evening would otherwise push a real day's realized figure to a real phone, and

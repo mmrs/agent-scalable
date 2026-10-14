@@ -1,8 +1,13 @@
 package capital.scalable.agent.broker.service;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -17,8 +22,8 @@ import tools.jackson.databind.ObjectMapper;
  * so the session file is the only place that answer survives.
  *
  * <p><strong>That file holds the access, refresh and id tokens.</strong> Only the {@code mode}
- * string ever leaves this class: nothing else is returned, retained or logged, and no failure
- * is reported with the file's contents attached.
+ * string and a one-way fingerprint of the session's id ever leave this class: nothing else is
+ * returned, retained or logged, and no failure is reported with the file's contents attached.
  *
  * <p>A test pins this as the only production class that reads it. The cost of the probe is that
  * credentials pass through the JVM at all, which is worth paying once, here, and nowhere else.
@@ -26,6 +31,9 @@ import tools.jackson.databind.ObjectMapper;
 public class SessionFileModeService {
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();
+
+	/** The claim that names one sign-in: stable across the 20-minute token refreshes inside it. */
+	private static final String SESSION_ID_CLAIM = "https://de.scalable.capital/session_id";
 
 	/** Null switches the probe off, which is how a run with no CLI at all behaves. */
 	private final Path sessionFile;
@@ -59,6 +67,44 @@ public class SessionFileModeService {
 		catch (IOException | RuntimeException ex) {
 			// Deliberately silent, exception included: anything said about this file risks saying
 			// it with a token in hand. An unreadable session file is not an error worth that.
+			return "";
+		}
+	}
+
+	/**
+	 * A fingerprint of the current sign-in, or empty when the file holds no session.
+	 *
+	 * <p>The hex SHA-256 of the access token's session-id claim. The claim is the same for every
+	 * refreshed token of one sign-in and new at the next, so it tells a new sign-in from a refresh.
+	 *
+	 * <p>The hash cannot be turned back into the claim, and neither the token nor the claim leaves
+	 * this method. Empty, silently, on every failure, as {@link #declaredMode()} is.
+	 */
+	public String sessionFingerprint() {
+		if (Objects.isNull(this.sessionFile) || !Files.isReadable(this.sessionFile)) {
+			return "";
+		}
+		try {
+			JsonNode root = MAPPER.readTree(Files.readString(this.sessionFile));
+			JsonNode token = Objects.isNull(root) ? null : root.at("/session/access_token");
+			if (Objects.isNull(token) || !token.isString()) {
+				return "";
+			}
+			String[] parts = token.asString().split("\\.");
+			if (parts.length < 2) {
+				return "";
+			}
+			JsonNode claims = MAPPER.readTree(Base64.getUrlDecoder().decode(parts[1]));
+			JsonNode id = Objects.isNull(claims) ? null : claims.get(SESSION_ID_CLAIM);
+			if (Objects.isNull(id) || !id.isString() || id.asString().isBlank()) {
+				return "";
+			}
+			byte[] digest = MessageDigest.getInstance("SHA-256")
+					.digest(id.asString().getBytes(StandardCharsets.UTF_8));
+			return HexFormat.of().formatHex(digest);
+		}
+		catch (IOException | NoSuchAlgorithmException | RuntimeException ex) {
+			// Silent for the reason declaredMode gives.
 			return "";
 		}
 	}

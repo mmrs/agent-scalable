@@ -46,6 +46,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -916,6 +918,67 @@ class ChatPollerServiceTest {
 		assertThat(telegram.sent.get(1)).contains("from b").contains("model-b · b");
 		assertThat(asked).as("the command itself reached no model").containsExactly("b");
 		assertThat(selections.read(ALLOWED)).as("stored, so it survives a restart").contains("b");
+	}
+
+	@Test
+	@DisplayName("/login starts the sign-in, replies with its link, and reaches no model")
+	void loginStartsTheSignInWithoutAModel() {
+		List<String> asked = new ArrayList<>();
+		RecordingTelegram telegram = new RecordingTelegram();
+		ChatSignInService signIn = mock(ChatSignInService.class);
+		when(signIn.start())
+				.thenReturn("🔑 Read-only sign-in started.\nhttps://example.test/activate?user_code=AB-CD");
+		ChatPollerService poller = pollerWith(telegram,
+				two(named("a", asked), named("b", asked), () -> { }), silentAudit());
+		poller.signInWith(signIn);
+
+		poller.handle(new TelegramClient.Update(1, ALLOWED, "/login"));
+
+		assertThat(telegram.sent.get(0)).contains("https://example.test/activate?user_code=AB-CD");
+		assertThat(asked).as("the command reached no model").isEmpty();
+		verify(signIn).start();
+	}
+
+	@Test
+	@DisplayName("/login with no sign-in wired says so and names the command")
+	void loginWithoutSignInSaysSo() {
+		List<String> asked = new ArrayList<>();
+		RecordingTelegram telegram = new RecordingTelegram();
+
+		pollerWith(telegram, two(named("a", asked), named("b", asked), () -> { }), silentAudit())
+				.handle(new TelegramClient.Update(1, ALLOWED, "/login"));
+
+		assertThat(telegram.sent.get(0)).contains("isn't available").contains("--local-read-only");
+		assertThat(asked).isEmpty();
+	}
+
+	@Test
+	@DisplayName("/login from any other chat starts nothing")
+	void loginFromAStrangerStartsNothing() {
+		ChatSignInService signIn = mock(ChatSignInService.class);
+		ChatPollerService poller = pollerWith(new RecordingTelegram(),
+				two(named("a", new ArrayList<>()), named("b", new ArrayList<>()), () -> { }),
+				silentAudit());
+		poller.signInWith(signIn);
+
+		poller.handle(new TelegramClient.Update(1, "someone-else", "/login"));
+
+		verifyNoInteractions(signIn);
+	}
+
+	@Test
+	@DisplayName("prose that mentions /login goes to the model and starts nothing")
+	void proseDoesNotSignIn() {
+		List<String> asked = new ArrayList<>();
+		ChatSignInService signIn = mock(ChatSignInService.class);
+		ChatPollerService poller = pollerWith(new RecordingTelegram(),
+				two(named("a", asked), named("b", asked), () -> { }), silentAudit());
+		poller.signInWith(signIn);
+
+		poller.handle(new TelegramClient.Update(1, ALLOWED, "how does /login work?"));
+
+		assertThat(asked).containsExactly("a");
+		verifyNoInteractions(signIn);
 	}
 
 	@Test

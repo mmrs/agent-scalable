@@ -5,14 +5,21 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.JsonNode;
 
 import capital.scalable.agent.broker.exception.BrokerException;
@@ -29,11 +36,28 @@ import capital.scalable.agent.broker.exception.BrokerException;
  * {@code sc}.
  *
  * <p>Failure is decided by the envelope, never the exit code — see {@link EnvelopeReader}.
+ *
+ * <p>One exception to "reads only": the read-only sign-in the user asks for, behind
+ * {@link CommandGuard#checkReadOnlySignIn}. Its argv is a constant, so no caller can drop the
+ * read-only flag, and the user finishes it in a browser.
  */
 // Private as the hand-written one was: construction goes through live() and offline(), which
 // decide fixture mode. A public constructor would let a caller skip that decision.
+@Slf4j
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public class ScClient {
+
+	/** The whole sign-in argv after the executable. A constant: nothing can arrive without the flag. */
+	static final List<String> READ_ONLY_SIGN_IN = List.of("login", "--local-read-only");
+
+	/** Lines returned from the sign-in's output: the link and its instructions, never a dump. */
+	private static final int SIGN_IN_LINES = 40;
+
+	private static final Duration SIGN_IN_POLL = Duration.ofMillis(250);
+
+	private static final Pattern URL = Pattern.compile("https://\\S+");
+
+	private static final Pattern ANSI = Pattern.compile("\u001B\\[[;\\d]*[A-Za-z]");
 
 	private final String executable;
 
@@ -68,6 +92,180 @@ public class ScClient {
 
 	public void retryWith(RetryPolicy retries) {
 		this.retries = retries;
+	}
+
+	/** Configured, never defaulted: a sign-in with no configured windows refuses to start. */
+	private Duration signInLinkWait;
+
+	private Duration signInTimeout;
+
+	/** One sign-in at a time: a second request while one waits would only race it. */
+	private final AtomicReference<Process> signingIn = new AtomicReference<>();
+
+	public void signInWith(Duration linkWait, Duration timeout) {
+		this.signInLinkWait = linkWait;
+		this.signInTimeout = timeout;
+	}
+
+	/**
+	 * What the sign-in printed before its link appeared, or before it exited.
+	 *
+	 * @param lines the CLI's own lines, colour codes stripped, at most {@value #SIGN_IN_LINES}
+	 * @param link the first https URL printed, or null when none appeared in time
+	 * @param waiting true while the process waits for the user to finish in the browser
+	 * @param exitCode set only when it has already exited
+	 */
+	public record SignInStart(List<String> lines, String link, boolean waiting, Integer exitCode) {
+	}
+
+	/**
+	 * How a started sign-in ended.
+	 *
+	 * @param timedOut true when the user did not finish within the timeout and it was stopped
+	 * @param exitCode the CLI's exit code, or null when it was stopped
+	 */
+	public record SignInEnd(boolean timedOut, Integer exitCode) {
+	}
+
+	/** Starts the read-only sign-in with nobody to tell when it ends. */
+	public SignInStart startReadOnlySignIn() {
+		return startReadOnlySignIn(end -> { });
+	}
+
+	/**
+	 * Starts the read-only sign-in and returns its link. The user finishes it; this never types
+	 * into it, never repeats it, and never runs any other form of sign-in.
+	 *
+	 * @param onEnd told once, from a background thread, when the sign-in exits or is stopped
+	 */
+	public SignInStart startReadOnlySignIn(Consumer<SignInEnd> onEnd) {
+		this.guard.checkReadOnlySignIn();
+		if (isOffline()) {
+			throw new BrokerException("No sign-in in a fixture run: there is no CLI to sign in to.");
+		}
+		if (Objects.isNull(this.signInLinkWait) || Objects.isNull(this.signInTimeout)) {
+			throw new BrokerException("The read-only sign-in is not configured: "
+					+ "agent.broker.sign-in.link-wait and .timeout are required.");
+		}
+		Path out;
+		Process process;
+		// Check and start under one lock: the MCP tool and the bot's /login run on different
+		// threads, and two sign-ins racing would each write the session file.
+		synchronized (this.signingIn) {
+			Process running = this.signingIn.get();
+			if (Objects.nonNull(running) && running.isAlive()) {
+				throw new BrokerException("A read-only sign-in is already waiting for you. Finish it "
+						+ "in the browser, or wait for it to time out.");
+			}
+			try {
+				out = Files.createTempFile("sc-signin-", ".out");
+			}
+			catch (IOException ex) {
+				throw new BrokerException("could not create a temp file for the sign-in", ex);
+			}
+			List<String> argv = new ArrayList<>();
+			argv.add(this.executable);
+			argv.addAll(READ_ONLY_SIGN_IN);
+			try {
+				process = new ProcessBuilder(argv).redirectErrorStream(true)
+						.redirectOutput(out.toFile()).start();
+			}
+			catch (IOException ex) {
+				deleteQuietly(out);
+				throw new BrokerException.NotInstalled(this.executable, ex);
+			}
+			this.signingIn.set(process);
+		}
+		this.usage.accept(String.join(" ", READ_ONLY_SIGN_IN), false);
+
+		// Wait for the link, then give the rest of the wait to the user.
+		long deadline = System.nanoTime() + this.signInLinkWait.toNanos();
+		String link = null;
+		while (System.nanoTime() < deadline) {
+			link = firstUrl(printed(out));
+			// An interrupted sleep returns at once, so without the last check this would spin.
+			if (Objects.nonNull(link) || !process.isAlive()
+					|| Thread.currentThread().isInterrupted()) {
+				break;
+			}
+			sleepQuietly(SIGN_IN_POLL);
+		}
+		List<String> lines = printed(out);
+		link = firstUrl(lines);
+		boolean waiting = process.isAlive();
+		Integer exitCode = waiting ? null : process.exitValue();
+		Thread.ofVirtual().name("sc-signin").start(() -> finishSignIn(process, out, onEnd));
+		return new SignInStart(lines, link, waiting, exitCode);
+	}
+
+	private void finishSignIn(Process process, Path out, Consumer<SignInEnd> onEnd) {
+		SignInEnd end = new SignInEnd(true, null);
+		try {
+			if (!process.waitFor(this.signInTimeout.toMillis(), TimeUnit.MILLISECONDS)) {
+				process.destroyForcibly();
+				log.warn("Read-only sign-in timed out after {}", this.signInTimeout);
+			}
+			else {
+				end = new SignInEnd(false, process.exitValue());
+				log.info("Read-only sign-in exited with {}", process.exitValue());
+			}
+		}
+		catch (InterruptedException ex) {
+			process.destroyForcibly();
+			Thread.currentThread().interrupt();
+		}
+		finally {
+			this.signingIn.compareAndSet(process, null);
+			deleteQuietly(out);
+		}
+		try {
+			onEnd.accept(end);
+		}
+		catch (RuntimeException ex) {
+			// The sign-in itself is over either way; a listener's failure is only logged.
+			log.warn("Sign-in listener failed: {}", ex.getMessage());
+		}
+	}
+
+	private static List<String> printed(Path out) {
+		try {
+			return Files.readAllLines(out, StandardCharsets.UTF_8).stream()
+					.map(line -> ANSI.matcher(line).replaceAll("").strip())
+					.filter(line -> !line.isEmpty())
+					.limit(SIGN_IN_LINES)
+					.toList();
+		}
+		catch (IOException ex) {
+			return List.of();
+		}
+	}
+
+	private static String firstUrl(List<String> lines) {
+		for (String line : lines) {
+			Matcher url = URL.matcher(line);
+			if (url.find()) {
+				return url.group();
+			}
+		}
+		return null;
+	}
+
+	private static void sleepQuietly(Duration wait) {
+		try {
+			Thread.sleep(wait);
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	private static void deleteQuietly(Path file) {
+		try {
+			Files.deleteIfExists(file);
+		}
+		catch (IOException ignored) {
+			// A leftover temp file holds only the link the user was already shown.
+		}
 	}
 
 	public boolean isOffline() {

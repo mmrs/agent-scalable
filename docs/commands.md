@@ -1,6 +1,6 @@
 # Tools
 
-There is no command line any more. The agent exposes **twenty-nine MCP tools and one
+There is no command line any more. The agent exposes **thirty MCP tools and one
 prompt**, and you reach them by asking — in Claude, or over Telegram.
 
 That is the substantive change, not a cosmetic one. A CLI subcommand is a string a
@@ -8,7 +8,7 @@ model assembles and a shell interprets; a tool is a typed call with named parame
 that either exists or does not. "Never place an order" stops being a rule about what
 not to type and becomes the absence of anything to call.
 
-Nine of the twenty-nine carry over a former `./sc-agent` subcommand. A test maps those
+Nine of the thirty carry over a former `./sc-agent` subcommand. A test maps those
 against the retired CLI and fails naming anything claimed but missing, so this list
 cannot quietly shrink.
 
@@ -294,6 +294,17 @@ that scope at sign-in and the CLI enforces it; no `sc` command reports scope, so
 is read from. `UNKNOWN` is a real answer — nothing declared one — and is never softened into
 `READ-ONLY`.
 
+### `broker_sign_in_read_only`
+
+Starts a read-only sign-in when you ask for one, and returns the link and code the CLI prints.
+You open the link on any device, sign in with your own credentials and approve the MFA prompt;
+the CLI then writes the session. The tool waits up to `agent.broker.sign-in.link-wait` for the
+link, and the sign-in waits up to `agent.broker.sign-in.timeout` for you. One runs at a time.
+It is reachable from a Claude Code session only: no chat grant names it. Afterwards
+`broker_session_status` should say `READ-ONLY`. In Telegram the same sign-in is `/login`, which
+the bot handles itself rather than through this tool, so it works with no model and confirms
+READ-ONLY in the chat when you are done ([bot](bot.md)).
+
 ### `playbook_list`, `playbook_get`
 
 The playbooks the chat model follows — one per kind of question — listed with the
@@ -402,7 +413,9 @@ collections and their windows are in [Usage](usage.md).
 
 ## What is deliberately absent
 
-No tool places, cancels or modifies an order. No tool establishes a session. This is
+No tool places, cancels or modifies an order, and no tool signs out. The only tool that
+starts a session is `broker_sign_in_read_only`, which you finish yourself. This is
 enforced by absence rather than by a check: `SafetyPerimeterTest` enumerates every
 declared tool — including ones behind an unsatisfied condition, which an earlier version
-of the check could not see — and fails if a trading or login capability ever appears.
+of the check could not see — and fails if a trading or login capability ever appears,
+exempting that one tool by exact name.

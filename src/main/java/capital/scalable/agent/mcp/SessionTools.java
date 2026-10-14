@@ -12,8 +12,8 @@ import org.springframework.stereotype.Service;
 /**
  * Reading the session. Nothing here changes it.
  *
- * <p>Neither signing in nor signing out exists as a tool. Signing in grants access, which is the
- * user's own supervised action.
+ * <p>Signing out exists as no tool. Signing in grants access, so the only tool for it,
+ * {@link SignInTools}, starts a read-only sign-in that the user asked for and finishes themselves.
  *
  * <p>Signing out is the user's own terminal command for a related reason: a tool only the operator
  * may use would need the server to tell callers apart, while a tool nobody may use over MCP needs

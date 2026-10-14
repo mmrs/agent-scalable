@@ -86,6 +86,24 @@ class CommandGuardTest {
 					.isThrownBy(() -> CommandGuardTest.this.guard.check("broker trade buy"))
 					.satisfies(ex -> assertThat(ex).isNotInstanceOf(SupervisedCommandException.class));
 		}
+
+		@Test
+		@DisplayName("the read-only sign-in is refused unless the guard is built with it")
+		void readOnlySignInIsOffByDefault() {
+			assertThatExceptionOfType(SupervisedCommandException.class)
+					.isThrownBy(() -> CommandGuardTest.this.guard.checkReadOnlySignIn());
+		}
+
+		@Test
+		@DisplayName("enabling the read-only sign-in leaves every other login refused")
+		void readOnlySignInOpensNothingElse() {
+			CommandGuard withSignIn = new CommandGuard(DENIED, ALLOWED, true);
+
+			assertThatCode(withSignIn::checkReadOnlySignIn).doesNotThrowAnyException();
+			assertThatExceptionOfType(SupervisedCommandException.class)
+					.isThrownBy(() -> withSignIn.check("login"));
+			assertThat(withSignIn.permitted()).noneMatch(command -> command.contains("login"));
+		}
 	}
 
 	@Nested

@@ -47,8 +47,10 @@ publish_pointer_and_restart() {
 	# The journal names what actually started; the pointer only records intent. Read only
 	# lines since the restart, and wait for one: read at once, this printed the previous start.
 	for _ in $(seq 30); do
+		# `|| true`: until the line appears grep finds nothing, and under pipefail that failed
+		# assignment made set -e end the script silently on the first pass.
 		line="$(journalctl --user -u agent-scalable --since "@$since" --no-pager \
-			| grep "bin/run-prod.sh: running" | tail -1)"
+			| grep "bin/run-prod.sh: running" | tail -1 || true)"
 		[ -n "$line" ] && break
 		sleep 1
 	done

@@ -55,6 +55,10 @@ class DeclaredToolsAreSafeTest {
 		List<String> offending = new ArrayList<>();
 
 		for (String name : declaredToolNames()) {
+			// The read-only sign-in rule 2 names, exempt by exact name only.
+			if (name.equals(SafetyPerimeterTest.READ_ONLY_SIGN_IN_TOOL)) {
+				continue;
+			}
 			String flattened = name.toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
 			for (String verb : FORBIDDEN_VERBS) {
 				if (flattened.contains(verb)) {
