@@ -659,7 +659,8 @@ public class ReportTools {
 		sections += report.hasMovingMarkets() ? 1 : 0;
 		sections += report.hasWatchlistNews() ? 1 : 0;
 		sections += report.hasSentiment() ? 1 : 0;
-		sections += report.confirmedEarnings().isEmpty() ? 0 : 1;
+		// Unconfirmed dates render the section too, so they count.
+		sections += report.upcomingEarnings().isEmpty() ? 0 : 1;
 		return sections;
 	}
 

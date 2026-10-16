@@ -65,7 +65,9 @@
 		.stat .k { font-size:11px; letter-spacing:.06em; text-transform:uppercase;
 		           color:var(--muted); font-weight:700; }
 		.stat .v { font-family:var(--mono); font-size:22px; font-weight:700; margin:4px 0 2px;
-		           font-variant-numeric:tabular-nums; }
+		           font-variant-numeric:tabular-nums; white-space:nowrap; }
+		/* A year's volume runs to seven figures; two cards abreast on a phone cannot hold it at 22px. */
+		@media (max-width:480px) { .stat .v { font-size:16px; } }
 		.stat .split { font-family:var(--mono); font-size:12px; color:var(--muted);
 		               font-variant-numeric:tabular-nums; }
 		.stat .none { font-size:13px; color:var(--muted); margin-top:8px; }
@@ -141,26 +143,15 @@
 		.tip .k { color:var(--muted); } .tip .v { font-variant-numeric:tabular-nums; }
 		@media (prefers-reduced-motion: reduce) { .tip { transition:none; } }
 	</style>
+	<!-- The shared look, over the base styles above. -->
+	<th:block th:replace="~{fragments/theme :: head}"></th:block>
 	<style th:utext="${report.grainCss()}"></style>
 </head>
 <body>
 <div class="wrap">
-	<div class="hero">
-		<div class="kicker">Scalable Portfolio Agent</div>
-		<h1 th:text="'Trading Volume — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Trading Volume</h1>
-		<div class="dateline" th:text="${report.dateline()}">generated 00:00 · 0 trade(s)</div>
-	</div>
-
-	<div class="privacy">
-		A personal account statement, generated for its owner. If it reached you and was not meant
-		to, please delete it rather than keep or pass it on.
-	</div>
-
-	<div class="badges">
-		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn' : 'ok'"
-		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
-		<span class="badge agent" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
-	</div>
+	<header th:replace="~{fragments/theme :: header(
+	        'Trading Volume — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')},
+	        ${report.dateline()}, ${report})}"></header>
 
 	<div class="strip">
 		<div class="stat" th:each="c : ${report.headline()}">
@@ -256,10 +247,9 @@
 		</div>
 	</div>
 
-	<div class="foot">
-		<span>Scalable Portfolio Agent · volume from your broker's own trade history</span>
-		<span th:text="${report.currency} + ' · ' + ${#temporals.format(report.date, 'dd MMM yyyy')}">EUR</span>
-	</div>
+	<footer th:replace="~{fragments/theme :: foot(
+	        'Scalable Portfolio Agent · volume from your broker’s own trade history',
+	        ${report.currency} + ' · ' + ${#temporals.format(report.date, 'dd MMM yyyy')})}"></footer>
 </div>
 
 <script th:replace="~{fragments/range :: bounds}"></script>

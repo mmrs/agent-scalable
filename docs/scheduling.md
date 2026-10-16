@@ -105,7 +105,7 @@ read as Berlin wall time. One tick for all six rather than a timer each: one loc
 the previous tick, so a firing that lands while a model run takes its minutes is found by the
 next tick instead of skipped.
 
-As shipped: the portfolio brief with research at 08:00, the market brief at 22:30, the P&L
+As shipped: the portfolio brief with research and the market brief at 16:30, the P&L
 and the alert journal every quarter hour from 06:00 to 23:15, weekdays — 72 firings each, of
 which the last two never run because the host is already off — and the trading volume report
 once, at 23:15, with the projection behind it.
@@ -136,7 +136,7 @@ renders the day complete. A half-hourly cron has no firing between 23:00 and the
 so it needs an offset — `0 10/30` — to say the same thing.
 
 The alert journal was inlined in `index.html` before, which is rewritten only when a report
-is written — so the alert table stood still from the 08:00 brief to the 22:30 market report,
+is written — so the alert table stood still from one model-written report to the next,
 the hours it is the only thing on that page that changes.
 
 The P&L and a research-free brief call the report tools in-process and spend no tokens. Portfolio research and the market brief run through the default chat
@@ -145,8 +145,8 @@ uses; each run is recorded in `chat_audit` as `scheduled-<kind>-<date>`. A run o
 the file appears — a failed research run falls back to the research-free brief, a failed
 market brief writes nothing. Nothing is sent to chat: the files land in `output/` and on its
 `index.html`. There is no separate status line for them: `background_status` folds the
-times into its `reports` line (`auto: brief 08:00, P&L next 14:45, alerts next 14:45,
-market 22:30`) and adds a run
+times into its `reports` line (`auto: brief 16:30, P&L next 14:45, alerts next 14:45,
+market 16:30`) and adds a run
 only when it failed or fell back — a success is silent. The deploy notice shows the same times
 as a column of its table. A kind that fires again within the day is written `next 14:45` rather
 than `14:45`: four runs an hour have a next firing, not a slot, and the bare time invited the

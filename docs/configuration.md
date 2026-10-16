@@ -317,8 +317,8 @@ behind it, so the number in configuration and the number in the brief were unrel
 
 `alerts-filename` names the alert journal's page, one file per day like the three above it.
 It used to be rendered inside `index.html`, which is rewritten only when a report is written —
-so the one thing on that page that changed hourly stood still from the 08:00 brief to the
-22:30 market report.
+so the one thing on that page that changed hourly stood still from one model-written report to
+the next.
 
 `table-page-size` is how many rows a report table shows before it pages — the holdings, the
 watchlist and the per-instrument totals all grow with the account, and a brief that opens on
@@ -761,8 +761,8 @@ scheduled-reports:
   pnl:       { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
   volume:    { enabled: true, cron: "0 15 23 * * MON-FRI" }
   projection: { enabled: true, cron: "0 15 23 * * MON-FRI" }
-  portfolio: { enabled: true, cron: "0 0 8 * * MON-FRI", research: true }
-  market:    { enabled: true, cron: "0 30 22 * * MON-FRI" }
+  portfolio: { enabled: true, cron: "0 30 16 * * MON-FRI", research: true }
+  market:    { enabled: true, cron: "0 30 16 * * MON-FRI" }
   alerts:    { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
 ```
 

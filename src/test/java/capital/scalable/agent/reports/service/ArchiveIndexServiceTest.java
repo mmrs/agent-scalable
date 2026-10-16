@@ -114,7 +114,7 @@ class ArchiveIndexServiceTest {
 		assertThat(page).contains("data-kind=\"brief\"").contains("data-kind=\"pnl\"")
 				.contains("data-text=\"09.08.2026 · sun portfolio brief 20260809 - portfolio brief\"")
 				.contains("id=\"pager\"").contains("id=\"q\"")
-				.contains("data-per-page=\"5\"");
+				.contains("data-per-page=\"10\"");
 	}
 
 	@Test

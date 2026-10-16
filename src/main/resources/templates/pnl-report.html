@@ -137,8 +137,8 @@
 		.zero { stroke:var(--muted); stroke-width:1; opacity:.55; }
 		.ylab, .xlab { fill:var(--muted); font-size:11px; }
 		.ylab { text-anchor:end; } .xlab { text-anchor:middle; }
-		.gainline { fill:none; stroke-width:2; }
-		.gainarea { opacity:.13; stroke:none; }
+		.gainbar { opacity:.85; }
+		.ptitle { fill:var(--muted); font-size:11px; font-weight:700; letter-spacing:.04em; }
 		.cumline { fill:none; stroke:var(--accent); stroke-width:2; }
 		/* A 2px surface ring, so a marker sitting on the line it belongs to stays countable. */
 		.dot { stroke:var(--card); stroke-width:2; }
@@ -160,34 +160,8 @@
 		.logo { width:20px; height:20px; vertical-align:middle; border-radius:4px;
 		        margin-right:6px; object-fit:contain; }
 	</style>
-	<!-- The colour layer: tokens and accents over the base styles above, in both themes. -->
-	<style>
-		:root { --violet:#7c3aed; --teal:#0f766e; --amber:#b45309; --accent:#1d4ed8;
-		        --hero1:#1d4ed8; --hero2:#7c3aed; --herobg1:#eef2ff; --herobg2:#f4f1fd; --heroline:#e0e4f7;
-		        --uptint:rgba(15,122,61,.07); --downtint:rgba(179,38,30,.07);
-		        --accenttint:rgba(29,78,216,.06); --violettint:rgba(124,58,237,.07); }
-		@media (prefers-color-scheme: dark) {
-			:root { --violet:#b79cff; --teal:#5eead4; --amber:#f0b45e; --accent:#7aa2f7;
-			        --hero1:#1e3a8a; --hero2:#4c1d95; --herobg1:#191d2a; --herobg2:#1d1a28; --heroline:#2a2f45;
-			        --uptint:rgba(91,209,139,.08); --downtint:rgba(239,139,130,.08);
-			        --accenttint:rgba(122,162,247,.08); --violettint:rgba(183,156,255,.08); }
-		}
-		.hero { padding:16px 18px 14px; border-radius:14px; border:1px solid var(--heroline);
-		        border-left:4px solid var(--hero1);
-		        background:linear-gradient(135deg,var(--herobg1),var(--herobg2)); }
-		.hero .kicker { color:var(--hero1); }
-		.hero h1 { margin-top:4px; }
-		h2 { display:flex; align-items:center; gap:9px; }
-		h2::before { content:""; flex:none; width:4px; height:16px; border-radius:2px;
-		             background:linear-gradient(var(--hero1),var(--hero2)); }
-		.badge.ok { color:var(--up); border-color:var(--up); background:var(--uptint); }
-		.badge.agent { color:var(--violet); border-color:var(--violet); }
-		.headline { border-top:4px solid var(--accent); }
-		.headline:has(> .v.up) { border-top-color:var(--up); background:var(--uptint); }
-		.headline:has(> .v.down) { border-top-color:var(--down); background:var(--downtint); }
-		.headline + .headline { border-top-color:var(--violet); }
-		tbody tr:hover td { background:var(--accenttint); }
-	</style>
+	<!-- The shared look, over the base styles above. -->
+	<th:block th:replace="~{fragments/theme :: head}"></th:block>
 	<!-- Generated per grouping and per sortable column, so both controls work with no script at
 	     all — which is the case that matters: Telegram's viewer renders a control and ignores
 	     every move of it. -->
@@ -195,60 +169,44 @@
 </head>
 <body>
 <div class="wrap">
+	<header th:replace="~{fragments/theme :: header(
+	        'Realized P&amp;L — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')},
+	        ${report.dateline()}, ${report})}"></header>
+
 	<div class="hero">
-		<div class="kicker">Scalable Portfolio Agent</div>
-		<h1 th:text="'Realized P&amp;L — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Realized P&amp;L</h1>
-		<div class="dateline" th:text="${report.dateline()}">generated 00:00 · 0 sale(s)</div>
-	</div>
-
-	<!-- Said on the file itself rather than in the message that carried it: a report is forwarded,
-	     saved and synced away from whatever was said when it was sent, and this is the one place
-	     that travels with it. -->
-	<div class="privacy">
-		A personal account statement, generated for its owner. If it reached you and was not meant
-		to, please delete it rather than keep or pass it on.
-	</div>
-
-	<div class="badges">
-		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn' : 'ok'"
-		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
-		<span class="badge agent" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
-	</div>
-
-	<div class="headline">
-		<div class="note">Realized on positions you have sold</div>
-		<div class="v" th:classappend="${report.total.signum() >= 0} ? 'up' : 'down'"
+		<div class="hero-l">Realized on positions you have sold</div>
+		<div class="hero-v" th:classappend="${report.total.signum() >= 0} ? 'up' : 'down'"
 		     th:text="${report.currencySign()} + ${#numbers.formatDecimal(report.total, 1, 'COMMA', 2, 'POINT')}">—</div>
 		<!-- The headline total is settled cash — already net of withheld tax, as the broker's
 		     detail records state. What is derived is the gross BEFORE withholding, and only as
 		     far as stored coverage reaches: absent tax is unknown, not zero. -->
-		<div class="dateline" th:if="${report.hasKnownTax()}"
+		<div class="hero-sub" th:if="${report.hasKnownTax()}"
 		     th:text="'before withholding ' + ${report.currencySign()} + ${#numbers.formatDecimal(report.grossBeforeWithholding(), 1, 'COMMA', 2, 'POINT')} + ' — tax ' + ${report.currencySign()} + ${#numbers.formatDecimal(report.knownTax(), 1, 'COMMA', 2, 'POINT')} + ' withheld across ' + ${report.enrichedSales()} + ' of ' + ${report.sales.size()} + ' sale(s); the total above is settled cash'">—</div>
 		<!-- Stated on the page, not only in a tool description: the broker bills order fees as
 		     separate cash transactions, so nothing here nets them — and a reader comparing this
 		     against a tax statement needs to know that before the figures disagree. -->
-		<div class="note">Gross of order fees — fees are billed separately by the broker
+		<div class="hero-sub">Gross of order fees — fees are billed separately by the broker
 			and are not netted here.</div>
 	</div>
 
 	<!-- The current year split by sign, because tax is withheld per winning sale and refunded
 	     per losing one: a withholding display corresponds to the gains half, not to the net,
 	     and the net alone cannot be reconciled against one. -->
-	<div th:if="${report.currentYear().isPresent()}" class="headline"
+	<div th:if="${report.currentYear().isPresent()}" class="headline" style="margin-top:12px"
 	     th:with="year=${report.currentYear().get()}">
 		<div class="note" th:text="${year.year()} + ' so far — what tax sees'">This year</div>
 		<div>
 			<span class="note">Winning sales </span>
-			<span class="up" style="font-family:var(--mono); font-weight:700;"
+			<span class="up" style="font-family:var(--mono); font-weight:700; white-space:nowrap;"
 			      th:text="'+' + ${report.currencySign()} + ${#numbers.formatDecimal(year.grossGains(), 1, 'COMMA', 2, 'POINT')}">—</span>
 			<span class="note"> · losing sales </span>
-			<span class="down" style="font-family:var(--mono); font-weight:700;"
-			      th:text="${report.currencySign()} + ${#numbers.formatDecimal(year.grossLosses(), 1, 'COMMA', 2, 'POINT')}">—</span>
+			<span class="down" style="font-family:var(--mono); font-weight:700; white-space:nowrap;"
+			      th:text="(${year.grossLosses().signum() < 0} ? '-' : '') + ${report.currencySign()} + ${#numbers.formatDecimal(year.grossLosses().abs(), 1, 'COMMA', 2, 'POINT')}">—</span>
 			<span class="note"> · net </span>
-			<span style="font-family:var(--mono); font-weight:700;"
-			      th:text="${report.currencySign()} + ${#numbers.formatDecimal(year.gain(), 1, 'COMMA', 2, 'POINT')}">—</span>
+			<span style="font-family:var(--mono); font-weight:700; white-space:nowrap;"
+			      th:text="(${year.gain().signum() < 0} ? '-' : '') + ${report.currencySign()} + ${#numbers.formatDecimal(year.gain().abs(), 1, 'COMMA', 2, 'POINT')}">—</span>
 			<span class="note"> · tax withheld </span>
-			<span style="font-family:var(--mono); font-weight:700;"
+			<span style="font-family:var(--mono); font-weight:700; white-space:nowrap;"
 			      th:text="${year.taxKnown()} ? (${report.currencySign()} + ${#numbers.formatDecimal(year.taxWithheld(), 1, 'COMMA', 2, 'POINT')}) : 'not yet known'">—</span>
 		</div>
 		<!-- Names, not just a total: the by-instrument table nets a name's losses away inside
@@ -260,17 +218,23 @@
 		<details th:if="${!report.currentYearLosses().isEmpty()}" style="margin-top:10px;">
 			<summary th:text="'Losses came from ' + ${#lists.size(report.currentYearLosses())} + ' name(s) — show them'">—</summary>
 			<div class="scroll">
-				<table class="paged">
-					<thead><tr><th>Name</th><th>losing sales</th><th>worst single exit</th>
-						<th>total</th></tr></thead>
+				<!-- Click-to-sort with script; without it the rows keep the server's order. -->
+				<table class="sortable paged">
+					<thead><tr><th class="sort" data-type="text">Name</th>
+						<th class="sort" data-type="num">losing sales</th>
+						<th class="sort" data-type="num">worst single exit</th>
+						<th class="sort" data-type="num">total</th></tr></thead>
 					<tbody>
 						<tr th:each="l : ${report.currentYearLosses()}">
 							<td><img th:if="${logos != null && logos[l.isin()] != null}"
 							         th:src="${logos[l.isin()]}" class="logo" alt=""/><span
 							         th:text="${l.name()}">—</span></td>
 							<td th:text="${l.sales()}">—</td>
-							<td th:text="${report.currencySign()} + ${#numbers.formatDecimal(l.worstSale(), 1, 'COMMA', 2, 'POINT')} + ' on ' + ${#temporals.format(l.worstOn(), 'dd MMM')}">—</td>
-							<td class="down" th:text="${report.currencySign()} + ${#numbers.formatDecimal(l.loss(), 1, 'COMMA', 2, 'POINT')}">—</td>
+							<!-- data-value: the date in the text would otherwise join the digits. -->
+							<td th:attr="data-value=${l.worstSale()}"
+							    th:text="${report.currencySign()} + ${#numbers.formatDecimal(l.worstSale(), 1, 'COMMA', 2, 'POINT')} + ' on ' + ${#temporals.format(l.worstOn(), 'dd MMM')}">—</td>
+							<td class="down" th:attr="data-value=${l.loss()}"
+							    th:text="${report.currencySign()} + ${#numbers.formatDecimal(l.loss(), 1, 'COMMA', 2, 'POINT')}">—</td>
 						</tr>
 					</tbody>
 				</table>
@@ -327,7 +291,7 @@
 				<div class="legend">
 					<span><i class="sw gain"></i>Realized in period</span>
 					<span><i class="sw cum"></i>Cumulative</span>
-					<span class="dim">above the line is a gain, below is a loss</span>
+					<span class="dim">each panel has its own scale; below zero is a loss</span>
 				</div>
 			</div>
 			<div class="scroll">
@@ -369,7 +333,7 @@
 				<div class="legend">
 					<span><i class="sw gain"></i>Realized in period</span>
 					<span><i class="sw cum"></i>Cumulative</span>
-					<span class="dim">above the line is a gain, below is a loss</span>
+					<span class="dim">each panel has its own scale; below zero is a loss</span>
 				</div>
 			</div>
 
@@ -611,10 +575,9 @@
 		</div>
 	</div>
 
-	<div class="foot">
-		<span>Scalable Portfolio Agent · realized figures from your broker's own trade history</span>
-		<span th:text="${report.currency} + ' · ' + ${#temporals.format(report.date, 'dd MMM yyyy')}">EUR</span>
-	</div>
+	<footer th:replace="~{fragments/theme :: foot(
+	        'Scalable Portfolio Agent · realized figures from your broker’s own trade history',
+	        ${report.currency} + ' · ' + ${#temporals.format(report.date, 'dd MMM yyyy')})}"></footer>
 </div>
 
 <script th:replace="~{fragments/range :: bounds}"></script>
@@ -703,43 +666,57 @@ function draw() {
 		return;
 	}
 
-	const W = 860, H = 340, ml = 74, mr = 16, mt = 16, mb = 44;
-	const iw = W - ml - mr, ih = H - mt - mb, n = data.length;
-	const gains = data.map((d) => d.gain), cums = data.map((d) => d.cumulative);
+	// Two panels on one time axis, each on its own scale — the layout PeriodChart draws. On a
+	// shared scale the running total flattened every period onto the zero line; overlaid on two
+	// y-axes the pair could be scaled into any relationship, so they are stacked instead.
+	const W = 860, ml = 74, mr = 16, mt = 16, mb = 44, rh = 200, gap = 30, gh = 130;
+	const H = mt + rh + gap + gh + mb, gt = mt + rh + gap;
+	const iw = W - ml - mr, n = data.length;
 	// Zero is always in view: an axis that starts at the smallest value makes a modest gain look
-	// like a reversal. Both series share one scale — two y-axes would let them be scaled into any
-	// relationship the reader cares to see.
-	let lo = Math.min(0, ...gains, ...cums), hi = Math.max(0, ...gains, ...cums);
-	if (lo === hi) hi = lo + 1;
-	const pad = (hi - lo) * 0.08;
-	lo -= pad; hi += pad;
-	const y = (v) => mt + ih * (1 - (v - lo) / (hi - lo));
-	const x = (i) => n === 1 ? ml + iw / 2 : ml + iw * (i / (n - 1));
+	// like a reversal.
+	const span = (vals) => {
+		let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+		if (lo === hi) hi = lo + 1;
+		const pad = (hi - lo) * 0.08;
+		return [lo - pad, hi + pad];
+	};
+	const [rlo, rhi] = span(data.map((d) => d.cumulative));
+	const [glo, ghi] = span(data.map((d) => d.gain));
+	const yr = (v) => mt + rh * (1 - (v - rlo) / (rhi - rlo));
+	const yg = (v) => gt + gh * (1 - (v - glo) / (ghi - glo));
+	// The time axis is inset by half a bar, so the first and last bars are drawn whole.
+	const bar = Math.max(1, Math.min(18, iw / n * 0.7)), inset = bar / 2;
+	const x = (i) => n === 1 ? ml + iw / 2 : ml + inset + (iw - 2 * inset) * (i / (n - 1));
 
 	let s = "";
-	for (let t = 0; t <= 4; t++) {
-		const v = lo + (hi - lo) * t / 4, yy = y(v).toFixed(1);
-		s += `<line class="grid" x1="${ml}" y1="${yy}" x2="${W - mr}" y2="${yy}"/>`;
-		const label = Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + "k" : Math.round(v);
-		s += `<text class="ylab" x="${ml - 9}" y="${(y(v) + 4).toFixed(1)}">${label}</text>`;
-	}
-	s += `<line class="zero" x1="${ml}" y1="${y(0).toFixed(1)}" x2="${W - mr}" y2="${y(0).toFixed(1)}"/>`;
+	const frame = (lo, hi, y, top, title) => {
+		for (let t = 0; t <= 4; t++) {
+			const v = lo + (hi - lo) * t / 4, yy = y(v).toFixed(1);
+			s += `<line class="grid" x1="${ml}" y1="${yy}" x2="${W - mr}" y2="${yy}"/>`;
+			const label = Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + "k" : Math.round(v);
+			s += `<text class="ylab" x="${ml - 9}" y="${(y(v) + 4).toFixed(1)}">${label}</text>`;
+		}
+		s += `<line class="zero" x1="${ml}" y1="${y(0).toFixed(1)}" x2="${W - mr}" y2="${y(0).toFixed(1)}"/>`;
+		s += `<text class="ptitle" x="${ml + 6}" y="${top + 12}">${title}</text>`;
+	};
+	frame(rlo, rhi, yr, mt, "Cumulative");
+	frame(glo, ghi, yg, gt, "Realized in period");
 
-	const pts = data.map((d, i) => `${x(i).toFixed(1)},${y(d.gain).toFixed(1)}`).join(" ");
-	const last = data[data.length - 1].gain >= 0 ? "var(--up)" : "var(--down)";
-	s += `<polygon class="gainarea" style="fill:${last}" points="${ml},${y(0).toFixed(1)} ${pts} `
-			+ `${x(n - 1).toFixed(1)},${y(0).toFixed(1)}"/>`;
-	s += `<polyline class="gainline" style="stroke:${last}" points="${pts}"/>`;
+	const zero = yg(0);
+	data.forEach((d, i) => {
+		const tip = yg(d.gain);
+		s += `<rect class="gainbar" x="${(x(i) - bar / 2).toFixed(1)}" y="${Math.min(tip, zero).toFixed(1)}" `
+				+ `width="${bar.toFixed(1)}" height="${Math.abs(zero - tip).toFixed(1)}" `
+				+ `fill="${d.gain >= 0 ? "var(--up)" : "var(--down)"}"/>`;
+	});
 	s += `<polyline class="cumline" points="${data.map((d, i) =>
-			`${x(i).toFixed(1)},${y(d.cumulative).toFixed(1)}`).join(" ")}"/>`;
+			`${x(i).toFixed(1)},${yr(d.cumulative).toFixed(1)}`).join(" ")}"/>`;
 
 	// Markers only when they stay countable; past that they merge into the line they sit on.
 	if (n <= 40) {
 		data.forEach((d, i) => {
-			s += `<circle class="dot" cx="${x(i).toFixed(1)}" cy="${y(d.cumulative).toFixed(1)}" `
+			s += `<circle class="dot" cx="${x(i).toFixed(1)}" cy="${yr(d.cumulative).toFixed(1)}" `
 					+ `r="4" fill="var(--accent)"/>`;
-			s += `<circle class="dot" cx="${x(i).toFixed(1)}" cy="${y(d.gain).toFixed(1)}" r="4" `
-					+ `fill="${d.gain >= 0 ? "var(--up)" : "var(--down)"}"/>`;
 		});
 	}
 
@@ -757,9 +734,9 @@ function draw() {
 	});
 
 	s += `<line id="guide" class="guide" x1="0" y1="${mt}" x2="0" y2="${H - mb}" opacity="0"/>`;
-	s += `<rect class="hit" x="${ml}" y="${mt}" width="${iw}" height="${ih}"/>`;
+	s += `<rect class="hit" x="${ml}" y="${mt}" width="${iw}" height="${H - mt - mb}"/>`;
 	chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Realized profit and `
-			+ `loss per period with the running cumulative">${s}</svg><div class="tip"></div>`;
+			+ `loss, cumulative above and per period below">${s}</svg><div class="tip"></div>`;
 
 	const svg = chart.querySelector("svg"), tip = chart.querySelector(".tip");
 	const guide = chart.querySelector("#guide");
@@ -768,7 +745,7 @@ function draw() {
 		guide.setAttribute("x1", gx); guide.setAttribute("x2", gx); guide.setAttribute("opacity", "1");
 		const box = svg.getBoundingClientRect();
 		tip.style.left = (box.width * gx / W) + "px";
-		tip.style.top = (box.height * (Math.min(y(d.gain), y(d.cumulative)) - 8) / H) + "px";
+		tip.style.top = (box.height * (yr(d.cumulative) - 8) / H) + "px";
 		tip.innerHTML = `<b>${d.key}</b><span class="k">realized</span> `
 				+ `<span class="v">${fmt(d.gain)}</span><br><span class="k">cumulative</span> `
 				+ `<span class="v">${fmt(d.cumulative)}</span><br>`

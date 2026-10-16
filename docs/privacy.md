@@ -134,7 +134,7 @@ redacted — but note that the *input* to Claude (the tool results it reads)
 still contains real figures regardless of that flag.
 
 **Scheduled reports send the same, unasked.** With `agent.scheduled-reports` on, the
-researched portfolio brief (08:00) and the market brief (22:30) run the same headless model
+researched portfolio brief and the market brief (both 16:30) run the same headless model
 on weekdays without any question being typed. The prompt is fixed text, but the tool results
 the model reads to research — holdings for the brief, held and watched names for the market
 brief — go to Anthropic exactly as a chat answer's do. `portfolio.research: false` and

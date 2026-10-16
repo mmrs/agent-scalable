@@ -101,6 +101,33 @@ class PeriodChartTest {
 	}
 
 	@Test
+	@DisplayName("a period's bar is scaled on its own axis, not flattened by the running total")
+	void scalesPeriodsApartFromTheRunningTotal() {
+		String svg = PeriodChart.svg(List.of(
+				period("2026-01", "100", "30000"),
+				period("2026-02", "-100", "29900")));
+
+		// The gain panel is 130 tall over -116..116 (8% headroom each side): a 100 bar is 56.
+		assertThat(svg).contains("height=\"56.0\" fill=\"var(--up)\"")
+				.contains("height=\"56.0\" fill=\"var(--down)\"");
+	}
+
+	@Test
+	@DisplayName("the first and last bars are drawn whole, inside the plot")
+	void drawsTheEdgeBarsWhole() {
+		String svg = PeriodChart.svg(List.of(
+				period("2026-01", "100", "100"),
+				period("2026-02", "100", "200"),
+				period("2026-03", "100", "300")));
+
+		// 18-wide bars on a plot from 74 to 844: the first starts at the left edge, the last ends
+		// at the right one, neither cut in half.
+		assertThat(svg).contains("<rect class=\"gainbar\" x=\"74.0\"")
+				.contains("<rect class=\"gainbar\" x=\"826.0\"")
+				.doesNotContainPattern("class=\"gainbar\"[^>]*width=\"(?!18\\.0\")");
+	}
+
+	@Test
 	@DisplayName("no periods says so rather than drawing an empty frame")
 	void statesAnEmptyChart() {
 		assertThat(PeriodChart.svg(List.of())).contains("No sales to plot").doesNotContain("<svg");

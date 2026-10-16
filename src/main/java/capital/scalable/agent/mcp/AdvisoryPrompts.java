@@ -56,7 +56,9 @@ public class AdvisoryPrompts {
 			rather than estimating.
 
 			Which instruments to cover: call `portfolio_status` for the holdings **and its \
-			`watchlist`**, and `earnings_calendar` for who reports. Those two are the server's \
+			`watchlist`**, and `earnings_calendar` **with `from` today and `to` ten days ahead** for \
+			who reports — called bare it answers today alone, and an empty today is not an empty \
+			calendar. Those two are the server's \
 			own answers and are the only parts you should not research. Cover the watchlist as \
 			well as the holdings — a watched name is one the user asked to be told about, and a \
 			brief that quietly covers only what is held reads as complete.
@@ -67,9 +69,12 @@ public class AdvisoryPrompts {
 			Index. Level and day move for each.
 			2. Core stocks — the mega-caps, with the same figures.
 			3. What is moving markets — a few stories, each with the source you took it from.
-			4. Watchlist news — anything on the held and watched instruments, each with its source.
+			4. Watchlist news — anything material on the held and watched instruments, each with its \
+			source. Search every name, a few per query, not a sample; a name already in section 3 is \
+			the only one to skip.
 			5. Sentiment — one paragraph on the day's tone.
-			6. Upcoming earnings — mark `confirmed=false` where the date is not confirmed.
+			6. Upcoming earnings — every reporter the calendar returned for the ten days; mark \
+			`confirmed=false` where the date is not confirmed.
 
 			If markets were closed, use the most recent close, set `marketsClosed`, and cover news \
 			since that close. A stale close presented as today's is the same failure as answering \

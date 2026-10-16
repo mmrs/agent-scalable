@@ -98,9 +98,9 @@ class ReportTablePagingTest extends BaseIT {
 		assertThat(html)
 				.as("the page size comes from agent.reports.table-page-size, not the template")
 				.contains(renderedSize());
-		// The tables a reader can sort are the ones the fragment pages; the current-year losses
-		// table is not one of those, so it opts in by name.
-		assertThat(html).contains("id=\"inst-grid\"").contains("class=\"paged\"");
+		// The fragment pages every sortable table; the current-year losses table sorts too and
+		// still names "paged", so it is cut into pages either way.
+		assertThat(html).contains("id=\"inst-grid\"").contains("class=\"sortable paged\"");
 	}
 
 	@Test

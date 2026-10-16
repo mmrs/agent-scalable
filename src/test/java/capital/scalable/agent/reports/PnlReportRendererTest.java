@@ -113,6 +113,18 @@ class PnlReportRendererTest extends BaseIT {
 	}
 
 	@Test
+	@DisplayName("the losses table sorts by its columns, with the money read from data-value")
+	void sortsLosses() {
+		String html = this.renderer.render(report(List.of(
+				sale("A", "Alpha", "2026-03-10", "800", "1000")), List.of()));
+		String losses = html.substring(html.indexOf("Losses came from"));
+
+		assertThat(losses).contains("<table class=\"sortable paged\">")
+				.contains("<th class=\"sort\" data-type=\"num\">worst single exit</th>")
+				.contains("data-value=\"-200");
+	}
+
+	@Test
 	@DisplayName("a name's logo sits left of it, in both tables that name instruments")
 	void rendersLogosBesideNames() {
 		String html = this.renderer.render(
@@ -182,8 +194,11 @@ class PnlReportRendererTest extends BaseIT {
 		// One per grouping, both series plotted, and none of it waiting on the page's script.
 		assertThat(StringUtils.countOccurrencesOf(html, "<div class=\"chart\"><svg viewBox="))
 				.isEqualTo(4);
-		assertThat(StringUtils.countOccurrencesOf(html, "<svg viewBox=\"0 0 860 340\""))
+		assertThat(StringUtils.countOccurrencesOf(html, "<svg viewBox=\"0 0 860 420\""))
 				.isEqualTo(4);
+		// Each series in its own panel, so a period's figure is not flattened by the running total.
+		assertThat(html).contains("<polyline class=\"cumline\"").contains("<rect class=\"gainbar\"")
+				.contains(">Cumulative</text>").contains(">Realized in period</text>");
 	}
 
 	@Test

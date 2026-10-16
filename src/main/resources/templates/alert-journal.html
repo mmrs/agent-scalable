@@ -76,28 +76,19 @@
 		                                     background:var(--violettint); }
 		.at { color:var(--accent); }
 	</style>
+	<!-- The shared look, over the base styles above. -->
+	<th:block th:replace="~{fragments/theme :: head}"></th:block>
 </head>
 <body>
 <div class="wrap">
-	<div class="hero">
-		<div class="kicker">Scalable Portfolio Agent</div>
-		<h1 th:text="'Alert Journal — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Alert Journal</h1>
-		<!-- The hour it was rendered, because this page is rewritten through the day rather than
-		     once: a reader has to know how much of the day it covers. -->
-		<div class="dateline">
-			<span th:text="${report.dateline()}">generated 00:00</span>
-			<span th:if="${!report.isEmpty()}"
-			      th:text="' · ' + ${report.fired()} + ' alert(s) over ' + ${report.sections.size()} + ' cycle(s)'"></span>
-		</div>
-	</div>
-
-	<!-- Stated on every report, and on a quiet day this is the only thing on the page that
-	     says the session was checked at all. -->
-	<div class="badges">
-		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn' : 'ok'"
-		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
-		<span class="badge agent" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
-	</div>
+	<!-- The hour it was rendered, because this page is rewritten through the day rather than
+	     once: a reader has to know how much of the day it covers. The badges are stated on every
+	     report, and on a quiet day they are the only thing that says the session was checked. -->
+	<header th:replace="~{fragments/theme :: header(
+	        'Alert Journal — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')},
+	        ${report.dateline()} + (${report.isEmpty()} ? '' : ' · ' + ${report.fired()}
+	            + ' alert(s) over ' + ${report.sections.size()} + ' cycle(s)'),
+	        ${report})}"></header>
 
 	<!-- A quiet day is a result, not a missing page. -->
 	<div th:if="${report.isEmpty()}" class="empty">
@@ -126,10 +117,9 @@
 		</li>
 	</ul>
 
-	<footer class="foot">
-		Mechanical threshold rules, not investment advice. Every figure here came from the agent's
-		own tools.
-	</footer>
+	<footer th:replace="~{fragments/theme :: foot(
+	        'Mechanical threshold rules, not investment advice. Every figure here came from the agent’s own tools.',
+	        ${#temporals.format(report.date, 'dd MMM yyyy')})}"></footer>
 </div>
 </body>
 </html>

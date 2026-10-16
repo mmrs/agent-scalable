@@ -496,16 +496,18 @@ agent:
       cron: "0 15 23 * * MON-FRI"
     portfolio:
       enabled: true
-      cron: "0 0 8 * * MON-FRI"
+      # Beside the market brief, after both sessions open, so its prices are the day's rather
+      # than the last close. The two model runs queue in that minute, never overlap.
+      cron: "0 30 16 * * MON-FRI"
       # News and earnings dates per holding, researched by the chat model — tokens.
       # False writes the numbers-only brief, which says research was omitted.
       research: true
     market:
       # The token-heavy one: indices, movers, watchlist news, all web-researched.
       enabled: true
-      # Half an hour after the US close; ninety minutes after it in the weeks the US and
-      # EU change clocks on different dates.
-      cron: "0 30 22 * * MON-FRI"
+      # An hour into the US session, so the day's index moves and news are live; two hours
+      # in during the weeks the US and EU change clocks on different dates.
+      cron: "0 30 16 * * MON-FRI"
     alerts:
       enabled: true
       # Renders rows the monitor already wrote, so it spends no tokens and reads no

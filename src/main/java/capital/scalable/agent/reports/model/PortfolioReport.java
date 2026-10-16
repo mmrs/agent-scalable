@@ -2,6 +2,7 @@ package capital.scalable.agent.reports.model;
 
 import java.util.Locale;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.portfolio.model.PriceWindow;
@@ -88,6 +90,123 @@ public record PortfolioReport(
 		prices = Objects.isNull(prices) ? Map.of() : Map.copyOf(prices);
 		windows = Objects.isNull(windows) ? List.of() : List.copyOf(windows);
 		defaultColumns = Objects.isNull(defaultColumns) ? List.of() : List.copyOf(defaultColumns);
+	}
+
+	/** Holdings named on the allocation bar; the rest share one slice. */
+	private static final int ALLOCATION_NAMED = 6;
+
+	/** Below one unit of currency a price needs four places to say anything; above it, two. */
+	private static final int FINE_SCALE = 4;
+
+	/**
+	 * One segment of the allocation bar.
+	 *
+	 * @param share of the positions' combined value, in percent — the segment's width, nothing more
+	 * @param count holdings in the segment: one for a named slice, the rest for the last
+	 */
+	public record Slice(String name, BigDecimal value, BigDecimal share, int count) {
+	}
+
+	/**
+	 * The largest holdings by value, then everything else as one slice.
+	 *
+	 * <p>Summed here rather than in the template, so the "others" figure is the server's like every
+	 * other number on the page. Holdings with no value are left out rather than counted as zero.
+	 */
+	public List<Slice> allocation() {
+		List<Verdict> valued = this.holdings.stream()
+				.filter(holding -> Objects.nonNull(holding.value()))
+				.sorted(Comparator.comparing(Verdict::value).reversed())
+				.toList();
+		BigDecimal total = valued.stream().map(Verdict::value).reduce(BigDecimal.ZERO, BigDecimal::add);
+		if (total.signum() <= 0) {
+			return List.of();
+		}
+		List<Slice> slices = new ArrayList<>();
+		// One holding left over is named like the rest: a "1 others" slice hides a name to save none.
+		int named = valued.size() == ALLOCATION_NAMED + 1 ? valued.size() : ALLOCATION_NAMED;
+		valued.stream().limit(named)
+				.forEach(holding -> slices.add(slice(holding.name(), holding.value(), total, 1)));
+		List<Verdict> rest = valued.stream().skip(named).toList();
+		if (!rest.isEmpty()) {
+			BigDecimal value = rest.stream().map(Verdict::value).reduce(BigDecimal.ZERO, BigDecimal::add);
+			slices.add(slice(rest.size() + " others", value, total, rest.size()));
+		}
+		return List.copyOf(slices);
+	}
+
+	private static Slice slice(String name, BigDecimal value, BigDecimal total, int count) {
+		return new Slice(name, value,
+				value.multiply(BigDecimal.valueOf(100)).divide(total, 3, RoundingMode.HALF_UP), count);
+	}
+
+	/** Actionable SELLs, in the server's order. */
+	public List<Verdict> actionableSells() {
+		return this.actionable.stream().filter(verdict -> verdict.action() == Action.SELL).toList();
+	}
+
+	/** Actionable BUYs, in the server's order. */
+	public List<Verdict> actionableBuys() {
+		return this.actionable.stream().filter(verdict -> verdict.action() == Action.BUY).toList();
+	}
+
+	/** An amount as the page prints money: "€67.23", "-€1.20". A null is a dash. */
+	public String money(BigDecimal amount) {
+		return signed(amount, 2);
+	}
+
+	/**
+	 * A per-share price: as {@link #money}, but four places below one unit, where two would read
+	 * a €0.46 penny stock as a round figure. The average cost arrives with six, which no reader wants.
+	 */
+	public String price(BigDecimal amount) {
+		return Objects.isNull(amount) ? "—" : signed(amount, priceScale(amount));
+	}
+
+	/** {@link #money} without the sign of the currency, for table cells under a money heading. */
+	public String figure(BigDecimal amount) {
+		return Objects.isNull(amount) ? "—" : plain(amount, 2);
+	}
+
+	/** {@link #price} without the sign of the currency. */
+	public String priceFigure(BigDecimal amount) {
+		return Objects.isNull(amount) ? "—" : plain(amount, priceScale(amount));
+	}
+
+	private String signed(BigDecimal amount, int scale) {
+		if (Objects.isNull(amount)) {
+			return "—";
+		}
+		// The sign follows the rounded figure, so -0.001 never prints as "-€0.00".
+		BigDecimal rounded = amount.setScale(scale, RoundingMode.HALF_UP);
+		return (rounded.signum() < 0 ? "-" : "") + currencySign() + plain(rounded.abs(), scale);
+	}
+
+	private static String plain(BigDecimal amount, int scale) {
+		return String.format(Locale.ROOT, "%,." + scale + "f", amount.setScale(scale, RoundingMode.HALF_UP));
+	}
+
+	/** Four places only while the figure still reads below one unit once rounded to them. */
+	private static int priceScale(BigDecimal amount) {
+		BigDecimal rounded = amount.abs().setScale(FINE_SCALE, RoundingMode.HALF_UP);
+		return rounded.signum() != 0 && rounded.compareTo(BigDecimal.ONE) < 0 ? FINE_SCALE : 2;
+	}
+
+	/**
+	 * The rule that fired, as the signal row states it: "sell rule +20% · line €74.87".
+	 *
+	 * <p>Empty when the verdict carries no line, so a row never prints half a rule.
+	 */
+	public String ruleFor(Verdict verdict) {
+		boolean sell = verdict.action() == Action.SELL;
+		BigDecimal percent = sell ? verdict.sellPercent() : verdict.buyPercent();
+		BigDecimal line = sell ? verdict.sellAt() : verdict.buyAt();
+		if (Objects.isNull(percent) || Objects.isNull(line)) {
+			return "";
+		}
+		String rule = percent.stripTrailingZeros().toPlainString();
+		return (sell ? "sell rule " : "buy rule ") + (percent.signum() > 0 ? "+" : "") + rule
+				+ "% · line " + price(line);
 	}
 
 	public boolean hasWatchlist() {

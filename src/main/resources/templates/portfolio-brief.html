@@ -8,52 +8,141 @@
 	     named in these comments: a sanitiser that works by regex eats from it to the next close. -->
 	<script>document.documentElement.className = "js";</script>
 	<title th:text="'Portfolio Brief — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Portfolio Brief</title>
+	<!-- Optional: offline, or in a viewer that blocks it, the system face below takes over. -->
+	<link rel="preconnect" href="https://fonts.googleapis.com"/>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap"/>
 	<style>
-		/* Same tokens as the P/L report, so the two read as one system rather than as two
-		   documents that happen to come from the same agent. */
-		:root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
-		        --bg:#fbfbfc; --card:#fff; --accent:#1d4ed8;
-		        --text:'Verdana','Geneva','Tahoma',sans-serif;
-		        --mono:'Consolas','SF Mono','Menlo','DejaVu Sans Mono','Roboto Mono',ui-monospace,
-		               monospace; }
+		/* The token names the fragments read (--muted, --card, --line, --accent) stay as they were;
+		   the pager draws itself from them. */
+		:root { --ink:#0b1220; --ink2:#475569; --muted:#8a94a6; --line:#e6e8ee; --bg:#f4f5f8;
+		        --card:#ffffff; --accent:#4f46e5; --up:#0a8a4a; --down:#c62f2f;
+		        --uptint:#e7f6ee; --downtint:#fdecec; --accenttint:rgba(79,70,229,.06);
+		        --sell:#b45309; --selltint:#fef3e2; --buy:#1d4ed8; --buytint:#e8efff;
+		        --warn:#8a6100; --warnline:#e8c37a;
+		        --shadow:0 1px 2px rgba(15,23,42,.04), 0 4px 16px rgba(15,23,42,.06);
+		        --text:Inter,-apple-system,'Segoe UI',Roboto,system-ui,sans-serif; }
 		@media (prefers-color-scheme: dark) {
-			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
-			        --bg:#131517; --card:#1b1e21; --accent:#7aa2f7; }
+			:root { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
+			        --card:#141821; --accent:#8b8cf8; --up:#3ccf85; --down:#ff7a7a;
+			        --uptint:rgba(60,207,133,.12); --downtint:rgba(255,122,122,.12);
+			        --accenttint:rgba(139,140,248,.08); --sell:#f5b54a; --selltint:rgba(245,181,74,.13);
+			        --buy:#7aa7ff; --buytint:rgba(122,167,255,.13); --warn:#e0b96a; --warnline:#5c4a20;
+			        --shadow:none; }
 		}
 		* { box-sizing:border-box; }
-		body { margin:0; background:var(--bg); color:var(--ink);
-		       font:14px/1.55 var(--text); }
-		.wrap { max-width:940px; margin:0 auto; padding:32px 20px 64px; }
-		.kicker { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
-		h1 { font-size:26px; margin:6px 0 4px; font-weight:650; }
-		.dateline { font-size:13px; color:var(--muted); }
-		.privacy { margin:14px 0 0; padding:9px 12px; border-left:3px solid var(--line);
-		           font-size:12.5px; color:var(--muted); }
-		.foot { margin-top:44px; padding-top:14px; border-top:1px solid var(--line);
-		        font-size:12px; color:var(--muted); display:flex; gap:10px; flex-wrap:wrap;
-		        justify-content:space-between; }
-		h2 { font-size:15px; margin:34px 0 12px; font-weight:650; }
-		.badges { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 26px; }
-		.badge { font-size:11px; letter-spacing:.06em; padding:4px 9px; border-radius:999px;
-		         border:1px solid var(--line); color:var(--muted); }
-		.badge.warn { color:#8a6100; border-color:#e8c37a; }
-		.stats { display:flex; gap:26px; flex-wrap:wrap; padding:16px 18px; background:var(--card);
-		         border:1px solid var(--line); border-radius:12px; }
-		.stat-l { display:block; font-size:12px; color:var(--muted); }
-		.stat-v { font-size:19px; font-weight:600; }
+		body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 var(--text);
+		       font-feature-settings:"tnum" 1, "cv11" 1; -webkit-font-smoothing:antialiased; }
+		.wrap { max-width:940px; margin:0 auto; padding:24px 16px 56px; }
+		a { color:inherit; }
 		.up { color:var(--up); } .down { color:var(--down); }
-		.card { background:var(--card); border:1px solid var(--line); border-radius:12px;
-		        padding:14px 16px; margin-bottom:10px; }
+
+		.top { display:flex; align-items:center; justify-content:space-between; gap:12px;
+		       flex-wrap:wrap; margin-bottom:18px; }
+		.brand { display:flex; align-items:center; gap:10px; min-width:0; }
+		.mark { flex:none; width:32px; height:32px; border-radius:9px; display:grid; place-items:center;
+		        background:linear-gradient(135deg,#6366f1,#0ea5e9); color:#fff; font-weight:700;
+		        font-size:13px; }
+		h1 { font-size:16px; font-weight:600; margin:0; }
+		.dateline { font-size:12.5px; color:var(--muted); }
+		/* Stamped on every artifact. UNKNOWN is stamped as UNKNOWN, never softened. */
+		.badges { display:flex; gap:6px; flex-wrap:wrap; }
+		.badge { font-size:11px; font-weight:600; letter-spacing:.04em; padding:4px 10px;
+		         border-radius:999px; background:var(--card); border:1px solid var(--line);
+		         color:var(--ink2); white-space:nowrap; }
+		.badge::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%;
+		                 margin-right:6px; vertical-align:1px; background:var(--muted); }
+		.badge.ok::before { background:var(--up); }
+		.badge.agent::before { background:var(--accent); }
+		.badge.warn { color:var(--warn); border-color:var(--warnline); }
+		.badge.warn::before { background:var(--warn); }
+
+		/* A soft lavender card on the light page, the deep indigo one on the dark: the deep one
+		   glared against white. */
+		.hero { --hero-ink:#1e1b4b; --hero-ink2:#6b6f9a; --hero-line:#e1e3f7;
+		        --hero-up:var(--up); --hero-uptint:var(--uptint);
+		        --hero-down:var(--down); --hero-downtint:var(--downtint);
+		        border-radius:20px; padding:22px 22px 18px; color:var(--hero-ink);
+		        background:linear-gradient(160deg,#eef0ff 0%,#f7f7ff 60%,#ffffff 100%);
+		        border:1px solid var(--hero-line); box-shadow:var(--shadow); }
+		@media (prefers-color-scheme: dark) {
+			.hero { --hero-ink:#ffffff; --hero-ink2:rgba(255,255,255,.65); --hero-line:rgba(255,255,255,.12);
+			        --hero-up:#7ef0b0; --hero-uptint:rgba(60,207,133,.18);
+			        --hero-down:#ffb0b0; --hero-downtint:rgba(255,122,122,.18);
+			        background:radial-gradient(120% 140% at 100% 0%, #3b3fd8 0%, #1e1b4b 45%, #0b1020 100%);
+			        border:0; box-shadow:0 10px 30px rgba(30,27,75,.25); }
+		}
+		.hero-l { font-size:13px; font-weight:500; color:var(--hero-ink2); }
+		.hero-v { font-size:38px; font-weight:700; letter-spacing:-.02em; margin:2px 0 10px;
+		          white-space:nowrap; }
+		.delta { display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:600;
+		         padding:5px 11px; border-radius:999px; background:var(--hero-line);
+		         color:var(--hero-ink2); }
+		.delta.up { background:var(--hero-uptint); color:var(--hero-up); }
+		.delta.down { background:var(--hero-downtint); color:var(--hero-down); }
+		.dayrow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+		.minis { display:grid; grid-template-columns:repeat(auto-fit,minmax(90px,1fr)); gap:10px;
+		         margin-top:20px; padding-top:16px; border-top:1px solid var(--hero-line); }
+		.minis span { display:block; font-size:12px; color:var(--hero-ink2); }
+		.minis b { display:block; font-size:15px; font-weight:600; margin-top:2px; white-space:nowrap; }
+		.minis b.down { color:var(--hero-down); } .minis b.up { color:var(--hero-up); }
+
+		h2 { font-size:17px; font-weight:650; letter-spacing:-.01em; margin:30px 4px 10px;
+		     display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+		h2 .note { margin:0; font-weight:400; }
+		.note { font-size:12.5px; color:var(--muted); margin-top:10px; }
+		.card { background:var(--card); border:1px solid var(--line); border-radius:16px;
+		        box-shadow:var(--shadow); padding:14px 16px; margin-bottom:10px; }
+		.callout { padding:12px 16px; border-radius:12px; font-size:13px; color:var(--warn);
+		           border:1px solid var(--warnline); background:var(--card); margin-top:12px; }
+		.omitted { font-size:13px; color:var(--muted); padding:14px 16px; border:1px dashed var(--line);
+		           border-radius:12px; background:var(--card); }
+
+		.logo { flex:none; width:20px; height:20px; vertical-align:middle; border-radius:5px;
+		        margin-right:8px; object-fit:contain; background:#fff; }
+		.logo.lg { width:38px; height:38px; border-radius:10px; margin:0; border:1px solid var(--line); }
+
+		.alloc .bar { display:flex; height:10px; gap:2px; border-radius:999px; overflow:hidden; }
+		.legend { list-style:none; margin:14px 0 0; padding:0; display:grid;
+		          grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:8px 22px; }
+		.legend li { display:flex; align-items:center; gap:8px; font-size:13px; min-width:0; }
+		.legend i { flex:none; width:8px; height:8px; border-radius:3px; }
+		.legend span { flex:1; min-width:0; color:var(--ink2); white-space:nowrap; overflow:hidden;
+		               text-overflow:ellipsis; }
+		.legend b { font-weight:600; white-space:nowrap; }
+		.s0 { background:#4f46e5; } .s1 { background:#0ea5e9; } .s2 { background:#14b8a6; }
+		.s3 { background:#f59e0b; } .s4 { background:#ec4899; } .s5 { background:#8b5cf6; }
+		.s6 { background:#64748b; }
+
+		.signals { padding:0; }
+		.group + .group { border-top:1px solid var(--line); }
+		.gh { display:flex; align-items:center; gap:8px; padding:12px 16px 2px; font-size:12px;
+		      font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+		.sigs { list-style:none; margin:0; padding:0 0 4px; }
+		.sig { display:flex; align-items:center; gap:12px; padding:11px 16px; }
+		.sig + .sig { border-top:1px solid var(--line); }
+		.sig-main { flex:1; min-width:0; }
+		.sig-name { font-weight:600; font-size:14.5px; white-space:nowrap; overflow:hidden;
+		            text-overflow:ellipsis; }
+		.sig-sub, .sig-rule { font-size:12.5px; color:var(--ink2); }
+		.sig-rule { color:var(--muted); }
+		.sig-sub .sep { color:var(--muted); margin:0 5px; }
+		.pill { flex:none; font-size:13px; font-weight:600; padding:4px 9px; border-radius:8px;
+		        white-space:nowrap; }
+		.pill.up { background:var(--uptint); } .pill.down { background:var(--downtint); }
+		.tag { font-size:10.5px; font-weight:700; letter-spacing:.05em; padding:3px 7px;
+		       border-radius:6px; background:var(--bg); color:var(--muted); white-space:nowrap; }
+		.tag.SELL { color:var(--sell); background:var(--selltint); }
+		.tag.BUY { color:var(--buy); background:var(--buytint); }
+
 		/* A dropdown rather than a row of chips: the window list is configuration and can
 		   be long, and six or more chips above every table crowds the page it labels.
 		   <details> opens and closes without script, so the control works before the
 		   toggle script has run and in any browser that refuses it. */
-		.columns { position:relative; display:inline-block; margin:26px 0 10px;
-		           font-size:12px; color:var(--muted); }
-		.columns > summary { cursor:pointer; list-style:none; user-select:none;
-		                     padding:5px 12px; border:1px solid var(--line);
-		                     border-radius:999px; background:var(--card);
-		                     letter-spacing:.06em; }
+		.columns { position:relative; display:inline-block; margin:22px 4px 0;
+		           font-size:12px; color:var(--ink2); }
+		.columns > summary { cursor:pointer; list-style:none; user-select:none; font-weight:600;
+		                     padding:6px 13px; border:1px solid var(--line);
+		                     border-radius:999px; background:var(--card); }
 		.columns > summary::-webkit-details-marker { display:none; }
 		.columns > summary::after { content:" ▾"; }
 		.columns[open] > summary { border-color:var(--accent); color:var(--accent); }
@@ -66,28 +155,25 @@
 		.columns-menu label:hover { background:var(--bg); }
 		.columns-menu label:has(input:checked) { color:var(--accent); }
 		.columns-range { margin-top:4px; padding-top:8px; border-top:1px solid var(--line); }
-		/* Hidden by default and shown by the one toggle. Display:none rather than a
-		   removed node, so the cell keeps its position for the sorting fragment. */
 		/* A hidden column, set on the server and toggled by the picker. A class rather than an
 		   inline style: the cell keeps its position either way, which the sorting fragment needs. */
 		.off { display:none; }
-		.rng { display:none; font-size:11px; color:var(--muted);
-		       font-variant-numeric:tabular-nums; white-space:nowrap; }
+		.rng { display:none; font-size:11px; color:var(--muted); white-space:nowrap; }
 		.rng.on { display:block; }
 		.columns input { margin:0; accent-color:var(--accent); }
 		@media print { .columns { display:none; } }
-		.tag { font-size:11px; font-weight:700; letter-spacing:.06em; padding:2px 7px;
-		       border-radius:5px; margin-right:8px; }
-		.tag.SELL { background:rgba(15,122,61,.12); color:var(--up); }
-		.tag.BUY  { background:rgba(179,38,30,.12); color:var(--down); }
+
+		.scroll { overflow-x:auto; border:1px solid var(--line); border-radius:16px;
+		          background:var(--card); box-shadow:var(--shadow); }
 		table { width:100%; border-collapse:collapse; font-size:13.5px; }
-		th,td { text-align:right; padding:9px 10px; border-bottom:1px solid var(--line);
-		        white-space:nowrap; }
-		td { font-family:var(--mono); font-variant-numeric:tabular-nums; }
-		th:first-child, td:first-child { text-align:left; white-space:normal;
-		                                 font-family:var(--text); }
-		th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
-		     font-weight:700; font-family:var(--text); }
+		th, td { text-align:right; padding:10px 12px; border-bottom:1px solid var(--line);
+		         white-space:nowrap; }
+		td { font-weight:500; }
+		tbody tr:last-child td { border-bottom:0; }
+		th:first-child, td:first-child { text-align:left; white-space:normal; padding-left:16px; }
+		th:last-child, td:last-child { padding-right:16px; }
+		td:first-child { font-weight:600; }
+		th { font-size:11.5px; font-weight:600; color:var(--muted); }
 		th.sort { cursor:pointer; user-select:none; }
 		/* The ↕ and the pointer belong to click-to-sort, which is the script path's control.
 		   Where no script runs the ▲▼ pair beside each heading is the control instead, and a
@@ -95,7 +181,7 @@
 		html:not(.js) th.sort { cursor:default; }
 		html:not(.js) th.sort::after { content:none; }
 		.sortpick { position:absolute; width:0; height:0; opacity:0; pointer-events:none; }
-		.sorttable { position:relative; }
+		.sorttable { position:relative; margin-top:10px; }
 		/* Two arrows rather than a toggle: CSS has no memory of the previous tap. */
 		.pick { display:none; }
 		html:not(.js) .pick { display:inline-flex; flex-direction:column; line-height:.75;
@@ -124,52 +210,32 @@
 		th.sort::after { content:"\2195"; opacity:.35; margin-left:4px; font-size:9px; }
 		th.sort.asc::after { content:"\2191"; opacity:.9; }
 		th.sort.desc::after { content:"\2193"; opacity:.9; }
-		.stat-v { font-family:var(--mono); font-variant-numeric:tabular-nums; }
-		.scroll { overflow-x:auto; border:1px solid var(--line); border-radius:12px;
-		          background:var(--card); }
-		.note, .omitted { font-size:12.5px; color:var(--muted); margin-top:10px; }
-		.omitted { padding:12px 14px; border:1px dashed var(--line); border-radius:10px; }
-		.news li { margin-bottom:5px; }
-		.news { margin-top:6px; }
-		/* Set apart from the headlines above it — it is a date, not a story. */
-		.earnings { font-family:var(--mono); font-variant-numeric:tabular-nums; }
-		.earningslist { margin-top:8px; font-size:13px; }
-		.earningslist td { border-bottom:0; padding:3px 0; }
-		.earningslist td:last-child { text-align:right; color:var(--muted); }
-		a { color:inherit; }
-		.logo { width:20px; height:20px; vertical-align:middle; border-radius:4px;
-		        margin-right:6px; object-fit:contain; }
-	</style>
-	<!-- The colour layer: tokens and accents over the base styles above, in both themes. -->
-	<style>
-		:root { --violet:#7c3aed; --teal:#0f766e; --amber:#b45309; --accent:#1d4ed8;
-		        --hero1:#1d4ed8; --hero2:#7c3aed; --herobg1:#eef2ff; --herobg2:#f4f1fd; --heroline:#e0e4f7;
-		        --uptint:rgba(15,122,61,.07); --downtint:rgba(179,38,30,.07);
-		        --accenttint:rgba(29,78,216,.06); --violettint:rgba(124,58,237,.07); }
-		@media (prefers-color-scheme: dark) {
-			:root { --violet:#b79cff; --teal:#5eead4; --amber:#f0b45e; --accent:#7aa2f7;
-			        --hero1:#1e3a8a; --hero2:#4c1d95; --herobg1:#191d2a; --herobg2:#1d1a28; --heroline:#2a2f45;
-			        --uptint:rgba(91,209,139,.08); --downtint:rgba(239,139,130,.08);
-			        --accenttint:rgba(122,162,247,.08); --violettint:rgba(183,156,255,.08); }
-		}
-		.hero { padding:16px 18px 14px; border-radius:14px; border:1px solid var(--heroline);
-		        border-left:4px solid var(--hero1);
-		        background:linear-gradient(135deg,var(--herobg1),var(--herobg2)); }
-		.hero .kicker { color:var(--hero1); }
-		.hero h1 { margin-top:4px; }
-		h2 { display:flex; align-items:center; gap:9px; }
-		h2::before { content:""; flex:none; width:4px; height:16px; border-radius:2px;
-		             background:linear-gradient(var(--hero1),var(--hero2)); }
-		.badge.ok { color:var(--up); border-color:var(--up); background:var(--uptint); }
-		.badge.agent { color:var(--violet); border-color:var(--violet); }
-		.stats { border-top:4px solid var(--accent); background:var(--accenttint); }
-		.stats > div { padding-left:12px; border-left:3px solid var(--accent); }
-		.stats > div:nth-child(2) { border-left-color:var(--violet); }
-		.stats > div:nth-child(3) { border-left-color:var(--amber); }
-		.stats > div:nth-child(4) { border-left-color:var(--teal); }
-		.card:has(.tag.SELL) { border-left:4px solid var(--up); }
-		.card:has(.tag.BUY) { border-left:4px solid var(--down); }
 		tbody tr:hover td { background:var(--accenttint); }
+
+		.news { margin:8px 0 0; padding-left:18px; }
+		.news li { margin-bottom:6px; font-size:13.5px; }
+		.news li span { color:var(--muted); }
+
+		.foot { margin-top:36px; padding:16px 4px 0; border-top:1px solid var(--line);
+		        font-size:12px; color:var(--muted); line-height:1.6; }
+		.foot p { margin:0 0 6px; }
+		.foot .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between; }
+
+		@media (max-width:520px) {
+			.hero-v { font-size:32px; }
+			.hero { padding:20px 18px 16px; }
+		}
+		/* The earnings calendar, kept identical to the copy in fragments/theme.html, so the brief and
+		   the market report show it alike; scoped to the card so the table rules above cannot reach it. */
+		.earningslist { width:100%; margin-top:8px; font-size:13.5px; border-collapse:collapse; }
+		.card .earningslist td { padding:9px 0; border-bottom:1px solid var(--line); text-align:left;
+		                         font-weight:500; white-space:normal; background:none; }
+		.card .earningslist tr:last-child td { border-bottom:0; }
+		.card .earningslist td:first-child { font-weight:600; padding-left:0; }
+		.card .earningslist td + td { padding-left:12px; text-align:right; white-space:nowrap;
+		                              color:var(--ink2); }
+		.card .earningslist td:last-child { padding-right:0; }
+
 	</style>
 	<!-- Generated per configured window, so the picker works with no script at all —
 	     which is the case that matters: a viewer that strips script renders the
@@ -178,62 +244,90 @@
 </head>
 <body>
 <div class="wrap">
+	<header class="top">
+		<div class="brand">
+			<div class="mark">PA</div>
+			<div>
+				<h1 th:text="'Portfolio Brief — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Portfolio Brief</h1>
+				<div class="dateline" th:text="${report.dateline()}">generated 00:00 · 0 CLI calls · 0 holdings</div>
+			</div>
+		</div>
+		<div class="badges">
+			<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn' : 'ok'"
+			      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
+			<span class="badge agent" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
+		</div>
+	</header>
+
 	<div class="hero">
-		<div class="kicker">Scalable Portfolio Agent</div>
-		<h1 th:text="'Portfolio Brief — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Portfolio Brief</h1>
-		<div class="dateline" th:text="${report.dateline()}">generated 00:00 · 0 CLI calls · 0 holdings</div>
-	</div>
-
-	<!-- Said on the file itself rather than in the message that carried it: a report is forwarded,
-	     saved and synced away from whatever was said when it was sent. -->
-	<div class="privacy">
-		A personal account statement, generated for its owner. If it reached you and was not meant
-		to, please delete it rather than keep or pass it on.
-	</div>
-
-	<!-- Stamped on every artifact. UNKNOWN is stamped as UNKNOWN, never softened. -->
-	<div class="badges">
-		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn' : 'ok'"
-		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
-		<span class="badge agent" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
-	</div>
-
-	<div class="stats">
-		<div><span class="stat-l">Total value</span>
-			<span class="stat-v" th:text="${report.currencySign()} + ${#numbers.formatDecimal(report.totalValue, 1, 'COMMA', 2, 'POINT')}">—</span></div>
-		<div th:if="${report.unrealisedAbsolute != null}"><span class="stat-l">Unrealised</span>
-			<span class="stat-v"
-			      th:classappend="${report.unrealisedAbsolute.signum() >= 0} ? 'up' : 'down'"
-			      th:text="${report.unrealisedAbsolute.signum() < 0 ? '-' : ''} + ${report.currencySign()}
-			               + ${#numbers.formatDecimal(report.unrealisedAbsolute.abs(), 1, 'COMMA', 2, 'POINT')}">—</span></div>
+		<div class="hero-l">Total value</div>
+		<div class="hero-v" th:text="${report.money(report.totalValue)}">—</div>
 		<!-- Always shown, even when unknown. Omitting the row when the broker reports no previous
 		     close would make an unreported day look like a day with nothing to report. -->
-		<div><span class="stat-l">Day change</span>
-			<span th:if="${report.hasDayChange()}" class="stat-v"
+		<div class="dayrow">
+			<span th:if="${report.hasDayChange()}" class="delta"
 			      th:classappend="${report.dayChangeAbsolute.signum() >= 0} ? 'up' : 'down'"
-			      th:text="${#numbers.formatDecimal(report.dayChangePercent, 1, 'COMMA', 2, 'POINT')} + '% · '
-			               + ${report.dayChangeAbsolute.signum() < 0 ? '-' : ''} + ${report.currencySign()}
-			               + ${#numbers.formatDecimal(report.dayChangeAbsolute.abs(), 1, 'COMMA', 2, 'POINT')}">—</span>
-			<span th:unless="${report.hasDayChange()}" class="stat-v"
-			      title="The broker reported no previous close, so today&#39;s move cannot be computed.">—</span></div>
-		<div th:if="${report.cash != null}"><span class="stat-l">Cash</span>
-			<span class="stat-v" th:text="${report.currencySign()} + ${#numbers.formatDecimal(report.cash, 1, 'COMMA', 2, 'POINT')}">—</span></div>
+			      th:text="(${report.dayChangeAbsolute.signum() >= 0} ? '▲ ' : '▼ ')
+			               + ${#numbers.formatDecimal(report.dayChangePercent, 1, 'COMMA', 2, 'POINT')} + '% · '
+			               + ${report.money(report.dayChangeAbsolute)}">—</span>
+			<span th:unless="${report.hasDayChange()}" class="delta"
+			      title="The broker reported no previous close, so today&#39;s move cannot be computed.">—</span>
+			<span class="hero-l">Day change</span>
+		</div>
+		<div class="minis">
+			<div th:if="${report.unrealisedAbsolute != null}"><span>Unrealised</span>
+				<b th:classappend="${report.unrealisedAbsolute.signum() >= 0} ? 'up' : 'down'"
+				   th:text="${report.money(report.unrealisedAbsolute)}">—</b></div>
+			<div th:if="${report.cash != null}"><span>Cash</span>
+				<b th:text="${report.money(report.cash)}">—</b></div>
+			<div><span>Positions</span><b th:text="${#lists.size(report.holdings)}">0</b></div>
+		</div>
 	</div>
 
-	<h2 th:if="${report.hasActionable()}">What to look at</h2>
-	<div th:each="v : ${report.actionable}" class="card">
-		<div>
-			<span class="tag" th:classappend="${v.action().name()}" th:text="${v.action()}">SELL</span>
-			<img th:if="${logos != null && logos[v.isin()] != null}" th:src="${logos[v.isin()]}"
-			     class="logo" alt=""/>
-			<strong th:text="${v.name()}">Name</strong>
+	<div th:if="${!#lists.isEmpty(report.allocation())}">
+		<h2>Allocation <span class="note">by market value</span></h2>
+		<div class="card alloc">
+			<div class="bar">
+				<span th:each="s, i : ${report.allocation()}" th:class="'s' + ${i.index}"
+				      th:style="'width:' + ${s.share()} + '%'" th:title="${s.name()}"></span>
+			</div>
+			<ul class="legend">
+				<li th:each="s, i : ${report.allocation()}"><i th:class="'s' + ${i.index}"></i>
+					<span th:text="${s.name()}">Name</span><b th:text="${report.money(s.value())}">—</b></li>
+			</ul>
 		</div>
-		<div class="note">
-			<span th:text="${#numbers.formatDecimal(v.quantity(), 1, 'COMMA', 0, 'POINT')} + ' shares'">0</span>,
-			bought around <span th:text="${report.currencySign()} + ${v.averageCost()}">0</span> —
-			now <span th:text="${report.currencySign()} + ${v.price()}">0</span>,
-			<span th:classappend="${v.profitLossPercent().signum() >= 0} ? 'up' : 'down'"
-			      th:text="${#numbers.formatDecimal(v.profitLossPercent(), 1, 'COMMA', 1, 'POINT')} + '%'">0%</span>.
+	</div>
+
+	<div th:if="${report.hasActionable()}">
+		<h2>What to look at <span class="note"
+		    th:text="${#lists.size(report.actionableSells())} + ' sell · ' + ${#lists.size(report.actionableBuys())} + ' buy'"></span></h2>
+		<div class="card signals">
+			<!-- Nested: th:if runs before th:with, so the group's own test cannot see its items. -->
+			<th:block th:each="g : ${ {'SELL', 'BUY'} }"
+			          th:with="items=${g == 'SELL'} ? ${report.actionableSells()} : ${report.actionableBuys()}">
+			<div class="group" th:if="${!#lists.isEmpty(items)}">
+				<div class="gh"><span class="tag" th:classappend="${g}" th:text="${g}">SELL</span>
+					<span th:text="${g == 'SELL'} ? 'past the sell line' : 'past the buy line'"></span></div>
+				<ul class="sigs">
+					<li class="sig" th:each="v : ${items}">
+						<img th:if="${logos != null && logos[v.isin()] != null}" th:src="${logos[v.isin()]}"
+						     class="logo lg" alt=""/>
+						<div class="sig-main">
+							<div class="sig-name" th:text="${v.name()}">Name</div>
+							<div class="sig-sub"><span th:title="'average cost ' + ${v.averageCost()}"
+							     th:text="${report.price(v.averageCost())}">0</span> → <span
+							     th:text="${report.price(v.price())}">0</span><span class="sep">·</span><span
+							     th:text="${#numbers.formatDecimal(v.quantity(), 1, 'COMMA', 0, 'POINT')} + ' sh'">0</span></div>
+							<div class="sig-rule" th:if="${!#strings.isEmpty(report.ruleFor(v))}"
+							     th:text="${report.ruleFor(v)}">rule</div>
+						</div>
+						<span class="pill" th:classappend="${v.profitLossPercent().signum() >= 0} ? 'up' : 'down'"
+						      th:text="(${v.profitLossPercent().signum() > 0} ? '+' : '')
+						               + ${#numbers.formatDecimal(v.profitLossPercent(), 1, 'COMMA', 2, 'POINT')} + '%'">0%</span>
+					</li>
+				</ul>
+			</div>
+			</th:block>
 		</div>
 	</div>
 
@@ -241,12 +335,13 @@
 	     basis and watch bands against their own anchor, neither against yesterday. A gap
 	     that looked like a corporate action is NOT here — that one suppresses windows
 	     instead, and says so in the cell it would have filled. -->
-	<div th:if="${report.hasShocks()}" class="note">
+	<div th:if="${report.hasShocks()}" class="callout">
 		<strong>Gapped overnight:</strong>
 		<span th:text="${#strings.listJoin(report.shocked(), ', ')}">Name</span>.
 		Measured against the last observed close, not the exchange's print.
 	</div>
 
+	<h2>Holdings <span class="note" th:text="${#lists.size(report.holdings)} + ' positions'"></span></h2>
 	<!-- Six change columns is more than most readings want at once, so the reader chooses.
 	     Day and week by default; the rest are one click away and the choice is remembered
 	     across reports. Columns are hidden, never removed — sorting indexes cells by
@@ -271,7 +366,6 @@
 		</div>
 	</details>
 
-	<h2>Holdings <span class="note" th:text="${#lists.size(report.holdings)} + ' positions'"></span></h2>
 	<!-- Ordered by the server, and that order is what the page opens on. The reader can change
 	     it either way now: by clicking a header where script runs, and by the arrows beside one
 	     where it does not. -->
@@ -313,9 +407,10 @@
 				         th:src="${logos[v.isin()]}" class="logo" alt=""/><span
 				         th:text="${v.name()}">Name</span></td>
 				<td th:text="${#numbers.formatDecimal(v.quantity(), 1, 'COMMA', 0, 'POINT')}">0</td>
-				<td th:text="${v.averageCost()}">—</td>
-				<td th:text="${v.price()}">—</td>
-				<td th:text="${v.value()}">—</td>
+				<!-- Rounded for reading; the exact figure stays on the cell's title. -->
+				<td th:title="${v.averageCost()}" th:text="${report.priceFigure(v.averageCost())}">—</td>
+				<td th:title="${v.price()}" th:text="${report.priceFigure(v.price())}">—</td>
+				<td th:text="${report.figure(v.value())}">—</td>
 				<td th:if="${v.profitLossPercent() != null}"
 				    th:classappend="${v.profitLossPercent().signum() >= 0} ? 'up' : 'down'"
 				    th:text="${#numbers.formatDecimal(v.profitLossPercent(), 1, 'COMMA', 2, 'POINT')} + '%'">—</td>
@@ -342,7 +437,8 @@
 				</td>
 				<!-- A muted verdict still appears, marked, so suppression never reads as
 				     a rule that did not fire. -->
-				<td th:text="${v.muted()} ? ${v.action()} + ' (muted)' : ${v.action()}">HOLD</td>
+				<td><span class="tag" th:classappend="${v.action()}"
+				          th:text="${v.muted()} ? ${v.action()} + ' (muted)' : ${v.action()}">HOLD</span></td>
 			</tr>
 			</tbody>
 		</table>
@@ -411,11 +507,13 @@
 
 	<div th:if="${report.hasIssues()}">
 		<h2>Not evaluated</h2>
-		<ul class="note"><li th:each="issue : ${report.issues}" th:text="${issue}">issue</li></ul>
+		<div class="card"><ul class="note" style="margin:0;padding-left:18px">
+			<li th:each="issue : ${report.issues}" th:text="${issue}">issue</li></ul></div>
 	</div>
 
 	<h2>News &amp; earnings</h2>
-	<!-- Absent research is stated, not left as an empty section that reads as "no news". -->
+	<!-- Absent research is stated, not left as an empty section that reads as "no news". The
+	     class is load-bearing: ReportScheduleService finds the notice by it. -->
 	<div th:if="${report.researchOmitted}" class="omitted">
 		No research was supplied for this brief, so news and earnings dates are omitted.
 		The figures above are complete and unaffected.
@@ -432,7 +530,7 @@
 		             and !#lists.isEmpty(report.findingsFor(v.isin()).news())}"
 		     th:with="f=${report.findingsFor(v.isin())}" class="card">
 			<strong th:text="${v.name()}">Name</strong>
-			<ul class="news note">
+			<ul class="news">
 				<li th:each="item : ${f.news()}">
 					<a th:href="${item.url()}" th:text="${item.headline()}">headline</a>
 					<span th:text="' — ' + ${item.source()}"></span>
@@ -455,10 +553,16 @@
 		</div>
 	</div>
 
-	<div class="foot">
-		<span>Scalable Portfolio Agent · monitors and suggests, never trades</span>
-		<span th:text="${#temporals.format(report.date, 'dd MMM yyyy')}">date</span>
-	</div>
+	<footer class="foot">
+		<!-- Said on the file itself rather than in the message that carried it: a report is
+		     forwarded, saved and synced away from whatever was said when it was sent. -->
+		<p class="privacy">A personal account statement, generated for its owner. If it reached you
+			and was not meant to, please delete it rather than keep or pass it on.</p>
+		<div class="row">
+			<span>Scalable Portfolio Agent · monitors and suggests, never trades</span>
+			<span th:text="${#temporals.format(report.date, 'dd MMM yyyy')}">date</span>
+		</div>
+	</footer>
 </div>
 <!-- Paging first: it registers the hook the default sort calls on its way through. -->
 <th:block th:replace="~{fragments/paging :: paging(${pageSize})}"></th:block>

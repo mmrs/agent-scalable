@@ -102,33 +102,53 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Portfolio reports</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
- :root {{ --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --bg:#fbfbfc; --card:#fff;
-         --accent:#1d4ed8; --down:#b3261e; }}
+ /* The reports' own theme (templates/fragments/theme.html), so signing in looks like the
+    pages it opens. */
+ :root {{ --ink:#0b1220; --ink2:#475569; --muted:#8a94a6; --line:#e6e8ee; --bg:#f4f5f8;
+         --card:#fff; --accent:#4f46e5; --button:#4f46e5; --down:#c62f2f; --downtint:#fdecec;
+         --shadow:0 1px 2px rgba(15,23,42,.04), 0 4px 16px rgba(15,23,42,.06); }}
  @media (prefers-color-scheme: dark) {{
-  :root {{ --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --bg:#131517; --card:#1b1e21;
-          --accent:#7aa2f7; --down:#ef8b82; }}
+  :root {{ --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
+          --card:#141821; --accent:#8b8cf8; --button:#5b5bd6; --down:#ff7a7a; --downtint:rgba(255,122,122,.12);
+          --shadow:none; }}
  }}
  * {{ box-sizing:border-box; }}
  body {{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
         background:var(--bg); color:var(--ink); padding:24px;
-        font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }}
- form {{ width:100%; max-width:320px; background:var(--card); border:1px solid var(--line);
-        border-radius:14px; padding:22px; }}
- .kicker {{ font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }}
- h1 {{ font-size:19px; margin:6px 0 18px; font-weight:650; }}
- label {{ display:block; font-size:12px; color:var(--muted); margin:0 0 4px; }}
- input {{ width:100%; padding:10px 12px; margin:0 0 14px; font:15px/1.2 inherit;
-         color:var(--ink); background:transparent; border:1px solid var(--line);
-         border-radius:9px; }}
- button {{ width:100%; min-height:44px; font:600 15px/1 inherit; color:#fff;
-          background:var(--accent); border:0; border-radius:9px; cursor:pointer; }}
- .bad {{ color:var(--down); font-size:13px; margin:0 0 14px; }}
+        font:15px/1.5 Inter,-apple-system,"Segoe UI",Roboto,system-ui,sans-serif;
+        -webkit-font-smoothing:antialiased; }}
+ form {{ width:100%; max-width:340px; background:var(--card); border:1px solid var(--line);
+        border-radius:20px; padding:26px 24px 24px; box-shadow:var(--shadow); }}
+ .brand {{ display:flex; align-items:center; gap:12px; margin-bottom:22px; }}
+ .mark {{ flex:none; width:40px; height:40px; border-radius:11px; display:grid;
+         place-items:center; background:linear-gradient(135deg,#6366f1,#0ea5e9); color:#fff;
+         font-weight:700; font-size:15px; }}
+ .kicker {{ font-size:11px; font-weight:600; letter-spacing:.1em; text-transform:uppercase;
+           color:var(--muted); }}
+ h1 {{ font-size:20px; margin:1px 0 0; font-weight:700; letter-spacing:-.01em; }}
+ label {{ display:block; font-size:12.5px; font-weight:600; color:var(--ink2); margin:0 0 6px; }}
+ input {{ width:100%; padding:11px 13px; margin:0 0 16px; font-family:inherit; font-size:16px;
+         color:var(--ink); background:var(--bg); border:1px solid var(--line);
+         border-radius:12px; }}
+ input:focus {{ outline:2px solid var(--accent); outline-offset:-1px; background:var(--card); }}
+ button {{ width:100%; min-height:46px; margin-top:4px; font-family:inherit; font-size:15px;
+          font-weight:600; color:#fff; background:var(--button); border:0; border-radius:12px;
+          cursor:pointer; }}
+ .bad {{ color:var(--down); background:var(--downtint); font-size:13px; margin:0 0 16px;
+        padding:9px 12px; border-radius:10px; }}
 </style></head>
 <body>
 <form method="POST" action="/login" id="login" autocomplete="on">
- <div class="kicker">Scalable Portfolio Agent</div>
- <h1>Reports</h1>
+ <div class="brand">
+  <div class="mark">PA</div>
+  <div>
+   <div class="kicker">Scalable Portfolio Agent</div>
+   <h1>Reports</h1>
+  </div>
+ </div>
  {error}
  <input type="hidden" name="next" value="{next}">
  <label for="u">User</label>
@@ -146,10 +166,15 @@ LOGIN_PAGE = """<!DOCTYPE html>
 LOGOUT_BUTTON = b"""
 <style>
  .rs-out { position:fixed; right:14px; bottom:14px; z-index:2147483647; margin:0; }
- .rs-out button { font:600 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-           color:#fff; background:#6b7280; padding:9px 13px; border:0; border-radius:999px;
-           box-shadow:0 1px 4px rgba(0,0,0,.28); opacity:.72; cursor:pointer; }
- .rs-out button:hover { opacity:1; }
+ .rs-out button { font:600 12.5px/1 Inter,-apple-system,"Segoe UI",Roboto,system-ui,sans-serif;
+           color:#475569; background:#fff; padding:10px 15px; border:1px solid #e6e8ee;
+           border-radius:999px; box-shadow:0 4px 16px rgba(15,23,42,.12); cursor:pointer; }
+ .rs-out button:hover { color:#4f46e5; border-color:#4f46e5; }
+ @media (prefers-color-scheme: dark) {
+  .rs-out button { color:#a3adbd; background:#141821; border-color:#232836;
+                   box-shadow:0 4px 16px rgba(0,0,0,.4); }
+  .rs-out button:hover { color:#8b8cf8; border-color:#8b8cf8; }
+ }
  @media print { .rs-out { display:none; } }
 </style>
 <form class="rs-out" method="POST" action="/logout"><button type="submit">Sign out</button></form>

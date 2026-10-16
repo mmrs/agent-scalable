@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<!--
+  The shared look of every report: tokens, header, hero card, cards, tables and chips.
+
+  Included after a report's own styles, so it restyles what they draw without touching what they
+  do — sorting, paging, groupings and charts keep their own rules. A report adopts it by including
+  "theme :: head" and using the header and hero markup the Portfolio Brief set.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<th:block th:fragment="head">
+	<!-- Optional: offline, or in a viewer that blocks it, the system face below takes over. -->
+	<link rel="preconnect" href="https://fonts.googleapis.com"/>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap"/>
+	<style>
+		/* --mono now names the text face: Inter's tabular figures keep a money column aligned
+		   digit for digit, which was the only reason the reports set numbers in Consolas. */
+		:root { --ink:#0b1220; --ink2:#475569; --muted:#8a94a6; --line:#e6e8ee; --bg:#f4f5f8;
+		        --card:#ffffff; --accent:#4f46e5; --up:#0a8a4a; --down:#c62f2f; --grid:#eceef1;
+		        --uptint:#e7f6ee; --downtint:#fdecec; --accenttint:rgba(79,70,229,.06);
+		        --warn:#8a6100; --warnline:#e8c37a; --violet:#7c3aed; --teal:#0f766e; --amber:#b45309;
+		        --shadow:0 1px 2px rgba(15,23,42,.04), 0 4px 16px rgba(15,23,42,.06);
+		        --text:Inter,-apple-system,'Segoe UI',Roboto,system-ui,sans-serif; --mono:var(--text); }
+		@media (prefers-color-scheme: dark) {
+			:root { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
+			        --card:#141821; --accent:#8b8cf8; --up:#3ccf85; --down:#ff7a7a; --grid:#1e2330;
+			        --uptint:rgba(60,207,133,.12); --downtint:rgba(255,122,122,.12);
+			        --accenttint:rgba(139,140,248,.08); --warn:#e0b96a; --warnline:#5c4a20;
+			        --violet:#b79cff; --teal:#5eead4; --amber:#f5b54a; --shadow:none; }
+		}
+		body { background:var(--bg); color:var(--ink); font:15px/1.5 var(--text);
+		       font-feature-settings:"tnum" 1, "cv11" 1; -webkit-font-smoothing:antialiased; }
+		.wrap { padding:24px 16px 56px; }
+		.up { color:var(--up); } .down { color:var(--down); }
+
+		.top { display:flex; align-items:center; justify-content:space-between; gap:12px;
+		       flex-wrap:wrap; margin-bottom:18px; }
+		.brand { display:flex; align-items:center; gap:10px; min-width:0; }
+		.mark { flex:none; width:32px; height:32px; border-radius:9px; display:grid; place-items:center;
+		        background:linear-gradient(135deg,#6366f1,#0ea5e9); color:#fff; font-weight:700;
+		        font-size:13px; }
+		.top h1 { font-size:16px; font-weight:600; margin:0; }
+		.dateline { font-size:12.5px; color:var(--muted); }
+		/* Stamped on every artifact. UNKNOWN is stamped as UNKNOWN, never softened. */
+		.badges { display:flex; gap:6px; flex-wrap:wrap; margin:0; }
+		.badge { font-size:11px; font-weight:600; letter-spacing:.04em; padding:4px 10px;
+		         border-radius:999px; background:var(--card); border:1px solid var(--line);
+		         color:var(--ink2); white-space:nowrap; }
+		.badge::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%;
+		                 margin-right:6px; vertical-align:1px; background:var(--muted); }
+		.badge.ok { color:var(--ink2); border-color:var(--line); background:var(--card); }
+		.badge.ok::before { background:var(--up); }
+		.badge.agent { color:var(--ink2); border-color:var(--line); }
+		.badge.agent::before { background:var(--accent); }
+		.badge.warn { color:var(--warn); border-color:var(--warnline); }
+		.badge.warn::before { background:var(--warn); }
+
+		/* A soft lavender card on the light page, the deep indigo one on the dark: the deep one
+		   glared against white. */
+		.hero { --hero-ink:#1e1b4b; --hero-ink2:#6b6f9a; --hero-line:#e1e3f7;
+		        --hero-up:var(--up); --hero-uptint:var(--uptint);
+		        --hero-down:var(--down); --hero-downtint:var(--downtint);
+		        border-radius:20px; padding:22px 22px 18px; color:var(--hero-ink);
+		        background:linear-gradient(160deg,#eef0ff 0%,#f7f7ff 60%,#ffffff 100%);
+		        border:1px solid var(--hero-line); box-shadow:var(--shadow); }
+		@media (prefers-color-scheme: dark) {
+			.hero { --hero-ink:#ffffff; --hero-ink2:rgba(255,255,255,.65); --hero-line:rgba(255,255,255,.12);
+			        --hero-up:#7ef0b0; --hero-uptint:rgba(60,207,133,.18);
+			        --hero-down:#ffb0b0; --hero-downtint:rgba(255,122,122,.18);
+			        background:radial-gradient(120% 140% at 100% 0%, #3b3fd8 0%, #1e1b4b 45%, #0b1020 100%);
+			        border:0; box-shadow:0 10px 30px rgba(30,27,75,.25); }
+		}
+		.hero-l { font-size:13px; font-weight:500; color:var(--hero-ink2); }
+		.hero-v { font-size:38px; font-weight:700; letter-spacing:-.02em; margin:2px 0 8px;
+		          white-space:nowrap; }
+		.hero-v.up { color:var(--hero-up); } .hero-v.down { color:var(--hero-down); }
+		.hero-sub { font-size:13px; color:var(--hero-ink2); margin-top:4px; }
+		.hero-sub b { color:var(--hero-ink); font-weight:600; }
+		.minis { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:10px;
+		         margin-top:18px; padding-top:16px; border-top:1px solid var(--hero-line); }
+		.minis span { display:block; font-size:12px; color:var(--hero-ink2); }
+		.minis b { display:block; font-size:15px; font-weight:600; margin-top:2px; white-space:nowrap; }
+		.minis b.down { color:var(--hero-down); } .minis b.up { color:var(--hero-up); }
+
+		h2 { font-size:17px; font-weight:650; letter-spacing:-.01em; margin:30px 4px 10px; }
+		h2::before { content:none; }
+		.note { font-size:12.5px; color:var(--muted); }
+		.card, .headline { background:var(--card); border:1px solid var(--line); border-radius:16px;
+		                   box-shadow:var(--shadow); padding:16px; }
+		.warnbox, .callout { margin:14px 0; padding:12px 16px; border:1px solid var(--warnline);
+		                     border-radius:12px; color:var(--warn); background:var(--card); font-size:13px; }
+
+		/* Headline period cards: one hue per card, as a mark beside its label rather than a
+		   heavy top border. */
+		.strip { gap:10px; }
+		.strip > .stat { background:var(--card); border:1px solid var(--line); border-radius:16px;
+		                 box-shadow:var(--shadow); padding:14px 16px; }
+		.stat .k { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:600;
+		           letter-spacing:0; text-transform:none; color:var(--muted); }
+		.stat .k::before { content:""; flex:none; width:8px; height:8px; border-radius:3px;
+		                   background:var(--accent); }
+		.stat:nth-child(4n+2) .k::before { background:var(--teal); }
+		.stat:nth-child(4n+3) .k::before { background:var(--violet); }
+		.stat:nth-child(4n+4) .k::before { background:var(--amber); }
+		.stat .v { font-size:22px; font-weight:700; letter-spacing:-.01em; }
+		.stat .split { font-size:12.5px; }
+
+		.scroll { border:1px solid var(--line); border-radius:16px; background:var(--card);
+		          box-shadow:var(--shadow); }
+		table { font-size:13.5px; }
+		th, td { padding:10px 12px; border-bottom:1px solid var(--line); }
+		td { font-weight:500; }
+		tbody tr:last-child td { border-bottom:0; }
+		th:first-child, td:first-child { padding-left:16px; }
+		th:last-child, td:last-child { padding-right:16px; }
+		th { font-size:11.5px; font-weight:600; letter-spacing:0; text-transform:none; color:var(--muted); }
+		tbody tr:hover td { background:var(--accenttint); }
+		.logo { border-radius:5px; margin-right:8px; background:#fff; }
+
+		/* Chips and small controls: the grouping switch, the range inputs, the pager's buttons. */
+		.seg label, .plain { font-weight:600; font-size:12.5px; color:var(--ink2); padding:6px 13px;
+		                     border:1px solid var(--line); border-radius:999px; background:var(--card); }
+		.controls input, .controls select { border-radius:10px; padding:5px 9px; }
+		.chartcard { border:1px solid var(--line); border-radius:16px; background:var(--card);
+		             box-shadow:var(--shadow); padding:16px 14px 10px; }
+		.chartcard + .scroll, .chartcard + .sorttable, .chartcard + div > .scroll { margin-top:12px; }
+		.tip { border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.14); }
+		/* The earnings calendar. The portfolio brief carries the theme inline, so it keeps an
+		   identical copy: change both. Scoped to the card so a report's own table rules cannot reach it. */
+		.earningslist { width:100%; margin-top:8px; font-size:13.5px; border-collapse:collapse; }
+		.card .earningslist td { padding:9px 0; border-bottom:1px solid var(--line); text-align:left;
+		                         font-weight:500; white-space:normal; background:none; }
+		.card .earningslist tr:last-child td { border-bottom:0; }
+		.card .earningslist td:first-child { font-weight:600; padding-left:0; }
+		.card .earningslist td + td { padding-left:12px; text-align:right; white-space:nowrap;
+		                              color:var(--ink2); }
+		.card .earningslist td:last-child { padding-right:0; }
+
+		.foot { margin-top:36px; padding:16px 4px 0; border-top:1px solid var(--line);
+		        font-size:12px; color:var(--muted); line-height:1.6; display:block; }
+		.foot p, .foot .privacy { margin:0 0 6px; padding:0; border:0; font-size:12px; }
+		.foot .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between; }
+
+		/* After the 22px above, or it outranks the reports' own phone sizes and a seven-figure
+		   amount runs past the card's edge. */
+		@media (max-width:480px) { .stat .v { font-size:16px; } }
+		@media (max-width:520px) {
+			.hero-v { font-size:32px; }
+			.hero { padding:20px 18px 16px; }
+		}
+	</style>
+</th:block>
+</head>
+<body>
+<!-- The header every report opens with: brand, title, dateline and the two mode stamps. -->
+<header class="top" th:fragment="header(title, dateline, report)">
+	<div class="brand">
+		<div class="mark">PA</div>
+		<div>
+			<h1 th:text="${title}">Report</h1>
+			<div class="dateline" th:text="${dateline}">generated 00:00</div>
+		</div>
+	</div>
+	<!-- Absent only where the report carries no mode at all; null is never stamped as READ-ONLY. -->
+	<div class="badges" th:if="${report != null}">
+		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn' : 'ok'"
+		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
+		<span class="badge agent" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
+	</div>
+</header>
+
+<!-- Said on the file itself rather than in the message that carried it: a report is forwarded,
+     saved and synced away from whatever was said when it was sent. -->
+<footer class="foot" th:fragment="foot(left, right)">
+	<p class="privacy">A personal account statement, generated for its owner. If it reached you
+		and was not meant to, please delete it rather than keep or pass it on.</p>
+	<div class="row"><span th:text="${left}">Scalable Portfolio Agent</span><span
+	     th:text="${right}">date</span></div>
+</footer>
+
+<!-- The same footer for a page with nothing of the account on it, like the market brief. -->
+<footer class="foot" th:fragment="plainfoot(left, right)">
+	<div class="row"><span th:text="${left}">Scalable Portfolio Agent</span><span
+	     th:text="${right}">date</span></div>
+</footer>
+</body>
+</html>

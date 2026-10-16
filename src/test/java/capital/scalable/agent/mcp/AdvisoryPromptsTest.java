@@ -44,6 +44,16 @@ class AdvisoryPromptsTest extends BaseIT {
 	}
 
 	@Test
+	@DisplayName("it asks the calendar for the days ahead and for news on every watched name")
+	void coversTheWholeWatchlistAndTheWeekAhead() {
+		// Called bare the calendar answers today alone; three scheduled briefs shipped with no
+		// upcoming earnings and no watchlist news because nothing said otherwise.
+		String text = this.prompts.dailyMarketBrief().messages().get(0).content().toString();
+
+		assertThat(text).contains("ten days ahead").contains("Search every name");
+	}
+
+	@Test
 	@DisplayName("it says to omit a section rather than invent one")
 	void prefersOmissionToInvention() {
 		String text = this.prompts.dailyMarketBrief().messages().get(0).content().toString();

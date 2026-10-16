@@ -22,7 +22,8 @@ maintained next to the tool they feed. The essentials they enforce:
   `WebSearch` via ToolSearch before researching.
 - **Two things you must NOT research:** the holdings come from `portfolio_status`
   and the earnings calendar from `earnings_calendar` — those are the server's own
-  answers.
+  answers. Call `earnings_calendar` with `from` today and `to` ten days ahead: called bare
+  it answers today alone, and an empty today is not an empty calendar.
 - **Omit what you could not find.** Empty lists render honestly; an invented figure does
   not announce itself.
 
@@ -33,9 +34,11 @@ maintained next to the tool they feed. The essentials they enforce:
 2. **Core stocks** — the mega-caps, same figures.
 3. **What's moving markets** — 2–4 story cards, each with a source link.
 4. **Watchlist news** — material, non-routine items on held/watchlist names, each with a
-   source; skip anything already covered in §3.
+   source. Search every name, a few per query, not a sample; skip only what §3 already
+   covers.
 5. **Sentiment** — one paragraph on the day's tone.
-6. **Upcoming earnings** — confirmed dates flagged `confirmed=true`; unconfirmed ones
+6. **Upcoming earnings** — every reporter the ten-day calendar returned; confirmed dates
+   flagged `confirmed=true`; unconfirmed ones
    carried with `confirmed=false`, never guessed into the calendar.
 
 If markets are closed (weekend/holiday), use the most recent close, set

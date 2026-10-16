@@ -74,8 +74,22 @@ class MarketReportRendererTest extends BaseIT {
 
 		String html = this.renderer.render(report);
 
-		assertThat(html).contains("Apple").contains("2026-10-29");
-		assertThat(html).contains("No confirmed date yet").contains("Shopify");
+		assertThat(html).contains("Apple").contains("29 Oct 2026");
+		assertThat(html).contains("not yet confirmed").contains("Shopify");
+	}
+
+	@Test
+	@DisplayName("unconfirmed earnings alone still render, dated as the brief dates them")
+	void unconfirmedAloneRender() {
+		// Every reporter of a week once went missing because none of them was confirmed yet.
+		MarketReport report = new MarketReport(LocalDate.of(2026, 10, 16), null,
+				List.of(), List.of(), List.of(), List.of(), null,
+				List.of(new MarketReport.EarningsEntry("IBM", "2026-10-21", null, false)));
+
+		String html = this.renderer.render(report);
+
+		assertThat(html).contains("Upcoming earnings").contains("IBM").contains("21 Oct 2026")
+				.contains("not yet confirmed");
 	}
 
 	@Test

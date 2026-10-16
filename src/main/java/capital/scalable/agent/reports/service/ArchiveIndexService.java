@@ -162,11 +162,14 @@ public class ArchiveIndexService {
 				.orElse("");
 		return """
 				<header class="top">
-				 <div class="wrap">
-				  <div class="kicker">Scalable Portfolio Agent</div>
-				  <h1>Briefs &amp; reports</h1>
-				  <p class="dateline">""" + count + newest + """
+				 <div class="wrap brand">
+				  <div class="mark">PA</div>
+				  <div>
+				   <div class="kicker">Scalable Portfolio Agent</div>
+				   <h1>Briefs &amp; reports</h1>
+				   <p class="dateline">""" + count + newest + """
 				</p>
+				  </div>
 				 </div>
 				</header>
 				""";
@@ -293,93 +296,117 @@ public class ArchiveIndexService {
 			<meta name="color-scheme" content="light dark">
 			<title>Portfolio Briefs</title>
 			<script>document.documentElement.className = "js";</script>
+			<link rel="preconnect" href="https://fonts.googleapis.com">
+			<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 			<style>
-			 :root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
-			         --bg:#fbfbfc; --card:#fff; --accent:#1d4ed8; --chip:#f3f4f6; --amber:#8a6100;
-			         --text:'Verdana','Geneva','Tahoma',sans-serif;
-			         --mono:'Consolas','SF Mono','Menlo','DejaVu Sans Mono','Roboto Mono',ui-monospace,
-			                monospace; }
+			 :root { --ink:#0b1220; --ink2:#475569; --muted:#8a94a6; --line:#e6e8ee; --bg:#f4f5f8;
+			         --card:#fff; --accent:#4f46e5; --chip:#eceef3;
+			         --shadow:0 1px 2px rgba(15,23,42,.04), 0 4px 16px rgba(15,23,42,.06);
+			         --k-brief:#4f46e5; --k-pnl:#0a8a4a; --k-volume:#0284c7; --k-projection:#7c3aed;
+			         --k-market:#b45309; --k-alerts:#c62f2f;
+			         --text:Inter,-apple-system,'Segoe UI',Roboto,system-ui,sans-serif; }
 			 @media (prefers-color-scheme: dark) {
-			  :root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
-			          --bg:#131517; --card:#1b1e21; --accent:#7aa2f7; --chip:#23272b; --amber:#e8c37a; }
+			  :root { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
+			          --card:#141821; --accent:#8b8cf8; --chip:#1c212c; --shadow:none;
+			          --k-brief:#8b8cf8; --k-pnl:#3ccf85; --k-volume:#5ab8f0; --k-projection:#b79cff;
+			          --k-market:#f5b54a; --k-alerts:#ff7a7a; }
 			 }
 			 * { box-sizing:border-box; }
-			 body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.55 var(--text);
+			 body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 var(--text);
+			        font-feature-settings:"tnum" 1, "cv11" 1; -webkit-font-smoothing:antialiased;
 			        -webkit-text-size-adjust:100%; }
 			 .wrap { max-width:760px; margin:0 auto; padding:0 16px; }
-			 .top { padding:26px 0 14px; }
-			 .kicker { font-size:11px; letter-spacing:.12em; text-transform:uppercase;
+			 .top { padding:24px 0 6px; }
+			 .brand { display:flex; align-items:center; gap:12px; }
+			 .mark { flex:none; width:40px; height:40px; border-radius:11px; display:grid;
+			         place-items:center; background:linear-gradient(135deg,#6366f1,#0ea5e9);
+			         color:#fff; font-weight:700; font-size:15px; }
+			 .kicker { font-size:11px; font-weight:600; letter-spacing:.1em; text-transform:uppercase;
 			           color:var(--muted); }
-			 h1 { font-size:24px; margin:6px 0 4px; font-weight:650; }
-			 h2 { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted);
-			      margin:34px 0 10px; font-weight:650; }
+			 h1 { font-size:22px; margin:1px 0 1px; font-weight:700; letter-spacing:-.01em; }
 			 .dateline, .dim, .nomatch { font-size:12.5px; color:var(--muted); margin:0; }
 			 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
 			 a { color:inherit; text-decoration:none; }
 
 			 /* The newest of each kind, up top: the page is opened for today's brief far more often
 			    than for anything else. */
-			 .jumps { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
-			          margin:14px auto 4px; }
-			 .jump { display:block; padding:12px 14px; border:1px solid var(--line); border-radius:12px;
-			         background:var(--card); border-left:3px solid var(--accent); }
-			 .jump:active { background:var(--chip); }
-			 .jump-brief { border-left-color:var(--accent); }
-			 .jump-pnl { border-left-color:var(--up); }
-			 .jump-volume { border-left-color:var(--muted); }
-			 .jump-projection { border-left-color:var(--ink); }
-			 .jump-market { border-left-color:var(--amber); }
-			 .jump-alerts { border-left-color:var(--down); }
-			 .jump-l { display:block; font-weight:650; font-size:13.5px; }
-			 .jump-d { display:block; font-size:12px; color:var(--muted); font-family:var(--mono); }
+			 .jumps { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+			          margin:16px auto 4px; }
+			 .jump { --k:var(--accent); display:block; padding:14px 14px 12px; border:1px solid var(--line);
+			         border-radius:16px; background:var(--card); box-shadow:var(--shadow);
+			         position:relative; overflow:hidden; }
+			 .jump::before { content:""; display:block; width:28px; height:28px; border-radius:8px;
+			                 margin-bottom:10px;
+			                 background:linear-gradient(135deg,var(--k),color-mix(in srgb,var(--k) 55%,#fff)); }
+			 .jump:active { border-color:var(--k); }
+			 .jump-brief { --k:var(--k-brief); background:linear-gradient(160deg,#eef0ff 0%,var(--card) 70%); }
+			 .jump-pnl { --k:var(--k-pnl); }
+			 .jump-volume { --k:var(--k-volume); }
+			 .jump-projection { --k:var(--k-projection); }
+			 .jump-market { --k:var(--k-market); }
+			 .jump-alerts { --k:var(--k-alerts); }
+			 @media (prefers-color-scheme: dark) {
+			  .jump-brief { background:linear-gradient(160deg,#1c1f33 0%,var(--card) 70%); }
+			 }
+			 .jump-l { display:block; font-weight:600; font-size:14px; }
+			 .jump-d { display:block; font-size:12px; color:var(--muted); margin-top:1px; }
 
 			 /* Sticky, because the list is long enough that the filter would otherwise be a scroll
 			    back to the top. */
 			 .bar { position:sticky; top:0; z-index:5; background:var(--bg); padding:12px 0 10px;
-			        border-bottom:1px solid var(--line); margin-top:18px; }
+			        margin-top:18px; }
 			 .search input { width:100%; font:16px/1.4 var(--text); color:var(--ink);
-			                 background:var(--card); border:1px solid var(--line); border-radius:10px;
-			                 padding:11px 12px; }
+			                 background:var(--card); border:1px solid var(--line); border-radius:12px;
+			                 padding:11px 14px; box-shadow:var(--shadow); }
 			 .search input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
-			 .chips { display:flex; gap:7px; margin-top:9px; overflow-x:auto; padding-bottom:2px;
+			 .chips { display:flex; gap:7px; margin-top:10px; overflow-x:auto; padding-bottom:2px;
 			          scrollbar-width:none; }
 			 .chips::-webkit-scrollbar { display:none; }
-			 .chip { flex:0 0 auto; font:12px/1 var(--text); color:var(--muted); background:var(--chip);
-			         border:1px solid transparent; border-radius:999px; padding:9px 12px;
+			 .chip { flex:0 0 auto; font:600 12.5px/1 var(--text); color:var(--ink2); background:var(--chip);
+			         border:1px solid transparent; border-radius:999px; padding:9px 13px;
 			         cursor:pointer; white-space:nowrap; }
-			 .chip .n { font-family:var(--mono); font-size:11px; opacity:.7; margin-left:6px; }
+			 .chip .n { font-size:11px; font-weight:500; opacity:.65; margin-left:6px; }
 			 .chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
 			 .chip.on .n { opacity:.85; }
 
-			 .rows { list-style:none; padding:0; margin:14px 0 0; }
-			 .row a { display:flex; align-items:center; gap:10px; min-height:56px; padding:10px 14px;
-			          background:var(--card); border:1px solid var(--line); border-radius:12px;
-			          margin-bottom:8px; }
-			 .row a:active { border-color:var(--accent); }
-			 .when { font-family:var(--mono); font-size:13px; margin-left:auto; white-space:nowrap; }
-			 .at { font-family:var(--mono); font-size:11.5px; color:var(--muted); white-space:nowrap;
-			       min-width:36px; text-align:right; }
-			 .tag { font-size:11px; letter-spacing:.04em; padding:4px 8px; border-radius:999px;
-			        border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
-			 .tag-brief { color:var(--accent); border-color:var(--accent); }
-			 .tag-pnl { color:var(--up); border-color:var(--up); }
-			 .tag-volume { color:var(--muted); border-color:var(--muted); }
-			 .tag-projection { color:var(--ink); border-color:var(--ink); }
-			 .tag-market { color:var(--amber); border-color:var(--amber); }
-			 .tag-alerts { color:var(--down); border-color:var(--down); }
+			 .rows { list-style:none; padding:0; margin:6px 0 0; background:var(--card);
+			         border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow);
+			         overflow:hidden; }
+			 /* A filter that empties the list leaves no hollow card behind. */
+			 .rows:not(:has(> li:not([hidden]))) { border:0; box-shadow:none; }
+			 /* Each row draws the rule beneath it, and the last one's sits under the card's edge,
+			    so hidden rows never leave a doubled or missing line. */
+			 .rows > li { margin-bottom:-1px; }
+			 .row a { display:flex; align-items:center; gap:10px; min-height:58px; padding:10px 16px;
+			          border-bottom:1px solid var(--line); }
+			 .row a:active { background:var(--chip); }
+			 .dim { padding:16px; }
+			 .when { font-size:13.5px; font-weight:500; margin-left:auto; white-space:nowrap; }
+			 .at { font-size:12px; color:var(--muted); white-space:nowrap; min-width:38px;
+			       text-align:right; }
+			 .tag { --k:var(--muted); font-size:11px; font-weight:700; letter-spacing:.03em;
+			        padding:4px 9px; border-radius:7px; white-space:nowrap; color:var(--k);
+			        background:color-mix(in srgb,var(--k) 12%,transparent); }
+			 .tag-brief { --k:var(--k-brief); }
+			 .tag-pnl { --k:var(--k-pnl); }
+			 .tag-volume { --k:var(--k-volume); }
+			 .tag-projection { --k:var(--k-projection); }
+			 .tag-market { --k:var(--k-market); }
+			 .tag-alerts { --k:var(--k-alerts); }
 
 			 .pager { display:flex; align-items:center; justify-content:center; gap:12px;
 			          margin:16px 0 4px; }
-			 .page { min-height:44px; padding:0 16px; font:13px/1 var(--text); color:var(--ink);
-			         background:var(--card); border:1px solid var(--line); border-radius:10px;
-			         cursor:pointer; }
-			 .range { font-family:var(--mono); font-size:12px; color:var(--muted); }
+			 .page { min-height:44px; padding:0 18px; font:600 13px/1 var(--text); color:var(--ink);
+			         background:var(--card); border:1px solid var(--line); border-radius:12px;
+			         cursor:pointer; box-shadow:var(--shadow); }
+			 .range { font-size:12px; color:var(--muted); }
+			 .nomatch { padding:14px 4px 0; }
 
 			 .foot { margin:40px auto 0; padding:14px 16px 40px; border-top:1px solid var(--line);
 			         font-size:11.5px; color:var(--muted); }
 			 html:not(.js) .js-only, [hidden] { display:none !important; }
 			</style></head>
-			<body data-per-page="5">
+			<body data-per-page="10">
 			""";
 
 	/**
@@ -396,7 +423,7 @@ public class ArchiveIndexService {
 			<script>
 			/*<![CDATA[*/
 			(function () {
-				var step = parseInt(document.body.getAttribute("data-per-page"), 10) || 5;
+				var step = parseInt(document.body.getAttribute("data-per-page"), 10) || 10;
 				var rows = [].slice.call(document.querySelectorAll("#rows > li.row"));
 				var chips = [].slice.call(document.querySelectorAll("#chips .chip"));
 				var pager = document.getElementById("pager");

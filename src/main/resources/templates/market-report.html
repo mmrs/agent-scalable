@@ -76,16 +76,16 @@
 		.card.story h3 { color:var(--accent); }
 		tbody tr:hover td { background:var(--accenttint); }
 	</style>
+	<!-- The shared look, over the base styles above. -->
+	<th:block th:replace="~{fragments/theme :: head}"></th:block>
 </head>
 <body>
 <div class="wrap">
-	<div class="hero">
-		<div class="kicker">Scalable Portfolio Agent</div>
-		<h1 th:text="'Market Report — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Market Report</h1>
-		<!-- The hour, not just the day: a market brief goes stale within one, and a reader opening it
-		     after lunch needs to know whether it was written before the open. -->
-		<div class="dateline" th:text="${report.dateline()}">generated 00:00</div>
-	</div>
+	<!-- The hour, not just the day: a market brief goes stale within one, and a reader opening it
+	     after lunch needs to know whether it was written before the open. -->
+	<header th:replace="~{fragments/theme :: header(
+	        'Market Report — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')},
+	        ${report.dateline()}, null)}"></header>
 
 	<!-- A stale close is never presented as live. -->
 	<div th:if="${report.asOfNote != null and !report.asOfNote.isBlank()}" class="notice"
@@ -154,32 +154,25 @@
 		<div class="card"><p th:text="${report.sentiment}">Sentiment</p></div>
 	</div>
 
-	<div th:if="${!report.confirmedEarnings().isEmpty()}">
+	<!-- Every reporter in one list, laid out as the portfolio brief's: name and date, no timing
+	     column, since research rarely finds one. An unconfirmed date carries an asterisk and the
+	     note says so: "not confirmed" and "scheduled" are different claims. -->
+	<div th:if="${!report.upcomingEarnings.isEmpty()}">
 		<h2>Upcoming earnings</h2>
-		<div class="scroll">
-			<table>
-				<thead><tr><th>Instrument</th><th>Date</th><th>Timing</th></tr></thead>
-				<tbody>
-				<tr th:each="e : ${report.confirmedEarnings()}">
+		<div class="card">
+			<table class="earningslist">
+				<tr th:each="e : ${report.upcomingEarnings}">
 					<td th:text="${e.name()}">Name</td>
-					<td th:text="${e.date()}">date</td>
-					<td th:text="${e.timing()}"></td>
+					<td class="earnings" th:text="${e.displayDate()} + (${e.confirmed()} ? '' : ' *')">date</td>
 				</tr>
-				</tbody>
 			</table>
-		</div>
-		<!-- Listed apart, because "no confirmed date" and "not reporting" are different claims. -->
-		<div class="note" th:if="${!report.unconfirmedEarnings().isEmpty()}">
-			No confirmed date yet:
-			<span th:each="e,it : ${report.unconfirmedEarnings()}"
-			      th:text="${e.name()} + (${it.last} ? '.' : ', ')"></span>
+			<div class="note" th:if="${!report.unconfirmedEarnings().isEmpty()}">* date not yet confirmed by the company</div>
 		</div>
 	</div>
 
-	<div class="foot">
-		<span>Scalable Portfolio Agent · market context, not a recommendation</span>
-		<span th:text="${#temporals.format(report.date, 'dd MMM yyyy')}">date</span>
-	</div>
+	<footer th:replace="~{fragments/theme :: plainfoot(
+	        'Scalable Portfolio Agent · market context, not a recommendation',
+	        ${#temporals.format(report.date, 'dd MMM yyyy')})}"></footer>
 </div>
 </body>
 </html>

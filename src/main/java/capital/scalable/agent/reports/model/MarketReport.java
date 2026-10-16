@@ -2,6 +2,8 @@ package capital.scalable.agent.reports.model;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -16,9 +18,9 @@ import org.springframework.util.StringUtils;
  * so plainly: "nothing here comes from the Scalable engine except which tickers the watchlist
  * contains". The model is caller-supplied; the server contributes the template and its fixed form (D9).
  *
- * <p>Every section is optional and renders its own absence. A brief with no confirmed earnings
- * dates must say there were none rather than showing an empty table that reads as "nothing is
- * scheduled" — those are different claims.
+ * <p>Every section is optional and renders its own absence. Unconfirmed earnings dates are listed
+ * with the confirmed ones but marked with an asterisk and a footnote: "not yet confirmed" and
+ * "scheduled" are different claims.
  *
  * @param asOfNote set when markets were closed, so a stale close is never presented as live
  */
@@ -106,11 +108,25 @@ public record MarketReport(
 	}
 
 	/**
-	 * @param confirmed only confirmed dates are shown; an unconfirmed one is listed separately
-	 *     rather than presented as scheduled
+	 * @param confirmed false puts an asterisk on the date, explained by a footnote, rather than
+	 *     presenting it as scheduled
 	 */
 	public record EarningsEntry(String name, String date, String timing, boolean confirmed) {
+
+		/** "21 Oct 2026", as the portfolio brief prints its dates; anything not ISO is shown as given. */
+		public String displayDate() {
+			if (!StringUtils.hasText(this.date)) {
+				return "—";
+			}
+			try {
+				return LocalDate.parse(this.date.strip()).format(DISPLAY_DATE);
+			} catch (DateTimeParseException unparsed) {
+				return this.date;
+			}
+		}
 	}
+
+	private static final DateTimeFormatter DISPLAY_DATE = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
 
 	public boolean hasIndices() {
 		return !this.indices.isEmpty();

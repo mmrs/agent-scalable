@@ -6,7 +6,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
 import capital.scalable.agent.reports.model.PnlReport.ByPeriod;
 
@@ -32,6 +31,20 @@ final class PeriodChart {
 	private static final int TOP = 16;
 
 	private static final int BOTTOM = 44;
+
+	/** The P/L chart: the running panel, a gap, then the per-period panel above the x labels. */
+	private static final int RUNNING_TALL = 200;
+
+	private static final int PANEL_GAP = 30;
+
+	private static final int PERIOD_TALL = 130;
+
+	private static final int PNL_HEIGHT = TOP + RUNNING_TALL + PANEL_GAP + PERIOD_TALL + BOTTOM;
+
+	/** A bar takes this share of its period's slot, and never more than the cap. */
+	private static final double BAR_FILL = 0.7;
+
+	private static final double MAX_BAR = 18;
 
 	/** Horizontal rules, counting the top and bottom edges. */
 	private static final int RULES = 4;
@@ -63,58 +76,54 @@ final class PeriodChart {
 
 		int count = data.size();
 		int inner = WIDTH - LEFT - RIGHT;
-		int tall = HEIGHT - TOP - BOTTOM;
+		int gainTop = TOP + RUNNING_TALL + PANEL_GAP;
 
-		// Both series share one scale — two y-axes would let them be scaled into any relationship
-		// the reader cares to see.
-		double[] span = span(data.stream()
-				.flatMap(row -> Stream.of(row.gain(), row.cumulative()))
-				.toList());
-		double low = span[0];
-		double high = span[1];
+		// Two panels on one time axis, each on its own scale. On a shared scale a year's running
+		// total flattened every period's figure onto the zero line; overlaid on two y-axes the
+		// pair could be scaled into any relationship, so they are stacked instead.
+		double[] running = span(data.stream().map(ByPeriod::cumulative).toList());
+		double[] gains = span(data.stream().map(ByPeriod::gain).toList());
 
 		StringBuilder out = new StringBuilder();
-		double zero = frame(out, low, high, tall);
+		frame(out, running[0], running[1], TOP, RUNNING_TALL);
+		double zero = frame(out, gains[0], gains[1], gainTop, PERIOD_TALL);
+		panelTitle(out, "Cumulative", TOP);
+		panelTitle(out, "Realized in period", gainTop);
 
-		StringBuilder points = new StringBuilder();
-		StringBuilder running = new StringBuilder();
+		double bar = Math.max(1, Math.min(MAX_BAR, inner / (double) count * BAR_FILL));
+		// The time axis is inset by half a bar, so the first and last bars are drawn whole.
+		double inset = bar / 2;
+		StringBuilder line = new StringBuilder();
 		for (int index = 0; index < count; index++) {
 			ByPeriod row = data.get(index);
-			double xx = x(index, count, inner);
-			points.append(index > 0 ? " " : "").append(num(xx)).append(',')
-					.append(num(y(row.gain().doubleValue(), low, high, tall)));
-			running.append(index > 0 ? " " : "").append(num(xx)).append(',')
-					.append(num(y(row.cumulative().doubleValue(), low, high, tall)));
+			double xx = x(index, count, inner, inset);
+			line.append(index > 0 ? " " : "").append(num(xx)).append(',')
+					.append(num(y(row.cumulative().doubleValue(), running[0], running[1], TOP,
+							RUNNING_TALL)));
+			double tip = y(row.gain().doubleValue(), gains[0], gains[1], gainTop, PERIOD_TALL);
+			out.append("<rect class=\"gainbar\" x=\"").append(num(xx - bar / 2))
+					.append("\" y=\"").append(num(Math.min(tip, zero)))
+					.append("\" width=\"").append(num(bar))
+					.append("\" height=\"").append(num(Math.abs(zero - tip)))
+					.append("\" fill=\"")
+					.append(row.gain().signum() >= 0 ? "var(--up)" : "var(--down)")
+					.append("\"/>");
 		}
-
-		// The area takes the sign of the latest period, matching the headline above it.
-		String hue = data.get(count - 1).gain().signum() >= 0 ? "var(--up)" : "var(--down)";
-		out.append("<polygon class=\"gainarea\" style=\"fill:").append(hue).append("\" points=\"")
-				.append(num(LEFT)).append(',').append(num(zero)).append(' ').append(points)
-				.append(' ')
-				.append(num(x(count - 1, count, inner))).append(',').append(num(zero))
-				.append("\"/>");
-		out.append("<polyline class=\"gainline\" style=\"stroke:").append(hue)
-				.append("\" points=\"").append(points).append("\"/>");
-		out.append("<polyline class=\"cumline\" points=\"").append(running).append("\"/>");
+		out.append("<polyline class=\"cumline\" points=\"").append(line).append("\"/>");
 
 		if (count <= MARKER_CEILING) {
 			for (int index = 0; index < count; index++) {
-				ByPeriod row = data.get(index);
-				double xx = x(index, count, inner);
-				out.append("<circle class=\"dot\" cx=\"").append(num(xx)).append("\" cy=\"")
-						.append(num(y(row.cumulative().doubleValue(), low, high, tall)))
+				out.append("<circle class=\"dot\" cx=\"").append(num(x(index, count, inner, inset)))
+						.append("\" cy=\"")
+						.append(num(y(data.get(index).cumulative().doubleValue(), running[0],
+								running[1], TOP, RUNNING_TALL)))
 						.append("\" r=\"4\" fill=\"var(--accent)\"/>");
-				out.append("<circle class=\"dot\" cx=\"").append(num(xx)).append("\" cy=\"")
-						.append(num(y(row.gain().doubleValue(), low, high, tall)))
-						.append("\" r=\"4\" fill=\"")
-						.append(row.gain().signum() >= 0 ? "var(--up)" : "var(--down)")
-						.append("\"/>");
 			}
 		}
 
-		xLabels(out, data.stream().map(ByPeriod::key).toList());
-		return wrap(out, "Realized profit and loss per period with the running cumulative");
+		xLabels(out, data.stream().map(ByPeriod::key).toList(), PNL_HEIGHT, inset);
+		return wrap(out, PNL_HEIGHT,
+				"Running cumulative realized profit and loss, and each period's own figure below it");
 	}
 
 	/**
@@ -148,13 +157,13 @@ final class PeriodChart {
 		}
 
 		StringBuilder out = new StringBuilder();
-		frame(out, span[0], span[1], tall);
+		frame(out, span[0], span[1], TOP, tall);
 		for (Series each : series) {
 			StringBuilder points = new StringBuilder();
 			for (int index = 0; index < count; index++) {
 				points.append(index > 0 ? " " : "").append(num(x(index, count, inner))).append(',')
 						.append(num(y(each.values().get(order.get(index)).doubleValue(), span[0],
-								span[1], tall)));
+								span[1], TOP, tall)));
 			}
 			out.append("<polyline class=\"").append(each.cssClass()).append("\" points=\"")
 					.append(points).append("\"/>");
@@ -165,13 +174,13 @@ final class PeriodChart {
 					out.append("<circle class=\"dot ").append(each.cssClass()).append("\" cx=\"")
 							.append(num(x(index, count, inner))).append("\" cy=\"")
 							.append(num(y(each.values().get(order.get(index)).doubleValue(),
-									span[0], span[1], tall)))
+									span[0], span[1], TOP, tall)))
 							.append("\" r=\"4\"/>");
 				}
 			}
 		}
-		xLabels(out, order.stream().map(keys::get).toList());
-		return wrap(out, label);
+		xLabels(out, order.stream().map(keys::get).toList(), HEIGHT, 0);
+		return wrap(out, HEIGHT, label);
 	}
 
 	/**
@@ -193,25 +202,31 @@ final class PeriodChart {
 	}
 
 	/** Grid, value labels and the zero line; returns the zero line's y. */
-	private static double frame(StringBuilder out, double low, double high, int tall) {
+	private static double frame(StringBuilder out, double low, double high, int top, int tall) {
 		for (int rule = 0; rule <= RULES; rule++) {
 			double value = low + (high - low) * rule / RULES;
-			double yy = y(value, low, high, tall);
+			double yy = y(value, low, high, top, tall);
 			out.append("<line class=\"grid\" x1=\"").append(LEFT).append("\" y1=\"")
 					.append(num(yy)).append("\" x2=\"").append(WIDTH - RIGHT).append("\" y2=\"")
 					.append(num(yy)).append("\"/>");
 			out.append("<text class=\"ylab\" x=\"").append(LEFT - 9).append("\" y=\"")
 					.append(num(yy + 4)).append("\">").append(axisLabel(value)).append("</text>");
 		}
-		double zero = y(0, low, high, tall);
+		double zero = y(0, low, high, top, tall);
 		out.append("<line class=\"zero\" x1=\"").append(LEFT).append("\" y1=\"").append(num(zero))
 				.append("\" x2=\"").append(WIDTH - RIGHT).append("\" y2=\"").append(num(zero))
 				.append("\"/>");
 		return zero;
 	}
 
+	/** A panel's name in its top-left corner, so two value axes are never read as one. */
+	private static void panelTitle(StringBuilder out, String title, int top) {
+		out.append("<text class=\"ptitle\" x=\"").append(LEFT + 6).append("\" y=\"")
+				.append(top + 12).append("\">").append(title).append("</text>");
+	}
+
 	/** Period labels along the bottom, keys already oldest-first. */
-	private static void xLabels(StringBuilder out, List<String> keys) {
+	private static void xLabels(StringBuilder out, List<String> keys, int height, double inset) {
 		int count = keys.size();
 		int inner = WIDTH - LEFT - RIGHT;
 		// The last period always keeps its label; a regular one closer to it than a full step is
@@ -225,24 +240,31 @@ final class PeriodChart {
 				// The last label ends at the plot edge; centred there, its tail runs off the chart.
 				String end = index == count - 1 && count > 1 ? " style=\"text-anchor:end\"" : "";
 				out.append("<text class=\"xlab\"").append(end).append(" x=\"")
-						.append(num(x(index, count, inner)))
-						.append("\" y=\"").append(HEIGHT - BOTTOM + 22).append("\">")
+						.append(num(x(index, count, inner, inset)))
+						.append("\" y=\"").append(height - BOTTOM + 22).append("\">")
 						.append(keys.get(index)).append("</text>");
 			}
 		}
 	}
 
-	private static String wrap(StringBuilder out, String label) {
-		return "<svg viewBox=\"0 0 " + WIDTH + ' ' + HEIGHT + "\" role=\"img\" aria-label=\""
+	private static String wrap(StringBuilder out, int height, String label) {
+		return "<svg viewBox=\"0 0 " + WIDTH + ' ' + height + "\" role=\"img\" aria-label=\""
 				+ label + "\">" + out + "</svg>";
 	}
 
 	private static double x(int index, int count, int inner) {
-		return count == 1 ? LEFT + inner / 2.0 : LEFT + inner * ((double) index / (count - 1));
+		return x(index, count, inner, 0);
 	}
 
-	private static double y(double value, double low, double high, int tall) {
-		return TOP + tall * (1 - (value - low) / (high - low));
+	/** As {@link #x(int, int, int)}, with the first and last periods moved in from each edge. */
+	private static double x(int index, int count, int inner, double inset) {
+		return count == 1
+				? LEFT + inner / 2.0
+				: LEFT + inset + (inner - 2 * inset) * ((double) index / (count - 1));
+	}
+
+	private static double y(double value, double low, double high, int top, int tall) {
+		return top + tall * (1 - (value - low) / (high - low));
 	}
 
 	/** Thousands are abbreviated: a four-figure label does not fit the gutter beside the axis. */

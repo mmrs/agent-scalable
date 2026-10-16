@@ -232,7 +232,7 @@ Every report written so far, newest first, by type.
 
 The same list for a person is `index.html` in the output directory, rewritten on every
 report write. It opens on the newest of each kind, then one filterable list — the latest
-five, "Show older" for five more. Every row is in the markup, so with script blocked it
+ten, "Show older" for ten more. Every row is in the markup, so with script blocked it
 still lists everything.
 
 The alert journal is one of the kinds listed there rather than a section of the page. It
