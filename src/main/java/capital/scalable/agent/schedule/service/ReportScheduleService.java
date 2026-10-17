@@ -31,6 +31,7 @@ import capital.scalable.agent.chat.service.ChatProviderRegistryService;
 import capital.scalable.agent.config.ScheduledReportsProperties;
 import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.reports.service.AlertJournalReportService;
+import capital.scalable.agent.reports.service.CashFlowReportService;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportArchiveService.Kind;
 
@@ -97,6 +98,8 @@ public class ReportScheduleService {
 
 	private final ReportArchiveService archive;
 
+	private final CashFlowReportService cashFlow;
+
 	/** The one kind that needs neither the report tools nor a model. */
 	private final AlertJournalReportService alerts;
 
@@ -120,11 +123,12 @@ public class ReportScheduleService {
 
 	private ZonedDateTime lastChecked;
 
-	public ReportScheduleService(ReportTools reports, ReportArchiveService archive,
-			AlertJournalReportService alerts, ScheduledReportsProperties properties,
+	public ReportScheduleService(ReportTools reports, CashFlowReportService cashFlow,
+			ReportArchiveService archive, AlertJournalReportService alerts, ScheduledReportsProperties properties,
 			ChatProviderRegistryService providers, ChatAuditService audit,
 			Supplier<SessionMode> sessionMode, Clock clock, ZoneId zone) {
 		this.reports = reports;
+		this.cashFlow = cashFlow;
 		this.archive = archive;
 		this.alerts = alerts;
 		this.properties = properties;
@@ -136,6 +140,7 @@ public class ReportScheduleService {
 		parse(Kind.PNL, properties.pnl().cron());
 		parse(Kind.VOLUME, properties.volume().cron());
 		parse(Kind.PROJECTION, properties.projection().cron());
+		parse(Kind.CASH_FLOW, properties.cashFlow().cron());
 		parse(Kind.PORTFOLIO, properties.portfolio().cron());
 		parse(Kind.MARKET, properties.market().cron());
 		parse(Kind.ALERTS, properties.alerts().cron());
@@ -215,6 +220,10 @@ public class ReportScheduleService {
 					record(kind, "generated");
 				}
 				case PROJECTION -> runProjection();
+				case CASH_FLOW -> {
+					this.cashFlow.build();
+					record(kind, "generated");
+				}
 				case PORTFOLIO -> runPortfolio();
 				case MARKET -> runMarket();
 				case ALERTS -> runAlerts();
@@ -347,7 +356,7 @@ public class ReportScheduleService {
 	}
 
 	private Path file(Kind kind) {
-		return this.archive.root().resolve(this.archive.filenameFor(kind, today()));
+		return this.archive.pathFor(kind, today());
 	}
 
 	/** Whether today's file of this kind was written at or after {@code since}. */
@@ -387,6 +396,7 @@ public class ReportScheduleService {
 			case PNL -> this.properties.pnl().isEnabled();
 			case VOLUME -> this.properties.volume().isEnabled();
 			case PROJECTION -> this.properties.projection().isEnabled();
+			case CASH_FLOW -> this.properties.cashFlow().isEnabled();
 			case PORTFOLIO -> this.properties.portfolio().isEnabled();
 			case MARKET -> this.properties.market().isEnabled();
 			case ALERTS -> this.properties.alerts().isEnabled();
@@ -398,6 +408,7 @@ public class ReportScheduleService {
 			case PNL -> false;
 			case VOLUME -> false;
 			case PROJECTION -> false;
+			case CASH_FLOW -> false;
 			case PORTFOLIO -> this.properties.portfolio().isResearched();
 			case MARKET -> true;
 			case ALERTS -> false;

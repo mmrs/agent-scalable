@@ -110,16 +110,38 @@ public record VolumeReport(
 				.findFirst();
 	}
 
-	/** The four current periods, for the headline strip. */
+	/** The whole history and the three current periods, for the headline strip. */
 	public record Current(String label, Optional<ByPeriod> period) {
 	}
 
+	/** No Today card, as on the cash flow report: most days trade nothing. */
 	public List<Current> headline() {
 		return List.of(
-				new Current("Today", current(Granularity.DAY)),
+				new Current("Overall", overall()),
 				new Current("This week", current(Granularity.WEEK)),
 				new Current("This month", current(Granularity.MONTH)),
 				new Current("This year", current(Granularity.YEAR)));
+	}
+
+	/** Every trade held as one period, summed before rounding; empty when nothing traded. */
+	public Optional<ByPeriod> overall() {
+		if (this.trades.isEmpty()) {
+			return Optional.empty();
+		}
+		BigDecimal bought = BigDecimal.ZERO;
+		BigDecimal sold = BigDecimal.ZERO;
+		for (Valued trade : this.trades) {
+			if (trade.kind() == Trade.Kind.BUY) {
+				bought = bought.add(trade.value());
+			}
+			else {
+				sold = sold.add(trade.value());
+			}
+		}
+		BigDecimal in = rounded(bought);
+		BigDecimal outflow = rounded(sold);
+		return Optional.of(new ByPeriod("overall", in.add(outflow), in, outflow,
+				this.trades.size()));
 	}
 
 	/**
@@ -171,15 +193,7 @@ public record VolumeReport(
 	 * sibling combinator, and unquoted keys because a {@code <style>} element is raw text.
 	 */
 	public String grainCss() {
-		StringBuilder css = new StringBuilder();
-		for (Granularity granularity : Granularity.values()) {
-			String key = granularity.key();
-			css.append("#grain-").append(key).append(":checked~.periodhead label[for=grain-")
-					.append(key).append("]{color:var(--accent);border-color:var(--accent)}\n");
-			css.append("html:not(.js) #grain-").append(key).append(":checked~[data-grain=")
-					.append(key).append("]{display:block}\n");
-		}
-		return css.toString();
+		return Granularity.switchCss();
 	}
 
 	public boolean hasTrades() {

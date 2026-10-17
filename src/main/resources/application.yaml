@@ -440,9 +440,12 @@ agent:
     # "Migration Cash" is deliberately absent: only its withdrawal carries that text,
     # the matching 300.00 deposit has none. Excluding one half would overstate the
     # contribution; counting both nets them to zero.
+    #
+    # "Scalable Broker PRIME*" was dropped on 17.10.2026, the user's call: those credits
+    # refund a fee paid from outside the account, so they are the user's money arriving.
+    # A dividend transferred in from another bank is not, and stays excluded.
     excluded-descriptions:
       - "Dividend * (Transfer *)"
-      - "Scalable Broker PRIME*"
     # The bisection for the annual rate. A root outside [lower, upper] is reported
     # as undetermined, never as the nearer bound. lower must stay above -1.
     solver:
@@ -482,18 +485,30 @@ agent:
       cron: "0 0/15 6-23 * * MON-FRI"
     volume:
       enabled: true
-      # Once a weekday, after the 23:10 sync — the first that carries every fill up to the
-      # 23:00 close — and inside the battery window before the 23:30 poweroff. Shares the
-      # minute with the P&L; both are token-free and queue one after the other.
-      cron: "0 15 23 * * MON-FRI"
+      # Every quarter hour through the weekday, on the P&L's cadence: it reads the same trade
+      # cache, which the sync refreshes every `agent.broker.history-sync-interval`, so firing
+      # more often would only re-render unchanged figures. The day's file is overwritten, not
+      # added to. Token-free and no broker call.
+      #
+      # 23:15 must stay in the set: it follows the 23:10 sync — the first that carries every
+      # fill up to the 23:00 close — and is the last firing before the 23:30 poweroff.
+      cron: "0 0/15 6-23 * * MON-FRI"
     projection:
       enabled: true
-      # Once a weekday after the 23:00 close, so the broker's total is the closing one,
-      # and inside the battery window before the 23:30 poweroff. Queues behind the
-      # P&L and volume in that minute. Three broker reads — the total, the cash
-      # balance and the holdings — beside the cached session check; no tokens, no
-      # chat message.
-      cron: "0 15 23 * * MON-FRI"
+      # Hourly at a quarter past through the weekday. Three broker reads a run — the total,
+      # the cash balance and the holdings — beside the cached session check; no tokens, no
+      # chat message. Hourly rather than on the P&L's quarter hours to keep those reads few.
+      #
+      # 23:15 must stay in the set: after the 23:00 close, so the day's last file carries
+      # the closing total, and inside the battery window before the 23:30 poweroff.
+      cron: "0 15 6-23 * * MON-FRI"
+    cash-flow:
+      enabled: true
+      # Every quarter hour through the weekday, like the volume: cash movements arrive with the
+      # trades in the same sync, so more often than that changes nothing. Reads only the cash
+      # store; no broker call, no tokens, no chat message. 23:15 must stay in the set — it
+      # follows the 23:10 sync and is the last firing before the 23:30 poweroff.
+      cron: "0 0/15 6-23 * * MON-FRI"
     portfolio:
       enabled: true
       # Beside the market brief, after both sessions open, so its prices are the day's rather
@@ -1161,15 +1176,15 @@ agent:
     # of the three collections.
     journal-retention: "365d"
     output-dir: "output"
+    # Each pattern's literal also names its kind's folder under output-dir:
+    # "Realized P&L/20261016 - Realized P&L.html". index.html stays at the root.
     portfolio-filename: "yyyyMMdd' - Portfolio Brief.html'"
-    # written by the /market-report skill; this
-    # pattern is what render_report.latest_report()
-    # globs for, so it's the one place to change it
     pnl-filename: "yyyyMMdd' - Realized P&L.html'"
     volume-filename: "yyyyMMdd' - Trading Volume.html'"
     projection-filename: "yyyyMMdd' - Projection.html'"
+    cash-flow-filename: "yyyyMMdd' - Cash Flow.html'"
     market-filename: "yyyyMMdd' - Daily Stock Report.html'"
-    # The alert journal, one file per day like the three above it. It was inlined in the
+    # The alert journal, one file per day like the others. It was inlined in the
     # index page, which is rewritten only when a report is written — so the table stood
     # still through the trading day, the hours it is the only thing that changes.
     alerts-filename: "yyyyMMdd' - Alert Journal.html'"

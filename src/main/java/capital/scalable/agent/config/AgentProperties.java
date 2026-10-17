@@ -201,6 +201,9 @@ public record AgentProperties(
 			@NotNull(message = "agent.reports.projection-filename is required")
 			String projectionFilename,
 
+			@NotNull(message = "agent.reports.cash-flow-filename is required")
+			String cashFlowFilename,
+
 			@NotNull(message = "agent.reports.market-filename is required")
 			String marketFilename,
 

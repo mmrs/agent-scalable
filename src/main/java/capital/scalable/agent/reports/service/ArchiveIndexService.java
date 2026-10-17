@@ -77,8 +77,14 @@ public class ArchiveIndexService {
 		}
 	}
 
+	/** The cards' and chips' order, the user's choice; a kind missing here would not be shown. */
+	static final List<ReportArchiveService.Kind> ORDER = List.of(ReportArchiveService.Kind.PNL,
+			ReportArchiveService.Kind.MARKET, ReportArchiveService.Kind.PORTFOLIO,
+			ReportArchiveService.Kind.PROJECTION, ReportArchiveService.Kind.CASH_FLOW,
+			ReportArchiveService.Kind.VOLUME, ReportArchiveService.Kind.ALERTS);
+
 	/** One report on disk, as the page needs it. */
-	private record Row(ReportArchiveService.Kind kind, String href, LocalDate date,
+	private record Row(ReportArchiveService.Kind kind, String href, String name, LocalDate date,
 			Instant modified) {
 
 		String slug() {
@@ -87,6 +93,7 @@ public class ArchiveIndexService {
 				case PNL -> "pnl";
 				case VOLUME -> "volume";
 				case PROJECTION -> "projection";
+				case CASH_FLOW -> "cashflow";
 				case MARKET -> "market";
 				case ALERTS -> "alerts";
 			};
@@ -98,6 +105,7 @@ public class ArchiveIndexService {
 				case PNL -> "Realized P&L";
 				case VOLUME -> "Trading Volume";
 				case PROJECTION -> "Projection";
+				case CASH_FLOW -> "Cash Flow";
 				case MARKET -> "Market Report";
 				case ALERTS -> "Alert Journal";
 			};
@@ -127,7 +135,10 @@ public class ArchiveIndexService {
 			DateTimeFormatter pattern =
 					DateTimeFormatter.ofPattern(this.archive.patternFor(kind), Locale.ENGLISH);
 			for (ReportArchiveService.Stored stored : this.archive.list(kind)) {
-				rows.add(new Row(kind, stored.name(), dateOf(stored.name(), pattern),
+				// Relative to the root, where the index lives, with '/' whatever the platform.
+				String href = this.archive.root().relativize(stored.path()).toString()
+						.replace('\\', '/');
+				rows.add(new Row(kind, href, stored.name(), dateOf(stored.name(), pattern),
 						stored.modified()));
 			}
 		}
@@ -163,7 +174,7 @@ public class ArchiveIndexService {
 		return """
 				<header class="top">
 				 <div class="wrap brand">
-				  <div class="mark">PA</div>
+				  <div class="mark"><svg viewBox="0 0 640 640" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Portfolio Agent"><defs><linearGradient id="pa-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16202b"/><stop offset="1" stop-color="#0a1117"/></linearGradient><clipPath id="pa-tile"><rect width="640" height="640" rx="128"/></clipPath><radialGradient id="pa-glow"><stop offset="0" stop-color="#5bedaf" stop-opacity=".55"/><stop offset="1" stop-color="#5bedaf" stop-opacity="0"/></radialGradient></defs><rect width="640" height="640" rx="128" fill="url(#pa-bg)"/><path d="M0 16.5H640M0 100H640M0 183.5H640M0 267H640M0 350.5H640M0 434H640M0 517.5H640M0 601H640M67 0V640M150.5 0V640M234 0V640M317.5 0V640M401 0V640M484.5 0V640M568 0V640" stroke="#1b2531" stroke-width="2" clip-path="url(#pa-tile)"/><circle cx="342" cy="67" r="42" fill="url(#pa-glow)"/><g fill="none" stroke="#4ee7a6" stroke-linecap="round" stroke-linejoin="round"><path d="M326 122V76" stroke-width="12"/><rect x="129.5" y="139" width="391.5" height="371" rx="72" fill="#16252c" stroke-opacity=".35" stroke-width="34"/><rect x="129.5" y="139" width="391.5" height="371" rx="72" stroke-width="13"/><rect x="80.5" y="322" width="37" height="94" rx="9" stroke-width="12" stroke="#58d6a7"/><rect x="532.5" y="322" width="37" height="94" rx="9" stroke-width="12" stroke="#58d6a7"/><rect x="187.5" y="226.5" width="275" height="196" rx="28" fill="#081410" stroke-width="11" stroke="#3fe2a3"/><path d="M228 374 283 323 325 354 425 262M383 262H425V304" stroke-width="16" stroke="#5bedaf"/><path d="M248 471H404" stroke-width="12" stroke-dasharray="19 15.25" stroke-opacity=".55"/></g><g fill="#4ee7a6"><circle cx="342" cy="67" r="16" fill="#70e2ae"/><circle cx="178" cy="187" r="11.5"/><circle cx="473" cy="187" r="11.5"/><circle cx="178" cy="462" r="11.5"/><circle cx="473" cy="462" r="11.5"/><circle cx="228" cy="374" r="13.5" fill="#5bedaf"/><circle cx="283" cy="323" r="13.5" fill="#5bedaf"/><circle cx="325" cy="354" r="13.5" fill="#5bedaf"/></g></svg></div>
 				  <div>
 				   <div class="kicker">Scalable Portfolio Agent</div>
 				   <h1>Briefs &amp; reports</h1>
@@ -183,7 +194,7 @@ public class ArchiveIndexService {
 	 */
 	private String latest(List<Row> rows) {
 		StringBuilder cards = new StringBuilder();
-		for (ReportArchiveService.Kind kind : ReportArchiveService.Kind.values()) {
+		for (ReportArchiveService.Kind kind : ORDER) {
 			rows.stream().filter(row -> row.kind() == kind).findFirst().ifPresent(row ->
 					cards.append("""
 							  <a class="jump jump-""").append(row.slug()).append("\" href=\"")
@@ -204,7 +215,7 @@ public class ArchiveIndexService {
 	private String controls(List<Row> rows) {
 		StringBuilder chips = new StringBuilder();
 		chips.append(chip("all", "All", rows.size()));
-		for (ReportArchiveService.Kind kind : ReportArchiveService.Kind.values()) {
+		for (ReportArchiveService.Kind kind : ORDER) {
 			List<Row> of = rows.stream().filter(row -> row.kind() == kind).toList();
 			if (!of.isEmpty()) {
 				chips.append(chip(of.getFirst().slug(), of.getFirst().label(), of.size()));
@@ -240,7 +251,7 @@ public class ArchiveIndexService {
 			String time = TIME.format(row.modified().atZone(this.zone));
 			items.append("  <li class=\"row\" data-kind=\"").append(row.slug())
 					.append("\" data-text=\"")
-					.append(escape((date + " " + row.label() + " " + stem(row.href()))
+					.append(escape((date + " " + row.label() + " " + stem(row.name()))
 							.toLowerCase(Locale.ENGLISH)))
 					.append("\">\n   <a href=\"").append(escape(row.href())).append("\">")
 					.append("<span class=\"tag tag-").append(row.slug()).append("\">")
@@ -268,7 +279,7 @@ public class ArchiveIndexService {
 
 	private String dateText(Row row) {
 		return Objects.isNull(row.date())
-				? escape(stem(row.href()))
+				? escape(stem(row.name()))
 				: escape(ROW_DATE.format(row.date()) + " · " + ROW_DAY.format(row.date()));
 	}
 
@@ -303,12 +314,14 @@ public class ArchiveIndexService {
 			         --card:#fff; --accent:#4f46e5; --chip:#eceef3;
 			         --shadow:0 1px 2px rgba(15,23,42,.04), 0 4px 16px rgba(15,23,42,.06);
 			         --k-brief:#4f46e5; --k-pnl:#0a8a4a; --k-volume:#0284c7; --k-projection:#7c3aed;
+			         --k-cashflow:#0f766e;
 			         --k-market:#b45309; --k-alerts:#c62f2f;
 			         --text:Inter,-apple-system,'Segoe UI',Roboto,system-ui,sans-serif; }
 			 @media (prefers-color-scheme: dark) {
 			  :root { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
 			          --card:#141821; --accent:#8b8cf8; --chip:#1c212c; --shadow:none;
 			          --k-brief:#8b8cf8; --k-pnl:#3ccf85; --k-volume:#5ab8f0; --k-projection:#b79cff;
+			          --k-cashflow:#5eead4;
 			          --k-market:#f5b54a; --k-alerts:#ff7a7a; }
 			 }
 			 * { box-sizing:border-box; }
@@ -318,9 +331,8 @@ public class ArchiveIndexService {
 			 .wrap { max-width:760px; margin:0 auto; padding:0 16px; }
 			 .top { padding:24px 0 6px; }
 			 .brand { display:flex; align-items:center; gap:12px; }
-			 .mark { flex:none; width:40px; height:40px; border-radius:11px; display:grid;
-			         place-items:center; background:linear-gradient(135deg,#6366f1,#0ea5e9);
-			         color:#fff; font-weight:700; font-size:15px; }
+			 .mark { flex:none; width:40px; height:40px; }
+			 .mark svg { display:block; width:100%; height:100%; }
 			 .kicker { font-size:11px; font-weight:600; letter-spacing:.1em; text-transform:uppercase;
 			           color:var(--muted); }
 			 h1 { font-size:22px; margin:1px 0 1px; font-weight:700; letter-spacing:-.01em; }
@@ -328,28 +340,35 @@ public class ArchiveIndexService {
 			 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
 			 a { color:inherit; text-decoration:none; }
 
-			 /* The newest of each kind, up top: the page is opened for today's brief far more often
-			    than for anything else. */
-			 .jumps { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+			 /* The newest of each kind, up top, in the order ORDER sets. The colour block sits beside
+			    the name rather than above it, so a card is one line of reading and a phone shows all
+			    seven without scrolling past them. */
+			 .jumps { display:grid; gap:10px; grid-template-columns:repeat(auto-fill,minmax(170px,1fr));
 			          margin:16px auto 4px; }
-			 .jump { --k:var(--accent); display:block; padding:14px 14px 12px; border:1px solid var(--line);
-			         border-radius:16px; background:var(--card); box-shadow:var(--shadow);
-			         position:relative; overflow:hidden; }
-			 .jump::before { content:""; display:block; width:28px; height:28px; border-radius:8px;
-			                 margin-bottom:10px;
+			 .jump { --k:var(--accent); display:grid; grid-template-columns:26px 1fr; column-gap:10px;
+			         align-items:center; padding:11px 12px; border:1px solid var(--line);
+			         border-radius:14px; background:var(--card);
+			         box-shadow:var(--shadow); min-width:0; }
+			 .jump::before { content:""; grid-row:1 / span 2; width:26px; height:26px; border-radius:8px;
 			                 background:linear-gradient(135deg,var(--k),color-mix(in srgb,var(--k) 55%,#fff)); }
-			 .jump:active { border-color:var(--k); }
-			 .jump-brief { --k:var(--k-brief); background:linear-gradient(160deg,#eef0ff 0%,var(--card) 70%); }
+			 .jump:hover, .jump:active { border-color:var(--k); }
+			 .jump-brief { --k:var(--k-brief); }
 			 .jump-pnl { --k:var(--k-pnl); }
 			 .jump-volume { --k:var(--k-volume); }
 			 .jump-projection { --k:var(--k-projection); }
+			 .jump-cashflow { --k:var(--k-cashflow); }
 			 .jump-market { --k:var(--k-market); }
 			 .jump-alerts { --k:var(--k-alerts); }
-			 @media (prefers-color-scheme: dark) {
-			  .jump-brief { background:linear-gradient(160deg,#1c1f33 0%,var(--card) 70%); }
+			 /* Two abreast on a phone, every card the same size, an odd last one included. */
+			 @media (max-width:520px) {
+			  .jumps { grid-template-columns:1fr 1fr; }
 			 }
-			 .jump-l { display:block; font-weight:600; font-size:14px; }
-			 .jump-d { display:block; font-size:12px; color:var(--muted); margin-top:1px; }
+			 /* One line, sized so "Trading Volume" fits half a phone; a longer name ellipsises rather
+			    than wrapping, which would make its row taller than its neighbours. */
+			 .jump-l { grid-column:2; font-weight:600; font-size:14px; line-height:1.25;
+			           white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+			 .jump-d { grid-column:2; font-size:12px; color:var(--muted); margin-top:1px;
+			           white-space:nowrap; }
 
 			 /* Sticky, because the list is long enough that the filter would otherwise be a scroll
 			    back to the top. */
@@ -391,6 +410,7 @@ public class ArchiveIndexService {
 			 .tag-pnl { --k:var(--k-pnl); }
 			 .tag-volume { --k:var(--k-volume); }
 			 .tag-projection { --k:var(--k-projection); }
+			 .tag-cashflow { --k:var(--k-cashflow); }
 			 .tag-market { --k:var(--k-market); }
 			 .tag-alerts { --k:var(--k-alerts); }
 

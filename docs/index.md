@@ -55,6 +55,7 @@ character for character by frozen parity baselines.
 |---|---|
 | [Getting started](getting-started.md) | Prerequisites, building the server, first run |
 | [Installation](installation.md) | The host build: what is installed, why, and the PATH traps |
+| [The report browser](report-browser.md) | Reading the reports from another machine: login, sessions, addresses |
 | [Configuration](configuration.md) | `application.yaml` reference, profiles, secrets, per-holding overrides |
 | [The Java MCP server](java-server.md) | What it exposes, how it is configured, how it differs from the CLI |
 | [Commands](commands.md) | The MCP tools and what each answers |
@@ -95,7 +96,7 @@ src/main/resources/
 secret/{dev,prod}.yaml        ← variable values only, git-ignored
 tests/fixtures/               ← recorded broker envelopes; no real data
 tests/baselines/              ← frozen outputs the port is held to
-output/                       ← generated HTML reports (git-ignored)
+output/                       ← index.html, and each report kind in its own folder (git-ignored)
 data/                         ← logo cache, daily server logs (git-ignored)
 ```
 

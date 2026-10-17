@@ -56,4 +56,20 @@ public enum Granularity {
 			case DAY -> when.toString();
 		};
 	}
+
+	/**
+	 * The rules that make a page's grouping switch work without script: the sibling combinator,
+	 * and unquoted keys, because a {@code <style>} element is raw text and a quote arrives escaped.
+	 */
+	public static String switchCss() {
+		StringBuilder css = new StringBuilder();
+		for (Granularity granularity : values()) {
+			String key = granularity.key();
+			css.append("#grain-").append(key).append(":checked~.periodhead label[for=grain-")
+					.append(key).append("]{color:var(--accent);border-color:var(--accent)}\n");
+			css.append("html:not(.js) #grain-").append(key).append(":checked~[data-grain=")
+					.append(key).append("]{display:block}\n");
+		}
+		return css.toString();
+	}
 }

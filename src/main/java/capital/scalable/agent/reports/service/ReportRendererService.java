@@ -7,6 +7,7 @@ import org.thymeleaf.context.Context;
 
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.reports.model.AlertJournalReport;
+import capital.scalable.agent.reports.model.CashFlowReport;
 import capital.scalable.agent.reports.model.MarketReport;
 import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.reports.model.PortfolioReport;
@@ -30,6 +31,8 @@ public class ReportRendererService {
 	static final String PNL_TEMPLATE = "pnl-report";
 
 	static final String VOLUME_TEMPLATE = "volume-report";
+
+	static final String CASH_FLOW_TEMPLATE = "cash-flow-report";
 
 	static final String PROJECTION_TEMPLATE = "projection-report";
 
@@ -89,6 +92,13 @@ public class ReportRendererService {
 		context.setVariable("report", report);
 		context.setVariable("pageSize", pageSize());
 		return this.engine.process(VOLUME_TEMPLATE, context);
+	}
+
+	public String render(CashFlowReport report) {
+		Context context = new Context();
+		context.setVariable("report", report);
+		context.setVariable("pageSize", pageSize());
+		return this.engine.process(CASH_FLOW_TEMPLATE, context);
 	}
 
 	public String render(ProjectionReport report) {

@@ -38,7 +38,7 @@ Configuration lives in one place. Nothing generates or overrides it at build tim
 file you read is the file that binds.
 
 ```
-application.yaml   the agent section: 37 bound keys
+application.yaml   the agent section: 38 bound keys
                    + every secret declared as ${VARIABLE}, no values
 M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
                    and changed after that only through instrument_override

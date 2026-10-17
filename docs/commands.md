@@ -172,7 +172,7 @@ answer quotes the page's own figures.
 How much of the account is the user's own money, and where its total goes. **Net contribution**
 is cash paid in less cash taken out, over the whole cached history, on both settlement bases.
 Bookings the broker files as deposits or withdrawals that are not new money — a dividend
-transferred in, a subscription credit — are matched by `agent.projection.excluded-descriptions`
+transferred in from another bank — are matched by `agent.projection.excluded-descriptions`
 and listed by name, never dropped silently. **Lifetime P/L** is the broker's own total, cash
 included, less net contribution. When a trade predates the first cash movement held, the
 history is incomplete and neither lifetime P/L nor the rate is stated.
@@ -230,9 +230,11 @@ earnings. Same split as the brief: the caller researches, the server renders. Se
 
 Every report written so far, newest first, by type.
 
-The same list for a person is `index.html` in the output directory, rewritten on every
-report write. It opens on the newest of each kind, then one filterable list — the latest
-ten, "Show older" for ten more. Every row is in the markup, so with script blocked it
+The same list for a person is `index.html` at the root of the output directory, rewritten on
+every report write; each report sits in its kind's folder beside it (`Cash Flow/`,
+`Realized P&L/` …). It opens on the newest of each kind — P&L, market report, portfolio brief,
+projection, cash flow, trading volume, alert journal, in that order — then one filterable list,
+the latest ten, "Show older" for ten more. Every row is in the markup, so with script blocked it
 still lists everything.
 
 The alert journal is one of the kinds listed there rather than a section of the page. It
@@ -242,7 +244,10 @@ hour through market hours.
 ### `report_send`
 
 Sends an already-built report — the newest of a kind (`portfolio`, `pnl`, `volume`, `projection`,
-`market` or `alerts`), or a given date's — to the configured chat as an HTML file. It only sends what is already on disk; build first.
+`cash_flow`, `market` or `alerts`), or a given date's — to the configured chat as an HTML file. It only sends what is already on disk; build first.
+`cash flow` and `cash-flow` name the same kind. The cash flow report and the alert journal have no
+builder: they are written on their own schedules, so with none on disk the reply says that instead
+of saying to build one.
 
 ---
 

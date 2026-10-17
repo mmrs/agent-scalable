@@ -259,7 +259,8 @@ public class ProjectionCalculatorService {
 				components.taxBookings(), lifetime.subtract(named), null);
 	}
 
-	Contribution contribution(List<ObservedCashFlow> movements, long foreignCurrency,
+	/** Public so the cash flow report can name what this leaves out with this very rule. */
+	public Contribution contribution(List<ObservedCashFlow> movements, long foreignCurrency,
 			LocalDate earliestTrade) {
 		List<Exclusion> excluded = new ArrayList<>();
 		List<ObservedCashFlow> counted = new ArrayList<>();

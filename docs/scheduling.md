@@ -100,23 +100,38 @@ and midnight still sends the day its cron already missed.
 
 `ReportScheduleService` ticks every minute (`agent.scheduled-reports.tick`) and generates
 whichever report kinds have come due on their own crons — `agent.scheduled-reports.pnl`,
-`.volume`, `.projection`, `.portfolio`, `.market` and `.alerts`, each switched by `enabled` and
-read as Berlin wall time. One tick for all six rather than a timer each: one lock, one thread, and a window measured from
+`.volume`, `.projection`, `.cash-flow`, `.portfolio`, `.market` and `.alerts`, each switched by
+`enabled` and read as Berlin wall time. One tick for all seven rather than a timer each: one lock, one thread, and a window measured from
 the previous tick, so a firing that lands while a model run takes its minutes is found by the
 next tick instead of skipped.
 
-As shipped: the portfolio brief with research and the market brief at 16:30, the P&L
-and the alert journal every quarter hour from 06:00 to 23:15, weekdays — 72 firings each, of
-which the last two never run because the host is already off — and the trading volume report
-once, at 23:15, with the projection behind it.
+As shipped: the portfolio brief with research and the market brief at 16:30; the P&L, the
+trading volume report, the cash flow report and the alert journal every quarter hour from 06:00
+to 23:45, weekdays — 72 firings each, of which the last two never run because the host is
+already off; and the projection hourly at a quarter past, 06:15 to 23:15.
 
-The volume report is once a day because it answers a question about whole days: 23:15 is the
-first firing after the 23:10 sync, which is the first to carry every fill up to the 23:00 close.
-Like the P&L it reads only the store, and when both fall due in that minute the P&L runs first.
+Every one of them fires at 23:15, the first firing after the 23:10 sync — the first to carry
+every fill and cash movement up to the 23:00 close — and the last before the 23:30 poweroff, so
+the day's last file of each is its closing one. That firing must survive any change to the crons.
+When several fall due in one minute they queue: P&L, volume, projection, cash flow.
 
-The projection follows them in that minute. It is the one 23:15 kind that reads the broker — the
-total, the cash balance and the holdings, after the close so the total is the closing one — and a
-run without the total writes its page anyway, saying why, and is recorded as failed.
+The volume and cash flow reports read only the store, like the P&L, so a quarter hour costs
+nothing; the sync refreshes the store every ten minutes, so firing more often would re-render
+unchanged figures. Each run overwrites the day's file rather than adding one.
+
+The projection is the one of these that reads the broker — the total, the cash balance and the
+holdings, three reads a run — which is why it is hourly rather than quarter-hourly. A run without
+the total writes its page anyway, saying why, and is recorded as failed.
+
+The cash flow report reads only the cash store, which the sync fills from the transaction pages
+it already fetches: money paid in and taken out, per day, week, month and year, as the broker
+labelled each movement. The headline is Overall — the whole history — then this week, month and
+year; there is no Today card, since most days move no cash. Each period carries its cumulative
+net, which the chart plots in its own panel above the period's flows, as the P&L does. Where
+`agent.projection.excluded-descriptions` leaves movements out of net contribution, the page
+names the projection's figure, the gap to Overall and each movement, through the projection's
+own rule, so the two reports can differ only by what is listed. It has no MCP tool. Chat sends
+the newest file through `report_send`, and takes the figures from `portfolio_cash_flow`.
 
 The P&L is generated through the day rather than once at the end of it: realized P/L moves
 whenever a sale settles. It costs no broker call at all — the trades come from the store the
@@ -143,7 +158,8 @@ The P&L and a research-free brief call the report tools in-process and spend no 
 provider, fresh and never resuming the chat's conversation, under the same allow-list chat
 uses; each run is recorded in `chat_audit` as `scheduled-<kind>-<date>`. A run only counts if
 the file appears — a failed research run falls back to the research-free brief, a failed
-market brief writes nothing. Nothing is sent to chat: the files land in `output/` and on its
+market brief writes nothing. Nothing is sent to chat: each file lands in its kind's folder
+under `output/` (`output/Cash Flow/`, `output/Realized P&L/` …) and on the root's
 `index.html`. There is no separate status line for them: `background_status` folds the
 times into its `reports` line (`auto: brief 16:30, P&L next 14:45, alerts next 14:45,
 market 16:30`) and adds a run

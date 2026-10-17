@@ -2,6 +2,7 @@ package capital.scalable.agent.mcp;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -72,7 +73,34 @@ class SendReportToChatTest extends BaseIT {
 				.sendReport("holdings", null);
 
 		assertThat(result.sent()).isZero();
-		assertThat(result.reason()).contains("portfolio, pnl, volume, projection, market or alerts");
+		assertThat(result.reason())
+				.contains("portfolio, pnl, volume, projection, cash_flow, market or alerts");
+	}
+
+	@Test
+	@DisplayName("no cash flow report yet says it is scheduled, never to build it")
+	void cashFlowHasNoBuilder() {
+		ReportTools.SentReport result = withDelivery(new CapturingDelivery())
+				.sendReport("cash flow", null);
+
+		assertThat(result.kind()).isEqualTo("cash_flow");
+		assertThat(result.sent()).isZero();
+		assertThat(result.reason()).contains("its own weekday schedule")
+				.doesNotContain("Build it first");
+	}
+
+	@Test
+	@DisplayName("the newest cash flow report is sent, whichever way the kind is spelled")
+	void sendsTheCashFlowReport() {
+		this.archive.write(ReportArchiveService.Kind.CASH_FLOW, LocalDate.of(2026, 10, 16),
+				"<html>cash</html>");
+		CapturingDelivery delivery = new CapturingDelivery();
+
+		ReportTools.SentReport result = withDelivery(delivery).sendReport("cash-flow", null);
+
+		assertThat(result.sent()).isEqualTo(1);
+		assertThat(delivery.sent.get(0).getFileName().toString())
+				.isEqualTo("20261016 - Cash Flow.html");
 	}
 
 	@Test

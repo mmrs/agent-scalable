@@ -254,20 +254,10 @@
 
 	<h2>Not counted as contribution</h2>
 	<div th:if="${c.excluded.isEmpty()}" class="note">Every deposit and withdrawal held is counted.</div>
-	<div th:unless="${c.excluded.isEmpty()}" class="scroll">
-		<table class="exclusions">
-			<thead><tr><th>Date</th><th>Kind</th><th>Amount</th><th>Description</th><th>Pattern</th></tr></thead>
-			<tbody>
-			<tr th:each="x : ${c.excluded}">
-				<td th:text="${x.date()}">2026-01-01</td>
-				<td class="text" th:text="${x.kind()}">DEPOSIT</td>
-				<td th:text="${report.money(x.amount())}">0.00</td>
-				<td class="text" th:text="${x.description()}">—</td>
-				<td class="text" th:text="${x.pattern()}">—</td>
-			</tr>
-			</tbody>
-		</table>
-	</div>
+	<!-- On a block of its own: a replace outranks a condition on the same tag. -->
+	<th:block th:unless="${c.excluded.isEmpty()}">
+		<details th:replace="~{fragments/exclusions :: list(${c.excluded})}"></details>
+	</th:block>
 
 	<footer th:replace="~{fragments/theme :: foot(
 	        'Scalable Portfolio Agent · from your broker’s cash history and its own total',

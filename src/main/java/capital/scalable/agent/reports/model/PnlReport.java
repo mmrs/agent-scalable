@@ -744,15 +744,7 @@ public record PnlReport(
 	 * an enum name lowercased, so it is a valid identifier by construction.
 	 */
 	public String grainCss() {
-		StringBuilder css = new StringBuilder();
-		for (Granularity granularity : Granularity.values()) {
-			String key = granularity.key();
-			css.append("#grain-").append(key).append(":checked~.periodhead label[for=grain-")
-					.append(key).append("]{color:var(--accent);border-color:var(--accent)}\n");
-			css.append("html:not(.js) #grain-").append(key).append(":checked~[data-grain=")
-					.append(key).append("]{display:block}\n");
-		}
-		return css.toString();
+		return Granularity.switchCss();
 	}
 
 	/** The tables worth re-sorting: the short ones are already as ordered as they can usefully be. */

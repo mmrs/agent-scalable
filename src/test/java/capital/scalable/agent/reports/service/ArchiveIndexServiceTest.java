@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.time.ZoneId;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,7 @@ class ArchiveIndexServiceTest {
 				"yyyyMMdd' - Portfolio Brief.html'", "yyyyMMdd' - Realized P&L.html'",
 				"yyyyMMdd' - Trading Volume.html'",
 				"yyyyMMdd' - Projection.html'",
+				"yyyyMMdd' - Cash Flow.html'",
 				"yyyyMMdd' - Daily Stock Report.html'",
 				"yyyyMMdd' - Alert Journal.html'", 2, 25, Duration.ofDays(365));
 	}
@@ -125,8 +127,7 @@ class ArchiveIndexServiceTest {
 		ReportArchiveService archive = archiveAt(root);
 		archive.write(ReportArchiveService.Kind.PORTFOLIO, LocalDate.of(2026, 8, 9), "x");
 		Files.setLastModifiedTime(
-				root.resolve(archive.filenameFor(ReportArchiveService.Kind.PORTFOLIO,
-						LocalDate.of(2026, 8, 9))),
+				archive.pathFor(ReportArchiveService.Kind.PORTFOLIO, LocalDate.of(2026, 8, 9)),
 				java.nio.file.attribute.FileTime.from(java.time.Instant.parse("2026-09-01T10:00:00Z")));
 
 		new ArchiveIndexService(archive, ZoneId.of("Europe/Berlin")).refresh();
@@ -151,6 +152,25 @@ class ArchiveIndexServiceTest {
 	}
 
 	@Test
+	@DisplayName("the cards follow the chosen order, and every kind has a place in it")
+	void cardsFollowTheChosenOrder(@TempDir Path root) throws Exception {
+		ReportArchiveService archive = archiveAt(root);
+		for (ReportArchiveService.Kind kind : ReportArchiveService.Kind.values()) {
+			archive.write(kind, LocalDate.of(2026, 8, 9), "x");
+		}
+
+		String page = Files.readString(root.resolve("index.html"));
+		String cards = page.substring(page.indexOf("class=\"jumps"), page.indexOf("id=\"rows"));
+
+		assertThat(ArchiveIndexService.ORDER)
+				.containsExactlyInAnyOrder(ReportArchiveService.Kind.values());
+		assertThat(Pattern.compile("jump jump-(\\w+)").matcher(cards).results()
+				.map(match -> match.group(1)).toList())
+				.containsExactly("pnl", "market", "brief", "projection", "cashflow", "volume",
+						"alerts");
+	}
+
+	@Test
 	@DisplayName("an empty archive still produces a page rather than a broken link")
 	void emptyArchiveStillRenders(@TempDir Path root) throws Exception {
 		new ArchiveIndexService(archiveAt(root), ZoneId.systemDefault()).refresh();
@@ -163,8 +183,7 @@ class ArchiveIndexServiceTest {
 	void regeneratesRatherThanAppends(@TempDir Path root) throws Exception {
 		ReportArchiveService archive = archiveAt(root);
 		archive.write(ReportArchiveService.Kind.PORTFOLIO, LocalDate.of(2026, 8, 8), "x");
-		Path stale = root.resolve(archive.filenameFor(ReportArchiveService.Kind.PORTFOLIO,
-				LocalDate.of(2026, 8, 8)));
+		Path stale = archive.pathFor(ReportArchiveService.Kind.PORTFOLIO, LocalDate.of(2026, 8, 8));
 		Files.delete(stale);
 
 		archive.write(ReportArchiveService.Kind.PORTFOLIO, LocalDate.of(2026, 8, 9), "x");
@@ -172,6 +191,22 @@ class ArchiveIndexServiceTest {
 		assertThat(Files.readString(root.resolve("index.html")))
 				.doesNotContain("20260808")
 				.contains("20260809");
+	}
+
+	@Test
+	@DisplayName("each kind is written to its own folder, the index stays at the root and links in")
+	void writesEachKindToItsFolder(@TempDir Path root) throws Exception {
+		ReportArchiveService archive = archiveAt(root);
+		archive.write(ReportArchiveService.Kind.PORTFOLIO, LocalDate.of(2026, 8, 9), "x");
+		archive.write(ReportArchiveService.Kind.PNL, LocalDate.of(2026, 8, 9), "x");
+
+		assertThat(root.resolve("Portfolio Brief/20260809 - Portfolio Brief.html")).exists();
+		assertThat(root.resolve("Realized P&L/20260809 - Realized P&L.html")).exists();
+		assertThat(root.resolve("20260809 - Portfolio Brief.html")).doesNotExist();
+		assertThat(Files.readString(root.resolve("index.html")))
+				.contains("href=\"Portfolio Brief/20260809 - Portfolio Brief.html\"")
+				.contains("href=\"Realized P&amp;L/20260809 - Realized P&amp;L.html\"");
+		assertThat(archive.list(ReportArchiveService.Kind.PORTFOLIO)).hasSize(1);
 	}
 
 	@Test
@@ -183,7 +218,7 @@ class ArchiveIndexServiceTest {
 
 		assertThatCode(() -> archive.write(ReportArchiveService.Kind.PORTFOLIO,
 				LocalDate.of(2026, 8, 9), "<html>brief</html>")).doesNotThrowAnyException();
-		assertThat(root.resolve(archive.filenameFor(ReportArchiveService.Kind.PORTFOLIO,
-				LocalDate.of(2026, 8, 9)))).exists();
+		assertThat(archive.pathFor(ReportArchiveService.Kind.PORTFOLIO, LocalDate.of(2026, 8, 9)))
+				.exists();
 	}
 }

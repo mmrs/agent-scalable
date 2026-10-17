@@ -204,6 +204,7 @@ public class BackgroundStatusService {
 		return switch (kind) {
 			case "portfolio" -> "brief";
 			case "pnl" -> "P&L";
+			case "cash_flow" -> "cash flow";
 			default -> kind;
 		};
 	}

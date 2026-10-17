@@ -114,7 +114,7 @@ class MonitorCycleServiceTest {
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 							DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)), null,
 			new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")), List.of(new BigDecimal("3")), TestGates.RETRACE),
-				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, 25, Duration.ofDays(365)),
+				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", 2, 25, Duration.ofDays(365)),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 
 	private static Instant berlin(String when) {

@@ -697,7 +697,8 @@ function draw() {
 			s += `<text class="ylab" x="${ml - 9}" y="${(y(v) + 4).toFixed(1)}">${label}</text>`;
 		}
 		s += `<line class="zero" x1="${ml}" y1="${y(0).toFixed(1)}" x2="${W - mr}" y2="${y(0).toFixed(1)}"/>`;
-		s += `<text class="ptitle" x="${ml + 6}" y="${top + 12}">${title}</text>`;
+		// Above the panel, as on the server's chart: inside it, a line along the top hid the name.
+		s += `<text class="ptitle" x="${ml + 6}" y="${top - 5}">${title}</text>`;
 	};
 	frame(rlo, rhi, yr, mt, "Cumulative");
 	frame(glo, ghi, yg, gt, "Realized in period");

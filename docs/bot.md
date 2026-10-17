@@ -310,6 +310,9 @@ modes worth knowing about, because each produced a useless reply in practice:
   *"what if I add 500 a month"* are answered from `report_projection` the same way, with its
   notices quoted beside the figures; a what-if writes no page, so a projection asked for as a
   file is built without a contribution first.
+  *"How much did I deposit this month"* is answered from `portfolio_cash_flow`. The cash flow
+  report has no builder: asked for as a file, the newest scheduled one is sent with its date, which
+  at the weekend is Friday's last.
 - **No mid-answer permission.** A headless run has nobody to approve a tool, so
   the model is told never to ask for one, never to narrate what it is about to
   do, and never to promise a follow-up: the one reply *is* the answer. If a

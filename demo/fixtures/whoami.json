@@ -1,0 +1,17 @@
+{
+ "ok": true,
+ "command": "whoami",
+ "data": {
+  "result": {
+   "personOverview": {
+    "id": "person_00000000000000",
+    "externalId": null,
+    "locale": "en-DE",
+    "personalDetails": {
+     "firstName": "Fixture",
+     "lastName": "User"
+    }
+   }
+  }
+ }
+}

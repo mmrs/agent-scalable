@@ -52,6 +52,7 @@ import capital.scalable.agent.reports.repository.AlertJournalRepository;
 import capital.scalable.agent.reports.repository.MongoAlertJournalRepository;
 import capital.scalable.agent.reports.service.AlertArchiveService;
 import capital.scalable.agent.reports.service.AlertJournalReportService;
+import capital.scalable.agent.reports.service.CashFlowReportService;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportRendererService;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
@@ -454,11 +455,12 @@ public class ScheduleConfiguration {
 	 * {@code enabled} for one report.
 	 */
 	@Bean
-	ReportScheduleService reportSchedule(ReportTools reports, ReportArchiveService archive,
+	ReportScheduleService reportSchedule(ReportTools reports, CashFlowReportService cashFlow,
+			ReportArchiveService archive,
 			ScheduledReportsProperties properties, ChatProviderRegistryService providers,
 			ChatAuditService audit, Supplier<SessionMode> sessionMode, Clock clock,
 			AgentProperties agent, AlertJournalReportService alerts) {
-		return new ReportScheduleService(reports, archive, alerts, properties, providers, audit,
+		return new ReportScheduleService(reports, cashFlow, archive, alerts, properties, providers, audit,
 				sessionMode, clock, ZoneId.of(agent.marketHours().zone()));
 	}
 

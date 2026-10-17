@@ -155,7 +155,7 @@
 
 	<div class="strip">
 		<div class="stat" th:each="c : ${report.headline()}">
-			<div class="k" th:text="${c.label()}">Today</div>
+			<div class="k" th:text="${c.label()}">Overall</div>
 			<th:block th:if="${c.period().isPresent()}" th:with="p=${c.period().get()}">
 				<div class="v" th:text="${report.currencySign()} + ${#numbers.formatDecimal(p.volume(), 1, 'COMMA', 2, 'POINT')}">—</div>
 				<div class="split bought" th:text="'bought ' + ${report.currencySign()} + ${#numbers.formatDecimal(p.bought(), 1, 'COMMA', 2, 'POINT')}">—</div>

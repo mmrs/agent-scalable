@@ -36,6 +36,10 @@ public record ScheduledReportsProperties(
 		@Valid @NotNull(message = "agent.scheduled-reports.projection is required")
 		Schedule projection,
 
+		/** Money in and out, from the cached cash movements; no broker read, no tokens. */
+		@Valid @NotNull(message = "agent.scheduled-reports.cash-flow is required")
+		Schedule cashFlow,
+
 		@Valid @NotNull(message = "agent.scheduled-reports.portfolio is required")
 		PortfolioSchedule portfolio,
 
@@ -58,6 +62,9 @@ public record ScheduledReportsProperties(
 		}
 		if (Objects.nonNull(projection)) {
 			projection.check("projection");
+		}
+		if (Objects.nonNull(cashFlow)) {
+			cashFlow.check("cash-flow");
 		}
 		if (Objects.nonNull(portfolio)) {
 			portfolio.check();

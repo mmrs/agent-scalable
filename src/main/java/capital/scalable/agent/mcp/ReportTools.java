@@ -150,24 +150,26 @@ public class ReportTools {
 
 	@McpTool(name = "report_send",
 			description = "Sends an already-built report to the configured chat as an HTML file. "
-					+ "Names a kind — portfolio, pnl, volume, projection, market or alerts — and "
+					+ "Names a kind — portfolio, pnl, volume, projection, cash_flow, market or alerts — and "
 					+ "sends that kind's newest report, or the one for a given date. Build the report first if "
 					+ "none exists; this only sends what is already on disk.")
 	public SentReport sendReport(
 			@McpToolParam(description = "\"portfolio\", \"pnl\", \"volume\", \"projection\", "
-					+ "\"market\" or \"alerts\"", required = true)
+					+ "\"cash_flow\", \"market\" or \"alerts\"", required = true)
 			String kind,
 			@McpToolParam(description = "ISO date such as 2026-08-10. Omitted sends the newest "
 					+ "report of that kind.", required = false) String date) {
 
 		ReportArchiveService.Kind chosen;
 		try {
-			chosen = ReportArchiveService.Kind.valueOf(
-					(Objects.isNull(kind) ? "" : kind.strip()).toUpperCase(Locale.ROOT));
+			// "cash flow" and "cash-flow" name the same kind as "cash_flow".
+			chosen = ReportArchiveService.Kind.valueOf((Objects.isNull(kind) ? "" : kind.strip())
+					.replaceAll("[\\s-]+", "_").toUpperCase(Locale.ROOT));
 		}
 		catch (IllegalArgumentException ex) {
 			return new SentReport(kind, null, 0, 0,
-					"No such report kind. Use portfolio, pnl, volume, projection, market or alerts.");
+					"No such report kind. Use portfolio, pnl, volume, projection, cash_flow, market "
+							+ "or alerts.");
 		}
 		if (Objects.isNull(this.delivery)) {
 			return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
@@ -182,6 +184,10 @@ public class ReportTools {
 					chosen == ReportArchiveService.Kind.ALERTS
 							? "No alert journal has been written yet. It is written on its own "
 									+ "schedule, not on request, so there is nothing to build."
+							: chosen == ReportArchiveService.Kind.CASH_FLOW
+							? "No cash flow report has been written yet. It is written on its own "
+									+ "weekday schedule, not on request; portfolio_cash_flow "
+									+ "answers the figures meanwhile."
 							: "No " + chosen.name().toLowerCase(Locale.ROOT)
 									+ " report has been built yet. Build it first, then send it.");
 		}

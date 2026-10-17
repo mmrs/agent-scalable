@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import capital.scalable.agent.reports.model.PnlReport.ByPeriod;
 
@@ -184,6 +185,74 @@ final class PeriodChart {
 	}
 
 	/**
+	 * Two panels on one time axis, as the P/L chart: the cumulative net as a line on top, and below
+	 * it money in as a bar above zero, money out below it and the period's net as a line across
+	 * both. Position tells In from Out without colour; a zero row draws no bar but keeps its slot.
+	 */
+	static String flows(List<String> keys, List<BigDecimal> in, List<BigDecimal> out,
+			List<BigDecimal> net, List<BigDecimal> cumulative, String label, String empty) {
+		if (keys.isEmpty()) {
+			return "<p class=\"note\">" + empty + "</p>";
+		}
+		List<Integer> order = IntStream.range(0, keys.size()).boxed()
+				.sorted(Comparator.comparing(keys::get))
+				.toList();
+		int count = keys.size();
+		int inner = WIDTH - LEFT - RIGHT;
+		int periodTop = TOP + RUNNING_TALL + PANEL_GAP;
+		double[] running = span(cumulative);
+		double[] span = span(Stream.of(in, out, net).flatMap(List::stream).toList());
+
+		StringBuilder svg = new StringBuilder();
+		frame(svg, running[0], running[1], TOP, RUNNING_TALL);
+		double zero = frame(svg, span[0], span[1], periodTop, PERIOD_TALL);
+		panelTitle(svg, "Cumulative net", TOP);
+		panelTitle(svg, "In, out and net in period", periodTop);
+		double bar = Math.max(1, Math.min(MAX_BAR, inner / (double) count * BAR_FILL));
+		double inset = bar / 2;
+		StringBuilder line = new StringBuilder();
+		StringBuilder cumLine = new StringBuilder();
+		for (int index = 0; index < count; index++) {
+			int row = order.get(index);
+			double xx = x(index, count, inner, inset);
+			for (BigDecimal value : List.of(in.get(row), out.get(row))) {
+				if (value.signum() == 0) {
+					continue;
+				}
+				double tip = y(value.doubleValue(), span[0], span[1], periodTop, PERIOD_TALL);
+				svg.append("<rect class=\"").append(value.signum() > 0 ? "inbar" : "outbar")
+						.append("\" x=\"").append(num(xx - bar / 2))
+						.append("\" y=\"").append(num(Math.min(tip, zero)))
+						.append("\" width=\"").append(num(bar))
+						.append("\" height=\"").append(num(Math.abs(zero - tip))).append("\"/>");
+			}
+			String gap = index > 0 ? " " : "";
+			line.append(gap).append(num(xx)).append(',').append(num(
+					y(net.get(row).doubleValue(), span[0], span[1], periodTop, PERIOD_TALL)));
+			cumLine.append(gap).append(num(xx)).append(',').append(num(y(
+					cumulative.get(row).doubleValue(), running[0], running[1], TOP, RUNNING_TALL)));
+		}
+		svg.append("<polyline class=\"netline\" points=\"").append(line).append("\"/>");
+		svg.append("<polyline class=\"cumline\" points=\"").append(cumLine).append("\"/>");
+		if (count <= MARKER_CEILING) {
+			for (int index = 0; index < count; index++) {
+				int row = order.get(index);
+				String cx = num(x(index, count, inner, inset));
+				svg.append("<circle class=\"dot netline\" cx=\"").append(cx).append("\" cy=\"")
+						.append(num(y(net.get(row).doubleValue(), span[0], span[1], periodTop,
+								PERIOD_TALL)))
+						.append("\" r=\"4\"/>");
+				svg.append("<circle class=\"dot cumline\" cx=\"").append(cx).append("\" cy=\"")
+						.append(num(y(cumulative.get(row).doubleValue(), running[0], running[1],
+								TOP, RUNNING_TALL)))
+						.append("\" r=\"4\"/>");
+			}
+		}
+		xLabels(svg, order.stream().map(keys::get).toList(), PNL_HEIGHT, inset);
+		return wrap(svg, PNL_HEIGHT, label);
+	}
+
+	/**
 	 * The low and high of the value axis. Zero is always in view: an axis starting at the smallest
 	 * value makes a modest gain look like a reversal.
 	 */
@@ -219,10 +288,13 @@ final class PeriodChart {
 		return zero;
 	}
 
-	/** A panel's name in its top-left corner, so two value axes are never read as one. */
+	/**
+	 * A panel's name just above its top-left corner, so two value axes are never read as one.
+	 * Above rather than inside: a line running along the panel's top drew straight through it.
+	 */
 	private static void panelTitle(StringBuilder out, String title, int top) {
 		out.append("<text class=\"ptitle\" x=\"").append(LEFT + 6).append("\" y=\"")
-				.append(top + 12).append("\">").append(title).append("</text>");
+				.append(top - 5).append("\">").append(title).append("</text>");
 	}
 
 	/** Period labels along the bottom, keys already oldest-first. */

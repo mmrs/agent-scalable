@@ -303,19 +303,21 @@ reports:
   pnl-filename: "yyyyMMdd' - Realized P&L.html'"
   volume-filename: "yyyyMMdd' - Trading Volume.html'"
   projection-filename: "yyyyMMdd' - Projection.html'"
+  cash-flow-filename: "yyyyMMdd' - Cash Flow.html'"
   market-filename: "yyyyMMdd' - Daily Stock Report.html'"
   alerts-filename: "yyyyMMdd' - Alert Journal.html'"
 ```
 
 `output-dir` is relative to the working directory, so **start the server from the
-repository root**. Launched from anywhere else it writes beside the real archive rather than
+repository root**. `index.html` sits at its root and each kind in a folder of its own, named for
+the filename's literal: `output/Realized P&L/20261016 - Realized P&L.html`. Launched from anywhere else it writes beside the real archive rather than
 into it, and `report_list` finds nothing.
 
 `max-news-per-instrument` is enforced when the report is built, not requested of whoever
 did the research. The previous system had the same setting with only a skill instruction
 behind it, so the number in configuration and the number in the brief were unrelated.
 
-`alerts-filename` names the alert journal's page, one file per day like the three above it.
+`alerts-filename` names the alert journal's page, one file per day like the others.
 It used to be rendered inside `index.html`, which is rewritten only when a report is written —
 so the one thing on that page that changed hourly stood still from one model-written report to
 the next.
@@ -330,10 +332,9 @@ are built by the page, so a reader in Telegram's viewer keeps the whole table ra
 pager that does nothing. It hides rows and never removes them — every row is in the file, on
 every page, whoever opens it.
 
-The three filename patterns are date formats, so the day a report was written is in its own
-name and a directory sorts chronologically. Changing one changes what
-`report_list` and the `/market-report` skill's `latest_report()` glob for, which is why the
-pattern lives here rather than in three places.
+The filename patterns are date formats, so the day a report was written is in its own name and
+a folder sorts chronologically. Changing one changes what `report_list` finds and the folder
+the kind is written to, which is why the pattern lives here rather than in each writer.
 
 The brief's day change has no setting. Neither broker response carries a previous close, so
 recovering it would cost one quote call per name — roughly ninety extra reads and twenty
@@ -741,14 +742,15 @@ projection:
   scenario-rates: []
   excluded-descriptions:
     - "Dividend * (Transfer *)"
-    - "Scalable Broker PRIME*"
   solver: { lower: -0.99, upper: 10.0, tolerance: 1.0e-9, max-iterations: 200 }
 ```
 
 What `report_projection` states and how far ahead. `scenario-rates` are annual fractions
 (`0.05` is 5%) projected beside the measured rate and zero, and labelled *configured* wherever
 they appear. `excluded-descriptions` are case-insensitive globs over a cash movement's
-description; a match is not new money and leaves both net contribution and the rate. "Migration
+description; a match is not new money and leaves both net contribution and the rate. Only
+dividends transferred in from another bank ship; "Scalable Broker PRIME*" was dropped on
+17.10.2026, since those credits refund a fee paid from outside the account. "Migration
 Cash" is deliberately absent: only its withdrawal carries that text, so excluding it would leave
 the matching deposit counted alone. The solver's bounds are where the rate is looked for — a root
 outside them is undetermined, not clamped — and `lower` must stay above −1.
@@ -759,8 +761,9 @@ outside them is undetermined, not clamped — and `lower` must stay above −1.
 scheduled-reports:
   tick: "0 * * * * *"
   pnl:       { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
-  volume:    { enabled: true, cron: "0 15 23 * * MON-FRI" }
-  projection: { enabled: true, cron: "0 15 23 * * MON-FRI" }
+  volume:    { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
+  projection: { enabled: true, cron: "0 15 6-23 * * MON-FRI" }
+  cash-flow: { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
   portfolio: { enabled: true, cron: "0 30 16 * * MON-FRI", research: true }
   market:    { enabled: true, cron: "0 30 16 * * MON-FRI" }
   alerts:    { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
@@ -783,15 +786,22 @@ firing must survive any change to that
 cron: it follows the 23:10 sync, it is the last before the host powers off at 23:30, and the
 close notice is written beside it.
 
-`volume` runs once, at 23:15: the first firing after the 23:10 sync, which carries every fill
-up to the close.
+`volume` runs every quarter hour on the P&L's cadence: it reads the same trade cache, so more
+often would only re-render unchanged figures, and each run overwrites the day's file. Its 23:15
+firing must stay: it follows the 23:10 sync, which carries every fill up to the close.
 
-`projection` runs once, at 23:15, after the close so the broker's total is the closing one. It
-spends no tokens and reads the broker three times — the total, the cash balance and the holdings
+`projection` runs hourly at a quarter past, its 23:15 firing after the close so the day's last
+file carries the closing total. Hourly rather than quarter-hourly because it
+spends no tokens but reads the broker three times — the total, the cash balance and the holdings
 — beside the cached session check. A run without the total still writes its page, saying why,
 and is recorded as failed in `background_status`.
 
-`alerts` is the cheapest of the six: it renders journal rows the monitor already wrote, so it
+`cash-flow` runs every quarter hour, like `volume`, keeping the 23:15 firing after the 23:10
+sync that carries the day's cash movements. It reads only the cash store: no broker call beyond the cached session check, no tokens, no chat
+message. Week, month and year run unbroken from the first stored movement, so a month with
+nothing in it is a zero row; a day with nothing in it has no row.
+
+`alerts` is the cheapest of the seven: it renders journal rows the monitor already wrote, so it
 spends no tokens and reads no portfolio — the session badge comes from the cache the monitor
 keeps warm — and runs every quarter hour instead of once a day. Bounded to market hours because
 that is when alerts fire. The quarter past is what makes the round cron safe: the 23:00 cycle

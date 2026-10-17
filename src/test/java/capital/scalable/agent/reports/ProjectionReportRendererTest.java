@@ -99,7 +99,11 @@ class ProjectionReportRendererTest extends BaseIT {
 		String html = this.renderer.render(report(SessionMode.READ_ONLY, "1100", null));
 
 		assertThat(html).contains("Dividend US7475251036 (Transfer Baader Bank)")
-				.contains("Dividend * (Transfer *)");
+				.contains("Dividend * (Transfer *)")
+				// The table the cash flow report shows too, closed until opened.
+				.contains("<details class=\"exclusions\">")
+				.contains("movement(s) not counted</summary>")
+				.doesNotContain("<details class=\"exclusions\" open");
 	}
 
 	@Test

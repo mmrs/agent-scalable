@@ -39,6 +39,8 @@ public class ReportArchiveService {
 		VOLUME,
 		/** Net contribution and where the total goes; the broker's total and cash, nothing else. */
 		PROJECTION,
+		/** Money in and out, from the cached cash movements; no broker read. */
+		CASH_FLOW,
 		MARKET,
 		/** The alert journal: a rendering of what the monitor already wrote, not a fresh reading. */
 		ALERTS
@@ -98,10 +100,30 @@ public class ReportArchiveService {
 		return DateTimeFormatter.ofPattern(patternFor(kind)).format(date);
 	}
 
+	/**
+	 * A kind's own folder under the root, named for the report as its filename names it, so
+	 * "Realized P&L" files sit in {@code Realized P&L/}. The index stays at the root.
+	 */
+	public Path folderFor(Kind kind) {
+		return this.root.resolve(folderName(patternFor(kind)));
+	}
+
+	/** Where a kind's report for a date is, or would be, written. */
+	public Path pathFor(Kind kind, LocalDate date) {
+		return folderFor(kind).resolve(filenameFor(kind, date));
+	}
+
+	/** The pattern's literal without its leading separator and extension. */
+	static String folderName(String pattern) {
+		String name = literalOf(pattern).replaceFirst("^[-\\s]+", "");
+		int dot = name.lastIndexOf('.');
+		return (dot > 0 ? name.substring(0, dot) : name).strip();
+	}
+
 	public Path write(Kind kind, LocalDate date, String html) {
-		Path target = this.root.resolve(filenameFor(kind, date));
+		Path target = pathFor(kind, date);
 		try {
-			Files.createDirectories(this.root);
+			Files.createDirectories(target.getParent());
 			Files.writeString(target, html, StandardCharsets.UTF_8);
 		}
 		catch (IOException ex) {
@@ -116,14 +138,15 @@ public class ReportArchiveService {
 
 	/** Every report of a kind, newest first. */
 	public List<Stored> list(Kind kind) {
-		if (!Files.isDirectory(this.root)) {
+		Path folder = folderFor(kind);
+		if (!Files.isDirectory(folder)) {
 			return List.of();
 		}
 		// Matched by the literal parts of the pattern rather than by a date-shaped glob: the
 		// literal is what distinguishes a P/L report from a portfolio brief, and it cannot be
 		// confused with a date.
 		String marker = literalOf(patternFor(kind));
-		try (Stream<Path> files = Files.list(this.root)) {
+		try (Stream<Path> files = Files.list(folder)) {
 			List<Stored> found = new ArrayList<>();
 			files.filter(Files::isRegularFile)
 					.filter(path -> marker.isEmpty() || path.getFileName().toString().contains(marker))
@@ -132,7 +155,7 @@ public class ReportArchiveService {
 			return List.copyOf(found);
 		}
 		catch (IOException ex) {
-			throw new UncheckedIOException("could not list " + this.root, ex);
+			throw new UncheckedIOException("could not list " + folder, ex);
 		}
 	}
 
@@ -143,6 +166,7 @@ public class ReportArchiveService {
 			case PNL -> this.properties.pnlFilename();
 			case VOLUME -> this.properties.volumeFilename();
 			case PROJECTION -> this.properties.projectionFilename();
+			case CASH_FLOW -> this.properties.cashFlowFilename();
 			case MARKET -> this.properties.marketFilename();
 			case ALERTS -> this.properties.alertsFilename();
 		};

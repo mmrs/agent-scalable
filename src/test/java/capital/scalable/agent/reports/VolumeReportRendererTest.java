@@ -96,10 +96,25 @@ class VolumeReportRendererTest extends BaseIT {
 
 		String html = this.renderer.render(report(SessionMode.READ_ONLY, Map.of(), 0, old));
 
-		// Today, this week and this month are empty; the year holds the August buy, so its
-		// "sold €0.00" is a real zero inside a period that traded.
-		assertThat(html.split(">No trades<", -1)).hasSize(4);
-		assertThat(html).contains("sold €0.00");
+		// This week and this month are empty; the year and Overall hold the August buy, so their
+		// "sold €0.00" is a real zero inside a period that traded. There is no Today card.
+		assertThat(html.split(">No trades<", -1)).hasSize(3);
+		assertThat(html).contains("sold €0.00").doesNotContain(">Today<");
+	}
+
+	@Test
+	@DisplayName("Overall leads the headline with every trade held, in place of Today")
+	void leadsWithOverall() {
+		Trade old = new Trade(LocalDate.of(2025, 3, 14), "US1", "Alpha", Trade.Kind.BUY,
+				BigDecimal.ONE, new BigDecimal("-100"));
+		String html = this.renderer.render(report(SessionMode.READ_ONLY, taxed(), 0, BUY, SELL,
+				old));
+
+		// BUY and SELL as in rendersFigures, plus a 100.00 buy from last year.
+		assertThat(html).containsPattern("<div class=\"k\">Overall</div>\\s*"
+				+ "<div class=\"v\">€2,350.00</div>\\s*<div class=\"split bought\">bought €1,100.00</div>\\s*"
+				+ "<div class=\"split sold\">sold €1,250.00</div>\\s*<div class=\"split\">3 trade\\(s\\)</div>");
+		assertThat(html.indexOf(">Overall<")).isLessThan(html.indexOf(">This week<"));
 	}
 
 	@Test

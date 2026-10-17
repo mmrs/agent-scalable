@@ -86,10 +86,15 @@ public class CashFlowService {
 		 * agree would report unsettled money as cleared.
 		 */
 		public boolean basesAgree() {
-			return this.settled.movements() == this.allStatuses.movements()
-					&& this.settled.in().compareTo(this.allStatuses.in()) == 0
-					&& this.settled.out().compareTo(this.allStatuses.out()) == 0;
+			return agree(this.settled, this.allStatuses);
 		}
+	}
+
+	/** Whether two bases hold the same movements: count, in and out, not only the net. */
+	public static boolean agree(Totals settled, Totals allStatuses) {
+		return settled.movements() == allStatuses.movements()
+				&& settled.in().compareTo(allStatuses.in()) == 0
+				&& settled.out().compareTo(allStatuses.out()) == 0;
 	}
 
 	/**
@@ -116,6 +121,14 @@ public class CashFlowService {
 				totals(movements.stream().filter(CashFlowService::isSettled).toList()),
 				totals(movements),
 				covers, earliest.orElse(null), movements, foreign);
+	}
+
+	/**
+	 * Everything stored, from the first movement through {@code to}; an empty period when nothing
+	 * is stored, so a caller never totals from a start date it made up.
+	 */
+	public Period sinceFirst(LocalDate to) {
+		return between(this.cash.earliest().map(LocalDateTime::toLocalDate).orElse(to), to);
 	}
 
 	/**
