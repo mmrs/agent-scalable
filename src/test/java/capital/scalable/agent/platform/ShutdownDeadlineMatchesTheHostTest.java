@@ -16,9 +16,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The shutdown deadline the agent quotes is the one the host actually enforces.
  *
- * <p>{@code agent.power.shutdown-after} is a copy. What powers the machine off is {@code DELAY}
- * in {@code /usr/local/sbin/ac-loss-shutdown}, a root-owned script outside this repository, and
- * the copy is quoted in the last message anyone reads before the machine goes down.
+ * <p>{@code agent.power.shutdown-after} is a copy of {@code DELAY} in the root-owned script
+ * {@code bin/install-host.sh} installs from {@code systemd/host/}, and the copy is quoted in the
+ * last message anyone reads before the machine goes down.
  *
  * <p>Until this test the two were kept in step by a comment asking for it. A wrong figure there
  * is worse than none: it is specific, so it is believed.
@@ -26,6 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ShutdownDeadlineMatchesTheHostTest {
 
 	private static final Path SCRIPT = Path.of("/usr/local/sbin/ac-loss-shutdown");
+
+	private static final Path SHIPPED = Path.of("systemd/host/ac-loss-shutdown");
 
 	private static final Path CONFIG = Path.of("src/main/resources/application.yaml");
 
@@ -39,8 +41,8 @@ class ShutdownDeadlineMatchesTheHostTest {
 	@Test
 	@DisplayName("the quoted deadline is the host script's own DELAY")
 	void deadlinesAgree() throws IOException {
-		// Skipped rather than failed off this host: the script is the machine's, not the
-		// repository's, and every other host legitimately has no such rule.
+		// Skipped rather than failed off this host: every other host legitimately has no
+		// such rule. The shipped copy is checked everywhere, below.
 		Assumptions.assumeTrue(Files.isReadable(SCRIPT),
 				SCRIPT + " is not on this host, so there is no deadline to disagree with");
 
@@ -60,6 +62,35 @@ class ShutdownDeadlineMatchesTheHostTest {
 						+ "The agent quotes the first in the last message before shutdown.",
 						configured, SCRIPT, found.group(1))
 				.isEqualTo(Duration.ofSeconds(Long.parseLong(found.group(1))));
+	}
+
+	@Test
+	@DisplayName("the quoted deadline is the shipped script's own DELAY")
+	void deadlineMatchesTheShippedScript() throws IOException {
+		Duration configured = configuredDeadline();
+		Assumptions.assumeFalse(configured.isZero(),
+				"agent.power.shutdown-after is 0s, so no figure is quoted");
+
+		Matcher found = DELAY.matcher(Files.readString(SHIPPED));
+		assertThat(found.find())
+				.as("%s must declare DELAY=${...:-<seconds>}; this test reads that default", SHIPPED)
+				.isTrue();
+		assertThat(configured)
+				.as("agent.power.shutdown-after says %s, but %s waits %ss",
+						configured, SHIPPED, found.group(1))
+				.isEqualTo(Duration.ofSeconds(Long.parseLong(found.group(1))));
+	}
+
+	@Test
+	@DisplayName("the installed script is the one this repository ships")
+	void installedScriptIsTheShippedOne() throws IOException {
+		Assumptions.assumeTrue(Files.isReadable(SCRIPT),
+				SCRIPT + " is not on this host, so there is nothing to drift");
+
+		assertThat(Files.readString(SCRIPT))
+				.as("%s differs from %s; run bin/install-host.sh, or copy a hand edit back",
+						SCRIPT, SHIPPED)
+				.isEqualTo(Files.readString(SHIPPED));
 	}
 
 	@Test

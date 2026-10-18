@@ -1,0 +1,46 @@
+#!/bin/sh
+# Power off after the smart socket cuts mains — but only with the lid closed.
+#
+# Started by 90-ac-loss-shutdown.rules when AC/online goes 0 and stopped again
+# when it goes 1, so plugging back in kills the wait below outright. An open lid
+# means someone is at the machine: the shutdown is cancelled for as long as it
+# stays open, and taken up again once it closes.
+#
+# The paths and the two delays are overridable so every branch can be exercised
+# without unplugging anything; AC_LOSS_DRY_RUN prints the verdict instead of
+# acting on it.
+
+AC=${AC_LOSS_AC:-/sys/class/power_supply/AC/online}
+LID=${AC_LOSS_LID:-/proc/acpi/button/lid/LID/state}
+DELAY=${AC_LOSS_DELAY:-900}     # grace period before the first check
+RECHECK=${AC_LOSS_RECHECK:-60}  # how often an open lid is looked at again
+DRY=${AC_LOSS_DRY_RUN:-}
+
+say() {
+	if [ -n "$DRY" ]; then
+		echo "$1"
+	else
+		logger -t ac-loss-shutdown "$1"
+	fi
+}
+
+sleep "$DELAY"
+
+while :; do
+	if [ -e /run/no-ac-shutdown ]; then
+		say "held off: /run/no-ac-shutdown exists"
+		exit 0
+	fi
+	if [ "$(cat "$AC")" = 1 ]; then
+		say "mains back — standing down"
+		exit 0
+	fi
+	if grep -qw open "$LID"; then
+		say "lid open — not powering off, looking again in ${RECHECK}s"
+		sleep "$RECHECK"
+		continue
+	fi
+	say "mains gone for ${DELAY}s and lid closed — powering off"
+	[ -n "$DRY" ] || systemctl poweroff
+	exit 0
+done

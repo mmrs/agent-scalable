@@ -1,0 +1,4 @@
+# The smart socket, seen from the kernel: mains off arms the shutdown, mains on
+# cancels it. No [Install] on the service — these two lines are its only caller.
+SUBSYSTEM=="power_supply", KERNEL=="AC", ATTR{online}=="0", RUN+="/usr/bin/systemctl --no-block start ac-loss-shutdown.service"
+SUBSYSTEM=="power_supply", KERNEL=="AC", ATTR{online}=="1", RUN+="/usr/bin/systemctl --no-block stop ac-loss-shutdown.service"

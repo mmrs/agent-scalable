@@ -18,6 +18,7 @@ was installed during or after that migration.
 | OS | Ubuntu 26.04 LTS, kernel 7.0.0 |
 | Login shell | zsh 5.9.2 (Homebrew), with oh-my-zsh |
 | Package managers | Homebrew 6.0.17 (`/home/linuxbrew/.linuxbrew`), apt, SDKMAN |
+| Remote access | Tailscale (apt), with Tailscale SSH on: `sudo tailscale set --ssh`. No sshd |
 
 **Homebrew is the default choice** for anything it has a formula for. apt is used where brew
 cannot help — a system service such as the Docker engine — and SDKMAN owns the JDK because it
@@ -136,6 +137,50 @@ loginctl enable-linger "$USER"      # so they start at boot with nobody logged i
 A symlinked unit file is ordinary to systemd, but it does mean **moving or deleting this
 repository breaks all three**, along with the absolute paths inside them.
 
+## The power-loss shutdown
+
+The host powers itself off fifteen minutes after losing mains, if the lid is closed — the
+smart socket cuts mains on weeknights, and this is what turns that into a clean shutdown.
+It runs as root, so its files live in `systemd/host/` and are **copied** into place, not
+symlinked: root should not execute a file the user account can edit.
+
+Everything else customised on this host for an always-on server sits beside them: lid,
+Wi-Fi and the desktop's own power settings. A host setting changed by hand belongs in
+`systemd/host/` too.
+
+| File | Installed to | What it does |
+|---|---|---|
+| `90-ac-loss-shutdown.rules` | `/etc/udev/rules.d/` | starts the unit when `AC/online` drops to 0, stops it when it returns to 1 |
+| `ac-loss-shutdown.service` | `/etc/systemd/system/` | runs the script under a sleep inhibitor |
+| `ac-loss-shutdown` | `/usr/local/sbin/` | waits `DELAY` (900s), then powers off — unless mains is back, the lid is open, or `/run/no-ac-shutdown` exists |
+| `10-agent-lid.conf` | `/etc/systemd/logind.conf.d/` | closing the lid does nothing, so the agent keeps running with it shut |
+| `wifi-powersave-off.conf` | `/etc/NetworkManager/conf.d/` | keeps the Wi-Fi card from dozing; it sorts after Ubuntu's `default-wifi-powersave-on.conf`, so it wins |
+| `cfg80211.conf` | `/etc/modprobe.d/` | sets the Wi-Fi regulatory domain to `DE` |
+| `gnome-power.dconf` | the user's dconf, `/org/gnome/settings-daemon/plugins/power/` | no idle suspend on AC or battery, and the power button does nothing |
+
+Install or update them, and see what has drifted:
+
+```bash
+bin/install-host.sh --check    # name what differs, change nothing
+bin/install-host.sh            # install what differs, reload systemd and udev
+```
+
+Plugging back in cancels a shutdown outright, since udev stops the unit. An open lid holds it
+for as long as it stays open, checking again every minute. To hold it off for the rest of
+this boot, `sudo touch /run/no-ac-shutdown`. Every branch can be tried without unplugging
+anything — the script's header names the variables that override its paths and delays, and
+`AC_LOSS_DRY_RUN=1` prints the verdict instead of acting on it. What it decided is in
+`journalctl -t ac-loss-shutdown`.
+
+**The sleep inhibitor is load-bearing.** At the GDM login screen — after a boot with nobody
+signed in — the greeter suspends after 900s on battery, the same second as `DELAY`, and a
+suspend in progress makes logind refuse the poweroff. Three nights ended asleep that way
+before the unit took `systemd-inhibit --what=sleep:idle --mode=block`.
+
+`DELAY` is quoted by the agent as `agent.power.shutdown-after`; change both together.
+`ShutdownDeadlineMatchesTheHostTest` fails the build if they disagree, or if the installed
+script differs from the shipped one.
+
 ## The report browser
 
 `agent-reports.service` runs `bin/report-server.py`, which serves `output/` behind a login on
@@ -148,9 +193,10 @@ Moving this repository breaks the symlink and the two absolute paths in the unit
 
 ## Known host quirks
 
-- **Closing the lid suspends the machine**, which freezes the agent rather than killing it: the
-  process survives, but monitor cycles and Telegram polls stop for the duration. `logind`'s
-  defaults apply; a drop-in under `/etc/systemd/logind.conf.d/` changes it.
+- **Closing the lid does not suspend the machine** — `10-agent-lid.conf` from
+  [the power-loss shutdown](#the-power-loss-shutdown) says so. Without it logind suspends on
+  lid close, which freezes the agent rather than killing it: the process survives, but monitor
+  cycles and Telegram polls stop for the duration.
 - **Snap applications refuse signals** from some confined AppArmor labels even as root. Stop
   their systemd scope instead of signalling the process.
 - **The MongoDB MCP server** is the capability behind ad-hoc questions — see

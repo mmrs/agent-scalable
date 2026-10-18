@@ -214,12 +214,12 @@ condition and no figure — which is the right setting for a host with no such r
 naming no deadline beats naming a wrong one.
 
 > **This is a copy.** The number that actually powers the machine off is `DELAY` in
-> `/usr/local/sbin/ac-loss-shutdown`, a root-owned script outside this repo — and the copy
-> is quoted in the last message the user reads before the machine goes down.
-> `ShutdownDeadlineMatchesTheHostTest` compares the two and fails the build on a mismatch,
-> so the drift is no longer silent — but only on a host that *has* the script. Anywhere
-> else it skips and this figure is again a claim nothing checks. Change one, change the
-> other: `sudo grep '^DELAY=' /usr/local/sbin/ac-loss-shutdown`.
+> `/usr/local/sbin/ac-loss-shutdown`, installed as root from `systemd/host/` by
+> `bin/install-host.sh` — and the copy is quoted in the last message the user reads before
+> the machine goes down. `ShutdownDeadlineMatchesTheHostTest` compares this figure with the
+> shipped script on every host, and the installed script with the shipped one where it
+> exists. Change one, change the other — see
+> [the power-loss shutdown](installation.md#the-power-loss-shutdown).
 
 ### `reminders` — what the user asked to be told
 

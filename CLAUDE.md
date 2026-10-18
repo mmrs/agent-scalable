@@ -119,11 +119,12 @@ scheduled reports and the Telegram chat bridge running in-process.
   `agent.power.alert-after`, and sends an all-clear on return — but only if that warning
   actually went out. The warning quotes `agent.power.shutdown-after` as the deadline, and
   **that number is a copy**: what powers the machine off is `DELAY` in
-  `/usr/local/sbin/ac-loss-shutdown`, a root-owned script outside this repo, so change one and
-  change the other — the copy is quoted in the last message anyone reads before the machine
-  goes down. `ShutdownDeadlineMatchesTheHostTest` compares them and fails the build on a
-  mismatch, but only where that script exists; on any other host it skips and the figure is
-  unchecked again.
+  `/usr/local/sbin/ac-loss-shutdown`, a root-owned script shipped from `systemd/host/` and
+  installed by `bin/install-host.sh`, so change one and change the other — the copy is quoted in
+  the last message anyone reads before the machine goes down. `ShutdownDeadlineMatchesTheHostTest`
+  compares the config with the shipped script on every host, and the installed script with the
+  shipped one where it exists. A hand edit under `/usr/local/sbin` fails the build until it is
+  copied back.
 - **`schedule/service/ReportScheduleService`** writes the reports on their own crons
   (`agent.scheduled-reports`, Berlin time, no Telegram). The researched brief and the market
   brief run through the default chat provider, so they **share chat's account limit** — a
@@ -247,6 +248,11 @@ Two consequences, both the point of the arrangement:
 - **An unattended start runs the last confirmed jar.** Starts are not all deliberate — the
   host power-cycles on a smart-socket routine and the unit comes back by itself around
   07:25. Before the deploy/ arrangement that rebuilt whatever was checked out at the time.
+
+**Every host customisation lives in `systemd/host/`** — root scripts, `/etc` drop-ins, the
+GNOME power keys — and reaches the machine through `bin/install-host.sh`; `--check` names
+drift. A setting changed only on the machine is unfinished: copy it back. Sudoers and secrets
+stay out.
 
 **Local work must not reach production until a deploy is confirmed.** Develop on the dev
 profile — port 8080, `mongodb://localhost:27017`, `ProdDatabaseGuard` refusing that URI under

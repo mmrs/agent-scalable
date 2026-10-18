@@ -319,15 +319,11 @@ agent:
     # The host's own grace period before it powers off, so the warning can name the
     # deadline and not only the condition.
     #
-    # A copy: what powers the machine off is DELAY in /usr/local/sbin/ac-loss-shutdown
-    # (900s as of 10.09.2026), a root-owned script outside this repo. Change one and
-    # change the other:
-    #
-    #   sudo grep '^DELAY=' /usr/local/sbin/ac-loss-shutdown
-    #
-    # ShutdownDeadlineMatchesTheHostTest now compares the two and fails the build on a
-    # mismatch, so the drift is no longer silent — but only on a host that HAS the
-    # script. Elsewhere it skips, and this figure is again a claim nothing checks.
+    # A copy: what powers the machine off is DELAY in systemd/host/ac-loss-shutdown
+    # (900s as of 10.09.2026), installed to /usr/local/sbin by bin/install-host.sh.
+    # Change one and change the other. ShutdownDeadlineMatchesTheHostTest compares this
+    # with the shipped script everywhere, and the installed script with the shipped one
+    # where it exists.
     #
     # Set 0s on a host with no such rule; the warning then names the condition and no
     # figure, which beats naming a wrong one.

@@ -1,0 +1,9 @@
+[Unit]
+Description=Power off fifteen minutes after mains loss, lid permitting
+Documentation=file:/usr/local/sbin/ac-loss-shutdown
+
+[Service]
+Type=simple
+# Block sleep for the whole wait: the GDM greeter suspends after 900s on battery,
+# the same second as DELAY, and a suspend in progress refuses the poweroff.
+ExecStart=/usr/bin/systemd-inhibit --what=sleep:idle --mode=block --who=ac-loss-shutdown "--why=Powering off after mains loss" /usr/local/sbin/ac-loss-shutdown
