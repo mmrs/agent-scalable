@@ -36,8 +36,11 @@ class CronPlanTest {
 
 	/** The report kinds' own crons, read by the tick rather than by an annotation. */
 	private static final java.util.List<String> REPORT_CRONS = java.util.List.of(
-			"agent.scheduled-reports.pnl.cron", "agent.scheduled-reports.portfolio.cron",
-			"agent.scheduled-reports.market.cron", "agent.scheduled-reports.alerts.cron");
+			"agent.scheduled-reports.pnl.cron", "agent.scheduled-reports.volume.cron",
+			"agent.scheduled-reports.projection.cron", "agent.scheduled-reports.cash-flow.cron",
+			"agent.scheduled-reports.portfolio.cron", "agent.scheduled-reports.market.cron",
+			"agent.scheduled-reports.alerts.cron",
+			"agent.scheduled-reports.earnings-reaction.cron");
 
 	@Test
 	@DisplayName("every ticker's annotation references its configured cron key, zoneless")
@@ -63,13 +66,26 @@ class CronPlanTest {
 		var properties = yaml.getObject();
 		assertThat(properties).isNotNull();
 
-		for (String key : java.util.stream.Stream.concat(PLAN.values().stream(),
-				REPORT_CRONS.stream()).toList()) {
+		for (String key : PLAN.values()) {
 			String expression = properties.getProperty(key);
 			assertThat(expression).as("%s is declared in application.yaml", key).isNotBlank();
 			assertThat(CronExpression.isValidExpression(expression))
 					.as("%s = \"%s\" parses as cron", key, expression)
 					.isTrue();
+		}
+		// A report kind's cron is a list, one expression per item: a bare string would bind split
+		// at its commas.
+		for (String key : REPORT_CRONS) {
+			assertThat(properties.getProperty(key)).as("%s is a list, not a bare string", key)
+					.isNull();
+			assertThat(properties.getProperty(key + "[0]"))
+					.as("%s is declared in application.yaml", key).isNotBlank();
+			for (int i = 0; properties.containsKey(key + "[" + i + "]"); i++) {
+				String expression = properties.getProperty(key + "[" + i + "]");
+				assertThat(CronExpression.isValidExpression(expression))
+						.as("%s[%d] = \"%s\" parses as cron", key, i, expression)
+						.isTrue();
+			}
 		}
 	}
 

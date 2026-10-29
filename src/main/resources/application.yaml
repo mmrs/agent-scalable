@@ -478,7 +478,8 @@ agent:
       # The quarter past is load-bearing and must stay in the set: it is the last firing
       # before the host powers off at 23:30, it follows the 23:10 sync, and it is the one
       # the close notice is written beside.
-      cron: "0 0/15 6-23 * * MON-FRI"
+      cron:
+        - "0 0/15 6-23 * * MON-FRI"
     volume:
       enabled: true
       # Every quarter hour through the weekday, on the P&L's cadence: it reads the same trade
@@ -488,7 +489,8 @@ agent:
       #
       # 23:15 must stay in the set: it follows the 23:10 sync — the first that carries every
       # fill up to the 23:00 close — and is the last firing before the 23:30 poweroff.
-      cron: "0 0/15 6-23 * * MON-FRI"
+      cron:
+        - "0 0/15 6-23 * * MON-FRI"
     projection:
       enabled: true
       # Hourly at a quarter past through the weekday. Three broker reads a run — the total,
@@ -497,19 +499,24 @@ agent:
       #
       # 23:15 must stay in the set: after the 23:00 close, so the day's last file carries
       # the closing total, and inside the battery window before the 23:30 poweroff.
-      cron: "0 15 6-23 * * MON-FRI"
+      cron:
+        - "0 15 6-23 * * MON-FRI"
     cash-flow:
       enabled: true
       # Every quarter hour through the weekday, like the volume: cash movements arrive with the
       # trades in the same sync, so more often than that changes nothing. Reads only the cash
       # store; no broker call, no tokens, no chat message. 23:15 must stay in the set — it
       # follows the 23:10 sync and is the last firing before the 23:30 poweroff.
-      cron: "0 0/15 6-23 * * MON-FRI"
+      cron:
+        - "0 0/15 6-23 * * MON-FRI"
     portfolio:
       enabled: true
       # Beside the market brief, after both sessions open, so its prices are the day's rather
-      # than the last close. The two model runs queue in that minute, never overlap.
-      cron: "0 30 16 * * MON-FRI"
+      # than the last close. Again at 22:15 with it, after the US close, rewriting the day's
+      # file. The two model runs queue in each minute, never overlap.
+      cron:
+        - "0 30 16 * * MON-FRI"
+        - "0 15 22 * * MON-FRI"
       # News and earnings dates per holding, researched by the chat model — tokens.
       # False writes the numbers-only brief, which says research was omitted.
       research: true
@@ -517,8 +524,12 @@ agent:
       # The token-heavy one: indices, movers, watchlist news, all web-researched.
       enabled: true
       # An hour into the US session, so the day's index moves and news are live; two hours
-      # in during the weeks the US and EU change clocks on different dates.
-      cron: "0 30 16 * * MON-FRI"
+      # in during the weeks the US and EU change clocks on different dates. Again at 22:15,
+      # after the close, rewriting the day's file: intraday levels are often not findable,
+      # closing ones are. Two model runs a day, both on chat's account limit.
+      cron:
+        - "0 30 16 * * MON-FRI"
+        - "0 15 22 * * MON-FRI"
     alerts:
       enabled: true
       # Renders rows the monitor already wrote, so it spends no tokens and reads no
@@ -533,7 +544,19 @@ agent:
       #
       # So the offset is not a free choice to undo: restore a half-hourly cron and it has to
       # come back.
-      cron: "0 0/15 6-23 * * MON-FRI"
+      cron:
+        - "0 0/15 6-23 * * MON-FRI"
+    earnings-reaction:
+      enabled: true
+      # Twice a weekday. 23:05 is after the 23:00 session close so every window it reads
+      # has its closing bar, and before the 23:15 mains cut. 07:45 follows the 07:30
+      # calendar refresh, so an overnight actual shows by morning; its windows wait for
+      # the evening. Reads the stored calendar and bars only: no broker call beyond the
+      # cached session check, no tokens, no chat message. One rolling file, rewritten in
+      # place.
+      cron:
+        - "0 45 7 * * MON-FRI"
+        - "0 5 23 * * MON-FRI"
 
   # The calendar bot: who reports today, pushed rather than asked for.
   # `earnings_calendar` answers the same question on request; this is the
@@ -656,6 +679,44 @@ agent:
       # near refresh verifies three symbols, and letting it mark the whole calendar
       # fresh would let a sweep that has been failing for days hide behind it.
       stale-after: "36h"
+      # A passed date with no actual is withdrawn when the full sweep returns a date from
+      # today on within this span: the same report, moved after its old date had gone by,
+      # which the from-today withdrawal cannot see. Shorter than a quarter, so a genuine
+      # past report is never mistaken for the next one. No estimate is compared — one
+      # revision of the consensus would leave the old date standing for good.
+      moved-within: "45d"
+      # A passed date with no actual is filled from the provider's quarters when one ended
+      # at most this long before it. The calendar often never carries the actual (ADRs,
+      # foreign listings) while the quarters do. Shorter than a quarter, so only the
+      # quarter the report covers can match; a quarter another reported date already
+      # claims is never reused.
+      report-lag: "75d"
+      # How far back such a date keeps its quarters asked for, once a day per symbol.
+      backfill-within: "120d"
+    # The earnings reaction report: the price change after each report, from the
+    # stored calendar and stored bars alone.
+    reaction:
+      # Trading days after the report, one column each, all measured from the close
+      # of the last trading day before the reporting date. 90 is longer than a quarter,
+      # so that column can span the next report as well; the page says so.
+      windows: [1, 5, 10, 20, 30, 90]
+      # The window whose close moves an event from Active to History. One of `windows`;
+      # kept at 30 so the 90 column does not hold every report in Active for months.
+      active-until: 30
+      # The windows the digest's first slot names on the morning after they close.
+      # Each must be one of `windows`; the longer ones stay in the report.
+      digest-windows: [1, 5]
+      # Entries for one instrument this close together are one report: the earliest
+      # with an actual EPS is measured and the rest set aside. Two quarterly reports
+      # cannot fall inside it.
+      same-report-within: "7d"
+      # An estimate or actual more than this times the largest actual of the stock's
+      # earlier quarters is marked not comparable — TSM's 148.94 after 27.25 is the
+      # case. A fall is never marked. Both figures stay shown; nothing is converted.
+      eps-mismatch-ratio: 3
+      # Earlier quarters with an actual the check needs; fewer reads "not checked". At one,
+      # SpaceX's 0.35 after its single -0.09 quarter was flagged, a real first profit.
+      eps-check-min-quarters: 2
 
   # What turns a holding into a SELL or a BUY, and what makes it speak again.
   verdict:
@@ -1184,6 +1245,9 @@ agent:
     # index page, which is rewritten only when a report is written — so the table stood
     # still through the trading day, the hours it is the only thing that changes.
     alerts-filename: "yyyyMMdd' - Alert Journal.html'"
+    # All literal, so one file is rewritten in place: every build holds the whole
+    # history, and a dated copy per day would only repeat the one before it.
+    earnings-reaction-filename: "'Earnings Reaction.html'"
     # Company logos in the briefs. The ISIN is sent to the CDN once per instrument
     # and the image cached in logo-cache-dir; false renders logo-less and sends
     # nothing — the trade docs/privacy.md §4 describes.

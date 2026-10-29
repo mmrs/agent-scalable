@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<title>Earnings Reaction</title>
+	<style>
+		:root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
+		        --bg:#fbfbfc; --card:#fff; --warn:#8a6100; --warnline:#e8c37a; --accent:#1d4ed8;
+		        --violet:#7c3aed; }
+		@media (prefers-color-scheme: dark) {
+			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
+			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20;
+			        --accent:#7aa2f7; --violet:#b79cff; }
+		}
+		* { box-sizing:border-box; }
+		body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.55 var(--text); }
+		.wrap { max-width:1040px; margin:0 auto; padding:32px 20px 64px; }
+		h2 { font-size:15px; margin:30px 0 10px; font-weight:650; }
+		.note { font-size:12.5px; color:var(--muted); margin:6px 0 0; }
+		.empty { margin-top:14px; padding:12px 14px; border:1px dashed var(--line);
+		         border-radius:10px; font-size:12.5px; color:var(--muted); }
+		.scroll { overflow-x:auto; }
+		table { width:100%; border-collapse:collapse; font-size:13px; }
+		th, td { text-align:right; padding:8px 9px; border-bottom:1px solid var(--line);
+		         white-space:nowrap; vertical-align:top; }
+		th { font-size:11.5px; color:var(--muted); font-weight:600; }
+		td { font-variant-numeric:tabular-nums; }
+		th.l, td.l { text-align:left; }
+		td.pos { color:var(--up); } td.neg { color:var(--down); }
+		td.muted { color:var(--muted); font-size:12px; }
+		.who { font-weight:600; }
+		.sub { display:block; font-size:11.5px; color:var(--muted); font-weight:400; }
+		.chip { display:inline-block; font-size:10.5px; letter-spacing:.05em; text-transform:uppercase;
+		        font-weight:650; border:1px solid var(--line); border-radius:999px; padding:0 7px;
+		        margin-left:6px; color:var(--muted); }
+		.chip.held { color:var(--accent); border-color:var(--accent); }
+		.chip.watched { color:var(--violet); border-color:var(--violet); }
+		.flag { color:var(--warn); font-size:11.5px; display:block; }
+		.next { font-size:11.5px; color:var(--muted); font-weight:400; margin-left:8px; }
+		/* The one cell that wraps: a long name on one line widened every column on a phone. */
+		td.name { white-space:normal; min-width:150px; max-width:220px; }
+		td.name .who { font-size:12.5px; }
+		.logo { width:20px; height:20px; vertical-align:middle; border-radius:4px;
+		        margin-right:6px; object-fit:contain; }
+		.group { margin-top:18px; }
+		.group h3 { font-size:13.5px; margin:0 0 4px; }
+		dl.coverage { display:grid; grid-template-columns:max-content auto; gap:4px 14px;
+		              font-size:12.5px; margin:8px 0 0; }
+		dl.coverage dt { color:var(--muted); } dl.coverage dd { margin:0; }
+	</style>
+	<th:block th:replace="~{fragments/theme :: head}"></th:block>
+</head>
+<body>
+<div class="wrap">
+	<header th:replace="~{fragments/theme :: header('Earnings Reaction', ${report.dateline()}, ${report})}"></header>
+
+	<p class="note">The price change after each report, counted in trading days from the close of
+		the last trading day before the reporting date. Raw changes in the instrument's own price —
+		no adjustment for the market or for currency.</p>
+	<p class="note" th:if="${report.longestWindow() > 60}"
+	   th:text="'The ' + ${report.longestWindow()} + '-day column is longer than a quarter, so it can span the next report as well.'">
+		The 90-day column …</p>
+	<p class="note" th:text="${report.tagsLine()}">Held and watched as of …</p>
+	<p class="note" th:if="${report.recordStart != null}"
+	   th:text="'The earnings record begins on ' + ${report.day(report.recordStart)} + '; nothing before it is held.'">
+		The earnings record begins on …</p>
+
+	<div th:if="${report.isEmpty()}" class="empty">
+		No report has passed yet within the stored calendar, so there is nothing to measure.
+	</div>
+
+	<th:block th:unless="${report.isEmpty()}">
+	<h2>Active</h2>
+	<p class="note" th:text="'Reports whose ' + ${report.activeUntil} + '-day window has not closed yet, newest first. A window not yet reached says so.'">
+		Reports whose 30-day window has not closed yet …</p>
+	<div th:if="${report.active.isEmpty()}" class="empty">No report is inside its window right now.</div>
+	<div class="scroll" th:unless="${report.active.isEmpty()}">
+		<table class="active">
+			<thead><tr>
+				<th class="l">Instrument</th>
+				<th class="l">Reported</th>
+				<th>EPS est.</th>
+				<th>EPS actual</th>
+				<th th:each="days : ${report.activeWindows()}" th:text="${days} + (${days} == 1 ? ' day' : ' days')">1 day</th>
+			</tr></thead>
+			<tbody>
+			<tr th:each="e : ${report.active}">
+				<td class="l name"><img th:if="${logos != null && logos[e.isin] != null}"
+				    th:src="${logos[e.isin]}" class="logo" alt=""/><span class="who" th:text="${e.name}">Name</span>
+					<span class="sub"><span th:text="${e.symbol}">SYM</span><span
+					    class="chip" th:classappend="${e.tag.name().toLowerCase()}" th:text="${e.tag.label()}">held</span>
+						<span th:text="' · ' + ${report.next(e.nextReport)}"> · next 27.01.2027</span></span></td>
+				<td class="l"><span th:text="${report.day(e.reportedOn)}">01.01.2026</span>
+					<span class="sub" th:text="${e.timeLabel()}">after close</span>
+					<span class="sub" th:if="${e.spansSessions > 1}"
+					      th:text="'1 day spans ' + ${e.spansSessions} + ' sessions'">1 day spans 2 sessions</span></td>
+				<td th:text="${e.eps(e.epsEstimate)}">1.00</td>
+				<td><span th:text="${e.eps(e.epsActual)}">1.10</span>
+					<span class="flag" th:unless="${e.epsComparable}">not comparable</span>
+					<span class="flag" th:if="${e.epsActual == null}">not published · date unconfirmed</span></td>
+				<td th:each="w : ${e.windows}" th:if="${w.days <= report.activeUntil}" th:class="${w.tone()}"
+				    th:title="${w.endsOn != null} ? 'to the close of ' + ${report.day(w.endsOn)} : ''"
+				    th:text="${w.display()}">+1.0%</td>
+			</tr>
+			</tbody>
+		</table>
+	</div>
+
+	<h2>History</h2>
+	<p class="note" th:text="'Reports past their ' + ${report.activeUntil} + '-day window, by instrument. Longer columns keep filling in here. Each row stands on its own.'">
+		Reports past their 30-day window …</p>
+	<div th:if="${report.history.isEmpty()}" class="empty">No report has completed its last window yet.</div>
+	<div class="group" th:each="g : ${report.history}">
+		<h3><img th:if="${logos != null && logos[g.isin] != null}"
+		    th:src="${logos[g.isin]}" class="logo" alt=""/><span th:text="${g.name}">Name</span><span class="chip"
+		    th:classappend="${g.tag.name().toLowerCase()}" th:text="${g.tag.label()}">held</span><span
+		    class="next" th:text="${report.next(g.nextReport)}">next 27.01.2027</span>
+			<span class="sub" th:text="${g.symbol}">SYM</span></h3>
+		<div class="scroll">
+			<table class="history">
+				<thead><tr>
+					<th class="l">Reported</th>
+					<th>EPS est.</th>
+					<th>EPS actual</th>
+					<th th:each="days : ${report.windows}" th:text="${days} + (${days} == 1 ? ' day' : ' days')">1 day</th>
+				</tr></thead>
+				<tbody>
+				<tr th:each="e : ${g.events}">
+					<td class="l"><span th:text="${report.day(e.reportedOn)}">01.01.2026</span>
+						<span class="sub" th:text="${e.timeLabel()}">after close</span>
+						<span class="sub" th:if="${e.spansSessions > 1}"
+						      th:text="'1 day spans ' + ${e.spansSessions} + ' sessions'">1 day spans 2 sessions</span></td>
+					<td th:text="${e.eps(e.epsEstimate)}">1.00</td>
+					<td><span th:text="${e.eps(e.epsActual)}">1.10</span>
+						<span class="flag" th:unless="${e.epsComparable}">not comparable</span>
+						<span class="flag" th:if="${e.epsActual == null}">not published · date unconfirmed</span></td>
+					<td th:each="w : ${e.windows}" th:class="${w.tone()}"
+					    th:title="${w.endsOn != null} ? 'to the close of ' + ${report.day(w.endsOn)} : ''"
+					    th:text="${w.display()}">+1.0%</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+	</th:block>
+
+	<h2>Coverage</h2>
+	<dl class="coverage">
+		<dt>Set aside</dt><dd th:text="${report.coverage.setAside()} + ' entr(y/ies) superseded by another date for the same report'">0</dd>
+		<dt>No actual EPS</dt><dd th:text="${report.coverage.withoutActual()} + ' measured report(s) whose actual the calendar does not hold, so the date itself is unconfirmed'">0</dd>
+		<dt>Timing unknown</dt><dd th:text="${report.coverage.unknownTiming()} + ' report(s), measured as after the close'">0</dd>
+		<dt>EPS not comparable</dt><dd th:text="${report.coverage.epsNotComparable()} + ' report(s) with an estimate or actual more than the configured ratio above the largest actual of its earlier quarters'">0</dd>
+		<dt>EPS not checked</dt><dd th:text="${report.coverage.epsNotChecked()} + ' report(s) with too few earlier quarters held to check against'">0</dd>
+		<dt>Unavailable</dt><dd th:text="${report.coverage.unavailable()} + ' window(s) missing a bar at the base or the end'">0</dd>
+		<dt>Suppressed</dt><dd th:text="${report.coverage.suppressed()} + ' window(s) crossing a suspected split'">0</dd>
+	</dl>
+
+	<footer th:replace="~{fragments/theme :: foot(
+	        'Mechanical measurements, not investment advice. Every figure here came from the agent’s own store.',
+	        ${report.day(report.date)})}"></footer>
+</div>
+</body>
+</html>

@@ -17,6 +17,18 @@ public class MarketDataException extends RuntimeException {
 		super(message, cause);
 	}
 
+	/**
+	 * The provider was never reached, or never answered — a timeout or a dropped connection.
+	 *
+	 * <p>Not a refusal: the next attempt may well succeed, and nothing about the symbol is wrong.
+	 */
+	public static class Unreachable extends MarketDataException {
+
+		public Unreachable(String message, Throwable cause) {
+			super(message, cause);
+		}
+	}
+
 	/** No API key is configured, so the feature is unavailable rather than broken. */
 	public static class MissingApiKey extends MarketDataException {
 

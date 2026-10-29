@@ -29,6 +29,7 @@ import capital.scalable.agent.config.ScheduledReportsProperties;
 import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.reports.service.AlertJournalReportService;
 import capital.scalable.agent.reports.service.CashFlowReportService;
+import capital.scalable.agent.reports.service.EarningsReactionReportService;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportArchiveService.Kind;
 
@@ -68,6 +69,8 @@ class ReportScheduleServiceTest {
 
 	private CashFlowReportService cashFlow;
 
+	private EarningsReactionReportService reactions;
+
 	private ChatProviderRegistryService providers;
 
 	private AnswerBackendService backend;
@@ -85,11 +88,12 @@ class ReportScheduleServiceTest {
 						"yyyyMMdd' - Projection.html'",
 						"yyyyMMdd' - Cash Flow.html'",
 						"yyyyMMdd' - Daily Stock Report.html'",
-				"yyyyMMdd' - Alert Journal.html'", 2, 25, Duration.ofDays(365)),
+				"yyyyMMdd' - Alert Journal.html'", "'Earnings Reaction.html'", 2, 25, Duration.ofDays(365)),
 				null);
 		this.archive = new ReportArchiveService(properties, "", BERLIN);
 		this.reports = mock(ReportTools.class);
 		this.cashFlow = mock(CashFlowReportService.class);
+		this.reactions = mock(EarningsReactionReportService.class);
 		this.backend = mock(AnswerBackendService.class);
 		this.providers = mock(ChatProviderRegistryService.class);
 		when(this.providers.defaultProvider()).thenReturn(new ChatProviderRegistryService.Provider(
@@ -106,17 +110,18 @@ class ReportScheduleServiceTest {
 	private static ScheduledReportsProperties schedule(boolean pnl, boolean portfolio,
 			boolean research, boolean market) {
 		return new ScheduledReportsProperties("0 * * * * *",
-				new ScheduledReportsProperties.Schedule(pnl, "0 15 23 * * MON-FRI"),
+				new ScheduledReportsProperties.Schedule(pnl, List.of("0 15 23 * * MON-FRI")),
 				// Off here for the same reason the alert journal is below.
-				new ScheduledReportsProperties.Schedule(false, "0 15 23 * * MON-FRI"),
+				new ScheduledReportsProperties.Schedule(false, List.of("0 15 23 * * MON-FRI")),
 				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null),
-				new ScheduledReportsProperties.PortfolioSchedule(portfolio, "0 0 8 * * MON-FRI",
-						research),
-				new ScheduledReportsProperties.Schedule(market, "0 30 22 * * MON-FRI"),
+				new ScheduledReportsProperties.PortfolioSchedule(portfolio,
+						List.of("0 0 8 * * MON-FRI"), research),
+				new ScheduledReportsProperties.Schedule(market, List.of("0 30 22 * * MON-FRI")),
 				// Off in the shared fixture: every existing case asserts the three that were here
 				// first, and a fourth kind firing inside their windows would change their counts.
-				new ScheduledReportsProperties.Schedule(false, "0 0/30 6-23 * * MON-FRI"));
+				new ScheduledReportsProperties.Schedule(false, List.of("0 0/30 6-23 * * MON-FRI")),
+				new ScheduledReportsProperties.Schedule(false, null));
 	}
 
 	/** The P&L and the volume report on their shipped 23:15, everything else off. */
@@ -134,11 +139,12 @@ class ReportScheduleServiceTest {
 	private static ScheduledReportsProperties evening(boolean pnl, boolean volume,
 			boolean projection, boolean cashFlow) {
 		return new ScheduledReportsProperties("0 * * * * *",
-				new ScheduledReportsProperties.Schedule(pnl, "0 15 23 * * MON-FRI"),
-				new ScheduledReportsProperties.Schedule(volume, "0 15 23 * * MON-FRI"),
-				new ScheduledReportsProperties.Schedule(projection, "0 15 23 * * MON-FRI"),
-				new ScheduledReportsProperties.Schedule(cashFlow, "0 15 23 * * MON-FRI"),
+				new ScheduledReportsProperties.Schedule(pnl, List.of("0 15 23 * * MON-FRI")),
+				new ScheduledReportsProperties.Schedule(volume, List.of("0 15 23 * * MON-FRI")),
+				new ScheduledReportsProperties.Schedule(projection, List.of("0 15 23 * * MON-FRI")),
+				new ScheduledReportsProperties.Schedule(cashFlow, List.of("0 15 23 * * MON-FRI")),
 				new ScheduledReportsProperties.PortfolioSchedule(false, null, false),
+				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null));
 	}
@@ -146,7 +152,8 @@ class ReportScheduleServiceTest {
 	/** Constructed at {@code boot}: the schedule's window opens there. */
 	private ReportScheduleService service(ScheduledReportsProperties properties,
 			ZonedDateTime boot) {
-		return new ReportScheduleService(this.reports, this.cashFlow, this.archive, this.alerts,
+		return new ReportScheduleService(this.reports, this.cashFlow, this.reactions, this.archive,
+				this.alerts,
 				properties,
 				this.providers, this.audit, () -> SessionMode.READ_ONLY,
 				Clock.fixed(boot.toInstant(), ZoneId.of("UTC")), BERLIN);
@@ -215,11 +222,13 @@ class ReportScheduleServiceTest {
 	void tokenFreeFirst() {
 		// PORTFOLIO precedes PNL among the kinds, so only the sort can put the P&L first.
 		ScheduledReportsProperties properties = new ScheduledReportsProperties("0 * * * * *",
-				new ScheduledReportsProperties.Schedule(true, "0 30 22 * * MON-FRI"),
+				new ScheduledReportsProperties.Schedule(true, List.of("0 30 22 * * MON-FRI")),
 				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null),
-				new ScheduledReportsProperties.PortfolioSchedule(true, "0 30 22 * * MON-FRI", true),
+				new ScheduledReportsProperties.PortfolioSchedule(true,
+						List.of("0 30 22 * * MON-FRI"), true),
+				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null));
 		ReportScheduleService service = service(properties, at(22, 29, 0));
@@ -340,6 +349,50 @@ class ReportScheduleServiceTest {
 		verify(this.cashFlow).build();
 	}
 
+	/** Only the earnings reaction report, on its shipped 23:05, or off. */
+	private static ScheduledReportsProperties reactionOnly(boolean on) {
+		return new ScheduledReportsProperties("0 * * * * *",
+				new ScheduledReportsProperties.Schedule(true, List.of("0 15 23 * * MON-FRI")),
+				new ScheduledReportsProperties.Schedule(false, null),
+				new ScheduledReportsProperties.Schedule(false, null),
+				new ScheduledReportsProperties.Schedule(false, null),
+				new ScheduledReportsProperties.PortfolioSchedule(false, null, false),
+				new ScheduledReportsProperties.Schedule(false, null),
+				new ScheduledReportsProperties.Schedule(false, null),
+				new ScheduledReportsProperties.Schedule(on, List.of("0 5 23 * * MON-FRI")));
+	}
+
+	@Test
+	@DisplayName("the earnings reaction report fires after the 23:00 close, token-free and silent")
+	void reactionFiresAfterTheClose() {
+		ReportScheduleService service = service(reactionOnly(true), at(22, 59, 30));
+
+		assertThat(service.runDue(at(23, 0, 0))).isEmpty();
+		assertThat(service.runDue(at(23, 5, 0))).containsExactly(Kind.EARNINGS_REACTION);
+		verify(this.reactions).build();
+		verifyNoInteractions(this.backend);
+		assertThat(lastOutcome(service, "earnings_reaction")).isEqualTo("generated");
+	}
+
+	@Test
+	@DisplayName("the earnings reaction report has its own switch")
+	void reactionHasItsOwnSwitch() {
+		ReportScheduleService service = service(reactionOnly(false), at(23, 4, 30));
+
+		assertThat(service.runDue(at(23, 15, 0))).containsExactly(Kind.PNL);
+		verify(this.reactions, never()).build();
+	}
+
+	@Test
+	@DisplayName("the earnings reaction report is one file, rewritten across days")
+	void reactionIsOneFile() {
+		this.archive.write(Kind.EARNINGS_REACTION, DAY, "monday");
+		this.archive.write(Kind.EARNINGS_REACTION, DAY.plusDays(1), "tuesday");
+
+		assertThat(this.archive.list(Kind.EARNINGS_REACTION)).singleElement()
+				.satisfies(stored -> assertThat(stored.name()).isEqualTo("Earnings Reaction.html"));
+	}
+
 	@Test
 	@DisplayName("no cash flow report is generated at the weekend")
 	void noCashFlowAtTheWeekend() {
@@ -406,6 +459,21 @@ class ReportScheduleServiceTest {
 		assertThat(winter.toLocalDate()).isEqualTo(LocalDate.of(2026, 10, 26));
 		assertThat(winter.toLocalTime()).hasToString("23:15");
 		assertThat(winter.getOffset().getTotalSeconds()).isEqualTo(3600);
+	}
+
+	@Test
+	@DisplayName("a kind with two crons fires at each, and the later one wins a window holding both")
+	void twoCrons() {
+		List<CronExpression> crons = List.of(CronExpression.parse("0 45 7 * * MON-FRI"),
+				CronExpression.parse("0 5 23 * * MON-FRI"));
+
+		assertThat(ReportScheduleService.latestFiring(crons, at(7, 0, 0), at(8, 0, 0)))
+				.contains(at(7, 45, 0));
+		assertThat(ReportScheduleService.latestFiring(crons, at(8, 0, 0), at(23, 10, 0)))
+				.contains(at(23, 5, 0));
+		assertThat(ReportScheduleService.latestFiring(crons, at(7, 0, 0), at(23, 10, 0)))
+				.contains(at(23, 5, 0));
+		assertThat(ReportScheduleService.latestFiring(crons, at(8, 0, 0), at(23, 0, 0))).isEmpty();
 	}
 
 	// --- model-backed runs ---
@@ -523,12 +591,13 @@ class ReportScheduleServiceTest {
 	@DisplayName("one kind failing does not cost the kinds after it in the same tick")
 	void oneFailureDoesNotStopTheRest() throws Exception {
 		ScheduledReportsProperties properties = new ScheduledReportsProperties("0 * * * * *",
-				new ScheduledReportsProperties.Schedule(true, "0 30 22 * * MON-FRI"),
+				new ScheduledReportsProperties.Schedule(true, List.of("0 30 22 * * MON-FRI")),
 				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.PortfolioSchedule(false, null, false),
-				new ScheduledReportsProperties.Schedule(true, "0 30 22 * * MON-FRI"),
+				new ScheduledReportsProperties.Schedule(true, List.of("0 30 22 * * MON-FRI")),
+				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null));
 		ReportScheduleService service = service(properties, at(22, 29, 0));
 		when(this.reports.buildPnlReport()).thenThrow(new IllegalStateException("broker down"));
@@ -549,7 +618,7 @@ class ReportScheduleServiceTest {
 
 		assertThat(lines).extracting(ReportScheduleService.Line::kind)
 				.containsExactly("portfolio", "pnl", "volume", "projection", "cash_flow", "market",
-						"alerts");
+						"alerts", "earnings_reaction");
 		assertThat(lines.get(1).next()).isEqualTo(at(23, 15, 0));
 		assertThat(lines.get(0).next()).isEqualTo(at(8, 0, 0).plusDays(1));
 		assertThat(lines.get(5).enabled()).isFalse();
@@ -565,7 +634,7 @@ class ReportScheduleServiceTest {
 			// Another thread, as the background_status tool would be: it must not wait for us.
 			var read = java.util.concurrent.CompletableFuture
 					.supplyAsync(() -> service.lines(at(22, 30, 30)));
-			assertThat(read.get(2, java.util.concurrent.TimeUnit.SECONDS)).hasSize(7);
+			assertThat(read.get(2, java.util.concurrent.TimeUnit.SECONDS)).hasSize(8);
 			written(Kind.MARKET, at(22, 29, 0));
 			return new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, null,
 					false);
@@ -593,5 +662,19 @@ class ReportScheduleServiceTest {
 
 		assertThat(lastOutcome(service, "portfolio"))
 				.isEqualTo("generated without research: the model supplied none");
+	}
+
+	@Test
+	@DisplayName("a model-backed prompt opens with the Berlin and New York time of the run")
+	void promptCarriesTheTime() {
+		ReportScheduleService service = service(schedule(false, false, false, false),
+				at(16, 30, 0));
+
+		String prompt = service.withTime(ReportScheduleService.MARKET_PROMPT);
+
+		// 16:30 in Berlin on 28.09.2026 is 10:30 in New York: an hour into the US session.
+		assertThat(prompt).startsWith("It is Monday 28 September 2026, 16:30 in Berlin, which is "
+				+ "Monday 28 September 2026, 10:30 in New York.\n")
+				.endsWith(ReportScheduleService.MARKET_PROMPT);
 	}
 }

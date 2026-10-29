@@ -27,6 +27,7 @@ import capital.scalable.agent.config.SessionExpiryProperties;
 import capital.scalable.agent.config.AlertsProperties;
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.config.EarningsProperties;
+import capital.scalable.agent.config.EarningsReactionProperties;
 import capital.scalable.agent.config.PnlNoticeProperties;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.config.repository.InstrumentRepository;
@@ -53,6 +54,8 @@ import capital.scalable.agent.reports.repository.MongoAlertJournalRepository;
 import capital.scalable.agent.reports.service.AlertArchiveService;
 import capital.scalable.agent.reports.service.AlertJournalReportService;
 import capital.scalable.agent.reports.service.CashFlowReportService;
+import capital.scalable.agent.reports.service.EarningsReactionReportService;
+import capital.scalable.agent.reports.service.EarningsReactionService;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportRendererService;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
@@ -351,7 +354,7 @@ public class ScheduleConfiguration {
 			RealizedLedgerService ledger, IncomeHistoryRepository income,
 			ObjectProvider<LogoCache> logos,
 			ObjectProvider<AlertDeliveryService> delivery, PriceWindowService prices,
-			ProjectionService projection) {
+			ProjectionService projection, EarningsReactionReportService reactions) {
 		// Zoned: every use of the clock in here is the date and time stamped on a rendered report.
 		ReportTools tools = new ReportTools(portfolio, renderer, archive, clock.withZone(localZone),
 				client, trades, ledger, income, logos.getIfAvailable(), delivery.getIfAvailable());
@@ -359,6 +362,7 @@ public class ScheduleConfiguration {
 		// price store, which is why a brief costs the portfolio read and nothing more.
 		tools.setPrices(prices);
 		tools.setProjection(projection);
+		tools.setReactions(reactions);
 		return tools;
 	}
 
@@ -405,10 +409,12 @@ public class ScheduleConfiguration {
 			matchIfMissing = true)
 	EarningsScheduleService earningsSchedule(EarningsDigestService digest, AlertDeliveryService delivery,
 			EarningsCalendarSweepService calendar, EarningsProperties earnings, Clock clock,
-			AgentProperties properties) {
+			AgentProperties properties, EarningsReactionService reactions,
+			EarningsReactionProperties reactionSettings) {
 		// The exchange's zone, not the machine's: the configured times are Berlin local, and a
 		// travelling laptop must not move when the digest fires.
-		return new EarningsScheduleService(digest, calendar, delivery, earnings, clock,
+		return new EarningsScheduleService(digest, calendar, delivery, earnings, reactions,
+				reactionSettings, clock,
 				ZoneId.of(properties.marketHours().zone()));
 	}
 
@@ -456,11 +462,12 @@ public class ScheduleConfiguration {
 	 */
 	@Bean
 	ReportScheduleService reportSchedule(ReportTools reports, CashFlowReportService cashFlow,
-			ReportArchiveService archive,
+			EarningsReactionReportService reactions, ReportArchiveService archive,
 			ScheduledReportsProperties properties, ChatProviderRegistryService providers,
 			ChatAuditService audit, Supplier<SessionMode> sessionMode, Clock clock,
 			AgentProperties agent, AlertJournalReportService alerts) {
-		return new ReportScheduleService(reports, cashFlow, archive, alerts, properties, providers, audit,
+		return new ReportScheduleService(reports, cashFlow, reactions, archive, alerts, properties,
+				providers, audit,
 				sessionMode, clock, ZoneId.of(agent.marketHours().zone()));
 	}
 

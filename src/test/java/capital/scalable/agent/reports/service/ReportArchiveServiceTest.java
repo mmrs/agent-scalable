@@ -42,6 +42,8 @@ class ReportArchiveServiceTest {
 
 	private static final String ALERTS = "yyyyMMdd' - Alert Journal.html'";
 
+	private static final String EARNINGS_REACTION = "'Earnings Reaction.html'";
+
 	private static ReportArchiveService archive(Path root) {
 		AgentProperties properties = new AgentProperties(
 				new VerdictProperties(null, null, null, null),
@@ -49,7 +51,7 @@ class ReportArchiveServiceTest {
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
 						LocalTime.of(7, 30), LocalTime.of(23, 0), List.of()), null,
 				new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")), List.of(new BigDecimal("3")), new BigDecimal("40")),
-				new AgentProperties.ReportProperties(root.toString(), PORTFOLIO, PNL, VOLUME, PROJECTION, CASH_FLOW, MARKET, ALERTS, 2, 25, Duration.ofDays(365)),
+				new AgentProperties.ReportProperties(root.toString(), PORTFOLIO, PNL, VOLUME, PROJECTION, CASH_FLOW, MARKET, ALERTS, EARNINGS_REACTION, 2, 25, Duration.ofDays(365)),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 		return new ReportArchiveService(properties, root, ZoneId.of("Europe/Berlin"));
 	}

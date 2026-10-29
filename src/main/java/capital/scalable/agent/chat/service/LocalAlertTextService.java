@@ -113,9 +113,11 @@ public final class LocalAlertTextService {
 					.append(-hit.priceLookbackDays()).append(" day(s) ago)");
 		}
 		if (Objects.nonNull(hit.epsEstimate())) {
-			body.append("\nEPS estimate ").append(twoDecimals(hit.epsEstimate()));
+			String epsCurrency = blank(hit.epsCurrency()) ? "" : hit.epsCurrency() + " ";
+			body.append("\nEPS estimate ").append(epsCurrency)
+					.append(twoDecimals(hit.epsEstimate()));
 			if (hit.reported() && Objects.nonNull(hit.epsActual())) {
-				body.append(", actual ").append(twoDecimals(hit.epsActual()));
+				body.append(", actual ").append(epsCurrency).append(twoDecimals(hit.epsActual()));
 			}
 		}
 		if (Objects.nonNull(hit.portfolioPnlPercent())) {

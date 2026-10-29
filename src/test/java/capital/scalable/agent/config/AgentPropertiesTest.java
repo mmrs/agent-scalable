@@ -53,6 +53,7 @@ class AgentPropertiesTest {
 			"agent.reports.cash-flow-filename=yyyyMMdd',- Cash Flow.html'",
 			"agent.reports.market-filename=yyyyMMdd',- Market.html'",
 			"agent.reports.alerts-filename=yyyyMMdd',- Alert Journal.html'",
+			"agent.reports.earnings-reaction-filename='Earnings Reaction.html'",
 	};
 
 	private final ApplicationContextRunner runner = new ApplicationContextRunner()

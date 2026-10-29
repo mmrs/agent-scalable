@@ -3,8 +3,10 @@ package capital.scalable.agent.schedule.service;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -79,9 +81,16 @@ class BackgroundStatusServiceTest {
 	 */
 	private static BackgroundStatusService service(Path reports, ChatBridgeStatusService chat,
 			PollerSupervisorService supervisor, boolean hasKey, EarningsScheduleService earnings) {
+		return service(reports, chat, supervisor, hasKey, earnings,
+				mock(EarningsCalendarRepository.class));
+	}
+
+	private static BackgroundStatusService service(Path reports, ChatBridgeStatusService chat,
+			PollerSupervisorService supervisor, boolean hasKey, EarningsScheduleService earnings,
+			EarningsCalendarRepository calendar) {
 		return new BackgroundStatusService(provider(supervisor), provider(chat), telegram(true),
 				new FinanceClient(hasKey ? "key" : "", Duration.ofSeconds(1), Duration.ZERO),
-				provider(earnings), reports, true, cachingTrades(), mock(EarningsCalendarRepository.class), Duration.ofHours(1),
+				provider(earnings), reports, true, cachingTrades(), calendar, Duration.ofHours(1),
 				provider(null), provider(null), provider(null), noReminders(),
 				provider(null), blindPower());
 	}
@@ -393,5 +402,21 @@ class BackgroundStatusServiceTest {
 
 		assertThat(service.reportTimes()).isEmpty();
 		assertThat(named(service.components(), "reports").detail()).doesNotContain("auto:");
+	}
+
+	@Test
+	@DisplayName("an unreachable symbol is named as retried, never as refused by the provider")
+	void unreachableIsNotCalledRefused(@TempDir Path reports) {
+		EarningsCalendarRepository calendar = mock(EarningsCalendarRepository.class);
+		when(calendar.readRefresh()).thenReturn(Optional.of(new EarningsCalendarRepository.Refresh(
+				Instant.parse("2026-10-24T15:01:57Z"), 87, 0, List.of(), List.of("UNH"), null,
+				List.of(), List.of(), List.of("UNH"))));
+
+		Component coverage = named(service(reports, poller(true, ""), null, true, null, calendar)
+				.components(), "earnings-coverage");
+
+		assertThat(coverage.detail())
+				.contains("1 of 87 could not be reached on the last sweep", "UNH")
+				.doesNotContain("refused");
 	}
 }

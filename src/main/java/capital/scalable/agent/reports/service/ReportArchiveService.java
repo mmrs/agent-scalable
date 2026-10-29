@@ -43,7 +43,9 @@ public class ReportArchiveService {
 		CASH_FLOW,
 		MARKET,
 		/** The alert journal: a rendering of what the monitor already wrote, not a fresh reading. */
-		ALERTS
+		ALERTS,
+		/** Price change after each earnings report; one rolling file, from the store alone. */
+		EARNINGS_REACTION
 	}
 
 	private final AgentProperties.ReportProperties properties;
@@ -169,6 +171,7 @@ public class ReportArchiveService {
 			case CASH_FLOW -> this.properties.cashFlowFilename();
 			case MARKET -> this.properties.marketFilename();
 			case ALERTS -> this.properties.alertsFilename();
+			case EARNINGS_REACTION -> this.properties.earningsReactionFilename();
 		};
 	}
 

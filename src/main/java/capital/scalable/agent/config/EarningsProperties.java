@@ -132,13 +132,34 @@ public record EarningsProperties(
 
 			/** Past this since the last full sweep, answers are marked stale rather than current. */
 			@NotNull(message = "agent.earnings.calendar.stale-after is required")
-			Duration staleAfter) {
+			Duration staleAfter,
+
+			/**
+			 * How far a passed, unconfirmed date may sit before a returned future date and still be
+			 * read as that report moved. Shorter than a quarter, so two reports cannot fall inside it.
+			 */
+			@NotNull(message = "agent.earnings.calendar.moved-within is required")
+			Duration movedWithin,
+
+			/**
+			 * The longest a report may follow the end of the quarter it covers. Shorter than a
+			 * quarter, so one quarter at most can fill a passed entry's missing actual.
+			 */
+			@NotNull(message = "agent.earnings.calendar.report-lag is required")
+			Duration reportLag,
+
+			/** How far back a passed entry with no actual keeps its quarters being asked for. */
+			@NotNull(message = "agent.earnings.calendar.backfill-within is required")
+			Duration backfillWithin) {
 
 		@AssertTrue(message = "agent.earnings.calendar.horizon, .retention, .settle-back, .sweep, "
-				+ ".tick and .stale-after must all be positive — a zero window is not a default")
+				+ ".tick, .stale-after, .moved-within, .report-lag and .backfill-within must all be "
+				+ "positive — a zero window is not a default")
 		public boolean isEveryWindowPositive() {
 			return positive(this.horizon) && positive(this.retention) && positive(this.settleBack)
-					&& positive(this.sweep) && positive(this.tick) && positive(this.staleAfter);
+					&& positive(this.sweep) && positive(this.tick) && positive(this.staleAfter)
+					&& positive(this.movedWithin) && positive(this.reportLag)
+					&& positive(this.backfillWithin);
 		}
 
 		@AssertTrue(message = "agent.earnings.calendar.tick must not exceed .sweep — a coarser "
@@ -169,6 +190,21 @@ public record EarningsProperties(
 		/** Days of settle-back, as {@link java.time.LocalDate} arithmetic needs them. */
 		public long settleBackDays() {
 			return this.settleBack.toDays();
+		}
+
+		/** Days of moved-within, as {@link java.time.LocalDate} arithmetic needs them. */
+		public long movedWithinDays() {
+			return this.movedWithin.toDays();
+		}
+
+		/** Days of report-lag, as {@link java.time.LocalDate} arithmetic needs them. */
+		public long reportLagDays() {
+			return this.reportLag.toDays();
+		}
+
+		/** Days of backfill-within, as {@link java.time.LocalDate} arithmetic needs them. */
+		public long backfillWithinDays() {
+			return this.backfillWithin.toDays();
 		}
 
 		/** Days of retention, as {@link java.time.LocalDate} arithmetic needs them. */

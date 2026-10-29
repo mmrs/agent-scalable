@@ -28,6 +28,13 @@ that is `portfolio-report` or `market-report`.)
    own line is fine over Telegram.
 4. **Keep it phone-sized.** Lead with the answer in a few short lines, then the source.
    No preamble, no restating the question, no headings or tables.
+5. **Plain words.** The user found a full analysis too much to follow. Say what happened
+   and the one or two reasons in everyday language. No jargon (cRPO, take rate, EBITDA
+   margin, adjusted OP); say what the thing means instead, and offer more detail.
+6. **Check a results figure at the source.** Profit, guidance or a "beat" goes in only once
+   the company's own release shows it: for a US name, the SEC 8-K exhibit, which WebFetch
+   reads. A PDF cannot be read here, so a figure only a PDF carries is marked unverified.
+   Google AI Mode once gave Fujitsu's half-year profit as ¥142.78B; the company said ¥113.9B.
 
 ## Optional portfolio context
 

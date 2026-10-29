@@ -104,6 +104,19 @@ public class MarketHoursService {
 	}
 
 	/**
+	 * The newest trading day whose session has ended by {@code now}: today once past the close,
+	 * otherwise the trading day before. A window ending later than this has not closed yet.
+	 */
+	public Optional<LocalDate> lastClosedTradingDay(Instant now, int lookBackDays) {
+		ZonedDateTime local = now.atZone(this.zone);
+		LocalDate today = local.toLocalDate();
+		if (isTradingDay(today) && local.toLocalTime().isAfter(this.close)) {
+			return Optional.of(today);
+		}
+		return previousTradingDay(today, lookBackDays);
+	}
+
+	/**
 	 * How many cycles were missed since the last recorded run.
 	 *
 	 * <p>Counts only intervals that fall inside market hours, so an overnight gap or a weekend is

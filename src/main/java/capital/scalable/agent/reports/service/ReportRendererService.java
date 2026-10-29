@@ -8,6 +8,7 @@ import org.thymeleaf.context.Context;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.reports.model.AlertJournalReport;
 import capital.scalable.agent.reports.model.CashFlowReport;
+import capital.scalable.agent.reports.model.EarningsReactionReport;
 import capital.scalable.agent.reports.model.MarketReport;
 import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.reports.model.PortfolioReport;
@@ -39,6 +40,8 @@ public class ReportRendererService {
 	static final String MARKET_TEMPLATE = "market-report";
 
 	static final String ALERTS_TEMPLATE = "alert-journal";
+
+	static final String EARNINGS_REACTION_TEMPLATE = "earnings-reaction-report";
 
 	private final TemplateEngine engine;
 
@@ -114,6 +117,18 @@ public class ReportRendererService {
 		// parameter, and a render path that omits it disables paging silently rather than loudly.
 		context.setVariable("pageSize", pageSize());
 		return this.engine.process(MARKET_TEMPLATE, context);
+	}
+
+	public String render(EarningsReactionReport report) {
+		return render(report, Map.of());
+	}
+
+	/** @param logos ISIN → data URI, on the brief's terms: presentation, not findings. */
+	public String render(EarningsReactionReport report, Map<String, String> logos) {
+		Context context = new Context();
+		context.setVariable("report", report);
+		context.setVariable("logos", logos);
+		return this.engine.process(EARNINGS_REACTION_TEMPLATE, context);
 	}
 
 	/** No page size: the journal is a day's cycles, and a day does not grow a table worth paging. */

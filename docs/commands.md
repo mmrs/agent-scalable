@@ -1,6 +1,6 @@
 # Tools
 
-There is no command line any more. The agent exposes **thirty MCP tools and one
+There is no command line any more. The agent exposes **thirty-one MCP tools and one
 prompt**, and you reach them by asking — in Claude, or over Telegram.
 
 That is the substantive change, not a cosmetic one. A CLI subcommand is a string a
@@ -8,7 +8,7 @@ model assembles and a shell interprets; a tool is a typed call with named parame
 that either exists or does not. "Never place an order" stops being a rule about what
 not to type and becomes the absence of anything to call.
 
-Nine of the thirty carry over a former `./sc-agent` subcommand. A test maps those
+Nine of the thirty-one carry over a former `./sc-agent` subcommand. A test maps those
 against the retired CLI and fails naming anything claimed but missing, so this list
 cannot quietly shrink.
 
@@ -150,6 +150,14 @@ pages the broker. How fresh that is, and the settings that bound it, are in
 [Scheduling](scheduling.md#trade-history-sync) and
 [Configuration](configuration.md#broker-market-notifications).
 
+### `report_earnings_reaction`
+
+Rewrites the earnings reaction report now instead of waiting for its 07:45 or 23:05 weekday run: the
+price change 1, 5, 10, 20, 30 and 90 trading days after each stored earnings report, for held and
+watched names, in the one rolling file `Earnings Reaction/Earnings Reaction.html`. It reads the
+stored calendar and stored daily bars only, with no broker read beyond the session check and no
+market-data request. Not granted to chat: there, `report_send` sends the file the schedule wrote.
+
 ### `report_volume`
 
 How much was traded: per day, week, month and year, the volume, what was bought, what was sold
@@ -233,7 +241,8 @@ Every report written so far, newest first, by type.
 The same list for a person is `index.html` at the root of the output directory, rewritten on
 every report write; each report sits in its kind's folder beside it (`Cash Flow/`,
 `Realized P&L/` …). It opens on the newest of each kind — P&L, market report, portfolio brief,
-projection, cash flow, trading volume, alert journal, in that order — then one filterable list,
+projection, cash flow, trading volume, earnings reaction, alert journal, in that order — then one
+filterable list,
 the latest ten, "Show older" for ten more. Every row is in the markup, so with script blocked it
 still lists everything.
 
@@ -244,10 +253,12 @@ hour through market hours.
 ### `report_send`
 
 Sends an already-built report — the newest of a kind (`portfolio`, `pnl`, `volume`, `projection`,
-`cash_flow`, `market` or `alerts`), or a given date's — to the configured chat as an HTML file. It only sends what is already on disk; build first.
+`cash_flow`, `market`, `alerts` or `earnings_reaction`), or a given date's — to the configured chat as an HTML file. It only sends what is already on disk; build first.
 `cash flow` and `cash-flow` name the same kind. The cash flow report and the alert journal have no
-builder: they are written on their own schedules, so with none on disk the reply says that instead
-of saying to build one.
+builder, and the earnings reaction report's, `report_earnings_reaction`, is not granted to chat:
+they are written on their own schedules, so with none on disk the reply says that instead of saying
+to build one. The earnings reaction report is one rolling
+file with no per-day copies, so a date for it is refused rather than answered with the one file.
 
 ---
 

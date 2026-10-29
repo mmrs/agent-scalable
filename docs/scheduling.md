@@ -100,15 +100,17 @@ and midnight still sends the day its cron already missed.
 
 `ReportScheduleService` ticks every minute (`agent.scheduled-reports.tick`) and generates
 whichever report kinds have come due on their own crons — `agent.scheduled-reports.pnl`,
-`.volume`, `.projection`, `.cash-flow`, `.portfolio`, `.market` and `.alerts`, each switched by
-`enabled` and read as Berlin wall time. One tick for all seven rather than a timer each: one lock, one thread, and a window measured from
+`.volume`, `.projection`, `.cash-flow`, `.portfolio`, `.market`, `.alerts` and `.earnings-reaction`,
+each switched by `enabled` and read as Berlin wall time. One tick for all eight rather than a timer each: one lock, one thread, and a window measured from
 the previous tick, so a firing that lands while a model run takes its minutes is found by the
 next tick instead of skipped.
 
-As shipped: the portfolio brief with research and the market brief at 16:30; the P&L, the
-trading volume report, the cash flow report and the alert journal every quarter hour from 06:00
-to 23:45, weekdays — 72 firings each, of which the last two never run because the host is
-already off; and the projection hourly at a quarter past, 06:15 to 23:15.
+As shipped: the portfolio brief with research and the market brief, both at 16:30 and again at
+22:15, after the US close, each rewriting the day's file — the market brief with closing figures,
+since intraday index levels are often not findable an hour into the session; the P&L, the trading
+volume report, the cash flow report and the alert journal every quarter hour from 06:00 to 23:45,
+weekdays — 72 firings each, of which the last two never run because the host is already off; and
+the projection hourly at a quarter past, 06:15 to 23:15.
 
 Every one of them fires at 23:15, the first firing after the 23:10 sync — the first to carry
 every fill and cash movement up to the 23:00 close — and the last before the 23:30 poweroff, so
@@ -132,6 +134,18 @@ net, which the chart plots in its own panel above the period's flows, as the P&L
 names the projection's figure, the gap to Overall and each movement, through the projection's
 own rule, so the two reports can differ only by what is listed. It has no MCP tool. Chat sends
 the newest file through `report_send`, and takes the figures from `portfolio_cash_flow`.
+
+The earnings reaction report runs twice a weekday. At 23:05: after the 23:00 session close, so every
+window it measures has its closing bar, and before the 23:15 mains cut. At 07:45: after the 07:30
+calendar refresh, so an actual published overnight is on the page by morning; its windows still wait
+for the evening. It reads the stored earnings calendar and the stored daily bars, nothing else: no
+broker call beyond the cached session check, no provider request, no tokens. For each report it
+shows the change after 1, 5, 10, 20, 30 and 90 trading days, all from the close of the last session
+before the reporting date. It is one rolling file, not one per day, since every build holds the
+whole history. Held and watched come from the last full calendar sweep, which records them from the
+portfolio read it already makes.
+The morning digest repeats the 1- and 5-day windows that closed at the last session; see
+[earnings.md](earnings.md).
 
 The P&L is generated through the day rather than once at the end of it: realized P/L moves
 whenever a sale settles. It costs no broker call at all — the trades come from the store the
@@ -162,7 +176,7 @@ market brief writes nothing. Nothing is sent to chat: each file lands in its kin
 under `output/` (`output/Cash Flow/`, `output/Realized P&L/` …) and on the root's
 `index.html`. There is no separate status line for them: `background_status` folds the
 times into its `reports` line (`auto: brief 16:30, P&L next 14:45, alerts next 14:45,
-market 16:30`) and adds a run
+market next 16:30`) and adds a run
 only when it failed or fell back — a success is silent. The deploy notice shows the same times
 as a column of its table. A kind that fires again within the day is written `next 14:45` rather
 than `14:45`: four runs an hour have a next firing, not a slot, and the bare time invited the

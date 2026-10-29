@@ -11,6 +11,7 @@ import org.bson.types.Decimal128;
 
 import capital.scalable.agent.market.entity.EarningsCalendarEntity;
 import capital.scalable.agent.market.entity.EarningsRefreshEntity;
+import capital.scalable.agent.market.model.ReportTime;
 
 import org.springframework.stereotype.Repository;
 
@@ -93,6 +94,14 @@ public class MongoEarningsCalendarRepository implements EarningsCalendarReposito
 	}
 
 	@Override
+	public void removeUnconfirmedOn(String symbol, Collection<LocalDate> dates) {
+		if (dates.isEmpty()) {
+			return;
+		}
+		this.entries.deleteUnconfirmedOn(symbol, dates);
+	}
+
+	@Override
 	public void removeUnfollowedFutures(LocalDate after, Collection<String> followed) {
 		if (followed.isEmpty()) {
 			// Nothing is followed, which a sweep never reports. Deleting the whole forward
@@ -109,26 +118,30 @@ public class MongoEarningsCalendarRepository implements EarningsCalendarReposito
 				.map(stored -> new Refresh(stored.completedAt(), stored.symbolsSwept(),
 						stored.symbolsFailed(), safe(stored.failedSymbols()),
 						safe(stored.sweptSymbols()), stored.coveredTo(),
-						safe(stored.neverReport())));
+						safe(stored.neverReport()), stored.heldSymbols(),
+						safe(stored.unreachableSymbols())));
 	}
 
 	@Override
 	public void writeRefresh(Refresh refresh) {
-		// Guarded like the read: the record carries three lists now, and a null in any of them
+		// Guarded like the read: the record carries several lists now, and a null in any of them
 		// would throw here — at the very end of a ~90s sweep, losing the whole pass.
 		this.refreshes.save(EarningsRefreshEntity.current(refresh.completedAt(),
 				refresh.symbolsSwept(), safe(refresh.failedSymbols()), safe(refresh.sweptSymbols()),
-				refresh.coveredTo(), safe(refresh.neverReport())));
+				refresh.coveredTo(), safe(refresh.neverReport()), refresh.heldSymbols(),
+				safe(refresh.unreachableSymbols())));
 	}
 
 	private static EarningsCalendarEntity toEntity(Entry entry) {
 		return EarningsCalendarEntity.of(entry.symbol(), entry.isin(), entry.name(), entry.date(),
-				decimal128(entry.epsEstimate()), decimal128(entry.epsActual()), entry.fetchedAt());
+				decimal128(entry.epsEstimate()), decimal128(entry.epsActual()), entry.time().name(),
+				entry.epsCurrency(), entry.fetchedAt());
 	}
 
 	private static Entry toEntry(EarningsCalendarEntity stored) {
 		return new Entry(stored.symbol(), stored.isin(), stored.name(), stored.date(),
-				decimal(stored.epsEstimate()), decimal(stored.epsActual()), stored.fetchedAt());
+				decimal(stored.epsEstimate()), decimal(stored.epsActual()),
+				ReportTime.fromStored(stored.reportTime()), stored.epsCurrency(), stored.fetchedAt());
 	}
 
 	/** A document written before this field existed reads as empty, not as null downstream. */

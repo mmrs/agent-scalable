@@ -7,6 +7,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
@@ -40,7 +42,7 @@ class ArchiveIndexServiceTest {
 				"yyyyMMdd' - Projection.html'",
 				"yyyyMMdd' - Cash Flow.html'",
 				"yyyyMMdd' - Daily Stock Report.html'",
-				"yyyyMMdd' - Alert Journal.html'", 2, 25, Duration.ofDays(365));
+				"yyyyMMdd' - Alert Journal.html'", "'Earnings Reaction.html'", 2, 25, Duration.ofDays(365));
 	}
 
 	private static ReportArchiveService archiveAt(Path root) {
@@ -152,6 +154,36 @@ class ArchiveIndexServiceTest {
 	}
 
 	@Test
+	@DisplayName("the rolling earnings reaction file is listed beside dated reports")
+	void rollingFileIsListed(@TempDir Path root) throws Exception {
+		ReportArchiveService archive = archiveAt(root);
+		archive.write(ReportArchiveService.Kind.PNL, LocalDate.of(2026, 8, 9), "x");
+		archive.write(ReportArchiveService.Kind.EARNINGS_REACTION, LocalDate.of(2026, 8, 9), "x");
+		archive.write(ReportArchiveService.Kind.EARNINGS_REACTION, LocalDate.of(2026, 8, 10), "x");
+
+		String page = Files.readString(root.resolve("index.html"));
+
+		LocalDate written = Files.getLastModifiedTime(
+						root.resolve("Earnings Reaction/Earnings Reaction.html"))
+				.toInstant().atZone(ZoneId.of("Europe/Berlin")).toLocalDate();
+		String shown = DateTimeFormatter.ofPattern("dd.MM.yyyy · EEE", Locale.ENGLISH)
+				.format(written);
+
+		assertThat(page).contains("href=\"Earnings Reaction/Earnings Reaction.html\"")
+				.contains("Realized P&amp;L/20260809 - Realized P&amp;L.html")
+				.contains("<span class=\"jump-d\">" + shown + "</span>")
+				.contains("<span class=\"tag tag-reaction\">Earnings Reaction</span>"
+						+ "<span class=\"when\">" + shown + "</span>")
+				.contains(".tag-reaction { --k:var(--k-reaction); }")
+				.contains(".jump-reaction { --k:var(--k-reaction); }");
+		assertThat(root.resolve("Earnings Reaction")).isDirectoryContaining(
+				path -> path.getFileName().toString().equals("Earnings Reaction.html"));
+		try (var files = Files.list(root.resolve("Earnings Reaction"))) {
+			assertThat(files.count()).isEqualTo(1);
+		}
+	}
+
+	@Test
 	@DisplayName("the cards follow the chosen order, and every kind has a place in it")
 	void cardsFollowTheChosenOrder(@TempDir Path root) throws Exception {
 		ReportArchiveService archive = archiveAt(root);
@@ -167,7 +199,7 @@ class ArchiveIndexServiceTest {
 		assertThat(Pattern.compile("jump jump-(\\w+)").matcher(cards).results()
 				.map(match -> match.group(1)).toList())
 				.containsExactly("pnl", "market", "brief", "projection", "cashflow", "volume",
-						"alerts");
+						"reaction", "alerts");
 	}
 
 	@Test

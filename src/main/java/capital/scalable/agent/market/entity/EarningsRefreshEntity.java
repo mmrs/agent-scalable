@@ -3,6 +3,7 @@ package capital.scalable.agent.market.entity;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -66,7 +67,22 @@ public record EarningsRefreshEntity(
 		 * the sweep would read as covered and quiet, which is the confusion this store exists to
 		 * prevent.
 		 */
-		List<String> neverReport) {
+		List<String> neverReport,
+
+		/**
+		 * The swept symbols that were held, the rest being watched.
+		 *
+		 * <p>Null on a document written before this field, so "not known" never reads as "none held".
+		 */
+		List<String> heldSymbols,
+
+		/**
+		 * Symbols the provider could not be reached for — a timeout, not a refusal.
+		 *
+		 * <p>Kept apart from {@link #failedSymbols} because the remedy differs: a refused symbol
+		 * needs another listing, an unreachable one only the next sweep. Their stored rows stay.
+		 */
+		List<String> unreachableSymbols) {
 
 	public static final String COLLECTION = "earnings_refresh";
 
@@ -74,9 +90,11 @@ public record EarningsRefreshEntity(
 
 	public static EarningsRefreshEntity current(Instant completedAt, int symbolsSwept,
 			List<String> failedSymbols, List<String> sweptSymbols, LocalDate coveredTo,
-			List<String> neverReport) {
+			List<String> neverReport, List<String> heldSymbols, List<String> unreachableSymbols) {
 		return new EarningsRefreshEntity(CURRENT, completedAt, symbolsSwept, failedSymbols.size(),
 				List.copyOf(failedSymbols), List.copyOf(sweptSymbols), coveredTo,
-				List.copyOf(neverReport));
+				List.copyOf(neverReport),
+				Objects.isNull(heldSymbols) ? null : List.copyOf(heldSymbols),
+				List.copyOf(unreachableSymbols));
 	}
 }

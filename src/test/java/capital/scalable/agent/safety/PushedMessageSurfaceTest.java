@@ -37,6 +37,7 @@ import capital.scalable.agent.platform.model.PowerSource;
 import capital.scalable.agent.platform.service.DesktopNotifierService;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.schedule.model.Announcement;
+import capital.scalable.agent.schedule.model.EarningsReaction;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
 import capital.scalable.agent.reports.model.Granularity;
 import capital.scalable.agent.reports.model.PnlReport;
@@ -147,7 +148,14 @@ class PushedMessageSurfaceTest {
 					"market-close notice — what the day realized",
 					delivery -> delivery.notifyOperationalHtml(DailyPnlNoticeService.compose(
 							closedDay(), true, true, List.of(),
-							Granularity.MONTH).orElse(""))));
+							Granularity.MONTH).orElse("")),
+
+					// The digest's first slot, ahead of its cards: percentages after a report,
+					// never an amount, since an earnings window knows no position size.
+					"earnings reaction block — windows closed at the last session",
+					delivery -> delivery.deliverEarningsReactions(List.of(new EarningsReaction(
+							"Apple Inc", "AAPL", true, LocalDate.of(2026, 9, 21), 1,
+							new BigDecimal("3.2"), null)))));
 
 	private static final Instant SIGNED_IN = Instant.parse("2026-10-10T10:05:00Z");
 

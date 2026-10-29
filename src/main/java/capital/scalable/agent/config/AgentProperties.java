@@ -210,6 +210,10 @@ public record AgentProperties(
 			@NotNull(message = "agent.reports.alerts-filename is required")
 			String alertsFilename,
 
+			/** All literal: the reaction report is one rolling file, not one per day. */
+			@NotNull(message = "agent.reports.earnings-reaction-filename is required")
+			String earningsReactionFilename,
+
 			/**
 			 * How many news items a brief may carry per instrument.
 			 *

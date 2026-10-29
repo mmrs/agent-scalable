@@ -21,8 +21,8 @@ It never places or cancels an order. It never logs in on your behalf. It monitor
 - **Reports**: the daily portfolio brief with price-window changes, a market brief, and realized
   P&L from a FIFO ledger — with per-sale withheld tax and, since 08.2026, dividend and interest
   income with the broker's own gross/withheld figures. Each writes itself on its own weekday
-  schedule — brief and market brief at 16:30, P&L every quarter hour — and each can be
-  switched off; the researched brief and the market brief spend model tokens.
+  schedule — brief and market brief at 16:30 and 22:15, P&L every quarter hour — and each
+  can be switched off; the researched brief and the market brief spend model tokens.
 - **An earnings digest** for the names that report, on your calendar.
 - **Reminders in your own words** — "wanted to buy near the earnings date" comes back as a
   card the trading day before the report (or an hour before the US close), with your note

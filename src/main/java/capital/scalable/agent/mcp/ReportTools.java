@@ -40,6 +40,7 @@ import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.reports.model.InstrumentPrices;
 import capital.scalable.agent.reports.model.PortfolioReport;
 import capital.scalable.agent.reports.model.ProjectionReport;
+import capital.scalable.agent.reports.service.EarningsReactionReportService;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportRendererService;
 
@@ -101,6 +102,13 @@ public class ReportTools {
 		this.projection = projection;
 	}
 
+	/** The earnings reaction writer, or null in a run that wires none — the tool then says so. */
+	private EarningsReactionReportService reactions;
+
+	public void setReactions(EarningsReactionReportService reactions) {
+		this.reactions = reactions;
+	}
+
 	/** Without an income store — the shape a test that only exercises realized figures wants. */
 	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
 			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedgerService ledger) {
@@ -150,12 +158,13 @@ public class ReportTools {
 
 	@McpTool(name = "report_send",
 			description = "Sends an already-built report to the configured chat as an HTML file. "
-					+ "Names a kind — portfolio, pnl, volume, projection, cash_flow, market or alerts — and "
-					+ "sends that kind's newest report, or the one for a given date. Build the report first if "
+					+ "Names a kind — portfolio, pnl, volume, projection, cash_flow, market, alerts or "
+					+ "earnings_reaction — and sends that kind's newest report, or the one for a given date. "
+					+ "earnings_reaction is one rolling file and takes no date. Build the report first if "
 					+ "none exists; this only sends what is already on disk.")
 	public SentReport sendReport(
 			@McpToolParam(description = "\"portfolio\", \"pnl\", \"volume\", \"projection\", "
-					+ "\"cash_flow\", \"market\" or \"alerts\"", required = true)
+					+ "\"cash_flow\", \"market\", \"alerts\" or \"earnings_reaction\"", required = true)
 			String kind,
 			@McpToolParam(description = "ISO date such as 2026-08-10. Omitted sends the newest "
 					+ "report of that kind.", required = false) String date) {
@@ -168,8 +177,8 @@ public class ReportTools {
 		}
 		catch (IllegalArgumentException ex) {
 			return new SentReport(kind, null, 0, 0,
-					"No such report kind. Use portfolio, pnl, volume, projection, cash_flow, market "
-							+ "or alerts.");
+					"No such report kind. Use portfolio, pnl, volume, projection, cash_flow, market, "
+							+ "alerts or earnings_reaction.");
 		}
 		if (Objects.isNull(this.delivery)) {
 			return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
@@ -184,6 +193,11 @@ public class ReportTools {
 					chosen == ReportArchiveService.Kind.ALERTS
 							? "No alert journal has been written yet. It is written on its own "
 									+ "schedule, not on request, so there is nothing to build."
+							: chosen == ReportArchiveService.Kind.EARNINGS_REACTION
+							? "No earnings reaction report has been written yet. It is written "
+									+ "on its own weekday schedule after the close; "
+									+ "report_earnings_reaction writes it now where that tool "
+									+ "is granted."
 							: chosen == ReportArchiveService.Kind.CASH_FLOW
 							? "No cash flow report has been written yet. It is written on its own "
 									+ "weekday schedule, not on request; portfolio_cash_flow "
@@ -195,6 +209,11 @@ public class ReportTools {
 		// A named date is matched against the archive's own filename for that day, so the date the
 		// user means and the file that is sent cannot drift apart.
 		ReportArchiveService.Stored pick = stored.get(0);
+		// One rolling file: every date would name the same file, which is not that day's page.
+		if (StringUtils.hasText(date) && chosen == ReportArchiveService.Kind.EARNINGS_REACTION) {
+			return new SentReport("earnings_reaction", null, 0, 0, "The earnings reaction report "
+					+ "is one rolling file with no per-day copies; send it without a date.");
+		}
 		if (StringUtils.hasText(date)) {
 			String wanted;
 			try {
@@ -470,6 +489,27 @@ public class ReportTools {
 							row.trades()))
 					.orElse(null);
 		}
+	}
+
+	/**
+	 * @param path the one rolling file, or null when the run wires no writer
+	 * @param unavailable why nothing was written, or null when it was
+	 */
+	public record BuiltReaction(String path, int events, String unavailable) {
+	}
+
+	@McpTool(name = "report_earnings_reaction",
+			description = "Rewrites the earnings reaction report now — the price change 1, 5, 10, "
+					+ "20, 30 and 90 trading days after each stored earnings report, held and watched "
+					+ "names — rather than waiting for its 07:45 or 23:05 weekday run. One rolling file. "
+					+ "Built from the stored calendar and stored daily bars: no broker read beyond "
+					+ "the session check, no market-data request.")
+	public BuiltReaction buildEarningsReactionReport() {
+		if (Objects.isNull(this.reactions)) {
+			return new BuiltReaction(null, 0, "No earnings reaction writer is wired in this run.");
+		}
+		EarningsReactionReportService.Built built = this.reactions.build();
+		return new BuiltReaction(built.path(), built.events(), null);
 	}
 
 	@McpTool(name = "report_volume",

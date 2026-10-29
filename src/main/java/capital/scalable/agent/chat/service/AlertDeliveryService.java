@@ -17,6 +17,7 @@ import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.platform.service.DesktopNotifierService;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.model.EarningsHit;
+import capital.scalable.agent.schedule.model.EarningsReaction;
 
 import org.springframework.util.StringUtils;
 
@@ -288,6 +289,27 @@ public class AlertDeliveryService {
 			}
 		}
 		return new Result(sent, failed);
+	}
+
+	/**
+	 * The digest's morning block of reaction windows that closed at the last session.
+	 *
+	 * <p>Telegram only, on the earnings route: it is part of the digest, and a banner per morning
+	 * would interrupt for figures nobody acts on before the open.
+	 */
+	public Result deliverEarningsReactions(List<EarningsReaction> reactions) {
+		if (reactions.isEmpty() || !this.routing.telegram().contains(AlertKind.EARNINGS)
+				|| this.offline || !this.telegram.isConfigured()
+				|| !this.authorisation.decide(this.chatId).authorised()) {
+			return new Result(0, 0);
+		}
+		try {
+			sendAlert(EarningsTextService.forReactions(reactions));
+			return new Result(1, 0);
+		}
+		catch (RuntimeException ex) {
+			return new Result(0, 1);
+		}
 	}
 
 	/**

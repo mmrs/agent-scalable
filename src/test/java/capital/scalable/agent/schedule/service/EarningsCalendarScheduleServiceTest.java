@@ -43,14 +43,14 @@ class EarningsCalendarScheduleServiceTest {
 		private int runs;
 
 		CountingSweep() {
-			super(null, null, null, null, null, null);
+			super(null, null, null, null, null, null, null);
 		}
 
 		@Override
 		public Swept sweep() {
 			this.runs++;
 			return new Swept(83, 250, List.of(), List.of("NEW.DE"), List.of("SCWX.L"), "ok",
-					LocalDate.of(2027, 6, 9));
+					LocalDate.of(2027, 6, 9), List.of());
 		}
 	}
 
@@ -75,7 +75,8 @@ class EarningsCalendarScheduleServiceTest {
 				BigDecimal.ZERO, true, true,
 				new EarningsProperties.CalendarProperties(Duration.ofDays(300),
 						Duration.ofDays(1825), Duration.ofDays(7), Duration.ofHours(24),
-						Duration.ofHours(1), Duration.ofHours(36)));
+						Duration.ofHours(1), Duration.ofHours(36), Duration.ofDays(45),
+						Duration.ofDays(75), Duration.ofDays(120)));
 	}
 
 	private static EarningsCalendarRepository sweptAgo(Duration ago) {
@@ -153,7 +154,7 @@ class EarningsCalendarScheduleServiceTest {
 		// A throwing scheduled task is never rescheduled, which would freeze the calendar with no
 		// signal beyond answers slowly ageing into "stale".
 		EarningsCalendarSweepService throwing = new EarningsCalendarSweepService(null, null, null,
-				null, null, null) {
+				null, null, null, null) {
 			@Override
 			public Swept sweep() {
 				throw new IllegalStateException("provider down");

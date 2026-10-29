@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.model.SessionMode;
+import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.schedule.service.BackgroundStatusService.Component;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -154,5 +155,15 @@ class StartupNoticeServiceTest {
 
 		assertThat(text).contains("✅ reports  brief      08:00\n"
 				+ "            projection 23:15\n");
+	}
+
+	@Test
+	@DisplayName("no report label is wider than projection's, so the notice fits a phone")
+	void reportLabelsFitAPhone() {
+		// "earnings reaction" shipped once and wrapped every "next 06:00" onto its own line.
+		for (ReportArchiveService.Kind kind : ReportArchiveService.Kind.values()) {
+			assertThat(BackgroundStatusService.reportLabel(ReportScheduleService.label(kind)))
+					.as(kind.name()).hasSizeLessThanOrEqualTo("projection".length());
+		}
 	}
 }

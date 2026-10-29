@@ -41,8 +41,12 @@ maintained next to the tool they feed. The essentials they enforce:
    flagged `confirmed=true`; unconfirmed ones
    carried with `confirmed=false`, never guessed into the calendar.
 
-If markets are closed (weekend/holiday), use the most recent close, set
-`marketsClosed`, and cover news since that close.
+Decide whether the US session is open from the time you are given, never by assuming. A
+scheduled run's prompt opens with the Berlin and New York time; in chat, take it from the
+conversation's clock. The regular session is 09:30–16:00 New York time on weekdays. Inside it,
+use intraday levels and moves and say the time they are as of. Outside it (before the open,
+after the close, weekend or holiday), use the most recent close, set `marketsClosed`, and cover
+news since that close. Never set `marketsClosed` during the session.
 
 ## Build & deliver
 

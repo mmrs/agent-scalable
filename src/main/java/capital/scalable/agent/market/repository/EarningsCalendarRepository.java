@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import capital.scalable.agent.market.model.ReportTime;
+
 /**
  * The locally held earnings calendar, and the record of when it was last swept.
  *
@@ -23,11 +25,29 @@ public interface EarningsCalendarRepository {
 	/**
 	 * One stored reporting date.
 	 *
-	 * @param epsActual null until published — which happens after the date, never with it, so a
-	 *     passed entry with no actual is a real state and not a gap to be filled
+	 * @param epsActual null until published — which happens after the date, never with it; a
+	 *     passed entry the calendar never fills may be filled from the instrument's quarters
+	 * @param time never null; {@link ReportTime#UNKNOWN} for a row stored before the field existed
+	 * @param epsCurrency what both EPS figures are stated in; null when the provider named none
 	 */
 	record Entry(String symbol, String isin, String name, LocalDate date, BigDecimal epsEstimate,
-			BigDecimal epsActual, Instant fetchedAt) {
+			BigDecimal epsActual, ReportTime time, String epsCurrency, Instant fetchedAt) {
+
+		public Entry {
+			time = Objects.isNull(time) ? ReportTime.UNKNOWN : time;
+		}
+
+		/** An entry whose EPS currency is not known. */
+		public Entry(String symbol, String isin, String name, LocalDate date,
+				BigDecimal epsEstimate, BigDecimal epsActual, ReportTime time, Instant fetchedAt) {
+			this(symbol, isin, name, date, epsEstimate, epsActual, time, null, fetchedAt);
+		}
+
+		/** An entry whose time of day is not known. */
+		public Entry(String symbol, String isin, String name, LocalDate date,
+				BigDecimal epsEstimate, BigDecimal epsActual, Instant fetchedAt) {
+			this(symbol, isin, name, date, epsEstimate, epsActual, ReportTime.UNKNOWN, fetchedAt);
+		}
 
 		/**
 		 * Whether results are actually out.
@@ -47,10 +67,34 @@ public interface EarningsCalendarRepository {
 	 *     none — the honest forward edge, since the configured horizon is only what was asked for
 	 * @param neverReport followed instruments left out because they do not report at all, so
 	 *     excluded-by-design stays distinguishable from refused and from covered-but-quiet
+	 * @param heldSymbols the swept symbols held in the sweep's own portfolio read, the rest being
+	 *     watched; null when the record predates this, which is "not known", never "nothing held"
+	 * @param unreachableSymbols symbols the provider did not answer for at all this sweep — retried
+	 *     next sweep, their stored rows kept; never in {@code failedSymbols}, which is refusals only
 	 */
 	record Refresh(Instant completedAt, int symbolsSwept, int symbolsFailed,
 			List<String> failedSymbols, List<String> sweptSymbols, LocalDate coveredTo,
-			List<String> neverReport) {
+			List<String> neverReport, List<String> heldSymbols, List<String> unreachableSymbols) {
+
+		/** A record with every symbol either answered or refused. */
+		public Refresh(Instant completedAt, int symbolsSwept, int symbolsFailed,
+				List<String> failedSymbols, List<String> sweptSymbols, LocalDate coveredTo,
+				List<String> neverReport, List<String> heldSymbols) {
+			this(completedAt, symbolsSwept, symbolsFailed, failedSymbols, sweptSymbols, coveredTo,
+					neverReport, heldSymbols, List.of());
+		}
+
+		/** A record that does not know which followed names were held and which watched. */
+		public Refresh(Instant completedAt, int symbolsSwept, int symbolsFailed,
+				List<String> failedSymbols, List<String> sweptSymbols, LocalDate coveredTo,
+				List<String> neverReport) {
+			this(completedAt, symbolsSwept, symbolsFailed, failedSymbols, sweptSymbols, coveredTo,
+					neverReport, null);
+		}
+
+		public boolean knowsHeld() {
+			return Objects.nonNull(this.heldSymbols);
+		}
 	}
 
 	/** Writes each entry, replacing any stored under the same symbol and date. */
@@ -105,6 +149,12 @@ public interface EarningsCalendarRepository {
 	 * demonstrably happened, so no later silence from the provider may retract it.
 	 */
 	void removeUnconfirmedFrom(String symbol, LocalDate from, Collection<LocalDate> keep);
+
+	/**
+	 * Drops one symbol's unconfirmed entries on exactly the dates given — a passed date the sweep
+	 * has identified as moved. Like {@link #removeUnconfirmedFrom}, never touches an actual.
+	 */
+	void removeUnconfirmedOn(String symbol, Collection<LocalDate> dates);
 
 	/**
 	 * Drops unconfirmed entries dated after a day for every symbol outside the given set.

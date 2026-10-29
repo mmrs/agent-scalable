@@ -1,11 +1,14 @@
 package capital.scalable.agent.chat.service;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.schedule.model.EarningsHit;
+import capital.scalable.agent.schedule.model.EarningsReaction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -67,6 +70,20 @@ class EarningsTextParityTest {
 				new BigDecimal("-0.31"), null, null, true));
 
 		assertThat(card).contains("EPS estimate <b>-0.31</b>").doesNotContain("actual");
+	}
+
+	@Test
+	@DisplayName("EPS figures carry their own currency, which need not be the price's")
+	void epsCurrency() {
+		// Not from the retired renderer: SK Hynix's estimate arrived in won with no label.
+		EarningsHit won = new EarningsHit("US78392B2060", "SK HYNIX INC.", "SKHY", "today", true,
+				false, new BigDecimal("4.1"), null, null, 1, "USD", new BigDecimal("84254.5384"),
+				new BigDecimal("90000"), "KRW", null, true);
+
+		assertThat(EarningsTextService.forHit(won))
+				.contains("EPS estimate KRW <b>+84254.54</b>, actual KRW <b>+90000.00</b>");
+		assertThat(LocalAlertTextService.forEarnings(won).body())
+				.contains("EPS estimate KRW ");
 	}
 
 	@Test
@@ -182,5 +199,20 @@ class EarningsTextParityTest {
 				77 name(s) checked across your holdings and watchlist.""");
 
 		assertThat(EarningsTextService.forNone("tomorrow", 0)).contains("No earnings tomorrow");
+	}
+
+	@Test
+	@DisplayName("the morning block names each closed window, holdings marked, figures signed")
+	void reactionBlock() {
+		String block = EarningsTextService.forReactions(List.of(
+				new EarningsReaction("NVIDIA Corp", "NVDA", true, LocalDate.of(2026, 10, 20), 1,
+						new BigDecimal("5.66"), null),
+				new EarningsReaction("ASML Holding", "ASML.AS", false, LocalDate.of(2026, 10, 14), 5,
+						null, "no bar on the window's last day")));
+
+		assertThat(block).isEqualTo("""
+				📊 <b>Earnings reactions at the last close</b>
+				❗ <b>NVIDIA</b> 1 day <b>+5.7%</b> · reported 20.10.
+				• <b>ASML</b> 5 days no bar on the window's last day · reported 14.10.""");
 	}
 }

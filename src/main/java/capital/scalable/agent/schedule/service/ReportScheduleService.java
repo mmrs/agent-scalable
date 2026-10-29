@@ -32,12 +32,12 @@ import capital.scalable.agent.config.ScheduledReportsProperties;
 import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.reports.service.AlertJournalReportService;
 import capital.scalable.agent.reports.service.CashFlowReportService;
+import capital.scalable.agent.reports.service.EarningsReactionReportService;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportArchiveService.Kind;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
-import org.springframework.util.StringUtils;
 
 /**
  * Generates the reports whose cron has come round, one at a time.
@@ -94,11 +94,19 @@ public class ReportScheduleService {
 			Do not call report_send and do not send the report anywhere — writing it is the whole \
 			task. End with one line naming the file written.""";
 
+	/** Where US prices are quoted. A fact of the market, not a tunable. */
+	private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
+
+	private static final DateTimeFormatter STAMP =
+			DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm", Locale.ENGLISH);
+
 	private final ReportTools reports;
 
 	private final ReportArchiveService archive;
 
 	private final CashFlowReportService cashFlow;
+
+	private final EarningsReactionReportService reactions;
 
 	/** The one kind that needs neither the report tools nor a model. */
 	private final AlertJournalReportService alerts;
@@ -115,8 +123,8 @@ public class ReportScheduleService {
 
 	private final ZoneId zone;
 
-	/** The parsed cron of every kind that has one, enabled or not — status names both. */
-	private final Map<Kind, CronExpression> crons = new EnumMap<>(Kind.class);
+	/** The parsed crons of every kind that has them, enabled or not — status names both. */
+	private final Map<Kind, List<CronExpression>> crons = new EnumMap<>(Kind.class);
 
 	/** Concurrent, and read without the tick's lock: status must not wait out a model run. */
 	private final Map<Kind, Outcome> last = new ConcurrentHashMap<>();
@@ -124,11 +132,13 @@ public class ReportScheduleService {
 	private ZonedDateTime lastChecked;
 
 	public ReportScheduleService(ReportTools reports, CashFlowReportService cashFlow,
+			EarningsReactionReportService reactions,
 			ReportArchiveService archive, AlertJournalReportService alerts, ScheduledReportsProperties properties,
 			ChatProviderRegistryService providers, ChatAuditService audit,
 			Supplier<SessionMode> sessionMode, Clock clock, ZoneId zone) {
 		this.reports = reports;
 		this.cashFlow = cashFlow;
+		this.reactions = reactions;
 		this.archive = archive;
 		this.alerts = alerts;
 		this.properties = properties;
@@ -144,12 +154,13 @@ public class ReportScheduleService {
 		parse(Kind.PORTFOLIO, properties.portfolio().cron());
 		parse(Kind.MARKET, properties.market().cron());
 		parse(Kind.ALERTS, properties.alerts().cron());
+		parse(Kind.EARNINGS_REACTION, properties.earningsReaction().cron());
 		this.lastChecked = ZonedDateTime.now(clock).withZoneSameInstant(zone);
 	}
 
-	private void parse(Kind kind, String cron) {
-		if (StringUtils.hasText(cron)) {
-			this.crons.put(kind, CronExpression.parse(cron));
+	private void parse(Kind kind, List<String> crons) {
+		if (Objects.nonNull(crons) && !crons.isEmpty()) {
+			this.crons.put(kind, crons.stream().map(CronExpression::parse).toList());
 		}
 	}
 
@@ -191,16 +202,27 @@ public class ReportScheduleService {
 	/** The last firing in {@code (after, until]}, or empty when none fell inside it. */
 	static Optional<ZonedDateTime> latestFiring(CronExpression cron, ZonedDateTime after,
 			ZonedDateTime until) {
-		if (Objects.isNull(cron)) {
-			return Optional.empty();
-		}
+		return latestFiring(List.of(cron), after, until);
+	}
+
+	static Optional<ZonedDateTime> latestFiring(List<CronExpression> crons, ZonedDateTime after,
+			ZonedDateTime until) {
 		ZonedDateTime found = null;
-		ZonedDateTime next = cron.next(after);
+		ZonedDateTime next = next(crons, after);
 		while (Objects.nonNull(next) && !next.isAfter(until)) {
 			found = next;
-			next = cron.next(next);
+			next = next(crons, next);
 		}
 		return Optional.ofNullable(found);
+	}
+
+	/** The earliest firing of any of the crons after {@code from}; null when there is none. */
+	private static ZonedDateTime next(List<CronExpression> crons, ZonedDateTime from) {
+		if (Objects.isNull(crons)) {
+			return null;
+		}
+		return crons.stream().map(cron -> cron.next(from)).filter(Objects::nonNull)
+				.min(Comparator.naturalOrder()).orElse(null);
 	}
 
 	private void run(Due due) {
@@ -227,6 +249,10 @@ public class ReportScheduleService {
 				case PORTFOLIO -> runPortfolio();
 				case MARKET -> runMarket();
 				case ALERTS -> runAlerts();
+				case EARNINGS_REACTION -> {
+					this.reactions.build();
+					record(kind, "generated");
+				}
 			}
 		}
 		catch (RuntimeException ex) {
@@ -258,7 +284,7 @@ public class ReportScheduleService {
 			record(Kind.PORTFOLIO, "generated");
 			return;
 		}
-		Optional<String> failure = modelRun(Kind.PORTFOLIO, PORTFOLIO_PROMPT);
+		Optional<String> failure = modelRun(Kind.PORTFOLIO, withTime(PORTFOLIO_PROMPT));
 		if (failure.isEmpty()) {
 			// A file proves the brief was written, not that research went into it.
 			record(Kind.PORTFOLIO, researchOmitted()
@@ -273,9 +299,20 @@ public class ReportScheduleService {
 		record(Kind.PORTFOLIO, "fell back to no research: " + failure.get());
 	}
 
+	/**
+	 * The prompt with the run's own clock in front. The CLI knows the date and not the hour, so
+	 * a 16:30 run once wrote "before the US open" an hour into the US session and used Friday's
+	 * closes.
+	 */
+	String withTime(String prompt) {
+		ZonedDateTime now = ZonedDateTime.now(this.clock);
+		return "It is " + STAMP.format(now.withZoneSameInstant(this.zone)) + " in Berlin, which is "
+				+ STAMP.format(now.withZoneSameInstant(NEW_YORK)) + " in New York.\n" + prompt;
+	}
+
 	private void runMarket() {
 		// No substitute: a market brief without research would be an empty page posing as one.
-		Optional<String> failure = modelRun(Kind.MARKET, MARKET_PROMPT);
+		Optional<String> failure = modelRun(Kind.MARKET, withTime(MARKET_PROMPT));
 		if (failure.isPresent()) {
 			log.warn("Scheduled market brief failed: {}", failure.get());
 			record(Kind.MARKET, "failed: " + failure.get());
@@ -400,6 +437,7 @@ public class ReportScheduleService {
 			case PORTFOLIO -> this.properties.portfolio().isEnabled();
 			case MARKET -> this.properties.market().isEnabled();
 			case ALERTS -> this.properties.alerts().isEnabled();
+			case EARNINGS_REACTION -> this.properties.earningsReaction().isEnabled();
 		};
 	}
 
@@ -412,6 +450,7 @@ public class ReportScheduleService {
 			case PORTFOLIO -> this.properties.portfolio().isResearched();
 			case MARKET -> true;
 			case ALERTS -> false;
+			case EARNINGS_REACTION -> false;
 		};
 	}
 
@@ -432,20 +471,20 @@ public class ReportScheduleService {
 	public List<Line> lines(ZonedDateTime now) {
 		List<Line> lines = new ArrayList<>();
 		for (Kind kind : Kind.values()) {
-			CronExpression cron = this.crons.get(kind);
-			ZonedDateTime next = isEnabled(kind) && Objects.nonNull(cron) ? cron.next(now) : null;
+			List<CronExpression> crons = this.crons.get(kind);
+			ZonedDateTime next = isEnabled(kind) ? next(crons, now) : null;
 			lines.add(new Line(label(kind), isEnabled(kind), next, this.last.get(kind),
-					firesAgainSameDay(cron, next)));
+					firesAgainSameDay(crons, next)));
 		}
 		return lines;
 	}
 
 	/** Whether another firing follows within the day — a cadence rather than a daily slot. */
-	private static boolean firesAgainSameDay(CronExpression cron, ZonedDateTime next) {
-		if (Objects.isNull(cron) || Objects.isNull(next)) {
+	private static boolean firesAgainSameDay(List<CronExpression> crons, ZonedDateTime next) {
+		if (Objects.isNull(next)) {
 			return false;
 		}
-		ZonedDateTime after = cron.next(next);
+		ZonedDateTime after = next(crons, next);
 		return Objects.nonNull(after) && after.isBefore(next.plusDays(1));
 	}
 

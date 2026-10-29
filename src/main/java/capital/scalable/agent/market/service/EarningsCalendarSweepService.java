@@ -4,8 +4,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 import lombok.RequiredArgsConstructor;
@@ -16,6 +19,7 @@ import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.market.exception.MarketDataException;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
+import capital.scalable.agent.market.repository.EarningsHistoryRepository;
 
 import org.springframework.stereotype.Service;
 
@@ -25,6 +29,8 @@ import org.springframework.stereotype.Service;
  * <p>One request per followed symbol, covering the whole span — the endpoint takes a real range,
  * so a ninety-day horizon costs exactly what one day costs. That is the property everything else
  * here rests on: nothing waits on this, because the tool and the digest read the store instead.
+ *
+ * <p>A symbol that has reported since its quarters were last asked for costs one request more.
  *
  * <p>Two entry points, doing different jobs at different rates:
  *
@@ -48,10 +54,12 @@ public class EarningsCalendarSweepService {
 	 * @param newlyFailed symbols refused this time that were not refused before — the only part
 	 *     worth telling anyone about, since the standing refusals are a known plan limitation and
 	 *     repeating them daily would train the reader to ignore the message
+	 * @param unreachable symbols the provider never answered for — a timeout, not a refusal, so
+	 *     never in {@code failedSymbols} or {@code newlyFailed}
 	 */
 	public record Swept(int symbols, int entries, List<String> failedSymbols,
 			List<String> newlyFailed, List<String> neverReport, String reason,
-			LocalDate coveredTo) {
+			LocalDate coveredTo, List<String> unreachable) {
 	}
 
 	private final FinanceClient finance;
@@ -59,6 +67,9 @@ public class EarningsCalendarSweepService {
 	private final FollowedSymbolsService followed;
 
 	private final EarningsCalendarRepository calendar;
+
+	/** The quarters a reported actual is checked against, asked for once per report. */
+	private final EarningsHistoryRepository history;
 
 	private final EarningsProperties earnings;
 
@@ -77,7 +88,7 @@ public class EarningsCalendarSweepService {
 		if (!this.finance.isAvailable()) {
 			// A state, not a failure. Everything else about the agent keeps working without a key.
 			return new Swept(0, 0, List.of(), List.of(), List.of(),
-					"no market-data API key is configured", null);
+					"no market-data API key is configured", null, List.of());
 		}
 		// Read before the new marker replaces it: a symbol is "newly" refused only relative to
 		// what the last sweep already knew.
@@ -98,7 +109,8 @@ public class EarningsCalendarSweepService {
 				.filter(symbol -> !refusedBefore.contains(symbol))
 				.toList();
 		Swept swept = new Swept(fetched.symbols(), fetched.entries(), fetched.failedSymbols(),
-				newlyFailed, resolution.neverReport(), fetched.reason(), fetched.coveredTo());
+				newlyFailed, resolution.neverReport(), fetched.reason(), fetched.coveredTo(),
+				fetched.unreachable());
 
 		// An instrument that left the followed set is never fetched again, so nothing else would
 		// ever retire its forward dates and they would be answered for as long as retention runs.
@@ -106,14 +118,27 @@ public class EarningsCalendarSweepService {
 		this.calendar.removeUnfollowedFutures(today,
 				followed.stream().map(FollowedSymbolsService.Followed::symbol).toList());
 
+		// Nothing answered and something timed out: an outage, not a sweep. Writing the marker
+		// would call the calendar fresh for a day; leaving it lets the next tick try again.
+		if (swept.symbols() == 0 && !swept.unreachable().isEmpty()) {
+			log.warn("Earnings calendar sweep reached no symbol ({} unreachable); the marker is "
+					+ "left as it was, so the next tick retries.", swept.unreachable().size());
+			return swept;
+		}
+
 		this.calendar.writeRefresh(new EarningsCalendarRepository.Refresh(Instant.now(this.clock),
 				followed.size(), swept.failedSymbols().size(), swept.failedSymbols(),
 				followed.stream().map(FollowedSymbolsService.Followed::symbol).toList(),
-				swept.coveredTo(), resolution.neverReport()));
+				swept.coveredTo(), resolution.neverReport(),
+				followed.stream().filter(FollowedSymbolsService.Followed::held)
+						.map(FollowedSymbolsService.Followed::symbol).toList(),
+				swept.unreachable()));
 
-		log.info("Earnings calendar swept: {} symbol(s), {} entr(y/ies), {} failed{}{}.",
+		log.info("Earnings calendar swept: {} symbol(s), {} entr(y/ies), {} failed{}{}{}.",
 				followed.size(), swept.entries(), swept.failedSymbols().size(),
 				swept.failedSymbols().isEmpty() ? "" : " " + swept.failedSymbols(),
+				swept.unreachable().isEmpty() ? ""
+						: ", " + swept.unreachable().size() + " unreachable " + swept.unreachable(),
 				resolution.neverReport().isEmpty() ? ""
 						: ", " + resolution.neverReport().size() + " never report "
 								+ resolution.neverReport());
@@ -137,7 +162,7 @@ public class EarningsCalendarSweepService {
 	public Swept refreshNear() {
 		if (!this.finance.isAvailable()) {
 			return new Swept(0, 0, List.of(), List.of(), List.of(),
-					"no market-data API key is configured", null);
+					"no market-data API key is configured", null, List.of());
 		}
 		LocalDate today = LocalDate.now(this.clock);
 		LocalDate from = today.minusDays(this.earnings.calendar().settleBackDays());
@@ -161,7 +186,7 @@ public class EarningsCalendarSweepService {
 				.toList();
 		if (due.isEmpty()) {
 			return new Swept(0, 0, List.of(), List.of(), excluded,
-					"no followed name is dated in the settle-back window", null);
+					"no followed name is dated in the settle-back window", null, List.of());
 		}
 		// Bounded to the window itself: the point is to pick up actuals, and re-fetching the whole
 		// horizon here would make the cheap pass as expensive as the full one.
@@ -170,8 +195,95 @@ public class EarningsCalendarSweepService {
 				due.size(), fetched.entries(), fetched.failedSymbols().size());
 		// Carries what it skipped, so the record means the same thing whichever pass produced it.
 		Swept swept = new Swept(fetched.symbols(), fetched.entries(), fetched.failedSymbols(),
-				fetched.newlyFailed(), excluded, fetched.reason(), fetched.coveredTo());
+				fetched.newlyFailed(), excluded, fetched.reason(), fetched.coveredTo(),
+				fetched.unreachable());
 		return swept;
+	}
+
+	/**
+	 * Withdraws a passed, unconfirmed date the provider has replaced with a later one.
+	 *
+	 * <p>A date from today on within {@code moved-within} is the same report moved: two reports
+	 * cannot fall that close. No estimate is compared, since a revision would defeat it.
+	 *
+	 * <p>Left in place it answers "last reported" for a day on which nothing happened.
+	 */
+	private void retireMoved(String symbol, List<EarningsCalendarRepository.Entry> passed,
+			List<FinanceClient.Earnings> found, LocalDate today) {
+		long span = this.earnings.calendar().movedWithinDays();
+		// Only dates inside settle-back were asked about; one still returned there is not moved.
+		Set<LocalDate> returned = new HashSet<>();
+		found.forEach(earnings -> returned.add(earnings.date()));
+		List<LocalDate> moved = passed.stream()
+				.filter(entry -> symbol.equals(entry.symbol()) && !entry.reported())
+				.filter(entry -> !returned.contains(entry.date()))
+				.filter(entry -> found.stream().anyMatch(later -> !later.date().isBefore(today)
+						&& !later.date().isAfter(entry.date().plusDays(span))))
+				.map(EarningsCalendarRepository.Entry::date)
+				.toList();
+		if (!moved.isEmpty()) {
+			this.calendar.removeUnconfirmedOn(symbol, moved);
+			log.info("Earnings date(s) {} for {} withdrawn: moved to a later date.", moved, symbol);
+		}
+	}
+
+	/**
+	 * Fills a passed entry's missing actual from the quarter it covers.
+	 *
+	 * <p>The calendar often never carries the actual for an ADR or a foreign listing while the
+	 * quarters endpoint does. The covered quarter ended within {@code report-lag} before the date,
+	 * and no other reported date of the instrument already claims it.
+	 */
+	private void fillActuals(FollowedSymbolsService.Followed instrument, LocalDate today) {
+		long lag = this.earnings.calendar().reportLagDays();
+		LocalDate from = today.minusDays(this.earnings.calendar().backfillWithinDays());
+		// Read after this symbol's writes, and wider by the lag, so a date claiming a quarter is
+		// seen beside the one it blocks.
+		List<EarningsCalendarRepository.Entry> mine = this.calendar
+				.inRange(from.minusDays(lag), today).stream()
+				.filter(entry -> Objects.equals(instrument.isin(), entry.isin()))
+				.toList();
+		List<EarningsCalendarRepository.Entry> open = mine.stream()
+				.filter(entry -> !entry.reported() && entry.date().isBefore(today)
+						&& !entry.date().isBefore(from))
+				.toList();
+		if (open.isEmpty()) {
+			return;
+		}
+		boolean due = this.history.read(instrument.symbol())
+				.map(stored -> LocalDate.ofInstant(stored.fetchedAt(), this.clock.getZone())
+						.isBefore(today))
+				.orElse(true);
+		if (due) {
+			fetchQuarters(instrument);
+		}
+		List<EarningsHistoryRepository.Quarter> quarters = this.history.read(instrument.symbol())
+				.map(EarningsHistoryRepository.History::quarters).orElse(List.of());
+		List<EarningsCalendarRepository.Entry> filled = new ArrayList<>();
+		for (EarningsCalendarRepository.Entry entry : open) {
+			Optional<EarningsHistoryRepository.Quarter> covered = quarters.stream()
+					.filter(quarter -> quarter.period().isBefore(entry.date()))
+					.max(Comparator.comparing(EarningsHistoryRepository.Quarter::period))
+					.filter(quarter -> !quarter.period().plusDays(lag).isBefore(entry.date()))
+					.filter(quarter -> Objects.nonNull(quarter.actual()));
+			if (covered.isEmpty()) {
+				continue;
+			}
+			LocalDate period = covered.get().period();
+			boolean claimed = mine.stream().anyMatch(other -> other != entry && other.reported()
+					&& other.date().isAfter(period) && !other.date().isAfter(period.plusDays(lag)));
+			if (claimed) {
+				continue;
+			}
+			filled.add(new EarningsCalendarRepository.Entry(entry.symbol(), entry.isin(),
+					entry.name(), entry.date(), entry.epsEstimate(), covered.get().actual(),
+					entry.time(), entry.epsCurrency(), entry.fetchedAt()));
+		}
+		if (!filled.isEmpty()) {
+			this.calendar.upsert(filled);
+			log.info("Earnings actual(s) for {} filled from its quarters: {}.", instrument.symbol(),
+					filled.stream().map(EarningsCalendarRepository.Entry::date).toList());
+		}
 	}
 
 	/**
@@ -187,14 +299,26 @@ public class EarningsCalendarSweepService {
 	private Swept fetchInto(List<FollowedSymbolsService.Followed> followed, LocalDate from,
 			LocalDate to, LocalDate today, boolean replaceFuture) {
 		List<String> failed = new ArrayList<>();
+		List<String> unreachable = new ArrayList<>();
 		List<EarningsCalendarRepository.Entry> entries = new ArrayList<>();
 		Instant fetchedAt = Instant.now(this.clock);
+		// Read once, before any write: the passed dates a returned one may turn out to replace.
+		List<EarningsCalendarRepository.Entry> recentlyPassed = !replaceFuture ? List.of()
+				: this.calendar.inRange(
+						today.minusDays(this.earnings.calendar().movedWithinDays()),
+						today.minusDays(1));
 
 		for (FollowedSymbolsService.Followed instrument : followed) {
 			String symbol = instrument.symbol();
 			List<FinanceClient.Earnings> found;
 			try {
 				found = this.finance.earnings(symbol, from, to);
+			}
+			catch (MarketDataException.Unreachable ex) {
+				// Not a refusal: the symbol is fine and the next sweep asks again.
+				log.warn("Earnings calendar lookup for {} failed: {}", symbol, ex.getMessage());
+				unreachable.add(symbol);
+				continue;
 			}
 			catch (MarketDataException ex) {
 				// One refusal must not lose the pass. Six symbols answer 403 permanently on the
@@ -204,19 +328,21 @@ public class EarningsCalendarSweepService {
 				continue;
 			}
 
+			String currency = found.isEmpty() ? null : epsCurrency(instrument, to);
 			List<EarningsCalendarRepository.Entry> stored = new ArrayList<>();
 			for (FinanceClient.Earnings entry : found) {
 				// The instrument's identity is stored beside the entry, so answering later needs
 				// no broker snapshot to say which holding a symbol belongs to.
 				stored.add(new EarningsCalendarRepository.Entry(symbol, instrument.isin(),
 						instrument.name(), entry.date(), entry.epsEstimate(), entry.epsActual(),
-						fetchedAt));
+						entry.time(), currency, fetchedAt));
 			}
 			// Written before anything is removed, and per symbol rather than once at the end. The
 			// other order deletes every symbol's forward dates and then loses them all if the one
 			// bulk write fails; this way a failure costs the symbol it happened on.
 			this.calendar.upsert(stored);
 			entries.addAll(stored);
+			askHistoryIfDue(instrument, stored, today);
 
 			if (replaceFuture) {
 				// From today INCLUSIVE. A date the provider has moved away from must be withdrawn
@@ -231,6 +357,9 @@ public class EarningsCalendarSweepService {
 						.filter(date -> !date.isBefore(today))
 						.forEach(keep::add);
 				this.calendar.removeUnconfirmedFrom(symbol, today, keep);
+				retireMoved(symbol, recentlyPassed, found, today);
+				// After the withdrawal, so a moved date is never filled with an older quarter.
+				fillActuals(instrument, today);
 			}
 		}
 
@@ -241,7 +370,77 @@ public class EarningsCalendarSweepService {
 				.max(LocalDate::compareTo)
 				.orElse(null);
 		// newlyFailed is decided by the caller that knows the previous marker, not here.
-		return new Swept(followed.size() - failed.size(), entries.size(), List.copyOf(failed),
-				List.of(), List.of(), "ok", coveredTo);
+		return new Swept(followed.size() - failed.size() - unreachable.size(), entries.size(),
+				List.copyOf(failed), List.of(), List.of(), "ok", coveredTo, List.copyOf(unreachable));
+	}
+
+	/**
+	 * The currency the symbol's EPS figures are stated in — the one already stored for it when
+	 * there is one, so the provider is asked once per symbol rather than once per sweep.
+	 *
+	 * <p>Null when unknown. A failed lookup only leaves a figure unlabelled, so it never costs the
+	 * symbol its dates.
+	 */
+	private String epsCurrency(FollowedSymbolsService.Followed instrument, LocalDate to) {
+		Optional<String> stored = this.calendar.latestOnOrBefore(instrument.isin(), to)
+				.filter(entry -> instrument.symbol().equals(entry.symbol()))
+				.map(EarningsCalendarRepository.Entry::epsCurrency);
+		if (stored.isPresent()) {
+			return stored.get();
+		}
+		try {
+			return this.finance.estimateCurrency(instrument.symbol()).orElse(null);
+		}
+		catch (RuntimeException ex) {
+			log.warn("EPS currency lookup for {} failed: {}", instrument.symbol(), ex.getMessage());
+			return null;
+		}
+	}
+
+	/**
+	 * Asks for the symbol's past quarters when it has reported since they were last asked for.
+	 *
+	 * <p>Once per report: the fetch time then falls after the reporting date. A symbol never asked
+	 * about is due as soon as the calendar holds a reported entry for it, which is the backfill.
+	 * A refusal is logged and retried on the next pass, since the symbol stays due.
+	 */
+	private void askHistoryIfDue(FollowedSymbolsService.Followed instrument,
+			List<EarningsCalendarRepository.Entry> stored, LocalDate today) {
+		Optional<LocalDate> reportedOn = stored.stream()
+				.filter(EarningsCalendarRepository.Entry::reported)
+				.map(EarningsCalendarRepository.Entry::date)
+				.filter(date -> !date.isAfter(today))
+				.max(LocalDate::compareTo)
+				.or(() -> this.calendar.latestOnOrBefore(instrument.isin(), today)
+						.filter(EarningsCalendarRepository.Entry::reported)
+						.map(EarningsCalendarRepository.Entry::date));
+		if (reportedOn.isEmpty()) {
+			return;
+		}
+		boolean due = this.history.read(instrument.symbol())
+				.map(held -> LocalDate.ofInstant(held.fetchedAt(), this.clock.getZone())
+						.isBefore(reportedOn.get()))
+				.orElse(true);
+		if (due) {
+			fetchQuarters(instrument);
+		}
+	}
+
+	private void fetchQuarters(FollowedSymbolsService.Followed instrument) {
+		try {
+			List<EarningsHistoryRepository.Quarter> quarters =
+					this.finance.quarters(instrument.symbol()).stream()
+							.map(quarter -> new EarningsHistoryRepository.Quarter(quarter.period(),
+									quarter.estimate(), quarter.actual()))
+							.toList();
+			this.history.merge(instrument.symbol(), instrument.isin(), quarters,
+					Instant.now(this.clock));
+		}
+		catch (RuntimeException ex) {
+			// Broader than the calendar's catch: an unreadable body here must not cost the sweep
+			// the symbols after it, and the quarters only label or fill a figure.
+			log.warn("Earnings history lookup for {} failed: {}", instrument.symbol(),
+					ex.getMessage());
+		}
 	}
 }

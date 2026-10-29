@@ -57,6 +57,12 @@ public record EarningsCalendarEntity(
 		/** Null until the provider publishes it, which happens after the date, never with it. */
 		Decimal128 epsActual,
 
+		/** A {@code ReportTime} name; null on every row written before the field existed. */
+		String reportTime,
+
+		/** The currency both EPS figures are in; null when unknown or written before the field. */
+		String epsCurrency,
+
 		/** When this row was last written, so an answer can say how old what it read is. */
 		Instant fetchedAt) {
 
@@ -68,8 +74,9 @@ public record EarningsCalendarEntity(
 	}
 
 	public static EarningsCalendarEntity of(String symbol, String isin, String name, LocalDate date,
-			Decimal128 epsEstimate, Decimal128 epsActual, Instant fetchedAt) {
+			Decimal128 epsEstimate, Decimal128 epsActual, String reportTime, String epsCurrency,
+			Instant fetchedAt) {
 		return new EarningsCalendarEntity(idOf(symbol, date), symbol, isin, name, date, epsEstimate,
-				epsActual, fetchedAt);
+				epsActual, reportTime, epsCurrency, fetchedAt);
 	}
 }

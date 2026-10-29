@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 
+import org.bson.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +14,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.MongoTestSupport;
+import capital.scalable.agent.market.entity.EarningsCalendarEntity;
+import capital.scalable.agent.market.entity.EarningsRefreshEntity;
+import capital.scalable.agent.market.model.ReportTime;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository.Entry;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository.Refresh;
 
@@ -81,6 +85,99 @@ class MongoEarningsCalendarRepositoryTest {
 		assertThat(stored).hasSize(1);
 		assertThat(stored.get(0).reported()).isTrue();
 		assertThat(stored.get(0).epsActual()).isEqualByComparingTo("3.44");
+	}
+
+	@Test
+	@DisplayName("the time of day round-trips, and a revision overwrites it in place")
+	void timeOfDayRoundTrips() {
+		LocalDate date = LocalDate.of(2026, 9, 2);
+		Entry pending = entry("AVGO", date, "3.30", null);
+		calendar.upsert(List.of(withTime(pending, ReportTime.BEFORE_OPEN)));
+		calendar.upsert(List.of(withTime(pending, ReportTime.AFTER_CLOSE)));
+
+		List<Entry> stored = calendar.inRange(TODAY, TODAY.plusDays(90));
+
+		assertThat(stored).singleElement()
+				.extracting(Entry::time).isEqualTo(ReportTime.AFTER_CLOSE);
+	}
+
+	@Test
+	@DisplayName("the EPS currency round-trips")
+	void epsCurrencyRoundTrips() {
+		Entry pending = entry("SKHY", LocalDate.of(2026, 10, 27), "84254.5384", null);
+		calendar.upsert(List.of(new Entry(pending.symbol(), pending.isin(), pending.name(),
+				pending.date(), pending.epsEstimate(), pending.epsActual(), pending.time(), "KRW",
+				pending.fetchedAt())));
+
+		assertThat(calendar.inRange(LocalDate.of(2026, 10, 27), LocalDate.of(2026, 10, 27)))
+				.singleElement()
+				.extracting(Entry::epsCurrency).isEqualTo("KRW");
+	}
+
+	@Test
+	@DisplayName("a row written before the time of day existed reads as unknown")
+	void preChangeRowReadsUnknown() {
+		// As the previous code wrote it: the row exists, the reportTime key does not.
+		calendar.upsert(List.of(entry("NKE", LocalDate.of(2026, 9, 28), "0.4444", null)));
+		mongo.template().getCollection(EarningsCalendarEntity.COLLECTION).updateOne(
+				new Document("_id", "NKE|2026-09-28"),
+				new Document("$unset", new Document("reportTime", "")));
+		assertThat(mongo.template().getCollection(EarningsCalendarEntity.COLLECTION)
+				.find(new Document("_id", "NKE|2026-09-28")).first()).doesNotContainKey("reportTime");
+
+		assertThat(calendar.inRange(LocalDate.of(2026, 9, 28), LocalDate.of(2026, 9, 28)))
+				.singleElement()
+				.satisfies(stored -> {
+					assertThat(stored.time()).isEqualTo(ReportTime.UNKNOWN);
+					assertThat(stored.epsEstimate()).isEqualByComparingTo("0.4444");
+				});
+	}
+
+	@Test
+	@DisplayName("a sweep record written before held symbols existed does not claim none were held")
+	void preChangeRefreshKnowsNoHolding() {
+		calendar.writeRefresh(new Refresh(FETCHED, 2, 0, List.of(), List.of("AAPL", "ASML"),
+				LocalDate.of(2026, 11, 17), List.of(), List.of("AAPL")));
+		mongo.template().getCollection(EarningsRefreshEntity.COLLECTION).updateOne(
+				new Document("_id", EarningsRefreshEntity.CURRENT),
+				new Document("$unset", new Document("heldSymbols", "")));
+
+		assertThat(calendar.readRefresh()).hasValueSatisfying(refresh -> {
+			assertThat(refresh.knowsHeld()).isFalse();
+			assertThat(refresh.sweptSymbols()).containsExactly("AAPL", "ASML");
+		});
+	}
+
+	@Test
+	@DisplayName("unreachable symbols round-trip, and a marker without them reads as none")
+	void unreachableSymbolsRoundTrip() {
+		calendar.writeRefresh(new Refresh(FETCHED, 2, 0, List.of(), List.of("UNH", "ASML"),
+				LocalDate.of(2026, 11, 17), List.of(), List.of(), List.of("UNH")));
+		assertThat(calendar.readRefresh()).hasValueSatisfying(refresh ->
+				assertThat(refresh.unreachableSymbols()).containsExactly("UNH"));
+
+		mongo.template().getCollection(EarningsRefreshEntity.COLLECTION).updateOne(
+				new Document("_id", EarningsRefreshEntity.CURRENT),
+				new Document("$unset", new Document("unreachableSymbols", "")));
+		assertThat(calendar.readRefresh()).hasValueSatisfying(refresh ->
+				assertThat(refresh.unreachableSymbols()).isEmpty());
+	}
+
+	@Test
+	@DisplayName("held symbols round-trip, and an empty list stays empty rather than unknown")
+	void heldSymbolsRoundTrip() {
+		calendar.writeRefresh(new Refresh(FETCHED, 1, 0, List.of(), List.of("ASML"),
+				LocalDate.of(2026, 11, 17), List.of(), List.of()));
+
+		assertThat(calendar.readRefresh()).hasValueSatisfying(refresh -> {
+			assertThat(refresh.knowsHeld()).isTrue();
+			assertThat(refresh.heldSymbols()).isEmpty();
+		});
+	}
+
+	private static Entry withTime(Entry entry, ReportTime time) {
+		return new Entry(entry.symbol(), entry.isin(), entry.name(), entry.date(),
+				entry.epsEstimate(), entry.epsActual(), time, entry.fetchedAt());
 	}
 
 	@Test

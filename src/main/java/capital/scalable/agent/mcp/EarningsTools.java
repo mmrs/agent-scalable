@@ -71,9 +71,12 @@ public class EarningsTools {
 	 * @param reported false means scheduled but not yet out
 	 * @param horizon where the date sits relative to now, so an early warning is never read as
 	 *     history and a retained record is never read as an upcoming report
+	 * @param epsCurrency what both EPS figures are in — not always the listing's currency; null
+	 *     when the provider named none
 	 */
 	public record EarningsHit(String isin, String name, String ticker, String date,
-			String horizon, boolean reported, String epsEstimate, String epsActual) {
+			String horizon, boolean reported, String epsEstimate, String epsActual,
+			String epsCurrency) {
 	}
 
 	/**
@@ -100,10 +103,19 @@ public class EarningsTools {
 	/**
 	 * @param held false when the record does not reach back to this name's last report — which is
 	 *     not the same claim as the name never having reported
+	 * @param epsCurrency what both EPS figures are in; null when unknown
 	 */
 	public record LastReport(boolean held, String reason, String symbol, String date,
-			String epsEstimate, String epsActual, String freshness, String refreshedAt,
-			String earliestDateHeld) {
+			String epsEstimate, String epsActual, String epsCurrency, String freshness,
+			String refreshedAt, String earliestDateHeld) {
+
+		/** An answer carrying no figures. */
+		public LastReport(boolean held, String reason, String symbol, String date,
+				String epsEstimate, String epsActual, String freshness, String refreshedAt,
+				String earliestDateHeld) {
+			this(held, reason, symbol, date, epsEstimate, epsActual, null, freshness, refreshedAt,
+					earliestDateHeld);
+		}
 	}
 
 	@McpTool(name = "earnings_calendar",
@@ -174,7 +186,7 @@ public class EarningsTools {
 			}
 			hits.add(new EarningsHit(entry.isin(), entry.name(), entry.symbol(),
 					entry.date().toString(), horizonOf(entry.date(), today), entry.reported(),
-					text(entry.epsEstimate()), text(entry.epsActual())));
+					text(entry.epsEstimate()), text(entry.epsActual()), entry.epsCurrency()));
 		}
 
 		// Named, not merely omitted. A symbol the provider refused is indistinguishable in the
@@ -242,7 +254,8 @@ public class EarningsTools {
 		Optional<String> isin = this.calendar.isinForSymbol(resolved);
 		return isin.flatMap(held -> this.calendar.latestOnOrBefore(held, today()))
 				.map(entry -> new LastReport(true, "ok", resolved, entry.date().toString(),
-						text(entry.epsEstimate()), text(entry.epsActual()), freshness.label(),
+						text(entry.epsEstimate()), text(entry.epsActual()), entry.epsCurrency(),
+						freshness.label(),
 						freshness.refreshedAt(), earliest))
 				.orElseGet(() -> new LastReport(false, freshness.isCold()
 						? "The stored calendar has never been swept, so no reporting date is held "

@@ -51,7 +51,7 @@ class AlertJournalReportServiceTest {
 						"yyyyMMdd' - Projection.html'",
 						"yyyyMMdd' - Cash Flow.html'",
 						"yyyyMMdd' - Daily Stock Report.html'",
-						"yyyyMMdd' - Alert Journal.html'", 2, 25, Duration.ofDays(365)),
+						"yyyyMMdd' - Alert Journal.html'", "'Earnings Reaction.html'", 2, 25, Duration.ofDays(365)),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 		return new ReportArchiveService(properties, root, BERLIN);
 	}

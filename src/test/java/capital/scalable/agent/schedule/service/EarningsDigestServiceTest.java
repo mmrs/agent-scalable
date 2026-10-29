@@ -101,7 +101,8 @@ class EarningsDigestServiceTest {
 				new BigDecimal(threshold), watchlist, portfolioPnl,
 				new EarningsProperties.CalendarProperties(Duration.ofDays(90),
 						Duration.ofDays(1825), Duration.ofDays(7), Duration.ofHours(24),
-						Duration.ofHours(1), Duration.ofHours(36)));
+						Duration.ofHours(1), Duration.ofHours(36), Duration.ofDays(45),
+						Duration.ofDays(75), Duration.ofDays(120)));
 	}
 
 	private static InstrumentSettings properties(

@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
@@ -12,7 +13,11 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.EarningsProperties;
+import capital.scalable.agent.config.EarningsReactionProperties;
 import capital.scalable.agent.market.service.EarningsCalendarSweepService;
+import capital.scalable.agent.reports.model.EarningsReactionReport;
+import capital.scalable.agent.reports.service.EarningsReactionService;
+import capital.scalable.agent.schedule.model.EarningsReaction;
 
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -47,6 +52,11 @@ public class EarningsScheduleService {
 	private final AlertDeliveryService delivery;
 
 	private final EarningsProperties properties;
+
+	/** The reaction windows the first slot names; the report's own measurement, not a copy. */
+	private final EarningsReactionService reactions;
+
+	private final EarningsReactionProperties reactionSettings;
 
 	private final Clock clock;
 
@@ -182,6 +192,7 @@ public class EarningsScheduleService {
 			return true;
 		}
 		if (pass.hits().isEmpty()) {
+			deliverReactionsIfFirst(due);
 			AlertDeliveryService.Result none = this.delivery.deliverNoEarnings(pass.horizon(),
 					pass.candidates());
 			log.info("Earnings digest: nothing reporting {} · {} candidate(s) checked · {} · "
@@ -189,9 +200,46 @@ public class EarningsScheduleService {
 					none.sent(), none.failed());
 			return true;
 		}
+		deliverReactionsIfFirst(due);
 		AlertDeliveryService.Result result = this.delivery.deliverEarnings(pass.hits());
 		log.info("Earnings digest: {} reporting {} · {} sent, {} failed", pass.hits().size(),
 				pass.horizon(), result.sent(), result.failed());
 		return true;
+	}
+
+	/**
+	 * The morning block, ahead of the cards, in the day's earliest slot only.
+	 *
+	 * <p>A failure here is logged and costs nothing else: the cards are the digest, this is extra.
+	 */
+	private void deliverReactionsIfFirst(ZonedDateTime due) {
+		LocalTime first = this.properties.times().stream().min(LocalTime::compareTo).orElse(null);
+		if (Objects.isNull(first) || !first.withSecond(0).withNano(0).equals(due.toLocalTime())
+				|| this.reactionSettings.digestWindows().isEmpty()) {
+			return;
+		}
+		try {
+			List<EarningsReaction> closed = this.reactions
+					.closedAtLastClose(this.reactionSettings.digestWindows()).stream()
+					.map(EarningsScheduleService::reaction).toList();
+			if (closed.isEmpty()) {
+				return;
+			}
+			AlertDeliveryService.Result result = this.delivery.deliverEarningsReactions(closed);
+			log.info("Earnings reactions: {} window(s) closed · {} sent, {} failed", closed.size(),
+					result.sent(), result.failed());
+		}
+		catch (RuntimeException ex) {
+			log.warn("Earnings reaction block skipped: {}: {}", ex.getClass().getSimpleName(),
+					ex.getMessage());
+		}
+	}
+
+	private static EarningsReaction reaction(EarningsReactionService.Closed closed) {
+		EarningsReactionReport.Event event = closed.event();
+		EarningsReactionReport.Window window = closed.window();
+		return new EarningsReaction(event.name(), event.symbol(),
+				event.tag() == EarningsReactionReport.Tag.HELD, event.reportedOn(), window.days(),
+				window.percent(), window.measured() ? null : window.state().reason());
 	}
 }

@@ -22,15 +22,16 @@ import tools.jackson.databind.ObjectMapper;
 
 import capital.scalable.agent.engine.model.Decimals;
 import capital.scalable.agent.market.exception.MarketDataException;
+import capital.scalable.agent.market.model.ReportTime;
 
 import org.springframework.util.StringUtils;
 
 /**
  * The only place this application calls a public finance API.
  *
- * <p>Two reads: a quote, and a span of the earnings calendar. The day's percentage move is
- * computed here from price and previous close rather than taken from the API's own field, so the
- * figure the user sees is arithmetic this system can explain.
+ * <p>Reads only: a quote, a span of the earnings calendar, a symbol's past quarters and a symbol
+ * search. The day's percentage move is computed here from price and previous close rather than
+ * taken from the API's own field, so the figure the user sees is arithmetic this system can explain.
  *
  * <p>The earnings span is one request however long it is, which is what makes a stored forward
  * calendar affordable: a caller pays per symbol, never per day.
@@ -143,9 +144,15 @@ public class FinanceClient {
 	 * @param reported whether results are actually out — taken from the presence of an actual EPS
 	 *     figure, never from the calendar date. A date says a report is <em>scheduled</em>; only
 	 *     an actual figure says it happened.
+	 * @param time the provider's {@code hour}, {@link ReportTime#UNKNOWN} when it gives none
 	 */
 	public record Earnings(String symbol, LocalDate date, boolean reported,
-			BigDecimal epsEstimate, BigDecimal epsActual) {
+			BigDecimal epsEstimate, BigDecimal epsActual, ReportTime time) {
+
+		public Earnings(String symbol, LocalDate date, boolean reported, BigDecimal epsEstimate,
+				BigDecimal epsActual) {
+			this(symbol, date, reported, epsEstimate, epsActual, ReportTime.UNKNOWN);
+		}
 	}
 
 	/**
@@ -178,8 +185,11 @@ public class FinanceClient {
 				continue;
 			}
 			BigDecimal actual = decimalAllowingZero(row, "epsActual");
+			JsonNode hour = row.get("hour");
 			entries.add(new Earnings(symbol, date, Objects.nonNull(actual),
-					decimalAllowingZero(row, "epsEstimate"), actual));
+					decimalAllowingZero(row, "epsEstimate"), actual,
+					ReportTime.fromProvider(Objects.nonNull(hour) && hour.isString()
+							? hour.asString() : null)));
 		}
 		return List.copyOf(entries);
 	}
@@ -191,6 +201,52 @@ public class FinanceClient {
 	 */
 	public Optional<Earnings> earnings(String symbol, LocalDate date) {
 		return earnings(symbol, date, date).stream().findFirst();
+	}
+
+	/** One reported quarter, by the quarter's end date rather than its reporting date. */
+	public record Quarter(LocalDate period, BigDecimal estimate, BigDecimal actual) {
+	}
+
+	/**
+	 * The quarters the provider holds actuals for, one request per symbol, newest first as given.
+	 *
+	 * <p>What a calendar actual is checked against: a figure several times every earlier quarter is
+	 * more likely on another scale than a result. A row with no readable period is skipped.
+	 */
+	public List<Quarter> quarters(String symbol) {
+		JsonNode rows = get("/stock/earnings?symbol=" + encode(symbol), "earnings-history");
+		if (Objects.isNull(rows) || !rows.isArray()) {
+			return List.of();
+		}
+		List<Quarter> quarters = new ArrayList<>();
+		for (JsonNode row : rows) {
+			JsonNode period = row.get("period");
+			if (Objects.isNull(period) || !period.isString()) {
+				continue;
+			}
+			try {
+				quarters.add(new Quarter(LocalDate.parse(period.asString()),
+						decimalAllowingZero(row, "estimate"), decimalAllowingZero(row, "actual")));
+			}
+			catch (DateTimeParseException ex) {
+				// Unreadable period: the quarter cannot be placed, so it is not used.
+			}
+		}
+		return List.copyOf(quarters);
+	}
+
+	/**
+	 * The currency the provider states a symbol's EPS figures in, or empty when it names none.
+	 *
+	 * <p>Not the trading currency: a symbol resolved to a home listing quotes its estimate there,
+	 * which is how SK Hynix's arrived in won beside dollar figures.
+	 */
+	public Optional<String> estimateCurrency(String symbol) {
+		JsonNode body = get("/stock/profile2?symbol=" + encode(symbol), "profile");
+		JsonNode currency = Objects.isNull(body) ? null : body.get("estimateCurrency");
+		return Objects.isNull(currency) || !currency.isString()
+				|| !StringUtils.hasText(currency.asString())
+						? Optional.empty() : Optional.of(currency.asString());
 	}
 
 	public Quote quote(String symbol) {
@@ -257,7 +313,7 @@ public class FinanceClient {
 			return MAPPER.readTree(response.body());
 		}
 		catch (IOException ex) {
-			throw new MarketDataException("could not reach " + path, ex);
+			throw new MarketDataException.Unreachable("could not reach " + path, ex);
 		}
 		catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();

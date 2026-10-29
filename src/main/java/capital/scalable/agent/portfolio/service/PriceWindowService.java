@@ -277,7 +277,8 @@ public class PriceWindowService {
 				.reduce((first, second) -> second);
 	}
 
-	private static boolean hasSuspectedSplitIn(List<PriceBar> bars, LocalDate from, LocalDate to) {
+	/** Whether a suspected split falls on a bar in the closed range; the earnings reaction asks too. */
+	public static boolean hasSuspectedSplitIn(List<PriceBar> bars, LocalDate from, LocalDate to) {
 		return bars.stream()
 				.filter(bar -> !bar.date().isBefore(from) && !bar.date().isAfter(to))
 				.anyMatch(PriceBar::isSuspectedSplit);

@@ -30,8 +30,9 @@ public final class StandingPrompt {
 			'portfolio-report'), 'pnl' for realized profit and loss (via 'report_pnl'), \
 			'volume' for trading volume — how much was bought and sold (via 'report_volume'), \
 			'projection' for net contribution and where the account's total is heading (via \
-			'report_projection'), and 'cash_flow' for money paid in and taken out per day, week, \
-			month and year. \
+			'report_projection'), 'cash_flow' for money paid in and taken out per day, week, \
+			month and year, and 'earnings_reaction' for how prices moved in the trading days after \
+			each earnings report. \
 			Check 'report_list' FIRST. If one of that kind already exists for today, send it with \
 			'report_send' and do not rebuild: the market and portfolio briefs cost minutes of \
 			research to rebuild. Rebuild only when none exists for today, or when the question asks \
@@ -43,6 +44,10 @@ public final class StandingPrompt {
 			The cash flow report has no builder: it is written on its own weekday schedule, so \
 			send the newest one with 'report_send' kind 'cash_flow' and say the date in its file \
 			name — at the weekend that is Friday's. \
+			The earnings reaction report has no builder either: it is one rolling file rewritten \
+			each weekday after the close, so send it with 'report_send' kind 'earnings_reaction' \
+			and no date. When one name's last report is asked about — date, estimate, actual — \
+			answer from 'earnings_last_report' and send no file. \
 			The file is the answer: never paste a report's contents into the reply, and never \
 			offer a text summary in place of the file. Reply with one short line saying it has \
 			been sent, and whether it was today's existing file or a fresh build. Say plainly if a \

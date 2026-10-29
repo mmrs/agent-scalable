@@ -81,7 +81,8 @@ public class ArchiveIndexService {
 	static final List<ReportArchiveService.Kind> ORDER = List.of(ReportArchiveService.Kind.PNL,
 			ReportArchiveService.Kind.MARKET, ReportArchiveService.Kind.PORTFOLIO,
 			ReportArchiveService.Kind.PROJECTION, ReportArchiveService.Kind.CASH_FLOW,
-			ReportArchiveService.Kind.VOLUME, ReportArchiveService.Kind.ALERTS);
+			ReportArchiveService.Kind.VOLUME, ReportArchiveService.Kind.EARNINGS_REACTION,
+			ReportArchiveService.Kind.ALERTS);
 
 	/** One report on disk, as the page needs it. */
 	private record Row(ReportArchiveService.Kind kind, String href, String name, LocalDate date,
@@ -96,6 +97,7 @@ public class ArchiveIndexService {
 				case CASH_FLOW -> "cashflow";
 				case MARKET -> "market";
 				case ALERTS -> "alerts";
+				case EARNINGS_REACTION -> "reaction";
 			};
 		}
 
@@ -108,6 +110,7 @@ public class ArchiveIndexService {
 				case CASH_FLOW -> "Cash Flow";
 				case MARKET -> "Market Report";
 				case ALERTS -> "Alert Journal";
+				case EARNINGS_REACTION -> "Earnings Reaction";
 			};
 		}
 
@@ -277,10 +280,12 @@ public class ArchiveIndexService {
 				""";
 	}
 
+	/** A rolling file names no date, so it shows the day it was last written. */
 	private String dateText(Row row) {
-		return Objects.isNull(row.date())
-				? escape(stem(row.name()))
-				: escape(ROW_DATE.format(row.date()) + " · " + ROW_DAY.format(row.date()));
+		LocalDate day = Objects.isNull(row.date())
+				? row.modified().atZone(this.zone).toLocalDate()
+				: row.date();
+		return escape(ROW_DATE.format(day) + " · " + ROW_DAY.format(day));
 	}
 
 	private static String stem(String filename) {
@@ -313,16 +318,17 @@ public class ArchiveIndexService {
 			 :root { --ink:#0b1220; --ink2:#475569; --muted:#8a94a6; --line:#e6e8ee; --bg:#f4f5f8;
 			         --card:#fff; --accent:#4f46e5; --chip:#eceef3;
 			         --shadow:0 1px 2px rgba(15,23,42,.04), 0 4px 16px rgba(15,23,42,.06);
-			         --k-brief:#4f46e5; --k-pnl:#0a8a4a; --k-volume:#0284c7; --k-projection:#7c3aed;
-			         --k-cashflow:#0f766e;
-			         --k-market:#b45309; --k-alerts:#c62f2f;
+			         /* One hue per kind, spread round the wheel so no two read alike. */
+			         --k-alerts:#dc2626; --k-market:#ea580c; --k-cashflow:#a16207; --k-pnl:#15803d;
+			         --k-volume:#0e7490; --k-brief:#2563eb; --k-projection:#7c3aed;
+			         --k-reaction:#be185d;
 			         --text:Inter,-apple-system,'Segoe UI',Roboto,system-ui,sans-serif; }
 			 @media (prefers-color-scheme: dark) {
 			  :root { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
 			          --card:#141821; --accent:#8b8cf8; --chip:#1c212c; --shadow:none;
-			          --k-brief:#8b8cf8; --k-pnl:#3ccf85; --k-volume:#5ab8f0; --k-projection:#b79cff;
-			          --k-cashflow:#5eead4;
-			          --k-market:#f5b54a; --k-alerts:#ff7a7a; }
+			          --k-alerts:#f87171; --k-market:#fb923c; --k-cashflow:#facc15; --k-pnl:#4ade80;
+			          --k-volume:#22d3ee; --k-brief:#60a5fa; --k-projection:#a78bfa;
+			          --k-reaction:#f472b6; }
 			 }
 			 * { box-sizing:border-box; }
 			 body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 var(--text);
@@ -359,6 +365,7 @@ public class ArchiveIndexService {
 			 .jump-cashflow { --k:var(--k-cashflow); }
 			 .jump-market { --k:var(--k-market); }
 			 .jump-alerts { --k:var(--k-alerts); }
+			 .jump-reaction { --k:var(--k-reaction); }
 			 /* Two abreast on a phone, every card the same size, an odd last one included. */
 			 @media (max-width:520px) {
 			  .jumps { grid-template-columns:1fr 1fr; }
@@ -413,6 +420,7 @@ public class ArchiveIndexService {
 			 .tag-cashflow { --k:var(--k-cashflow); }
 			 .tag-market { --k:var(--k-market); }
 			 .tag-alerts { --k:var(--k-alerts); }
+			 .tag-reaction { --k:var(--k-reaction); }
 
 			 .pager { display:flex; align-items:center; justify-content:center; gap:12px;
 			          margin:16px 0 4px; }

@@ -22,6 +22,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import capital.scalable.agent.market.exception.MarketDataException;
+import capital.scalable.agent.market.model.ReportTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -86,6 +87,18 @@ class FinanceClientTest {
 						assertThat(ex.getMessage()).doesNotContain(TOKEN);
 						assertThat(stackTraceOf(ex)).doesNotContain(TOKEN);
 					});
+		}
+
+		@Test
+		@DisplayName("a host that never answers is unreachable, not a refusal")
+		void unreachableHostIsUnreachable() {
+			// The sweep tells the two apart by this type: a refusal needs another listing, this
+			// only the next sweep.
+			FinanceClient client = new FinanceClient(TOKEN, Duration.ofMillis(150),
+					"http://127.0.0.1:1/api/v1");
+
+			assertThatExceptionOfType(MarketDataException.Unreachable.class)
+					.isThrownBy(() -> client.quote("AAPL"));
 		}
 
 		private static String stackTraceOf(Throwable throwable) {
@@ -200,6 +213,55 @@ class FinanceClientTest {
 	}
 
 	@Nested
+	@DisplayName("EPS figures carry the currency the provider states them in")
+	class EstimateCurrency {
+
+		private HttpServer server;
+
+		private String reply;
+
+		private FinanceClient client;
+
+		@BeforeEach
+		void startFakeProvider() throws IOException {
+			this.server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			this.server.createContext("/", exchange -> {
+				byte[] body = this.reply.getBytes(StandardCharsets.UTF_8);
+				exchange.getResponseHeaders().add("Content-Type", "application/json");
+				exchange.sendResponseHeaders(200, body.length);
+				exchange.getResponseBody().write(body);
+				exchange.close();
+			});
+			this.server.start();
+			this.client = new FinanceClient(TOKEN, Duration.ofSeconds(2),
+					"http://127.0.0.1:" + this.server.getAddress().getPort() + "/api/v1");
+		}
+
+		@AfterEach
+		void stopFakeProvider() {
+			this.server.stop(0);
+		}
+
+		@Test
+		@DisplayName("the estimate currency is read, not the trading one")
+		void readsEstimateCurrency() {
+			// SKHY resolves to 000660.KS, whose EPS arrives in won.
+			this.reply = """
+					{"ticker":"000660.KS","currency":"KRW","estimateCurrency":"KRW"}""";
+
+			assertThat(this.client.estimateCurrency("SKHY")).hasValue("KRW");
+		}
+
+		@Test
+		@DisplayName("a profile naming no estimate currency yields empty")
+		void absentIsEmpty() {
+			this.reply = "{}";
+
+			assertThat(this.client.estimateCurrency("X")).isEmpty();
+		}
+	}
+
+	@Nested
 	@DisplayName("the day's move is our own arithmetic")
 	class Change {
 
@@ -293,6 +355,26 @@ class FinanceClientTest {
 			// Reported is the presence of an actual, never the date having passed.
 			assertThat(entries).extracting(FinanceClient.Earnings::reported)
 					.containsExactly(false, false, true);
+		}
+
+		@Test
+		@DisplayName("the time of day is read from hour, and anything unrecognised is unknown")
+		void timeOfDayIsRead() {
+			this.reply = """
+					{"earningsCalendar":[
+					  {"symbol":"X","date":"2026-10-01","hour":"bmo","epsEstimate":1.0},
+					  {"symbol":"X","date":"2026-10-02","hour":"dmh","epsEstimate":1.0},
+					  {"symbol":"X","date":"2026-10-03","hour":"amc","epsEstimate":1.0},
+					  {"symbol":"X","date":"2026-10-04","hour":"","epsEstimate":1.0},
+					  {"symbol":"X","date":"2026-10-05","hour":"noon","epsEstimate":1.0},
+					  {"symbol":"X","date":"2026-10-06","epsEstimate":1.0}]}""";
+
+			assertThat(this.client.earnings("X", LocalDate.of(2026, 10, 1),
+					LocalDate.of(2026, 10, 6)))
+					.extracting(FinanceClient.Earnings::time)
+					.containsExactly(ReportTime.BEFORE_OPEN, ReportTime.DURING_MARKET,
+							ReportTime.AFTER_CLOSE, ReportTime.UNKNOWN, ReportTime.UNKNOWN,
+							ReportTime.UNKNOWN);
 		}
 
 		@Test

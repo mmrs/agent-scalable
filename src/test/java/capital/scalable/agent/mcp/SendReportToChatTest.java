@@ -74,7 +74,8 @@ class SendReportToChatTest extends BaseIT {
 
 		assertThat(result.sent()).isZero();
 		assertThat(result.reason())
-				.contains("portfolio, pnl, volume, projection, cash_flow, market or alerts");
+				.contains("portfolio, pnl, volume, projection, cash_flow, market, alerts or "
+						+ "earnings_reaction");
 	}
 
 	@Test
@@ -101,6 +102,34 @@ class SendReportToChatTest extends BaseIT {
 		assertThat(result.sent()).isEqualTo(1);
 		assertThat(delivery.sent.get(0).getFileName().toString())
 				.isEqualTo("20261016 - Cash Flow.html");
+	}
+
+	@Test
+	@DisplayName("the rolling earnings reaction file is sent, and a date for it is refused")
+	void sendsTheEarningsReactionReport() {
+		this.archive.write(ReportArchiveService.Kind.EARNINGS_REACTION, LocalDate.of(2026, 10, 16),
+				"<html>reaction</html>");
+		CapturingDelivery delivery = new CapturingDelivery();
+
+		ReportTools.SentReport sent = withDelivery(delivery).sendReport("earnings reaction", null);
+		ReportTools.SentReport dated = withDelivery(delivery)
+				.sendReport("earnings_reaction", "2026-10-15");
+
+		assertThat(sent.sent()).isEqualTo(1);
+		assertThat(delivery.sent).singleElement().satisfies(path ->
+				assertThat(path.getFileName().toString()).isEqualTo("Earnings Reaction.html"));
+		assertThat(dated.sent()).isZero();
+		assertThat(dated.reason()).contains("one rolling file");
+	}
+
+	@Test
+	@DisplayName("an unwritten earnings reaction report points at its schedule, not at a builder")
+	void earningsReactionNotYetWritten() {
+		ReportTools.SentReport result = withDelivery(new CapturingDelivery())
+				.sendReport("earnings_reaction", null);
+
+		assertThat(result.reason()).contains("its own weekday schedule")
+				.doesNotContain("Build it first");
 	}
 
 	@Test

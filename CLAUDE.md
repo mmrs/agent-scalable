@@ -268,7 +268,7 @@ the work being finished.
 A deploy is finished when all of these hold — check, do not assume:
 
 - the unit is `active (running)`;
-- the log shows `profile is active: "prod"`, `Registered tools: 30`, `Chat bridge up`
+- the log shows `profile is active: "prod"`, `Registered tools: 31`, `Chat bridge up`
   and `Instrument table ready`;
 - `claude mcp list` reports `scalable` and `MongoDB` connected.
 

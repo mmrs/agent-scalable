@@ -133,12 +133,12 @@ is handled. If full portfolio data transiting Anthropic is a concern, set
 redacted — but note that the *input* to Claude (the tool results it reads)
 still contains real figures regardless of that flag.
 
-**Scheduled reports send the same, unasked.** With `agent.scheduled-reports` on, the
-researched portfolio brief and the market brief (both 16:30) run the same headless model
-on weekdays without any question being typed. The prompt is fixed text, but the tool results
-the model reads to research — holdings for the brief, held and watched names for the market
-brief — go to Anthropic exactly as a chat answer's do. `portfolio.research: false` and
-`market.enabled: false` stop that; the P&L and a research-free brief never reach a model.
+**Scheduled reports send the same, unasked.** With `agent.scheduled-reports` on, the researched
+portfolio brief and the market brief (both 16:30 and 22:15) run the same headless model on
+weekdays without any question being typed. The prompt is fixed text, but the tool results the model
+reads to research — holdings for the brief, held and watched names for the market brief — go to
+Anthropic exactly as a chat answer's do. `portfolio.research: false` and `market.enabled: false`
+stop that; the P&L and a research-free brief never reach a model.
 
 ### 4. Logo fetches → a third-party CDN
 
@@ -151,8 +151,10 @@ other report settings.
 report. An ISIN identifies a specific security, so each request tells that CDN one thing
 you hold. Logos are cached in `data/logos/` afterwards and not re-fetched until the cache
 is cleared, which means the disclosure happens once per instrument rather than per report
-— but it does happen. Set `agent.reports.logos-enabled: false` to stop it entirely; the
-briefs render without logos.
+— but it does happen. The earnings reaction report draws on the same cache. Its rows are names
+the calendar has followed, held or watched, so nearly all of them were already fetched for a brief.
+Set `agent.reports.logos-enabled: false` to stop it entirely; the briefs and the reaction report
+render without logos.
 
 ### 5. `sc` reads → Scalable Capital's servers
 

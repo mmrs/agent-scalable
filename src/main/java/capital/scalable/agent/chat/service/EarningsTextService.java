@@ -2,12 +2,14 @@ package capital.scalable.agent.chat.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
 import capital.scalable.agent.schedule.model.EarningsHit;
+import capital.scalable.agent.schedule.model.EarningsReaction;
 
 import org.springframework.util.StringUtils;
 
@@ -23,6 +25,8 @@ import org.springframework.util.StringUtils;
  * omit, which is why this needs no redacted twin the way a verdict alert does.
  */
 public final class EarningsTextService {
+
+	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd.MM.");
 
 	private EarningsTextService() {
 	}
@@ -58,9 +62,12 @@ public final class EarningsTextService {
 					+ (-hit.priceLookbackDays()) + " day(s) ago)");
 		}
 		if (Objects.nonNull(hit.epsEstimate())) {
-			String eps = "EPS estimate <b>" + signedTwo(hit.epsEstimate()) + "</b>";
+			String epsCurrency = !StringUtils.hasText(hit.epsCurrency()) ? ""
+					: escape(hit.epsCurrency()) + " ";
+			String eps = "EPS estimate " + epsCurrency + "<b>" + signedTwo(hit.epsEstimate())
+					+ "</b>";
 			if (hit.reported() && Objects.nonNull(hit.epsActual())) {
-				eps += ", actual <b>" + signedTwo(hit.epsActual()) + "</b>";
+				eps += ", actual " + epsCurrency + "<b>" + signedTwo(hit.epsActual()) + "</b>";
 			}
 			lines.add(eps);
 		}
@@ -87,6 +94,29 @@ public final class EarningsTextService {
 	public static String forNone(String horizon, int candidates) {
 		return "📅 <b>No earnings " + escape(horizon) + "</b>\n"
 				+ candidates + " name(s) checked across your holdings and watchlist.";
+	}
+
+	/**
+	 * The morning block: each reaction window that closed at the last session, holdings first.
+	 *
+	 * <p>Changes only, never a reading of them; the report holds the rest of each row.
+	 */
+	public static String forReactions(List<EarningsReaction> reactions) {
+		List<String> lines = new ArrayList<>();
+		lines.add("📊 <b>Earnings reactions at the last close</b>");
+		for (EarningsReaction reaction : reactions) {
+			String who = AlertTextService.shortName(reaction.name());
+			if (who.isEmpty()) {
+				who = Objects.toString(reaction.ticker(), "");
+			}
+			String figure = Objects.isNull(reaction.percent())
+					? escape(Objects.toString(reaction.reason(), "not measured"))
+					: "<b>" + signed(reaction.percent()) + "%</b>";
+			lines.add((reaction.held() ? "❗" : "•") + " <b>" + escape(who) + "</b> "
+					+ reaction.days() + (reaction.days() == 1 ? " day " : " days ") + figure
+					+ " · reported " + DAY.format(reaction.reportedOn()));
+		}
+		return String.join("\n", lines);
 	}
 
 	/**

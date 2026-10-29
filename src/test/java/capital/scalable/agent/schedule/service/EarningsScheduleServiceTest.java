@@ -18,8 +18,13 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.EarningsProperties;
+import capital.scalable.agent.config.EarningsReactionProperties;
+import capital.scalable.agent.market.model.ReportTime;
 import capital.scalable.agent.market.service.EarningsCalendarSweepService;
+import capital.scalable.agent.reports.model.EarningsReactionReport;
+import capital.scalable.agent.reports.service.EarningsReactionService;
 import capital.scalable.agent.schedule.model.EarningsHit;
+import capital.scalable.agent.schedule.model.EarningsReaction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -42,22 +47,72 @@ class EarningsScheduleServiceTest {
 		/** "horizon/candidates" per empty pass announced, so the arguments are asserted too. */
 		private final List<String> announcedNothing = new ArrayList<>();
 
+		/** Every message in order: "reactions", "cards" or "none", so placement is asserted. */
+		private final List<String> order = new ArrayList<>();
+
+		private final List<EarningsReaction> reactions = new ArrayList<>();
+
 		CapturingDelivery() {
 			super(null, null, null, "chat", "EUR", null);
 		}
 
 		@Override
 		public Result deliverEarnings(List<EarningsHit> hits) {
+			this.order.add("cards");
 			this.delivered.addAll(hits);
 			return new Result(hits.size(), 0);
 		}
 
 		@Override
 		public Result deliverNoEarnings(String horizon, int candidates) {
+			this.order.add("none");
 			this.announcedNothing.add(horizon + "/" + candidates);
 			return new Result(1, 0);
 		}
+
+		@Override
+		public Result deliverEarningsReactions(List<EarningsReaction> closed) {
+			this.order.add("reactions");
+			this.reactions.addAll(closed);
+			return new Result(1, 0);
+		}
 	}
+
+	/** Reaction windows the test dictates, recording which window lengths were asked for. */
+	private static class StubReactions extends EarningsReactionService {
+
+		private final List<EarningsReactionService.Closed> closed;
+
+		private final List<List<Integer>> asked = new ArrayList<>();
+
+		StubReactions(List<EarningsReactionService.Closed> closed) {
+			super(null, null, null, null, null, null, null);
+			this.closed = closed;
+		}
+
+		@Override
+		public List<Closed> closedAtLastClose(List<Integer> windowDays) {
+			this.asked.add(windowDays);
+			return this.closed;
+		}
+	}
+
+	private static EarningsReactionService.Closed closed(boolean held, int days, String percent) {
+		EarningsReactionReport.Window window = new EarningsReactionReport.Window(days,
+				LocalDate.of(2026, 8, 7), EarningsReactionReport.State.MEASURED,
+				new BigDecimal(percent));
+		EarningsReactionReport.Event event = new EarningsReactionReport.Event("US1", "NVIDIA Corp",
+				"NVDA", held ? EarningsReactionReport.Tag.HELD : EarningsReactionReport.Tag.WATCHED,
+				LocalDate.of(2026, 8, 5), ReportTime.AFTER_CLOSE, LocalDate.of(2026, 8, 4),
+				new BigDecimal("100"), LocalDate.of(2026, 8, 6), 2, null, null,
+				EarningsReactionReport.EpsCheck.NOT_CHECKED,
+				List.of(window), null);
+		return new EarningsReactionService.Closed(event, window);
+	}
+
+	private static final EarningsReactionProperties REACTION_SETTINGS =
+			new EarningsReactionProperties(List.of(1, 5, 10, 20, 30, 90), 30, List.of(1, 5),
+					Duration.ofDays(7), new BigDecimal("3"), 2);
 
 	/** A digest whose result the test dictates, counting how often it was asked. */
 	private static final class CountingDigest extends EarningsDigestService {
@@ -105,7 +160,7 @@ class EarningsScheduleServiceTest {
 		private RuntimeException failure;
 
 		RecordingCalendar(CountingDigest digest) {
-			super(null, null, null, null, null, null);
+			super(null, null, null, null, null, null, null);
 			this.digest = digest;
 		}
 
@@ -116,7 +171,7 @@ class EarningsScheduleServiceTest {
 			if (Objects.nonNull(this.failure)) {
 				throw this.failure;
 			}
-			return new Swept(2, 2, List.of(), List.of(), List.of(), "ok", null);
+			return new Swept(2, 2, List.of(), List.of(), List.of(), "ok", null, List.of());
 		}
 	}
 
@@ -131,7 +186,8 @@ class EarningsScheduleServiceTest {
 				Duration.ofMinutes(1), BigDecimal.ZERO, true, true,
 				new EarningsProperties.CalendarProperties(Duration.ofDays(90),
 						Duration.ofDays(1825), Duration.ofDays(7), Duration.ofHours(24),
-						Duration.ofHours(1), Duration.ofHours(36)));
+						Duration.ofHours(1), Duration.ofHours(36), Duration.ofDays(45),
+						Duration.ofDays(75), Duration.ofDays(120)));
 	}
 
 	private static EarningsScheduleService schedule(CountingDigest digest, CapturingDelivery delivery,
@@ -141,8 +197,84 @@ class EarningsScheduleServiceTest {
 
 	private static EarningsScheduleService schedule(CountingDigest digest, CapturingDelivery delivery,
 			RecordingCalendar calendar, EarningsProperties settings) {
-		return new EarningsScheduleService(digest, calendar, delivery, settings, Clock.systemUTC(),
-				BERLIN);
+		return schedule(digest, delivery, calendar, settings, new StubReactions(List.of()));
+	}
+
+	private static EarningsScheduleService schedule(CountingDigest digest, CapturingDelivery delivery,
+			RecordingCalendar calendar, EarningsProperties settings, StubReactions reactions) {
+		return new EarningsScheduleService(digest, calendar, delivery, settings, reactions,
+				REACTION_SETTINGS, Clock.systemUTC(), BERLIN);
+	}
+
+	private static final List<LocalTime> THREE_SLOTS =
+			List.of(LocalTime.of(7, 30), LocalTime.of(15, 15), LocalTime.of(22, 45));
+
+	@Test
+	@DisplayName("the first slot sends the reaction block before the cards, asking only for 1 and 5 days")
+	void reactionBlockInTheFirstSlot() {
+		CountingDigest digest = new CountingDigest(List.of(hit()));
+		CapturingDelivery delivery = new CapturingDelivery();
+		StubReactions reactions = new StubReactions(List.of(closed(true, 1, "5.7")));
+
+		schedule(digest, delivery, new RecordingCalendar(digest),
+				settings(true, THREE_SLOTS, List.of(DayOfWeek.MONDAY)), reactions)
+				.runIfDue(at("2026-08-10", 7, 30, 0));
+
+		assertThat(delivery.order).containsExactly("reactions", "cards");
+		assertThat(delivery.reactions).singleElement().satisfies(reaction -> {
+			assertThat(reaction.held()).isTrue();
+			assertThat(reaction.days()).isEqualTo(1);
+			assertThat(reaction.percent()).isEqualByComparingTo("5.7");
+		});
+		assertThat(reactions.asked).containsExactly(List.of(1, 5));
+	}
+
+	@Test
+	@DisplayName("later slots never carry the block")
+	void laterSlotsCarryNoBlock() {
+		CountingDigest digest = new CountingDigest(List.of(hit()));
+		CapturingDelivery delivery = new CapturingDelivery();
+		StubReactions reactions = new StubReactions(List.of(closed(true, 1, "5.7")));
+		EarningsScheduleService schedule = schedule(digest, delivery, new RecordingCalendar(digest),
+				settings(true, THREE_SLOTS, List.of(DayOfWeek.MONDAY)), reactions);
+
+		schedule.runIfDue(at("2026-08-10", 15, 15, 0));
+		schedule.runIfDue(at("2026-08-10", 22, 45, 0));
+
+		assertThat(delivery.order).containsExactly("cards", "cards");
+		assertThat(reactions.asked).isEmpty();
+	}
+
+	@Test
+	@DisplayName("a quiet morning sends no block, and the cards go out as before")
+	void quietMorningSendsNoBlock() {
+		CountingDigest digest = new CountingDigest(List.of());
+		CapturingDelivery delivery = new CapturingDelivery();
+
+		schedule(digest, delivery, new RecordingCalendar(digest),
+				settings(true, THREE_SLOTS, List.of(DayOfWeek.MONDAY)), new StubReactions(List.of()))
+				.runIfDue(at("2026-08-10", 7, 30, 0));
+
+		assertThat(delivery.order).containsExactly("none");
+	}
+
+	@Test
+	@DisplayName("a failing reaction read costs the cards nothing")
+	void reactionFailureCostsNothing() {
+		CountingDigest digest = new CountingDigest(List.of(hit()));
+		CapturingDelivery delivery = new CapturingDelivery();
+		StubReactions broken = new StubReactions(List.of()) {
+			@Override
+			public List<Closed> closedAtLastClose(List<Integer> windowDays) {
+				throw new IllegalStateException("database unreachable");
+			}
+		};
+
+		schedule(digest, delivery, new RecordingCalendar(digest),
+				settings(true, THREE_SLOTS, List.of(DayOfWeek.MONDAY)), broken)
+				.runIfDue(at("2026-08-10", 7, 30, 0));
+
+		assertThat(delivery.order).containsExactly("cards");
 	}
 
 	private static ZonedDateTime at(String date, int hour, int minute, int second) {
@@ -335,7 +467,8 @@ class EarningsScheduleServiceTest {
 					BigDecimal.ZERO, true, true,
 					new EarningsProperties.CalendarProperties(Duration.ofDays(90),
 						Duration.ofDays(1825), Duration.ofDays(7), Duration.ofHours(24),
-						Duration.ofHours(1), Duration.ofHours(36))), null);
+						Duration.ofHours(1), Duration.ofHours(36), Duration.ofDays(45),
+						Duration.ofDays(75), Duration.ofDays(120))), null);
 		}
 
 		@Override

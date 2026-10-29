@@ -153,7 +153,7 @@ public class EarningsDigestService {
 							: candidate.ticker(),
 					horizon, entry.reported(), false, change, candidate.price(),
 					candidate.previousClose(), LOOKBACK_DAYS, candidate.currency(),
-					entry.epsEstimate(), entry.epsActual(),
+					entry.epsEstimate(), entry.epsActual(), entry.epsCurrency(),
 					candidate.held() && this.earnings.includesPortfolioPnl()
 							? candidate.unrealizedPercent() : null,
 					candidate.held()));

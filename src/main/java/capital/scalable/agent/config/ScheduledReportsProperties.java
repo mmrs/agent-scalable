@@ -3,6 +3,7 @@ package capital.scalable.agent.config;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import java.util.List;
 import java.util.Objects;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -15,7 +16,8 @@ import org.springframework.validation.annotation.Validated;
  * Which reports are generated on their own, and when.
  *
  * <p>Every cron is Berlin wall time — the scheduler's zone — and is checked at bind time, so a
- * typo stops the launch naming its key instead of leaving a report silently unscheduled.
+ * typo stops the launch naming its key instead of leaving a report silently unscheduled. Each kind
+ * names a list and fires at every entry.
  */
 @Validated
 @ConfigurationProperties(prefix = "agent.scheduled-reports")
@@ -48,7 +50,11 @@ public record ScheduledReportsProperties(
 
 		/** The alert journal, which is a rendering of rows the monitor already wrote. */
 		@Valid @NotNull(message = "agent.scheduled-reports.alerts is required")
-		Schedule alerts) {
+		Schedule alerts,
+
+		/** Price change after each earnings report, from stored calendar and bars; no tokens. */
+		@Valid @NotNull(message = "agent.scheduled-reports.earnings-reaction is required")
+		Schedule earningsReaction) {
 
 	public ScheduledReportsProperties {
 		if (StringUtils.hasText(tick) && !Scheduled.CRON_DISABLED.equals(tick)) {
@@ -75,6 +81,9 @@ public record ScheduledReportsProperties(
 		if (Objects.nonNull(alerts)) {
 			alerts.check("alerts");
 		}
+		if (Objects.nonNull(earningsReaction)) {
+			earningsReaction.check("earnings-reaction");
+		}
 	}
 
 	/** One report kind: whether it runs, and when. */
@@ -83,7 +92,7 @@ public record ScheduledReportsProperties(
 			/** Required; checked per kind in the outer record, so the message names the key. */
 			Boolean enabled,
 
-			String cron) {
+			List<String> cron) {
 
 		public boolean isEnabled() {
 			return Boolean.TRUE.equals(this.enabled);
@@ -104,7 +113,7 @@ public record ScheduledReportsProperties(
 			@NotNull(message = "agent.scheduled-reports.portfolio.enabled is required")
 			Boolean enabled,
 
-			String cron,
+			List<String> cron,
 
 			@NotNull(message = "agent.scheduled-reports.portfolio.research is required")
 			Boolean research) {
@@ -125,23 +134,26 @@ public record ScheduledReportsProperties(
 	/**
 	 * An enabled kind needs a cron; any cron present must parse, enabled or not — switching a kind
 	 * on later must not be the moment its typo surfaces.
+	 *
+	 * <p>A bare string binds split at its commas, so one holding a comma fails here, never fires.
 	 */
-	private static void checkCron(String kind, boolean enabled, String cron) {
+	private static void checkCron(String kind, boolean enabled, List<String> crons) {
 		String key = "agent.scheduled-reports." + kind + ".cron";
-		if (!StringUtils.hasText(cron)) {
+		if (Objects.isNull(crons) || crons.isEmpty()) {
 			if (enabled) {
 				throw new IllegalArgumentException(key + " is required while " + kind
 						+ " is enabled");
 			}
 			return;
 		}
-		requireCron(key, cron);
+		crons.forEach(each -> requireCron(key, each));
 	}
 
 	private static void requireCron(String key, String cron) {
-		if (!CronExpression.isValidExpression(cron)) {
+		if (!StringUtils.hasText(cron) || !CronExpression.isValidExpression(cron)) {
 			throw new IllegalArgumentException(key + " = \"" + cron
-					+ "\" is not a valid cron expression (six fields, seconds first)");
+					+ "\" is not a valid cron expression (six fields, seconds first; one list item"
+					+ " per expression)");
 		}
 	}
 }

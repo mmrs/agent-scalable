@@ -306,6 +306,7 @@ reports:
   cash-flow-filename: "yyyyMMdd' - Cash Flow.html'"
   market-filename: "yyyyMMdd' - Daily Stock Report.html'"
   alerts-filename: "yyyyMMdd' - Alert Journal.html'"
+  earnings-reaction-filename: "'Earnings Reaction.html'"
 ```
 
 `output-dir` is relative to the working directory, so **start the server from the
@@ -730,6 +731,37 @@ stale. Only the **full** sweep sets the clock it is measured against: a near ref
 three symbols, and letting that mark the whole calendar fresh would let a sweep failing for
 days hide behind it.
 
+### `earnings.reaction`
+
+```yaml
+earnings:
+  reaction:
+    windows: [1, 5, 10, 20, 30, 90]
+    active-until: 30
+    digest-windows: [1, 5]
+    same-report-within: "7d"
+    eps-mismatch-ratio: 3
+    eps-check-min-quarters: 2
+```
+
+What the earnings reaction report measures. `windows` are trading days after the report, one column
+each, all from the close of the last session before the reporting date. A report before the open
+or during market hours counts the reporting date as day 1; one after the close, or at a time the
+provider does not give, counts the next session. 90 is longer than a quarter, so that column can span the next report,
+and the page says so. `active-until` is the window whose close moves a report from Active to
+History; it must be one of `windows`, and stays at 30 so the 90 column keeps filling in under
+History rather than holding every report in Active for months. Each row and History group also
+names the next stored reporting date for that name. `digest-windows` are the ones the digest's first
+slot names on the morning after they close, and each must be one of `windows`.
+`same-report-within` treats a name's entries this close together as one report: the earliest with
+an actual EPS is measured and the rest are set aside. `eps-mismatch-ratio` marks an estimate
+or actual more than this many times the largest actual of the stock's earlier quarters as not
+comparable. Those quarters come from the provider's per-symbol endpoint, asked once by the sweep
+after each report and kept in `earnings_history`. A fall is never marked, and a report with fewer
+than `eps-check-min-quarters` earlier quarters held reads as not checked: one quarter is no scale,
+and SpaceX's first profit after a single small loss was marked at one. Both figures stay shown,
+and nothing is converted.
+
 `lock-at-most-for` is the ShedLock ceiling — how long a tick's lock may outlive a crashed
 holder before the schedule frees itself. Above the slowest cycle, below two sync boundaries.
 Per-ticker overrides are the optional keys named on each `@SchedulerLock`.
@@ -760,13 +792,18 @@ outside them is undetermined, not clamped — and `lower` must stay above −1.
 ```yaml
 scheduled-reports:
   tick: "0 * * * * *"
-  pnl:       { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
-  volume:    { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
-  projection: { enabled: true, cron: "0 15 6-23 * * MON-FRI" }
-  cash-flow: { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
-  portfolio: { enabled: true, cron: "0 30 16 * * MON-FRI", research: true }
-  market:    { enabled: true, cron: "0 30 16 * * MON-FRI" }
-  alerts:    { enabled: true, cron: "0 0/15 6-23 * * MON-FRI" }
+  pnl:        { enabled: true, cron: ["0 0/15 6-23 * * MON-FRI"] }
+  volume:     { enabled: true, cron: ["0 0/15 6-23 * * MON-FRI"] }
+  projection: { enabled: true, cron: ["0 15 6-23 * * MON-FRI"] }
+  cash-flow:  { enabled: true, cron: ["0 0/15 6-23 * * MON-FRI"] }
+  portfolio:  { enabled: true, cron: ["0 30 16 * * MON-FRI", "0 15 22 * * MON-FRI"], research: true }
+  market:     { enabled: true, cron: ["0 30 16 * * MON-FRI", "0 15 22 * * MON-FRI"] }
+  alerts:     { enabled: true, cron: ["0 0/15 6-23 * * MON-FRI"] }
+  earnings-reaction:
+    enabled: true
+    cron:
+      - "0 45 7 * * MON-FRI"
+      - "0 5 23 * * MON-FRI"
 ```
 
 Which reports write themselves. Every cron is Berlin wall time, following summer and winter
@@ -774,9 +811,15 @@ time; `enabled: false` stops one kind, `tick: "-"` stops them all — the test a
 do that, so a suite or a dev run never spends model tokens. A cron that does not parse refuses
 to start, naming its key, whether or not that kind is enabled.
 
+Each kind's `cron` is a list, one expression per item, and the kind fires at every one. Write the
+list even for a single time: a bare string binds split at its commas, so `"0 5,45 7 * * MON-FRI"`
+written bare becomes two broken expressions — refused at start, never run.
+
 `portfolio.research` decides whether the brief carries per-holding news and earnings dates.
 They are researched by the chat model, so it costs tokens; false writes the numbers-only
-brief, which states the omission. The market brief is always researched and is the costliest.
+brief, which states the omission. The market brief is always researched and is the costliest,
+and runs twice: an hour into the US session, then at 22:15 after the close, rewriting the day's
+file — intraday index levels are often not findable, closing ones are.
 A research-free brief spends no tokens but reads the broker, like the tools. The P&L and the
 volume report read neither: both are built from the store.
 
@@ -801,7 +844,12 @@ sync that carries the day's cash movements. It reads only the cash store: no bro
 message. Week, month and year run unbroken from the first stored movement, so a month with
 nothing in it is a zero row; a day with nothing in it has no row.
 
-`alerts` is the cheapest of the seven: it renders journal rows the monitor already wrote, so it
+`earnings-reaction` runs twice a weekday: at 07:45, after the 07:30 calendar refresh, so an actual
+published overnight shows by morning; and at 23:05, after the 23:00 session close and before the
+23:15 mains cut, when its windows get their closing bars. It reads the stored calendar and bars
+only. Its filename pattern is all literal, so the one file is rewritten in place rather than dated.
+
+`alerts` is the cheapest of the eight: it renders journal rows the monitor already wrote, so it
 spends no tokens and reads no portfolio — the session badge comes from the cache the monitor
 keeps warm — and runs every quarter hour instead of once a day. Bounded to market hours because
 that is when alerts fire. The quarter past is what makes the round cron safe: the 23:00 cycle

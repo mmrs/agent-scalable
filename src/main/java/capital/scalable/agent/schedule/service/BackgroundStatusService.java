@@ -200,11 +200,13 @@ public class BackgroundStatusService {
 		return (line.recurring() ? "next " : "") + TIME.format(line.next());
 	}
 
-	private static String reportLabel(String kind) {
+	/** Ten characters at most, "projection"'s: a longer one wraps the deploy notice on a phone. */
+	static String reportLabel(String kind) {
 		return switch (kind) {
 			case "portfolio" -> "brief";
 			case "pnl" -> "P&L";
 			case "cash_flow" -> "cash flow";
+			case "earnings_reaction" -> "reaction";
 			default -> kind;
 		};
 	}
@@ -279,22 +281,39 @@ public class BackgroundStatusService {
 	private Component earningsCoverage() {
 		return this.calendar.readRefresh()
 				.map(refresh -> {
-					// Three states, not two. Refused is actionable — a US-listed line usually
+					// Four states, not two. Refused is actionable — a US-listed line usually
 					// answers where a home-exchange one does not. Never-reports is a fund, where
 					// there is nothing to act on and nothing missing.
+					//
+					// Unreachable is a timeout: the next sweep retries it, its stored rows stand.
 					List<String> refused = refresh.failedSymbols();
+					List<String> unreachable = refresh.unreachableSymbols();
 					List<String> excluded = refresh.neverReport();
-					StringBuilder detail = new StringBuilder(refused.isEmpty()
-							? "all " + refresh.symbolsSwept() + " swept symbol(s) answered"
-							: refused.size() + " of " + refresh.symbolsSwept() + " swept symbol(s) "
-									+ "are refused by the provider, so no earnings are held for "
-									+ "them: " + String.join(", ", refused));
+					StringBuilder detail = new StringBuilder();
+					if (refused.isEmpty() && unreachable.isEmpty()) {
+						detail.append("all ").append(refresh.symbolsSwept())
+								.append(" swept symbol(s) answered");
+					}
+					if (!refused.isEmpty()) {
+						detail.append(refused.size()).append(" of ").append(refresh.symbolsSwept())
+								.append(" swept symbol(s) are refused by the provider, so no "
+										+ "earnings are held for them: ")
+								.append(String.join(", ", refused));
+					}
+					if (!unreachable.isEmpty()) {
+						detail.append(detail.isEmpty() ? "" : "; ").append(unreachable.size())
+								.append(" of ").append(refresh.symbolsSwept())
+								.append(" could not be reached on the last sweep and are retried "
+										+ "on the next, earlier dates kept: ")
+								.append(String.join(", ", unreachable));
+					}
 					if (!excluded.isEmpty()) {
 						detail.append("; ").append(excluded.size())
 								.append(" excluded as never reporting: ")
 								.append(String.join(", ", excluded));
 					}
-					return new Component("earnings-coverage", true, refused.isEmpty(),
+					return new Component("earnings-coverage", true,
+							refused.isEmpty() && unreachable.isEmpty(),
 							detail.toString());
 				})
 				.orElseGet(() -> new Component("earnings-coverage", true, false,

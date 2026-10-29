@@ -76,9 +76,12 @@ public class AdvisoryPrompts {
 			6. Upcoming earnings — every reporter the calendar returned for the ten days; mark \
 			`confirmed=false` where the date is not confirmed.
 
-			If markets were closed, use the most recent close, set `marketsClosed`, and cover news \
-			since that close. A stale close presented as today's is the same failure as answering \
-			from memory.
+			Decide whether the US session is open from the time you are given, never by assuming. \
+			The regular session is 09:30–16:00 New York time on weekdays. Inside it, use intraday \
+			levels and moves and say the time they are as of. Outside it, use the most recent close, \
+			set `marketsClosed`, and cover news since that close. Never set `marketsClosed` during \
+			the session. A stale close presented as today's is the same failure as answering from \
+			memory.
 
 			Then call `report_market` with what you found. Pass empty lists for sections you \
 			could not research; the report renders without them and says so, which is honest. \

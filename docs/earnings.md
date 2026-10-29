@@ -21,6 +21,33 @@ FinanceClient (Finnhub — free tier, token-authenticated)
 EarningsScheduleService → EarningsDigestService → AlertDeliveryService → desktop banner / Telegram
 ```
 
+The first slot of the day (07:30 as shipped) also sends one short block ahead of the cards: each
+held or watched name whose 1- or 5-day reaction window closed at the last session, holdings first,
+with the change since the close before its report. The figures come from the same measurement as
+the earnings reaction report (`output/Earnings Reaction/`), which holds 10, 20, 30 and 90 days as
+well. A morning with nothing closed sends no block, and later slots never repeat it.
+
+The calendar now stores when in the day each report lands (`bmo`, `dmh`, `amc` from the
+provider's `hour` field, or unknown). That decides which session counts as day 1.
+
+Once the calendar holds a report's actual EPS, the sweep asks the provider's per-symbol endpoint
+(`/stock/earnings`) once for that stock's quarters and merges them into `earnings_history`. The
+reaction report marks an estimate or actual as not comparable when it is more than
+`eps-mismatch-ratio` times the largest actual of the earlier quarters. It never marks a fall, and
+a report with fewer than `eps-check-min-quarters` earlier quarters held reads as not checked.
+
+A date the provider moves is withdrawn by the next full sweep. A date already passed, with no
+actual, is withdrawn when the sweep returns a date from today on within
+`agent.earnings.calendar.moved-within`: two reports cannot fall that close, while silence alone
+proves nothing, since the provider forgets past dates on its own and is only asked about the
+settle-back window. No estimate is compared; a revision of the consensus would defeat it.
+
+A passed date the calendar never gave an actual — common for ADRs and foreign listings — is filled
+from the instrument's quarters when one ended within `report-lag` before it and no other reported
+date already claims that quarter. The quarters are asked for once a day per symbol while such a
+date is within `backfill-within`. A row still without an actual is marked
+"not published · date unconfirmed" on the reaction report, and is still measured.
+
 ---
 
 ## Where each number comes from

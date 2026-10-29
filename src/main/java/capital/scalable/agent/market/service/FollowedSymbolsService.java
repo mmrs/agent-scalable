@@ -44,8 +44,17 @@ public class FollowedSymbolsService {
 
 	private final EarningsProperties earnings;
 
-	/** One followed instrument, as everything downstream needs to name it. */
-	public record Followed(String isin, String name, String symbol) {
+	/**
+	 * One followed instrument, as everything downstream needs to name it.
+	 *
+	 * @param held true for a holding, false for a name only watched; held wins when both
+	 */
+	public record Followed(String isin, String name, String symbol, boolean held) {
+
+		/** A watched name, or one whose holding status the caller does not need. */
+		public Followed(String isin, String name, String symbol) {
+			this(isin, name, symbol, false);
+		}
 	}
 
 	/**
@@ -82,18 +91,19 @@ public class FollowedSymbolsService {
 		List<Followed> resolved = new ArrayList<>();
 		LinkedHashSet<String> neverReport = new LinkedHashSet<>();
 		for (Holding holding : snapshot.holdings()) {
-			add(resolved, seen, neverReport, holding.isin(), holding.name(), holding.ticker());
+			add(resolved, seen, neverReport, holding.isin(), holding.name(), holding.ticker(), true);
 		}
 		if (this.earnings.includesWatchlist()) {
 			for (WatchItem item : snapshot.watchlist()) {
-				add(resolved, seen, neverReport, item.isin(), item.name(), item.ticker());
+				add(resolved, seen, neverReport, item.isin(), item.name(), item.ticker(), false);
 			}
 		}
 		return new Resolution(List.copyOf(resolved), List.copyOf(neverReport));
 	}
 
 	private void add(List<Followed> resolved, LinkedHashSet<String> seen,
-			LinkedHashSet<String> neverReport, String isin, String name, String ticker) {
+			LinkedHashSet<String> neverReport, String isin, String name, String ticker,
+			boolean held) {
 		// An instrument that never reports is not a coverage gap and no symbol would fix it.
 		// Recorded rather than merely skipped: excluded-by-design and covered-but-quiet are
 		// different answers, and only one of them is worth anyone's attention.
@@ -106,7 +116,7 @@ public class FollowedSymbolsService {
 		// One symbol may be both held and watched, and fetching it twice would pay the pacer twice
 		// for the same answer.
 		if (Objects.nonNull(symbol) && seen.add(symbol)) {
-			resolved.add(new Followed(isin, name, symbol));
+			resolved.add(new Followed(isin, name, symbol, held));
 		}
 	}
 

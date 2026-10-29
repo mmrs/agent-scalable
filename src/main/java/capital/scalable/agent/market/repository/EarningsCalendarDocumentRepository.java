@@ -63,6 +63,10 @@ public interface EarningsCalendarDocumentRepository
 	@Query(value = "{ 'symbol': ?0, 'date': { $gte: ?1 }, 'epsActual': null }", delete = true)
 	void deleteUnconfirmedFrom(String symbol, LocalDate from);
 
+	/** One symbol's unconfirmed entries on exactly the dates named. */
+	@Query(value = "{ 'symbol': ?0, 'date': { $in: ?1 }, 'epsActual': null }", delete = true)
+	void deleteUnconfirmedOn(String symbol, Collection<LocalDate> dates);
+
 	/** Unconfirmed future dates belonging to symbols nobody follows any more. */
 	@Query(value = "{ 'symbol': { $nin: ?1 }, 'date': { $gt: ?0 }, 'epsActual': null }",
 			delete = true)

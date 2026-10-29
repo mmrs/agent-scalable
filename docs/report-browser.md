@@ -10,7 +10,9 @@ either can run, restart or fail without the other.
 `index.html` at the archive's root, and each report kind in a folder of its own beside it —
 `Realized P&L/`, `Cash Flow/`, `Daily Stock Report/` and the rest, named for the filename's
 literal. The index opens on the newest of each kind (P&L, market report, portfolio brief,
-projection, cash flow, trading volume, alert journal) and links into those folders.
+projection, cash flow, trading volume, earnings reaction, alert journal) and links into those
+folders. The earnings reaction report is the one undated file: `Earnings Reaction/Earnings Reaction.html`,
+rewritten in place, so the index shows the date and time it was last written.
 
 Every HTML page carries the agent's logo and the session and agent mode badges, which the reports
 render themselves, and a **Sign out** button this server adds on the way out — the reports are
