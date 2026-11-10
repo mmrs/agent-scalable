@@ -488,6 +488,24 @@ class MonitorCycleServiceTest {
 	}
 
 	@Test
+	@DisplayName("a cycle with no holdings but a watchlist keeps every holding's high and low")
+	void emptyHoldingsKeepTheRecords() {
+		// 05.11.2026: one read returned the watchlist without the holdings, the watchlist kept
+		// the shared live set non-empty, and every holding's record was wiped and re-seeded.
+		Fixture f = fixture(PROPERTIES, extremeState);
+		f.cycle().run(berlin("2026-08-10T10:00:00"), List.of(holding("150")),
+				List.of(watched("100")), list -> { }, moves -> { }, false);
+
+		f.cycle().run(berlin("2026-08-10T10:01:00"), List.of(), List.of(watched("100")),
+				list -> { }, moves -> { }, false);
+
+		assertThat(extremeState.load())
+				.as("an empty holdings read is a blip, not a liquidation")
+				.containsKey("US0378331005");
+		assertThat(extremeState.load().get("US0378331005").high()).isEqualByComparingTo("150");
+	}
+
+	@Test
 	@DisplayName("a muted holding never alerts through the scheduled cycle")
 	void mutedHoldingNeverAlerts() {
 		// The snapshot path applied the mute and the cycle did not, so `portfolio_status`

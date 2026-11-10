@@ -1,6 +1,6 @@
 ---
 name: market-report
-description: Produce the daily market brief — indices (incl. SOX), the core mega-caps, "what's moving markets", watchlist news, sentiment, and upcoming watchlist earnings — rendered by the server into output/. Use for "market report", "markets brief", "daily stock report", "what's happening in the market today".
+description: Produce the daily market brief — indices (incl. SOX), the core mega-caps, "what's moving markets", watchlist news, sentiment, and the server's upcoming watchlist earnings — rendered by the server into output/. Use for "market report", "markets brief", "daily stock report", "what's happening in the market today".
 ---
 
 # Daily market report
@@ -20,10 +20,9 @@ maintained next to the tool they feed. The essentials they enforce:
 - **Search the web for every figure — never answer from training knowledge.** A brief
   built from memory looks identical to a correct one and is silently stale. Load
   `WebSearch` via ToolSearch before researching.
-- **Two things you must NOT research:** the holdings come from `portfolio_status`
-  and the earnings calendar from `earnings_calendar` — those are the server's own
-  answers. Call `earnings_calendar` with `from` today and `to` ten days ahead: called bare
-  it answers today alone, and an empty today is not an empty calendar.
+- **Two things you must NOT research:** the holdings come from `portfolio_status`,
+  and upcoming earnings are added to the brief by the server from its stored calendar —
+  do not call `earnings_calendar` for this brief and do not pass any dates.
 - **Omit what you could not find.** Empty lists render honestly; an invented figure does
   not announce itself.
 
@@ -37,9 +36,6 @@ maintained next to the tool they feed. The essentials they enforce:
    source. Search every name, a few per query, not a sample; skip only what §3 already
    covers.
 5. **Sentiment** — one paragraph on the day's tone.
-6. **Upcoming earnings** — every reporter the ten-day calendar returned; confirmed dates
-   flagged `confirmed=true`; unconfirmed ones
-   carried with `confirmed=false`, never guessed into the calendar.
 
 Decide whether the US session is open from the time you are given, never by assuming. A
 scheduled run's prompt opens with the Berlin and New York time; in chat, take it from the
@@ -59,5 +55,5 @@ post it anywhere. No auto-deletion — older reports stay.
 ## Rules
 
 - **Cite every news claim** with a source link. No source → do not include it.
-- **Never guess** a price or an earnings date.
+- **Never guess** a price.
 - This is market context, not investment advice, and never a trade or a login.

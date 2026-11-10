@@ -517,8 +517,9 @@ agent:
       cron:
         - "0 30 16 * * MON-FRI"
         - "0 15 22 * * MON-FRI"
-      # News and earnings dates per holding, researched by the chat model — tokens.
-      # False writes the numbers-only brief, which says research was omitted.
+      # News per holding, researched by the chat model — tokens. Earnings dates come
+      # from the stored calendar either way. False writes the brief without news,
+      # which says so.
       research: true
     market:
       # The token-heavy one: indices, movers, watchlist news, all web-researched.
@@ -743,35 +744,26 @@ agent:
       # Rung 0 decides how easily a ladder fires at all; the floors below decide how
       # much attention a confirmed trend keeps earning. sell.up is the quietest of the
       # four — the case where doing nothing is working out.
+      #
+      # Roughly doubled on 09.11.2026: a choppy market kept clearing rung 0, and the
+      # alert volume tripled. The earlier, finer ladders are in git history.
       sell:
-        # The trailing 0.7 loosens the floor rather than holding it: rungs 0-4 are
-        # unchanged, and only a run of five or more consecutive rises reaches it. A
-        # SELL that has climbed that many times in a row is working out, so past that
-        # depth it is asked for 0.7pp of travel to speak again instead of 0.5.
-        up: [1.2, 1.0, 0.8, 0.6, 0.5, 0.7]
-        # Was the constant [0.8]. A SELL giving profit back is the move worth
-        # escalating on, so this floor stays at 0.5 where sell.up's now trails up to
-        # 0.7 — deliberately asymmetric at depth: a confirmed slide is heard on
-        # smaller moves than a confirmed climb.
-        #
-        # Four rungs to sell.up's five, so the floor arrives a fire sooner in the
-        # direction that has less room: a slide ends at sell-profit-pct, which is
-        # 5pp of travel below a +10% alert, where a climb has no ceiling at all.
-        down: [0.9, 0.7, 0.6, 0.5]
+        up: [2.0, 1.5, 1.2]
+        # A SELL giving profit back is the move worth escalating on, so this floor
+        # stays below sell.up's: a confirmed slide is heard on smaller moves than a
+        # confirmed climb.
+        down: [1.5, 1.2, 1.0]
       buy:
         # Bounded by standing, unlike the others: a recovering BUY loses standing at
         # buy-dip-pct, so the runway is the alert reading to -7%. Walking to rung 2
-        # costs 3.5pp, which only a dip alerted at -10.5% or deeper ever has. Below
+        # costs 5.5pp, which only a dip alerted at -12.5% or deeper ever has. Below
         # that this ladder is inert and rung 0 is the whole story.
-        up: [2.0, 1.5, 1.0]
-        # The highest floor of the four, and now a trailing one: rungs 0-3 are
-        # unchanged, and a run of four or more consecutive deepenings is asked for
-        # 1.7pp rather than 1.2. This is the one direction nothing terminates — a
-        # deepening dip keeps its standing however far it falls — and gates are
+        up: [3.0, 2.5, 2.0]
+        # The highest floor of the four. This is the one direction nothing terminates
+        # — a deepening dip keeps its standing however far it falls — and gates are
         # per-instrument with no portfolio-wide budget, so a broad drawdown walks
-        # every holding down its own ladder at once. The trailing rung is what keeps
-        # that from getting louder the longer the drawdown lasts.
-        down: [3.0, 2.0, 1.5, 1.2, 1.7]
+        # every holding down its own ladder at once.
+        down: [5.0, 4.0, 3.0]
       # A streak also ends when the reading gives back this percent of its travel —
       # travel measured from the streak's start to the furthest reading seen since,
       # sub-gate readings included (the trailing-stop convention). Checked every cycle,
@@ -1123,8 +1115,8 @@ agent:
     # moves, last entry repeats, one element = the old constant band. Same coupling
     # to monitor.interval, same retrace rule — in percent of the PRICE travel here,
     # since a watched name has no P&L to measure in.
-    up: [3.0, 2.5, 2.0, 1.7]
-    down: [5.0, 4.0, 3.0, 2.5]
+    up: [6.0, 5.0, 4.0]
+    down: [8.0, 6.0, 5.0]
     run-reset-retrace-pct: 50
 
   # The exchange's own window, carried explicitly so a travelling laptop
@@ -1261,6 +1253,11 @@ agent:
     # had this setting and only a skill instruction behind it, so the number
     # here and the number in the brief were unrelated.
     max-news-per-instrument: 2
+    # How far ahead the portfolio and market briefs list reporting dates, held and
+    # watched names alike — one window, so the two lists agree. Read from the stored
+    # earnings calendar, not researched, so they are there whether or not a model's
+    # searches found anything, and no tokens are spent copying them across.
+    upcoming-earnings-within: "21d"
     # How many rows a report table shows at once before it pages. The holdings,
     # watchlist and per-instrument tables grow with the account and a brief that
     # opens on two hundred rows is read by scrolling past it.

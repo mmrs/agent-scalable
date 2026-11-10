@@ -79,8 +79,8 @@ public class ArchiveIndexService {
 
 	/** The cards' and chips' order, the user's choice; a kind missing here would not be shown. */
 	static final List<ReportArchiveService.Kind> ORDER = List.of(ReportArchiveService.Kind.PNL,
-			ReportArchiveService.Kind.MARKET, ReportArchiveService.Kind.PORTFOLIO,
-			ReportArchiveService.Kind.PROJECTION, ReportArchiveService.Kind.CASH_FLOW,
+			ReportArchiveService.Kind.PROJECTION, ReportArchiveService.Kind.PORTFOLIO,
+			ReportArchiveService.Kind.MARKET, ReportArchiveService.Kind.CASH_FLOW,
 			ReportArchiveService.Kind.VOLUME, ReportArchiveService.Kind.EARNINGS_REACTION,
 			ReportArchiveService.Kind.ALERTS);
 

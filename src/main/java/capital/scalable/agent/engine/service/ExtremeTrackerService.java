@@ -83,13 +83,23 @@ public class ExtremeTrackerService {
 		return flags.getOrDefault(isin, Flags.NONE);
 	}
 
-	/** Forget instruments that are neither held nor watched, so the record stays bounded. */
-	public Map<String, Extreme> prune(Map<String, Extreme> known, Set<String> live) {
-		if (live.isEmpty()) {
-			return known;   // an empty response is a blip, not a liquidation
+	/**
+	 * Forget instruments that are neither held nor watched, so the record stays bounded.
+	 *
+	 * <p>Guarded per side, like {@link StatePrunerService}: an empty holdings list beside a full
+	 * watchlist is a blip, not a liquidation. One shared live set let the watchlist defeat the
+	 * empty guard, and every holding's record was wiped on 05.11.2026.
+	 *
+	 * @param unpriced named by the broker without a price — present, so kept
+	 */
+	public Map<String, Extreme> prune(Map<String, Extreme> known, Set<String> held,
+			Set<String> watched, Set<String> unpriced) {
+		if (held.isEmpty() || watched.isEmpty()) {
+			return known;   // an empty side is a blip, not a liquidation
 		}
 		Map<String, Extreme> kept = new HashMap<>(known);
-		kept.keySet().retainAll(live);
+		kept.keySet().removeIf(isin -> !held.contains(isin) && !watched.contains(isin)
+				&& !unpriced.contains(isin));
 		return Map.copyOf(kept);
 	}
 }

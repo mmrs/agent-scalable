@@ -354,7 +354,9 @@ public class ScheduleConfiguration {
 			RealizedLedgerService ledger, IncomeHistoryRepository income,
 			ObjectProvider<LogoCache> logos,
 			ObjectProvider<AlertDeliveryService> delivery, PriceWindowService prices,
-			ProjectionService projection, EarningsReactionReportService reactions) {
+			ProjectionService projection, EarningsReactionReportService reactions,
+			EarningsCalendarRepository calendar,
+			@Value("${agent.reports.upcoming-earnings-within}") Duration upcomingWithin) {
 		// Zoned: every use of the clock in here is the date and time stamped on a rendered report.
 		ReportTools tools = new ReportTools(portfolio, renderer, archive, clock.withZone(localZone),
 				client, trades, ledger, income, logos.getIfAvailable(), delivery.getIfAvailable());
@@ -363,6 +365,7 @@ public class ScheduleConfiguration {
 		tools.setPrices(prices);
 		tools.setProjection(projection);
 		tools.setReactions(reactions);
+		tools.setCalendar(calendar, upcomingWithin);
 		return tools;
 	}
 

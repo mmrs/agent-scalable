@@ -3,18 +3,21 @@ package capital.scalable.agent.mcp;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import capital.scalable.agent.broker.client.ScClient;
@@ -28,6 +31,8 @@ import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
 import capital.scalable.agent.income.repository.IncomeHistoryRepository;
 import capital.scalable.agent.market.client.LogoCache;
+import capital.scalable.agent.market.model.ReportTime;
+import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.portfolio.model.WindowChange;
 import capital.scalable.agent.portfolio.service.PriceWindowService;
@@ -40,6 +45,7 @@ import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.reports.model.InstrumentPrices;
 import capital.scalable.agent.reports.model.PortfolioReport;
 import capital.scalable.agent.reports.model.ProjectionReport;
+import capital.scalable.agent.reports.model.UpcomingEarnings;
 import capital.scalable.agent.reports.service.EarningsReactionReportService;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportRendererService;
@@ -107,6 +113,22 @@ public class ReportTools {
 
 	public void setReactions(EarningsReactionReportService reactions) {
 		this.reactions = reactions;
+	}
+
+	/** The stored earnings calendar, or null in a run that wires none — the brief then lists research dates only. */
+	private EarningsCalendarRepository calendar;
+
+	private int calendarDays;
+
+	/** @param within how far ahead both briefs list reporting dates, in whole days */
+	public void setCalendar(EarningsCalendarRepository calendar, Duration within) {
+		Objects.requireNonNull(calendar, "calendar");
+		if (within.isNegative() || within.isZero() || !within.equals(Duration.ofDays(within.toDays()))) {
+			throw new IllegalStateException(
+					"agent.reports.upcoming-earnings-within must be whole days, at least one: " + within);
+		}
+		this.calendar = calendar;
+		this.calendarDays = Math.toIntExact(within.toDays());
 	}
 
 	/** Without an income store — the shape a test that only exercises realized figures wants. */
@@ -668,9 +690,9 @@ public class ReportTools {
 
 	@McpTool(name = "report_market",
 			description = "Writes the daily market brief from research you supply: indices, core "
-					+ "stocks, what is moving markets, watchlist news, sentiment and upcoming "
-					+ "earnings. Nothing here is computed by the server — supply only what you "
-					+ "actually researched, and omit the rest rather than estimating it.")
+					+ "stocks, what is moving markets, watchlist news and sentiment. Upcoming "
+					+ "earnings are added by the server from its stored calendar. Supply only what "
+					+ "you actually researched, and omit the rest rather than estimating it.")
 	public BuiltMarket buildMarketReport(
 			@McpToolParam(description = "Index levels and their day move", required = false)
 			List<MarketReport.IndexLevel> indices,
@@ -682,20 +704,48 @@ public class ReportTools {
 			List<MarketReport.StoryCard> watchlistNews,
 			@McpToolParam(description = "One paragraph on the day's tone", required = false)
 			String sentiment,
-			@McpToolParam(description = "Upcoming earnings; mark confirmed=false when the date is "
-					+ "not confirmed", required = false)
-			List<MarketReport.EarningsEntry> upcomingEarnings,
 			@McpToolParam(description = "Set when markets were closed, so a stale close is not "
 					+ "presented as live", required = false) String asOfNote) {
 
 		LocalDate today = LocalDate.now(this.clock);
 		MarketReport report = new MarketReport(today, LocalTime.now(this.clock), asOfNote,
-				indices, megaCaps, movingMarkets, watchlistNews, sentiment, upcomingEarnings);
+				indices, megaCaps, movingMarkets, watchlistNews, sentiment, marketEarnings(today),
+				Objects.isNull(this.calendar) ? null : this.calendarDays,
+				calendarCaveat(today));
 
 		String path = this.archive.write(ReportArchiveService.Kind.MARKET, today,
 				this.renderer.render(report)).toString();
 
 		return new BuiltMarket(path, sectionCount(report));
+	}
+
+	/**
+	 * Unreported dates of followed names inside the market window, soonest first.
+	 *
+	 * <p>Followed and held are read from the last sweep's record rather than the broker, so the
+	 * market brief still costs no broker call. A record that predates those lists filters nothing
+	 * and tags nothing, the way {@code earnings_calendar} reads it.
+	 */
+	private List<UpcomingEarnings> marketEarnings(LocalDate today) {
+		if (Objects.isNull(this.calendar)) {
+			return List.of();
+		}
+		Optional<EarningsCalendarRepository.Refresh> refresh = this.calendar.readRefresh();
+		Set<String> followed = refresh.map(EarningsCalendarRepository.Refresh::sweptSymbols)
+				.<Set<String>>map(HashSet::new).orElse(null);
+		Set<String> held = refresh.filter(EarningsCalendarRepository.Refresh::knowsHeld)
+				.<Set<String>>map(marker -> new HashSet<>(marker.heldSymbols())).orElse(null);
+		Map<String, UpcomingEarnings> soonest = new LinkedHashMap<>();
+		for (EarningsCalendarRepository.Entry entry
+				: this.calendar.inRange(today, today.plusDays(this.calendarDays))) {
+			if (entry.reported() || (Objects.nonNull(followed) && !followed.contains(entry.symbol()))) {
+				continue;
+			}
+			UpcomingEarnings row = new UpcomingEarnings(entry.isin(), entry.name(), entry.date(),
+					entry.time(), Objects.isNull(held) ? null : held.contains(entry.symbol()));
+			soonest.merge(entry.isin(), row, (a, b) -> a.date().isAfter(b.date()) ? b : a);
+		}
+		return UpcomingEarnings.soonestFirst(soonest.values());
 	}
 
 	private static int sectionCount(MarketReport report) {
@@ -705,8 +755,7 @@ public class ReportTools {
 		sections += report.hasMovingMarkets() ? 1 : 0;
 		sections += report.hasWatchlistNews() ? 1 : 0;
 		sections += report.hasSentiment() ? 1 : 0;
-		// Unconfirmed dates render the section too, so they count.
-		sections += report.upcomingEarnings().isEmpty() ? 0 : 1;
+		// Researched sections only: the stored calendar's dates are added whatever was found.
 		return sections;
 	}
 
@@ -724,8 +773,9 @@ public class ReportTools {
 			String isin,
 			@McpToolParam(description = "Recent material news, each with a source URL", required = false)
 			List<Headline> news,
-			@McpToolParam(description = "Next earnings date, ISO. Omit unless confirmed — it is "
-					+ "better absent than guessed.", required = false)
+			@McpToolParam(description = "Next earnings date, ISO, used only where the stored "
+					+ "calendar has none. Omit unless confirmed — it is better absent than guessed.",
+					required = false)
 			String nextEarnings) {
 	}
 
@@ -738,11 +788,12 @@ public class ReportTools {
 
 	@McpTool(name = "report_portfolio",
 			description = "Writes the portfolio brief to disk and returns its path. Figures come "
-					+ "from the engine; supply research only for news and earnings dates. Omit "
-					+ "research entirely and the brief still renders, stating the omission.")
+					+ "from the engine and earnings dates from the stored calendar; supply research "
+					+ "only for news. Omit research entirely and the brief still renders, stating "
+					+ "the omission.")
 	public BuiltReport buildPortfolioReport(
-			@McpToolParam(description = "Per-instrument news and earnings dates. Optional — omit "
-					+ "if you have not researched them.", required = false)
+			@McpToolParam(description = "Per-instrument news. Optional — omit if you have not "
+					+ "researched it.", required = false)
 			List<Research> research) {
 
 		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
@@ -773,7 +824,10 @@ public class ReportTools {
 				// Carried onto the report so a rendered brief keeps the columns it was written
 				// with, whatever the configuration says afterwards.
 				Objects.isNull(this.prices) ? List.of() : this.prices.windows(),
-				Objects.isNull(this.prices) ? List.of() : this.prices.defaultWindowKeys());
+				Objects.isNull(this.prices) ? List.of() : this.prices.defaultWindowKeys(),
+				upcoming(snapshot.holdings(), watchlist, findings, today),
+				Objects.isNull(this.calendar) ? null : this.calendarDays,
+				calendarCaveat(today));
 
 		String path = this.archive
 				.write(ReportArchiveService.Kind.PORTFOLIO, today,
@@ -781,6 +835,75 @@ public class ReportTools {
 				.toString();
 
 		return new BuiltReport(path, "portfolio", snapshot.verdicts().size(), !findings.isEmpty());
+	}
+
+	/**
+	 * The soonest unreported date per held or watched name inside the window, from the store; then
+	 * a researched date, inside the window, for a holding with no stored row there at all.
+	 *
+	 * <p>Rows for a name no longer followed are left out: the store keeps them for five years.
+	 */
+	private List<UpcomingEarnings> upcoming(List<Holding> holdings, List<WatchItem> watchlist,
+			ReportFindings findings, LocalDate today) {
+		if (Objects.isNull(this.calendar)) {
+			return List.of();
+		}
+		LocalDate end = today.plusDays(this.calendarDays);
+		Map<String, String> held = new LinkedHashMap<>();
+		holdings.forEach(holding -> held.put(holding.isin(), holding.name()));
+		Map<String, String> watched = new LinkedHashMap<>();
+		watchlist.forEach(item -> watched.put(item.isin(), item.name()));
+		Map<String, UpcomingEarnings> soonest = new LinkedHashMap<>();
+		Set<String> stored = new HashSet<>();
+		for (EarningsCalendarRepository.Entry entry : this.calendar.inRange(today, end)) {
+			stored.add(entry.isin());
+			boolean isHeld = held.containsKey(entry.isin());
+			if (entry.reported() || (!isHeld && !watched.containsKey(entry.isin()))) {
+				continue;
+			}
+			String name = isHeld ? held.get(entry.isin()) : watched.get(entry.isin());
+			UpcomingEarnings row = new UpcomingEarnings(entry.isin(),
+					StringUtils.hasText(name) ? name : entry.name(), entry.date(), entry.time(), isHeld);
+			soonest.merge(entry.isin(), row, (a, b) -> a.date().isAfter(b.date()) ? b : a);
+		}
+		held.forEach((isin, name) -> {
+			ReportFindings.InstrumentFindings found = findings.forIsin(isin);
+			if (stored.contains(isin) || Objects.isNull(found) || Objects.isNull(found.nextEarnings())
+					|| found.nextEarnings().isBefore(today) || found.nextEarnings().isAfter(end)) {
+				return;
+			}
+			soonest.put(isin, new UpcomingEarnings(isin, name, found.nextEarnings(),
+					ReportTime.UNKNOWN, true));
+		});
+		return UpcomingEarnings.soonestFirst(soonest.values());
+	}
+
+	/**
+	 * Why an empty or short list may not be the whole window, or null when the last sweep saw it all.
+	 *
+	 * <p>A name the provider did not answer for has no rows, which reads exactly like a quiet name.
+	 */
+	private String calendarCaveat(LocalDate today) {
+		if (Objects.isNull(this.calendar)) {
+			return null;
+		}
+		Optional<EarningsCalendarRepository.Refresh> refresh = this.calendar.readRefresh();
+		if (refresh.isEmpty()) {
+			return "The earnings calendar has not been swept yet, so dates may be missing.";
+		}
+		List<String> missing = Stream.of(refresh.get().failedSymbols(),
+						refresh.get().unreachableSymbols())
+				.filter(Objects::nonNull).flatMap(List::stream).distinct().sorted().toList();
+		if (!missing.isEmpty()) {
+			return "The last calendar sweep could not read " + missing.size() + " name(s), so their "
+					+ "dates may be missing: " + String.join(", ", missing) + ".";
+		}
+		LocalDate coveredTo = refresh.get().coveredTo();
+		if (Objects.isNull(coveredTo) || coveredTo.isBefore(today.plusDays(this.calendarDays))) {
+			return "The last calendar sweep saw dates only to "
+					+ (Objects.isNull(coveredTo) ? "none at all" : coveredTo) + ".";
+		}
+		return null;
 	}
 
 	public record StoredReport(String type, String name, String path, String modified) {

@@ -40,17 +40,16 @@ class AdvisoryPromptsTest extends BaseIT {
 		// user does not own, which reads as correct.
 		String text = this.prompts.dailyMarketBrief().messages().get(0).content().toString();
 
-		assertThat(text).contains("portfolio_status").contains("earnings_calendar");
+		assertThat(text).contains("portfolio_status").contains("adds them from its stored calendar");
 	}
 
 	@Test
-	@DisplayName("it asks the calendar for the days ahead and for news on every watched name")
-	void coversTheWholeWatchlistAndTheWeekAhead() {
-		// Called bare the calendar answers today alone; three scheduled briefs shipped with no
-		// upcoming earnings and no watchlist news because nothing said otherwise.
+	@DisplayName("it asks for news on every watched name")
+	void coversTheWholeWatchlist() {
+		// Three scheduled briefs shipped with no watchlist news because nothing said otherwise.
 		String text = this.prompts.dailyMarketBrief().messages().get(0).content().toString();
 
-		assertThat(text).contains("ten days ahead").contains("Search every name");
+		assertThat(text).contains("Search every name").doesNotContain("confirmed=");
 	}
 
 	@Test

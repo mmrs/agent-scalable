@@ -44,6 +44,7 @@
 		          background:var(--card); }
 		a { color:inherit; }
 	</style>
+	<style th:replace="~{fragments/earnings :: style}"></style>
 	<!-- The colour layer: tokens and accents over the base styles above, in both themes. -->
 	<style>
 		:root { --text:'Verdana','Geneva','Tahoma',sans-serif;
@@ -154,21 +155,12 @@
 		<div class="card"><p th:text="${report.sentiment}">Sentiment</p></div>
 	</div>
 
-	<!-- Every reporter in one list, laid out as the portfolio brief's: name and date, no timing
-	     column, since research rarely finds one. An unconfirmed date carries an asterisk and the
-	     note says so: "not confirmed" and "scheduled" are different claims. -->
-	<div th:if="${!report.upcomingEarnings.isEmpty()}">
-		<h2>Upcoming earnings</h2>
-		<div class="card">
-			<table class="earningslist">
-				<tr th:each="e : ${report.upcomingEarnings}">
-					<td th:text="${e.name()}">Name</td>
-					<td class="earnings" th:text="${e.displayDate()} + (${e.confirmed()} ? '' : ' *')">date</td>
-				</tr>
-			</table>
-			<div class="note" th:if="${!report.unconfirmedEarnings().isEmpty()}">* date not yet confirmed by the company</div>
-		</div>
-	</div>
+	<!-- The portfolio brief's own section, from the stored calendar: the model no longer copies the
+	     dates across. -->
+	<th:block th:if="${report.hasEarningsCalendar()}">
+		<section th:replace="~{fragments/earnings :: upcoming(${report.upcomingEarnings},
+		        ${report.earningsDays}, ${report.isQuietEarnings()}, ${report.earningsCaveat})}"></section>
+	</th:block>
 
 	<footer th:replace="~{fragments/theme :: plainfoot(
 	        'Scalable Portfolio Agent · market context, not a recommendation',

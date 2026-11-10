@@ -225,18 +225,9 @@
 			.hero-v { font-size:32px; }
 			.hero { padding:20px 18px 16px; }
 		}
-		/* The earnings calendar, kept identical to the copy in fragments/theme.html, so the brief and
-		   the market report show it alike; scoped to the card so the table rules above cannot reach it. */
-		.earningslist { width:100%; margin-top:8px; font-size:13.5px; border-collapse:collapse; }
-		.card .earningslist td { padding:9px 0; border-bottom:1px solid var(--line); text-align:left;
-		                         font-weight:500; white-space:normal; background:none; }
-		.card .earningslist tr:last-child td { border-bottom:0; }
-		.card .earningslist td:first-child { font-weight:600; padding-left:0; }
-		.card .earningslist td + td { padding-left:12px; text-align:right; white-space:nowrap;
-		                              color:var(--ink2); }
-		.card .earningslist td:last-child { padding-right:0; }
 
 	</style>
+	<style th:replace="~{fragments/earnings :: style}"></style>
 	<!-- Generated per configured window, so the picker works with no script at all —
 	     which is the case that matters: a viewer that strips script renders the
 	     checkboxes and would otherwise ignore every tick. -->
@@ -511,20 +502,20 @@
 			<li th:each="issue : ${report.issues}" th:text="${issue}">issue</li></ul></div>
 	</div>
 
-	<h2>News &amp; earnings</h2>
+	<!-- Dates first, and from the stored calendar: they no longer wait on a model's searches. -->
+	<section th:replace="~{fragments/earnings :: upcoming(${report.upcomingEarnings()},
+	        ${report.calendarDays}, ${report.isQuietWindow()}, ${report.calendarCaveat})}"></section>
+
+	<h2>News</h2>
 	<!-- Absent research is stated, not left as an empty section that reads as "no news". The
 	     class is load-bearing: ReportScheduleService finds the notice by it. -->
 	<div th:if="${report.researchOmitted}" class="omitted">
-		No research was supplied for this brief, so news and earnings dates are omitted.
+		No research was supplied for this brief, so news is omitted.
 		The figures above are complete and unaffected.
 	</div>
 	<div th:unless="${report.researchOmitted}">
 		<!-- th:with (precedence 600) runs after th:if (300), so the condition cannot use `f`
-		     and must repeat the lookup. -->
-		<!-- News first, and only for holdings that actually have some. A holding with a date and
-		     no headlines used to take a card of its own in this run, which put a lone earnings
-		     line between two news cards and read as one of the stories. Dates are collected
-		     underneath instead. -->
+		     and must repeat the lookup. Only holdings that actually have news get a card. -->
 		<div th:each="v : ${report.holdings}"
 		     th:if="${report.findingsFor(v.isin()) != null
 		             and !#lists.isEmpty(report.findingsFor(v.isin()).news())}"
@@ -536,20 +527,6 @@
 					<span th:text="' — ' + ${item.source()}"></span>
 				</li>
 			</ul>
-		</div>
-
-		<!-- Every confirmed date in one place at the bottom, whether or not that holding also had
-		     news — a calendar is read as a list, not hunted for across cards. -->
-		<div th:if="${report.hasUpcomingEarnings()}" class="card">
-			<strong>Upcoming earnings</strong>
-			<table class="earningslist">
-				<tr th:each="v : ${report.upcomingEarnings()}"
-				    th:with="f=${report.findingsFor(v.isin())}">
-					<td th:text="${v.name()}">Name</td>
-					<td class="earnings"
-					    th:text="${#temporals.format(f.nextEarnings(), 'dd MMM yyyy')}">date</td>
-				</tr>
-			</table>
 		</div>
 	</div>
 

@@ -70,7 +70,7 @@ class UncalledToolsTest extends MonitorFixturesIT {
 		// The Python original shelled out to a model and this one does not, and that difference is
 		// exactly the kind a port silently loses.
 		ReportTools.BuiltMarket built = this.reports.buildMarketReport(
-				List.of(), List.of(), List.of(), List.of(), "quiet session", List.of(), null);
+				List.of(), List.of(), List.of(), List.of(), "quiet session", null);
 
 		assertThat(built.path()).isNotBlank();
 		assertThat(Path.of(built.path())).exists();
@@ -82,7 +82,7 @@ class UncalledToolsTest extends MonitorFixturesIT {
 		// A host that finds nothing worth reporting must still get a document, not an error: the
 		// absence of news is a legitimate answer and rendering nothing is how it gets said.
 		ReportTools.BuiltMarket built = this.reports.buildMarketReport(
-				List.of(), List.of(), List.of(), List.of(), "", List.of(), null);
+				List.of(), List.of(), List.of(), List.of(), "", null);
 
 		assertThat(Path.of(built.path())).exists();
 	}

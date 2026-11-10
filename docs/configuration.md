@@ -107,11 +107,11 @@ verdict:
   min-abs-gain: 25.0          # ignore a SELL worth less than this
   realert:
     sell:
-      up: [1.2, 1.0, 0.8, 0.6, 0.5, 0.7]   # each list is a ladder — see below
-      down: [0.9, 0.7, 0.6, 0.5]
+      up: [2.0, 1.5, 1.2]   # each list is a ladder — see below
+      down: [1.5, 1.2, 1.0]
     buy:
-      up: [2.0, 1.5, 1.0]
-      down: [3.0, 2.0, 1.5, 1.2, 1.7]
+      up: [3.0, 2.5, 2.0]
+      down: [5.0, 4.0, 3.0]
     run-reset-retrace-pct: 50
 ```
 
@@ -158,8 +158,8 @@ harder — thousands of broker calls, with the monitor down.
 ```yaml
 watch:
   enabled: true
-  up: [3.0, 2.5, 2.0, 1.7]
-  down: [5.0, 4.0, 3.0, 2.5]
+  up: [6.0, 5.0, 4.0]
+  down: [8.0, 6.0, 5.0]
   run-reset-retrace-pct: 50
 ```
 
@@ -298,6 +298,7 @@ ever added.
 reports:
   output-dir: "output"
   max-news-per-instrument: 2
+  upcoming-earnings-within: "21d"
   table-page-size: 25
   portfolio-filename: "yyyyMMdd' - Portfolio Brief.html'"
   pnl-filename: "yyyyMMdd' - Realized P&L.html'"
@@ -317,6 +318,12 @@ into it, and `report_list` finds nothing.
 `max-news-per-instrument` is enforced when the report is built, not requested of whoever
 did the research. The previous system had the same setting with only a skill instruction
 behind it, so the number in configuration and the number in the brief were unrelated.
+
+`upcoming-earnings-within` is how far ahead the portfolio and market briefs list reporting
+dates, for held and watched names alike, in one shared format. They are read from the stored
+earnings calendar, so a brief whose research came back empty still carries them; in the portfolio
+brief a date the researcher supplies fills in only for a holding the calendar has none for. The
+market brief takes followed and held from the last sweep's record, so it needs no broker read.
 
 `alerts-filename` names the alert journal's page, one file per day like the others.
 It used to be rendered inside `index.html`, which is rewritten only when a report is written —

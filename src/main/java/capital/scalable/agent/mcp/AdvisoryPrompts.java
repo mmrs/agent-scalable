@@ -56,10 +56,9 @@ public class AdvisoryPrompts {
 			rather than estimating.
 
 			Which instruments to cover: call `portfolio_status` for the holdings **and its \
-			`watchlist`**, and `earnings_calendar` **with `from` today and `to` ten days ahead** for \
-			who reports — called bare it answers today alone, and an empty today is not an empty \
-			calendar. Those two are the server's \
-			own answers and are the only parts you should not research. Cover the watchlist as \
+			`watchlist`** — the server's own answer, and the one part you should not research. \
+			Upcoming earnings are not yours either: the server adds them from its stored calendar, \
+			so do not call `earnings_calendar` for this brief. Cover the watchlist as \
 			well as the holdings — a watched name is one the user asked to be told about, and a \
 			brief that quietly covers only what is held reads as complete.
 
@@ -73,8 +72,6 @@ public class AdvisoryPrompts {
 			source. Search every name, a few per query, not a sample; a name already in section 3 is \
 			the only one to skip.
 			5. Sentiment — one paragraph on the day's tone.
-			6. Upcoming earnings — every reporter the calendar returned for the ten days; mark \
-			`confirmed=false` where the date is not confirmed.
 
 			Decide whether the US session is open from the time you are given, never by assuming. \
 			The regular session is 09:30–16:00 New York time on weekdays. Inside it, use intraday \

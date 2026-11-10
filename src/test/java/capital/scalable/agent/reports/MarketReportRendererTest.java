@@ -7,7 +7,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.BaseIT;
+import capital.scalable.agent.market.model.ReportTime;
 import capital.scalable.agent.reports.model.MarketReport;
+import capital.scalable.agent.reports.model.UpcomingEarnings;
 import capital.scalable.agent.reports.service.ReportRendererService;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,7 +25,7 @@ class MarketReportRendererTest extends BaseIT {
 	private ReportRendererService renderer;
 
 	private static MarketReport empty() {
-		return new MarketReport(LocalDate.of(2026, 8, 9), null, null, null, null, null, null, null);
+		return new MarketReport(LocalDate.of(2026, 8, 9), null, null, null, null, null, null);
 	}
 
 	@Test
@@ -44,7 +46,7 @@ class MarketReportRendererTest extends BaseIT {
 				List.of(new MarketReport.IndexLevel("NVDA", "165.30", "-1.2%", null)),
 				List.of(new MarketReport.StoryCard("Fed holds", "Rates unchanged.", "Reuters",
 						"https://example.invalid/fed")),
-				List.of(), null, List.of());
+				List.of(), null);
 
 		String html = this.renderer.render(report);
 
@@ -58,38 +60,39 @@ class MarketReportRendererTest extends BaseIT {
 	void staleCloseIsFlagged() {
 		MarketReport report = new MarketReport(LocalDate.of(2026, 8, 9),
 				"Markets were closed; figures are the most recent close.",
-				List.of(), List.of(), List.of(), List.of(), null, List.of());
+				List.of(), List.of(), List.of(), List.of(), null);
 
 		assertThat(this.renderer.render(report)).contains("most recent close");
 	}
 
 	@Test
-	@DisplayName("unconfirmed earnings are listed apart from confirmed ones")
-	void unconfirmedAreSeparate() {
-		// "No confirmed date" and "not reporting" are different claims.
-		MarketReport report = new MarketReport(LocalDate.of(2026, 8, 9), null,
-				List.of(), List.of(), List.of(), List.of(), null,
-				List.of(new MarketReport.EarningsEntry("Apple", "2026-10-29", "AMC", true),
-						new MarketReport.EarningsEntry("Shopify", null, null, false)));
+	@DisplayName("calendar dates name their source and tag watched names; a quiet window is said")
+	void calendarDatesRender() {
+		MarketReport listed = new MarketReport(LocalDate.of(2026, 11, 10), null, null,
+				List.of(), List.of(), List.of(), List.of(), "tone",
+				List.of(new UpcomingEarnings("US1", "NVIDIA", LocalDate.of(2026, 11, 17),
+								ReportTime.AFTER_CLOSE, true),
+						new UpcomingEarnings("US2", "Walmart", LocalDate.of(2026, 11, 19),
+								ReportTime.UNKNOWN, false)), 21, null);
+		MarketReport quiet = new MarketReport(LocalDate.of(2026, 11, 10), null, null,
+				List.of(), List.of(), List.of(), List.of(), "tone", List.of(), 21, null);
 
-		String html = this.renderer.render(report);
-
-		assertThat(html).contains("Apple").contains("29 Oct 2026");
-		assertThat(html).contains("not yet confirmed").contains("Shopify");
+		String html = this.renderer.render(listed);
+		String section = html.substring(html.indexOf("Upcoming earnings"));
+		assertThat(section).contains("NVIDIA").contains("after close").contains("Tue 17 Nov 2026")
+				.contains("Walmart").contains("watched")
+				.contains("from the stored earnings calendar");
+		assertThat(section.indexOf("NVIDIA")).isLessThan(section.indexOf("Walmart"));
+		assertThat(this.renderer.render(quiet))
+				.contains("No held or watched name reports in the next 21 days");
 	}
 
 	@Test
-	@DisplayName("unconfirmed earnings alone still render, dated as the brief dates them")
-	void unconfirmedAloneRender() {
-		// Every reporter of a week once went missing because none of them was confirmed yet.
-		MarketReport report = new MarketReport(LocalDate.of(2026, 10, 16), null,
-				List.of(), List.of(), List.of(), List.of(), null,
-				List.of(new MarketReport.EarningsEntry("IBM", "2026-10-21", null, false)));
-
-		String html = this.renderer.render(report);
-
-		assertThat(html).contains("Upcoming earnings").contains("IBM").contains("21 Oct 2026")
-				.contains("not yet confirmed");
+	@DisplayName("with no stored calendar wired, the brief has no earnings section at all")
+	void noCalendarNoSection() {
+		assertThat(this.renderer.render(new MarketReport(LocalDate.of(2026, 11, 10), null,
+				List.of(), List.of(), List.of(), List.of(), "tone")))
+				.doesNotContain("Upcoming earnings");
 	}
 
 	@Test
@@ -97,7 +100,7 @@ class MarketReportRendererTest extends BaseIT {
 	void emptySectionsAreOmitted() {
 		String html = this.renderer.render(new MarketReport(LocalDate.of(2026, 8, 9), null,
 				List.of(new MarketReport.IndexLevel("S&P 500", "5,431.20", "+0.8%", null)),
-				List.of(), List.of(), List.of(), null, List.of()));
+				List.of(), List.of(), List.of(), null));
 
 		assertThat(html).contains("Indices");
 		assertThat(html).doesNotContain("Sentiment").doesNotContain("Upcoming earnings");
@@ -108,7 +111,7 @@ class MarketReportRendererTest extends BaseIT {
 	void negativeIsStyled() {
 		String html = this.renderer.render(new MarketReport(LocalDate.of(2026, 8, 9), null,
 				List.of(new MarketReport.IndexLevel("SOX", "4,102.55", "-2.1%", null)),
-				List.of(), List.of(), List.of(), null, List.of()));
+				List.of(), List.of(), List.of(), null));
 
 		assertThat(html).contains("down").contains("-2.1%");
 	}

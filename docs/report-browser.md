@@ -9,8 +9,8 @@ either can run, restart or fail without the other.
 
 `index.html` at the archive's root, and each report kind in a folder of its own beside it —
 `Realized P&L/`, `Cash Flow/`, `Daily Stock Report/` and the rest, named for the filename's
-literal. The index opens on the newest of each kind (P&L, market report, portfolio brief,
-projection, cash flow, trading volume, earnings reaction, alert journal) and links into those
+literal. The index opens on the newest of each kind (P&L, projection, portfolio brief, market
+report, cash flow, trading volume, earnings reaction, alert journal) and links into those
 folders. The earnings reaction report is the one undated file: `Earnings Reaction/Earnings Reaction.html`,
 rewritten in place, so the index shows the date and time it was last written.
 

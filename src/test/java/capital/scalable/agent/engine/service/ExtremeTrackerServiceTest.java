@@ -143,8 +143,8 @@ class ExtremeTrackerServiceTest {
 					ISIN, new ExtremeTrackerService.Extreme(BigDecimal.TEN, T0, BigDecimal.ONE, T0),
 					"GONE", new ExtremeTrackerService.Extreme(BigDecimal.TEN, T0, BigDecimal.ONE, T0));
 
-			assertThat(ExtremeTrackerServiceTest.this.tracker.prune(known, Set.of(ISIN)))
-					.containsOnlyKeys(ISIN);
+			assertThat(ExtremeTrackerServiceTest.this.tracker.prune(known, Set.of(ISIN),
+					Set.of("WATCHED"), Set.of())).containsOnlyKeys(ISIN);
 		}
 
 		@Test
@@ -153,7 +153,40 @@ class ExtremeTrackerServiceTest {
 			Map<String, ExtremeTrackerService.Extreme> known = Map.of(
 					ISIN, new ExtremeTrackerService.Extreme(BigDecimal.TEN, T0, BigDecimal.ONE, T0));
 
-			assertThat(ExtremeTrackerServiceTest.this.tracker.prune(known, Set.of())).hasSize(1);
+			assertThat(ExtremeTrackerServiceTest.this.tracker.prune(known, Set.of(), Set.of(),
+					Set.of())).hasSize(1);
+		}
+
+		@Test
+		@DisplayName("empty holdings beside a full watchlist prune nothing")
+		void emptyHoldingsPruneNothing() {
+			// 05.11.2026: one read came back with no holdings but the watchlist intact, the shared
+			// live set was not empty, and every holding's record was wiped and re-seeded.
+			Map<String, ExtremeTrackerService.Extreme> known = Map.of(
+					ISIN, new ExtremeTrackerService.Extreme(BigDecimal.TEN, T0, BigDecimal.ONE, T0));
+
+			assertThat(ExtremeTrackerServiceTest.this.tracker.prune(known, Set.of(),
+					Set.of("WATCHED"), Set.of())).containsOnlyKeys(ISIN);
+		}
+
+		@Test
+		@DisplayName("an empty watchlist beside held positions prunes nothing")
+		void emptyWatchlistPrunesNothing() {
+			Map<String, ExtremeTrackerService.Extreme> known = Map.of(
+					ISIN, new ExtremeTrackerService.Extreme(BigDecimal.TEN, T0, BigDecimal.ONE, T0));
+
+			assertThat(ExtremeTrackerServiceTest.this.tracker.prune(known, Set.of("HELD"),
+					Set.of(), Set.of())).containsOnlyKeys(ISIN);
+		}
+
+		@Test
+		@DisplayName("an unpriced instrument keeps its record")
+		void unpricedIsKept() {
+			Map<String, ExtremeTrackerService.Extreme> known = Map.of(
+					ISIN, new ExtremeTrackerService.Extreme(BigDecimal.TEN, T0, BigDecimal.ONE, T0));
+
+			assertThat(ExtremeTrackerServiceTest.this.tracker.prune(known, Set.of("HELD"),
+					Set.of("WATCHED"), Set.of(ISIN))).containsOnlyKeys(ISIN);
 		}
 	}
 

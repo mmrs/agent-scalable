@@ -2,8 +2,6 @@ package capital.scalable.agent.reports.model;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -18,9 +16,8 @@ import org.springframework.util.StringUtils;
  * so plainly: "nothing here comes from the Scalable engine except which tickers the watchlist
  * contains". The model is caller-supplied; the server contributes the template and its fixed form (D9).
  *
- * <p>Every section is optional and renders its own absence. Unconfirmed earnings dates are listed
- * with the confirmed ones but marked with an asterisk and a footnote: "not yet confirmed" and
- * "scheduled" are different claims.
+ * <p>Every section is optional and renders its own absence. Upcoming earnings are the one part the
+ * server supplies, from its stored calendar, in the same form as the portfolio brief's.
  *
  * @param asOfNote set when markets were closed, so a stale close is never presented as live
  */
@@ -33,7 +30,19 @@ public record MarketReport(
 		List<StoryCard> movingMarkets,
 		List<StoryCard> watchlistNews,
 		String sentiment,
-		List<EarningsEntry> upcomingEarnings) {
+		List<UpcomingEarnings> upcomingEarnings,
+		/** How many days ahead the stored calendar was read; null when no calendar was wired. */
+		Integer earningsDays,
+		/** Why the stored calendar may be missing names, or null when its last sweep saw them all. */
+		String earningsCaveat) {
+
+	/** With no stored calendar behind it — the brief then has no earnings section. */
+	public MarketReport(LocalDate date, LocalTime generatedAt, String asOfNote,
+			List<IndexLevel> indices, List<IndexLevel> megaCaps, List<StoryCard> movingMarkets,
+			List<StoryCard> watchlistNews, String sentiment) {
+		this(date, generatedAt, asOfNote, indices, megaCaps, movingMarkets, watchlistNews,
+				sentiment, List.of(), null, null);
+	}
 
 	public MarketReport {
 		indices = safe(indices);
@@ -46,10 +55,8 @@ public record MarketReport(
 	/** Without a generation time — the dateline then states the day and omits the hour. */
 	public MarketReport(LocalDate date, String asOfNote, List<IndexLevel> indices,
 			List<IndexLevel> megaCaps, List<StoryCard> movingMarkets,
-			List<StoryCard> watchlistNews, String sentiment,
-			List<EarningsEntry> upcomingEarnings) {
-		this(date, null, asOfNote, indices, megaCaps, movingMarkets, watchlistNews, sentiment,
-				upcomingEarnings);
+			List<StoryCard> watchlistNews, String sentiment) {
+		this(date, null, asOfNote, indices, megaCaps, movingMarkets, watchlistNews, sentiment);
 	}
 
 	/**
@@ -107,27 +114,6 @@ public record MarketReport(
 		return scheme.startsWith("https://") || scheme.startsWith("http://") ? trimmed : null;
 	}
 
-	/**
-	 * @param confirmed false puts an asterisk on the date, explained by a footnote, rather than
-	 *     presenting it as scheduled
-	 */
-	public record EarningsEntry(String name, String date, String timing, boolean confirmed) {
-
-		/** "21 Oct 2026", as the portfolio brief prints its dates; anything not ISO is shown as given. */
-		public String displayDate() {
-			if (!StringUtils.hasText(this.date)) {
-				return "—";
-			}
-			try {
-				return LocalDate.parse(this.date.strip()).format(DISPLAY_DATE);
-			} catch (DateTimeParseException unparsed) {
-				return this.date;
-			}
-		}
-	}
-
-	private static final DateTimeFormatter DISPLAY_DATE = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
-
 	public boolean hasIndices() {
 		return !this.indices.isEmpty();
 	}
@@ -148,16 +134,20 @@ public record MarketReport(
 		return StringUtils.hasText(this.sentiment);
 	}
 
-	public List<EarningsEntry> confirmedEarnings() {
-		return this.upcomingEarnings.stream().filter(EarningsEntry::confirmed).toList();
+	/** Whether the list came from the stored calendar, so an empty one can be said in words. */
+	public boolean hasEarningsCalendar() {
+		return Objects.nonNull(this.earningsDays);
 	}
 
-	public List<EarningsEntry> unconfirmedEarnings() {
-		return this.upcomingEarnings.stream().filter(entry -> !entry.confirmed()).toList();
+	/** Said in words when the calendar was read in full and nothing falls in the window. */
+	public boolean isQuietEarnings() {
+		return hasEarningsCalendar() && this.upcomingEarnings.isEmpty()
+				&& Objects.isNull(this.earningsCaveat);
 	}
 
+	/** Whether no research arrived. The stored calendar's dates are not research. */
 	public boolean isEmpty() {
 		return !hasIndices() && !hasMegaCaps() && !hasMovingMarkets() && !hasWatchlistNews()
-				&& !hasSentiment() && this.upcomingEarnings.isEmpty();
+				&& !hasSentiment();
 	}
 }

@@ -240,8 +240,8 @@ Every report written so far, newest first, by type.
 
 The same list for a person is `index.html` at the root of the output directory, rewritten on
 every report write; each report sits in its kind's folder beside it (`Cash Flow/`,
-`Realized P&L/` …). It opens on the newest of each kind — P&L, market report, portfolio brief,
-projection, cash flow, trading volume, earnings reaction, alert journal, in that order — then one
+`Realized P&L/` …). It opens on the newest of each kind — P&L, projection, portfolio brief,
+market report, cash flow, trading volume, earnings reaction, alert journal, in that order — then one
 filterable list,
 the latest ten, "Show older" for ten more. Every row is in the markup, so with script blocked it
 still lists everything.

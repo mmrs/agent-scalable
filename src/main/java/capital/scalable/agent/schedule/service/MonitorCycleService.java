@@ -205,15 +205,35 @@ public class MonitorCycleService {
 
 		StatePrunerService.Result pruned = this.pruner.prune(moved.state(), holdings, watchlist,
 				unpriced);
+		if (pruned.total() > 0) {
+			log.info("Pruned {} holding reading(s) and {} watch anchor(s) for instruments no longer "
+					+ "held or watched", pruned.holdingReadings(), pruned.watchAnchors());
+		}
 
 		// Pruned against the same live set as the alert state, then persisted BEFORE anything is delivered —
 		// the same ordering argument the journal makes. Not housekeeping: an instrument sold last year
 		// keeping a durable high would decorate its re-purchase with a record from a position long gone.
-		Set<String> live = new HashSet<>();
-		holdings.forEach(holding -> live.add(holding.isin()));
-		watchlist.forEach(item -> live.add(item.isin()));
-		live.addAll(unpriced);
-		persistExtremes(knownExtremes, this.extremes.prune(records.extremes(), live));
+		Set<String> held = new HashSet<>();
+		holdings.forEach(holding -> held.add(holding.isin()));
+		Set<String> watched = new HashSet<>();
+		watchlist.forEach(item -> watched.add(item.isin()));
+		if (held.isEmpty() && !watched.isEmpty()) {
+			// Nothing is pruned on this cycle. Logged because empty holdings beside a watchlist
+			// is the broker misreporting, and it was silent the day it wiped every holding's record.
+			log.warn("Broker returned no holdings beside {} watchlist name(s) and {} unpriced; "
+					+ "treated as a blip, nothing is pruned this cycle", watched.size(),
+					unpriced.size());
+		}
+		Map<String, ExtremeTrackerService.Extreme> kept =
+				this.extremes.prune(records.extremes(), held, watched, unpriced);
+		Set<String> forgotten = new HashSet<>(records.extremes().keySet());
+		forgotten.removeAll(kept.keySet());
+		if (!forgotten.isEmpty()) {
+			log.warn("Forgetting the high/low of {} instrument(s) no longer held or watched: {} "
+					+ "({} held, {} watched, {} unpriced this cycle)", forgotten.size(),
+					forgotten.stream().sorted().toList(), held.size(), watched.size(), unpriced.size());
+		}
+		persistExtremes(knownExtremes, kept);
 
 		List<Announcement> announcements = gated.emitted().stream().map(verdict -> {
 			ExtremeTrackerService.Flags flags = ExtremeTrackerService.flagsFor(records.flags(), verdict.isin());

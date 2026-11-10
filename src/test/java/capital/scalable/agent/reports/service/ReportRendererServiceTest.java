@@ -16,8 +16,10 @@ import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
+import capital.scalable.agent.market.model.ReportTime;
 import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.reports.model.PortfolioReport;
+import capital.scalable.agent.reports.model.UpcomingEarnings;
 import capital.scalable.agent.reports.model.ReportFindings;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -128,6 +130,51 @@ class ReportRendererServiceTest extends BaseIT {
 
 		assertThat(calendar.indexOf("22 Oct 2026")).isLessThan(calendar.indexOf("18 Nov 2026"));
 		assertThat(calendar.indexOf("Beta Ltd")).isLessThan(calendar.indexOf("Alpha Corp"));
+	}
+
+	private static PortfolioReport withCalendar(List<UpcomingEarnings> calendar) {
+		return withCalendar(calendar, null);
+	}
+
+	private static PortfolioReport withCalendar(List<UpcomingEarnings> calendar,
+			String caveat) {
+		PortfolioReport base = report(SessionMode.READ_ONLY, ReportFindings.none(), true);
+		return new PortfolioReport(base.date(), base.currency(), base.sessionMode(),
+				base.agentMode(), base.totalValue(), base.cash(), base.unrealisedAbsolute(),
+				base.unrealisedPercent(), base.actionable(), base.holdings(), base.issues(),
+				base.findings(), base.researchOmitted(), base.generatedAt(), base.brokerCalls(),
+				base.dayChangeAbsolute(), base.dayChangePercent(), base.watchlist(), base.prices(),
+				base.windows(), base.defaultColumns(), calendar, 21, caveat);
+	}
+
+	@Test
+	@DisplayName("stored earnings dates render even when research was omitted")
+	void rendersTheCalendarWithoutResearch() {
+		String html = this.renderer.render(withCalendar(List.of(
+				new UpcomingEarnings("US9", "Delta Inc", LocalDate.of(2026, 11, 12),
+						ReportTime.AFTER_CLOSE, false))));
+		String calendar = html.substring(html.indexOf("Upcoming earnings"), html.indexOf("<h2>News"));
+
+		assertThat(calendar).contains("Delta Inc").contains("watched").contains("after close")
+				.contains("Thu 12 Nov 2026");
+		assertThat(html).contains("No research was supplied");
+	}
+
+	@Test
+	@DisplayName("a quiet window is said in words, not left as an empty heading")
+	void statesAQuietWindow() {
+		assertThat(this.renderer.render(withCalendar(List.of())))
+				.contains("No held or watched name reports in the next 21 days");
+	}
+
+	@Test
+	@DisplayName("an incomplete sweep is never stated as a quiet window")
+	void anIncompleteSweepIsNotQuiet() {
+		String html = this.renderer.render(withCalendar(List.of(),
+				"The last calendar sweep could not read 1 name(s), so their dates may be missing: NVDA."));
+
+		assertThat(html).doesNotContain("No held or watched name reports")
+				.contains("could not read 1 name(s)");
 	}
 
 	@Test

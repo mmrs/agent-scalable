@@ -15,6 +15,7 @@ import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
+import capital.scalable.agent.market.model.ReportTime;
 import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.portfolio.model.WindowChange;
 
@@ -80,9 +81,39 @@ public record PortfolioReport(
 		/** The change columns offered, in order — see {@link #windows()}. */
 		List<PriceWindow> windows,
 		/** Which of them start visible, by key. */
-		List<String> defaultColumns) {
+		List<String> defaultColumns,
+		/**
+		 * Reporting dates from the stored earnings calendar, held and watched names alike.
+		 *
+		 * <p>The server's own, so the dates no longer depend on a model's searches: a run whose
+		 * research came back empty used to print no dates at all.
+		 */
+		List<UpcomingEarnings> calendar,
+		/**
+		 * How many days ahead the calendar was read; null when no calendar was wired, and the list
+		 * is then the researched dates alone.
+		 */
+		Integer calendarDays,
+		/** Why the stored calendar may be missing names, or null when its last sweep saw them all. */
+		String calendarCaveat) {
+
+	/** A brief with no stored calendar behind it — research dates only. */
+	public PortfolioReport(LocalDate date, String currency, SessionMode sessionMode, String agentMode,
+			BigDecimal totalValue, BigDecimal cash, BigDecimal unrealisedAbsolute,
+			BigDecimal unrealisedPercent, List<Verdict> actionable, List<Verdict> holdings,
+			List<String> issues, ReportFindings findings, boolean researchOmitted,
+			LocalTime generatedAt, long brokerCalls, BigDecimal dayChangeAbsolute,
+			BigDecimal dayChangePercent, List<WatchItem> watchlist,
+			Map<String, InstrumentPrices> prices, List<PriceWindow> windows,
+			List<String> defaultColumns) {
+		this(date, currency, sessionMode, agentMode, totalValue, cash, unrealisedAbsolute,
+				unrealisedPercent, actionable, holdings, issues, findings, researchOmitted,
+				generatedAt, brokerCalls, dayChangeAbsolute, dayChangePercent, watchlist, prices,
+				windows, defaultColumns, List.of(), null, null);
+	}
 
 	public PortfolioReport {
+		calendar = Objects.isNull(calendar) ? List.of() : List.copyOf(calendar);
 		actionable = List.copyOf(actionable);
 		holdings = List.copyOf(holdings);
 		issues = List.copyOf(issues);
@@ -435,25 +466,32 @@ public record PortfolioReport(
 	}
 
 	/**
-	 * Whether any holding carries a confirmed next-earnings date.
-	 *
-	 * <p>Asked before the calendar block is drawn, so a brief whose research found news but no
-	 * dates does not print an empty heading — which reads as "nothing reports soon" rather than
-	 * as "no date was confirmed".
+	 * The dates to list: the server's, already merged with research, when a calendar was read;
+	 * otherwise the researched dates alone.
 	 */
-	public boolean hasUpcomingEarnings() {
-		return !upcomingEarnings().isEmpty();
+	public List<UpcomingEarnings> upcomingEarnings() {
+		if (hasCalendar()) {
+			return this.calendar;
+		}
+		List<UpcomingEarnings> rows = new ArrayList<>();
+		for (Verdict holding : this.holdings) {
+			ReportFindings.InstrumentFindings found = findingsFor(holding.isin());
+			if (Objects.nonNull(found) && Objects.nonNull(found.nextEarnings())) {
+				rows.add(new UpcomingEarnings(holding.isin(), holding.name(), found.nextEarnings(),
+						ReportTime.UNKNOWN, true));
+			}
+		}
+		return UpcomingEarnings.soonestFirst(rows);
 	}
 
-	/** Holdings with a confirmed next-earnings date, soonest first — the calendar reads as one. */
-	public List<Verdict> upcomingEarnings() {
-		return this.holdings.stream()
-				.filter(holding -> Objects.nonNull(findingsFor(holding.isin()))
-						&& Objects.nonNull(findingsFor(holding.isin()).nextEarnings()))
-				.sorted(Comparator.comparing(
-						(Verdict holding) -> findingsFor(holding.isin()).nextEarnings())
-						.thenComparing(Verdict::name))
-				.toList();
+	/** Said in words when the calendar was read in full and nothing falls in the window. */
+	public boolean isQuietWindow() {
+		return hasCalendar() && this.calendar.isEmpty() && Objects.isNull(this.calendarCaveat);
+	}
+
+	/** Whether a stored calendar was read, so an empty list can be stated as a quiet window. */
+	public boolean hasCalendar() {
+		return Objects.nonNull(this.calendarDays);
 	}
 
 	/** Whether today's move can be stated at all. */

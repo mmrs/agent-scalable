@@ -198,7 +198,7 @@ class ArchiveIndexServiceTest {
 				.containsExactlyInAnyOrder(ReportArchiveService.Kind.values());
 		assertThat(Pattern.compile("jump jump-(\\w+)").matcher(cards).results()
 				.map(match -> match.group(1)).toList())
-				.containsExactly("pnl", "market", "brief", "projection", "cashflow", "volume",
+				.containsExactly("pnl", "projection", "brief", "market", "cashflow", "volume",
 						"reaction", "alerts");
 	}
 
