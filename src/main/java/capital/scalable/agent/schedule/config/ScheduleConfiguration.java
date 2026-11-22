@@ -47,6 +47,7 @@ import capital.scalable.agent.market.client.LogoCache;
 import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.platform.service.DesktopNotifierService;
+import capital.scalable.agent.push.service.BrowserPushService;
 import capital.scalable.agent.platform.service.PowerSourceService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.portfolio.service.PriceCaptureService;
@@ -236,17 +237,20 @@ public class ScheduleConfiguration {
 	@Bean
 	AlertDeliveryService alertDelivery(TelegramClient telegram,
 			ChatProperties chat,
-			LiveSettings settings, DesktopNotifierService desktop,
+			LiveSettings settings, DesktopNotifierService desktop, BrowserPushService browser,
 			@Value("${agent.currency:EUR}") String currency, ScClient client) {
 		// The client knows whether this run reads fixtures; delivery inherits that so fixture
 		// data can never reach a real chat, however the rest of the wiring is configured.
-		return new AlertDeliveryService(telegram, new ChatAuthorisationService(chat.id()), new AlertTextService(),
+		AlertDeliveryService delivery = new AlertDeliveryService(telegram,
+				new ChatAuthorisationService(chat.id()), new AlertTextService(),
 				chat.id(), currency, desktop, client.isOffline(),
 				() -> {
 					AlertsProperties alerts = settings.get(AlertsProperties.class);
 					return new AlertDeliveryService.Routing(Set.copyOf(alerts.desktopKinds()),
-							Set.copyOf(alerts.telegramKinds()));
+							Set.copyOf(alerts.telegramKinds()), Set.copyOf(alerts.browserKinds()));
 				});
+		delivery.pushToBrowsers(browser);
+		return delivery;
 	}
 
 	/**
@@ -263,13 +267,13 @@ public class ScheduleConfiguration {
 			matchIfMissing = true)
 	MonitorScheduleService monitorSchedule(MonitorCycleService cycle, PortfolioService portfolio,
 			AlertDeliveryService delivery, Clock clock, ZoneId localZone,
-			AlertJournalRepository journal, AgentProperties properties,
+			AlertJournalRepository journal, Supplier<AgentProperties> properties,
 			PriceCaptureService prices) {
 		// Zoned, because the journal stamps a civil date on every entry. Everything else here reads
 		// instants, which a zone cannot change.
 		MonitorScheduleService schedule = new MonitorScheduleService(cycle, portfolio, delivery,
 				clock.withZone(localZone),
-				new RateLimitBreakerService(properties.monitor().rateLimitCoolOff(), clock));
+				new RateLimitBreakerService(() -> properties.get().monitor().rateLimitCoolOff(), clock));
 		// A fixture run reaches its own database, so fixture-derived alerts cannot land in the
 		// live journal — the separation the output directory used to provide.
 		schedule.setJournal(new AlertArchiveService(journal));
@@ -453,8 +457,9 @@ public class ScheduleConfiguration {
 	 * built; {@code cron: "-"} turns the timer off, as the test and dev profiles do.
 	 */
 	@Bean
-	SessionExpiryService sessionExpiry(SessionExpiryProperties expiry, AgentProperties properties) {
-		return new SessionExpiryService(expiry.lifetime(), expiry.remindBefore(),
+	SessionExpiryService sessionExpiry(Supplier<SessionExpiryProperties> expiry,
+			AgentProperties properties) {
+		return new SessionExpiryService(() -> expiry.get().lifetime(), () -> expiry.get().remindBefore(),
 				ZoneId.of(properties.marketHours().zone()));
 	}
 

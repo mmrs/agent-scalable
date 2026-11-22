@@ -16,6 +16,7 @@ import capital.scalable.agent.config.AlertKind;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.platform.service.DesktopNotifierService;
+import capital.scalable.agent.push.service.BrowserPushService;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.model.EarningsHit;
 import capital.scalable.agent.schedule.model.EarningsReaction;
@@ -84,16 +85,23 @@ public class AlertDeliveryService {
 	 * the retired system's per-channel {@code kinds}, restored. On-request messages (samples,
 	 * reports, health notices) bypass this: something asked for is not something to filter.
 	 */
-	public record Routing(Set<AlertKind> desktop, Set<AlertKind> telegram) {
+	public record Routing(Set<AlertKind> desktop, Set<AlertKind> telegram, Set<AlertKind> browser) {
 
 		public Routing {
 			desktop = Set.copyOf(desktop);
 			telegram = Set.copyOf(telegram);
+			browser = Set.copyOf(browser);
 		}
 
-		/** Every kind to both channels — the pre-routing behaviour, for tests that ignore it. */
+		/** Desktop and Telegram only, as before the browser channel. */
+		public Routing(Set<AlertKind> desktop, Set<AlertKind> telegram) {
+			this(desktop, telegram, Set.of());
+		}
+
+		/** Every kind to every channel — the pre-routing behaviour, for tests that ignore it. */
 		public static Routing all() {
-			return new Routing(EnumSet.allOf(AlertKind.class), EnumSet.allOf(AlertKind.class));
+			return new Routing(EnumSet.allOf(AlertKind.class), EnumSet.allOf(AlertKind.class),
+					EnumSet.allOf(AlertKind.class));
 		}
 	}
 
@@ -113,6 +121,9 @@ public class AlertDeliveryService {
 
 	/** Asked on every alert, so a routing change in the settings applies to the next one. */
 	private final Supplier<Routing> routing;
+
+	/** The subscribed browsers; null until wired, and then off until keys are configured. */
+	private BrowserPushService browser;
 
 	public AlertDeliveryService(TelegramClient telegram, ChatAuthorisationService authorisation, AlertTextService text,
 			String chatId, String currency,
@@ -168,6 +179,31 @@ public class AlertDeliveryService {
 		}
 	}
 
+	/** Adds the browsers that turned notifications on in the console as a channel. */
+	public void pushToBrowsers(BrowserPushService browser) {
+		this.browser = browser;
+	}
+
+	/**
+	 * The browser notification: the banner's title alone, which names the kind and the holding.
+	 *
+	 * <p>Unlike the desktop banner it carries no amounts. It is encrypted on its way, but it lands
+	 * on whatever lock screen each subscribed browser runs on. Remote, so a fixture run sends none,
+	 * and like every other channel it never throws.
+	 */
+	private boolean notifyBrowser(LocalAlertTextService.Banner banner) {
+		if (Objects.isNull(this.browser) || !this.browser.isConfigured() || this.offline) {
+			return false;
+		}
+		try {
+			this.browser.notify(banner.title(), "", banner.group());
+			return true;
+		}
+		catch (RuntimeException ex) {
+			return false;
+		}
+	}
+
 	/** Which channels each kind of alert goes to, as configured right now. */
 	public Routing routing() {
 		return this.routing.get();
@@ -207,8 +243,10 @@ public class AlertDeliveryService {
 			boolean newHigh, boolean newLow) {
 		LocalAlertTextService.Banner banner = LocalAlertTextService.forVerdict(verdict, this.currency,
 				previousPercent);
-		notifyDesktop(new LocalAlertTextService.Banner(TEST_MARKER + " · " + banner.title(),
-				banner.body(), banner.group() + ".test"));
+		LocalAlertTextService.Banner marked = new LocalAlertTextService.Banner(
+				TEST_MARKER + " · " + banner.title(), banner.body(), banner.group() + ".test");
+		notifyDesktop(marked);
+		notifyBrowser(marked);
 
 		if (this.offline || !this.telegram.isConfigured()
 				|| !this.authorisation.decide(this.chatId).authorised()) {
@@ -286,6 +324,9 @@ public class AlertDeliveryService {
 		if (routing().desktop().contains(AlertKind.EARNINGS)) {
 			hits.forEach(hit -> notifyDesktop(LocalAlertTextService.forEarnings(hit)));
 		}
+		if (routing().browser().contains(AlertKind.EARNINGS)) {
+			hits.forEach(hit -> notifyBrowser(LocalAlertTextService.forEarnings(hit)));
+		}
 
 		if (!routing().telegram().contains(AlertKind.EARNINGS)
 				|| this.offline || !this.telegram.isConfigured()
@@ -342,11 +383,13 @@ public class AlertDeliveryService {
 		if (toDesktop) {
 			notifyDesktop(banner);
 		}
+		boolean toBrowser = Objects.nonNull(banner)
+				&& routing().browser().contains(AlertKind.REMINDER) && notifyBrowser(banner);
 		if (!routing().telegram().contains(AlertKind.REMINDER)
 				|| this.offline || !this.telegram.isConfigured()
 				|| !this.authorisation.decide(this.chatId).authorised()) {
 			// A banner the user saw is a delivery, even with Telegram out of the picture.
-			return toDesktop ? Delivery.SENT : Delivery.SUPPRESSED;
+			return toDesktop || toBrowser ? Delivery.SENT : Delivery.SUPPRESSED;
 		}
 		try {
 			sendAlert(text);
@@ -448,6 +491,9 @@ public class AlertDeliveryService {
 		if (routing().desktop().contains(AlertKind.WATCH)) {
 			moves.forEach(move -> notifyDesktop(LocalAlertTextService.forMove(move, this.currency)));
 		}
+		if (routing().browser().contains(AlertKind.WATCH)) {
+			moves.forEach(move -> notifyBrowser(LocalAlertTextService.forMove(move, this.currency)));
+		}
 
 		if (!routing().telegram().contains(AlertKind.WATCH)
 				|| this.offline || !this.telegram.isConfigured()
@@ -481,6 +527,10 @@ public class AlertDeliveryService {
 				.forEach(announcement -> notifyDesktop(LocalAlertTextService.forVerdict(
 						announcement.verdict(), this.currency, announcement.previousPercent(),
 						announcement.runEvidence())));
+		verdicts.stream()
+				.filter(announcement -> routing().browser().contains(kindOf(announcement)))
+				.forEach(announcement -> notifyBrowser(LocalAlertTextService.forVerdict(
+						announcement.verdict(), this.currency, announcement.previousPercent())));
 
 		if (this.offline || !this.telegram.isConfigured()) {
 			return new Result(0, 0);

@@ -19,7 +19,7 @@ import org.springframework.boot.context.properties.source.ConfigurationPropertyN
 public final class SettingsCatalogue {
 
 	/**
-	 * Chat, security, the console, the shutdown copy, the sign-in, secrets and host paths. The
+	 * Chat, security, the console, browser push keys, the shutdown copy, the sign-in, secrets and host paths. The
 	 * broker's own session path is not named here, by its one-reader rule; yaml wins for it anyway.
 	 */
 	public static final List<String> PROTECTED = List.of(
@@ -28,6 +28,7 @@ public final class SettingsCatalogue {
 			"agent.security",
 			"agent.chat",
 			"agent.console",
+			"agent.push",
 			"agent.power.shutdown-after",
 			"agent.market.api-key",
 			"agent.broker.executable",
@@ -43,6 +44,12 @@ public final class SettingsCatalogue {
 			"agent.prices",
 			"agent.projection",
 			"agent.jobs",
+			"agent.monitor.rate-limit-cool-off",
+			// Not the poll or the switch: a timer and a bean. The deadline it quotes is protected.
+			"agent.power.alert-after",
+			// Not the cron, which is a timer.
+			"agent.broker.session-expiry.lifetime",
+			"agent.broker.session-expiry.remind-before",
 			// Not its cron or switch: those decide at startup whether and when the job runs.
 			"agent.pnl-notice.amounts",
 			"agent.pnl-notice.closes",
@@ -91,7 +98,16 @@ public final class SettingsCatalogue {
 			"agent.scheduled-reports.pnl.enabled",
 			"agent.scheduled-reports.portfolio.enabled",
 			"agent.scheduled-reports.projection.enabled",
-			"agent.scheduled-reports.volume.enabled");
+			"agent.scheduled-reports.volume.enabled",
+			// And its times: the tick re-reads them each minute. Not the tick, which is a timer.
+			"agent.scheduled-reports.alerts.cron",
+			"agent.scheduled-reports.cash-flow.cron",
+			"agent.scheduled-reports.earnings-reaction.cron",
+			"agent.scheduled-reports.market.cron",
+			"agent.scheduled-reports.pnl.cron",
+			"agent.scheduled-reports.portfolio.cron",
+			"agent.scheduled-reports.projection.cron",
+			"agent.scheduled-reports.volume.cron");
 
 	private SettingsCatalogue() {
 	}

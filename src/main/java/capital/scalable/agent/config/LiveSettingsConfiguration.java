@@ -53,4 +53,16 @@ public class LiveSettingsConfiguration {
 	Supplier<JobsProperties> liveJobs(ObjectProvider<LiveSettings> settings) {
 		return () -> settings.getObject().get(JobsProperties.class);
 	}
+
+	@Bean
+	@Primary
+	Supplier<PowerProperties> livePower(ObjectProvider<LiveSettings> settings) {
+		return () -> settings.getObject().get(PowerProperties.class);
+	}
+
+	@Bean
+	@Primary
+	Supplier<SessionExpiryProperties> liveSessionExpiry(ObjectProvider<LiveSettings> settings) {
+		return () -> settings.getObject().get(SessionExpiryProperties.class);
+	}
 }

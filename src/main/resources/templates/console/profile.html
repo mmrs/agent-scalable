@@ -8,6 +8,7 @@
 	<title>Console profile</title>
 	<th:block th:replace="~{fragments/theme :: head}"></th:block>
 	<style th:replace="~{console/app :: app}"></style>
+	<th:block th:replace="~{console/app :: pwa}"></th:block>
 </head>
 <body class="app">
 <th:block th:replace="~{console/nav :: drawer('Profile')}"></th:block>
@@ -49,6 +50,40 @@
 		<p class="muted small">Times are <span th:text="${zone}">Europe/Berlin</span>.</p>
 	</section>
 
+	<div class="notice ok" th:if="${param.tested != null and param.tested[0] != '0'}"><span>🔔</span><p>Test notification sent to <strong th:text="${param.tested[0]}">1</strong> browser(s). It should appear within a few seconds.</p></div>
+	<div class="notice bad" th:if="${param.tested != null and param.tested[0] == '0'}"><span>🔕</span><p>No browser took the test notification. Turn notifications on below first.</p></div>
+
+	<section class="panel" id="push" th:data-key="${pushKey}"
+			th:data-worker="@{/console/sw.js}" th:data-scope="@{/console/}">
+		<h2>🔔 Browser notifications</h2>
+		<p class="muted" th:if="${#strings.isEmpty(pushKey)}">Off on this server: no VAPID key pair is configured (<code>bin/vapid-keys.sh</code>, then <code>secret/prod.yaml</code>).</p>
+		<th:block th:unless="${#strings.isEmpty(pushKey)}">
+			<p class="muted">Alerts arrive as a notification in this browser, even with the console closed, as long as the browser runs. It names the kind and the holding, never an amount. Which kinds: <code>agent.alerts.browser-kinds</code> in Settings.</p>
+			<p class="big" id="push-state">Checking this browser…</p>
+			<div class="row">
+				<button type="button" class="btn primary" id="push-on" hidden>Turn on for this browser</button>
+				<button type="button" class="btn ghost danger" id="push-off" hidden>Turn off for this browser</button>
+				<form method="post" th:action="@{/console/push/test}" th:unless="${#lists.isEmpty(browsers)}"><button type="submit" class="btn ghost">Send a test</button></form>
+			</div>
+			<form id="push-subscribe" method="post" th:action="@{/console/push/subscribe}" hidden></form>
+			<form id="push-unsubscribe" method="post" th:action="@{/console/push/unsubscribe}" hidden></form>
+			<ul class="devices" th:unless="${#lists.isEmpty(browsers)}">
+				<li th:each="row : ${browsers}">
+					<span class="dicon" th:text="${#strings.contains(row.device, 'iPhone') or #strings.contains(row.device, 'Android')} ? '📱' : '💻'">💻</span>
+					<div class="dbody">
+						<div class="dtitle"><span th:text="${row.device}">Windows · Edge</span></div>
+						<div class="muted small">🟢 Since <span th:text="${row.since}">20.11.2026 10:00</span></div>
+						<div class="muted small">📨 Last delivered <span th:text="${row.lastDelivered}">20.11.2026 10:05</span></div>
+					</div>
+					<form method="post" th:action="@{/console/push/remove}">
+						<input type="hidden" name="id" th:value="${row.id}"/>
+						<button type="submit" class="btn ghost danger">Remove</button>
+					</form>
+				</li>
+			</ul>
+		</th:block>
+	</section>
+
 	<section class="panel">
 		<h2>🚪 Sign out</h2>
 		<p class="muted">Signing out everywhere ends every device above, this one included.</p>
@@ -58,6 +93,83 @@
 		</div>
 	</section>
 </main>
+<script th:unless="${#strings.isEmpty(pushKey)}">
+(() => {
+	const panel = document.getElementById('push');
+	const state = document.getElementById('push-state');
+	const on = document.getElementById('push-on');
+	const off = document.getElementById('push-off');
+	const say = (text) => { state.textContent = text; };
+	if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+		say('This browser cannot receive notifications. On an iPhone, open the console in Safari and add it to the Home Screen first.');
+		return;
+	}
+	const key = (base64url) => {
+		const raw = atob(base64url.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - base64url.length % 4) % 4));
+		return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+	};
+	const post = (formId, fields) => {
+		const form = new FormData(document.getElementById(formId));
+		Object.entries(fields).forEach(([name, value]) => form.append(name, value));
+		return fetch(document.getElementById(formId).action, { method: 'POST', body: new URLSearchParams(form), credentials: 'same-origin' });
+	};
+	const registration = () => navigator.serviceWorker.register(panel.dataset.worker, { scope: panel.dataset.scope });
+	const show = async () => {
+		const reg = await navigator.serviceWorker.getRegistration(panel.dataset.scope);
+		const sub = reg ? await reg.pushManager.getSubscription() : null;
+		on.hidden = !!sub;
+		off.hidden = !sub;
+		if (Notification.permission === 'denied') {
+			say('Notifications are blocked for this site. Allow them in the browser\'s site settings, then reload.');
+			on.hidden = true;
+		} else {
+			say(sub ? '✅ On for this browser.' : 'Off for this browser.');
+		}
+	};
+	on.addEventListener('click', async () => {
+		on.disabled = true;
+		try {
+			if (await Notification.requestPermission() !== 'granted') {
+				await show();
+				return;
+			}
+			const reg = await registration();
+			await navigator.serviceWorker.ready;
+			const sub = (await reg.pushManager.getSubscription())
+				|| await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(panel.dataset.key) });
+			const json = sub.toJSON();
+			const saved = await post('push-subscribe', { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth });
+			if (!saved.ok || saved.redirected) {
+				await sub.unsubscribe();
+				say('The server refused this browser\'s subscription (HTTP ' + saved.status + ').');
+				return;
+			}
+			location.reload();
+		} catch (e) {
+			say('Could not turn notifications on: ' + e.message);
+		} finally {
+			on.disabled = false;
+		}
+	});
+	off.addEventListener('click', async () => {
+		off.disabled = true;
+		try {
+			const reg = await navigator.serviceWorker.getRegistration(panel.dataset.scope);
+			const sub = reg ? await reg.pushManager.getSubscription() : null;
+			if (sub) {
+				await post('push-unsubscribe', { endpoint: sub.endpoint });
+				await sub.unsubscribe();
+			}
+			location.reload();
+		} catch (e) {
+			say('Could not turn notifications off: ' + e.message);
+		} finally {
+			off.disabled = false;
+		}
+	});
+	show();
+})();
+</script>
 <footer th:replace="~{console/nav :: footer}"></footer>
 </body>
 </html>

@@ -3,6 +3,7 @@ package capital.scalable.agent.schedule.service;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,18 @@ class PowerHealthServiceTest {
 				// they can act on.
 				.contains("15 minutes after losing main power")
 				.contains("about 10 minutes from now");
+	}
+
+	@Test
+	@DisplayName("a changed delay applies to the outage already in progress, no restart")
+	void changedDelayIsLive() {
+		AtomicReference<Duration> synced = new AtomicReference<>(AFTER);
+		PowerHealthService health = new PowerHealthService(synced::get, SHUTDOWN);
+		health.observe(BATTERY, T0);
+
+		synced.set(Duration.ofMinutes(2));
+
+		assertThat(health.observe(BATTERY, at(2))).isPresent();
 	}
 
 	@Test

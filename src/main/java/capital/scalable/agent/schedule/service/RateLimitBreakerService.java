@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * Stops the schedule for a while once the broker has refused for rate limiting.
@@ -17,7 +18,8 @@ import java.util.Objects;
  */
 public class RateLimitBreakerService {
 
-	private final Duration coolOff;
+	/** Read at each trip, so a changed cool-off applies to the next refusal. */
+	private final Supplier<Duration> coolOff;
 
 	private final Clock clock;
 
@@ -25,13 +27,18 @@ public class RateLimitBreakerService {
 	private volatile Instant openUntil;
 
 	public RateLimitBreakerService(Duration coolOff, Clock clock) {
-		this.coolOff = Objects.isNull(coolOff) ? Duration.ZERO : coolOff;
+		this(() -> coolOff, clock);
+	}
+
+	public RateLimitBreakerService(Supplier<Duration> coolOff, Clock clock) {
+		this.coolOff = coolOff;
 		this.clock = clock;
 	}
 
 	/** Called when the broker reports a rate limit. Later refusals extend the wait from now. */
 	public void trip() {
-		this.openUntil = this.clock.instant().plus(this.coolOff);
+		this.openUntil = this.clock.instant().plus(Objects.requireNonNullElse(this.coolOff.get(),
+				Duration.ZERO));
 	}
 
 	/** Called when a cycle completes, since the limit has evidently cleared. */

@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import capital.scalable.agent.broker.entity.SessionSightingEntity;
 
@@ -38,9 +39,10 @@ public class SessionExpiryService {
 		static final Outcome NOTHING = new Outcome(null, null);
 	}
 
-	private final Duration lifetime;
+	/** Both read at each use, so a changed lifetime or lead applies at the next tick. */
+	private final Supplier<Duration> lifetime;
 
-	private final Duration remindBefore;
+	private final Supplier<Duration> remindBefore;
 
 	private final ZoneId zone;
 
@@ -50,6 +52,11 @@ public class SessionExpiryService {
 	private boolean endedTold;
 
 	public SessionExpiryService(Duration lifetime, Duration remindBefore, ZoneId zone) {
+		this(() -> lifetime, () -> remindBefore, zone);
+	}
+
+	public SessionExpiryService(Supplier<Duration> lifetime, Supplier<Duration> remindBefore,
+			ZoneId zone) {
 		this.lifetime = lifetime;
 		this.remindBefore = remindBefore;
 		this.zone = zone;
@@ -57,7 +64,7 @@ public class SessionExpiryService {
 
 	/** When a sign-in is expected to end. */
 	public Instant expectedEnd(SessionSightingEntity sighting) {
-		return sighting.firstSeenAt().plus(this.lifetime);
+		return sighting.firstSeenAt().plus(this.lifetime.get());
 	}
 
 	/**
@@ -80,7 +87,8 @@ public class SessionExpiryService {
 				: new SessionSightingEntity(fingerprint, now, null);
 		boolean isNew = Objects.isNull(stored);
 		Instant end = expectedEnd(sighting);
-		if (Objects.isNull(sighting.remindedAt()) && !now.isBefore(end.minus(this.remindBefore))) {
+		if (Objects.isNull(sighting.remindedAt())
+				&& !now.isBefore(end.minus(this.remindBefore.get()))) {
 			return new Outcome(sighting.reminded(now), reminderMessage(end));
 		}
 		return isNew ? new Outcome(sighting, null) : Outcome.NOTHING;
@@ -88,7 +96,7 @@ public class SessionExpiryService {
 
 	String reminderMessage(Instant end) {
 		return "⏳ Scalable session ends around <b>" + WHEN.format(end.atZone(this.zone))
-				+ "</b> (estimated: " + this.lifetime.toDays() + " days after sign-in).\n"
+				+ "</b> (estimated: " + this.lifetime.get().toDays() + " days after sign-in).\n"
 				+ "Reply /login to sign in again, or run <code>" + SIGN_IN_COMMAND + "</code>.";
 	}
 
@@ -99,6 +107,6 @@ public class SessionExpiryService {
 
 	/** When a sign-in made at {@code signedInAt} is expected to need renewing, in local time. */
 	public String nextDue(Instant signedInAt) {
-		return WHEN.format(signedInAt.plus(this.lifetime).atZone(this.zone));
+		return WHEN.format(signedInAt.plus(this.lifetime.get()).atZone(this.zone));
 	}
 }

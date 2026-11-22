@@ -65,9 +65,10 @@ list is an array, a duration a string such as `"5m"` — the shapes the yaml use
 - **Live or restart.** Most keys are read at the moment of use, so a change applies at
   their next use: the watch band, the verdict lines and ladders, alert routing, prices,
   projection, earnings, reminders, market hours, report names and sizes, and the P/L
-  notice's content, and each scheduled report's on/off switch. `SettingsCatalogue.LIVE`
-  lists them, each proven by a test that changes it and reads it back from its reader.
-  Crons, intervals, the other job switches, the zones and connection settings (broker and
+  notice's content, each scheduled report's on/off switch and times, the power warning's
+  delay, the session-expiry reminder's lifetime and lead, and the rate-limit cool-off.
+  `SettingsCatalogue.LIVE` lists them, each proven by a test that changes it and reads it back from its reader.
+  The other crons, intervals, the other job switches, the zones and connection settings (broker and
   market clients, notifier, power watch) apply at the next start; `background_status` and the console list such a change as pending until
   then.
 - **Protected keys** stay in `application.yaml`, which beats the database: chat and its
@@ -303,11 +304,37 @@ in percent of the price; the retrace here measures price travel.
 alerts:
   desktop-kinds: [BUY, SELL]
   telegram-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]
+  browser-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]
 ```
 
 A kind reaches a channel only if named for it; an empty list is a deliberately quiet
-channel, and both lists are required. On-request messages — samples, reports, health
+channel, and every list is required. `browser-kinds` reaches the browsers that turned
+notifications on (see `push` below) with a title only, never an amount. On-request messages — samples, reports, health
 notices — bypass this. See [Alerts](alerts.md#per-channel-kinds).
+
+### `push` — browser notifications
+
+```yaml
+push:
+  public-key: "${PUSH_VAPID_PUBLIC_KEY:}"
+  private-key: "${PUSH_VAPID_PRIVATE_KEY:}"
+  subject: "${PUSH_VAPID_SUBJECT:}"   # mailto: or https:, the push services' contact
+  ttl: "6h"
+  timeout: "10s"
+```
+
+Web Push to every browser that turned notifications on from the console's Profile page,
+for the kinds in `alerts.browser-kinds`. Protected: `application.yaml` only. The key pair
+is a VAPID pair, made by `bin/vapid-keys.sh` and kept in `secret/*.yaml`; a new pair ends
+every subscription, so make one per server and keep it. With either key empty the channel
+is off and the Profile page says so.
+
+Each message is encrypted to its browser (RFC 8291), so the push service relaying it —
+Google's for Chrome, Mozilla's, Microsoft's for Edge, Apple's — sees ciphertext and the
+browser's address, nothing more. Only those four services are ever dialled. `ttl` is how
+long a service holds a message for a browser that is not running; `timeout` bounds one
+request. A browser its service reports gone is forgotten. Subscriptions live in
+`push_subscriptions`.
 
 ### `power` — the host's own power supply
 

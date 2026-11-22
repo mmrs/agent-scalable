@@ -18,6 +18,7 @@ import capital.scalable.agent.activity.entity.ActivityEventEntity.Kind;
 import capital.scalable.agent.activity.service.ActivityService;
 import capital.scalable.agent.console.ConsoleRememberMeServices;
 import capital.scalable.agent.console.service.SignInService;
+import capital.scalable.agent.push.service.BrowserPushService;
 
 /**
  * The account and its sign-ins. Ending one makes every session holding it stop at its next
@@ -28,6 +29,10 @@ public class ProfileController {
 
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm",
 			Locale.ROOT);
+
+	/** One browser with notifications on, as the page shows it. */
+	public record Browser(String id, String device, String since, String lastDelivered) {
+	}
 
 	/** One sign-in as the page shows it. */
 	public record Row(String series, String device, String startedAt, String lastUsedAt,
@@ -40,9 +45,13 @@ public class ProfileController {
 
 	private final ActivityService activity;
 
-	public ProfileController(SignInService signIns, ZoneId localZone, ActivityService activity) {
+	private final BrowserPushService push;
+
+	public ProfileController(SignInService signIns, ZoneId localZone, ActivityService activity,
+			BrowserPushService push) {
 		this.signIns = signIns;
 		this.activity = activity;
+		this.push = push;
 		this.zone = localZone;
 	}
 
@@ -59,6 +68,13 @@ public class ProfileController {
 		model.addAttribute("address", user.getName());
 		model.addAttribute("signIns", rows);
 		model.addAttribute("zone", this.zone.getId());
+		model.addAttribute("pushKey", this.push.publicKey());
+		model.addAttribute("browsers", this.push.list().stream()
+				.map(row -> new Browser(row.id(), Objects.requireNonNullElse(row.device(), "Unknown device"),
+						STAMP.format(row.createdAt().atZone(this.zone)),
+						Objects.isNull(row.lastDeliveredAt()) ? "never yet"
+								: STAMP.format(row.lastDeliveredAt().atZone(this.zone))))
+				.toList());
 		return "console/profile";
 	}
 

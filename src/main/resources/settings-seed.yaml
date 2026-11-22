@@ -157,6 +157,9 @@ agent:
   alerts:
     desktop-kinds: [BUY, SELL]
     telegram-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]
+    # The browsers that turned notifications on from the console's Profile page. Title
+    # only — the kind and the holding, never an amount — since it shows on a lock screen.
+    browser-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]
 
   notifications:
     # Off, at the user's request: Telegram already carries the same kinds, so the

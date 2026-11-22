@@ -1,0 +1,141 @@
+package capital.scalable.agent.push.service;
+
+import java.security.KeyPair;
+import java.security.interfaces.ECPublicKey;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Base64;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.push.client.WebPushClient;
+import capital.scalable.agent.push.client.WebPushClient.Outcome;
+import capital.scalable.agent.push.entity.PushSubscriptionEntity;
+import capital.scalable.agent.push.repository.PushSubscriptionRepository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class BrowserPushServiceTest {
+
+	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-22T10:00:00Z"), ZoneOffset.UTC);
+
+	private static final String ENDPOINT = "https://fcm.googleapis.com/fcm/send/abc";
+
+	private final PushSubscriptionRepository repository = mock(PushSubscriptionRepository.class);
+
+	private final WebPushClient client = mock(WebPushClient.class);
+
+	private final BrowserPushService push = new BrowserPushService(this.repository, this.client, "KEY", CLOCK);
+
+	private static String browserKey() {
+		KeyPair pair = WebPushClientKeys.pair();
+		return Base64.getUrlEncoder().withoutPadding()
+				.encodeToString(WebPushClientKeys.point((ECPublicKey) pair.getPublic()));
+	}
+
+	private static final String AUTH = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[16]);
+
+	private PushSubscriptionEntity stored() {
+		return new PushSubscriptionEntity(BrowserPushService.idOf(ENDPOINT), ENDPOINT, browserKey(), AUTH,
+				"Windows · Edge", CLOCK.instant(), null);
+	}
+
+	@Test
+	@DisplayName("an endpoint that is not a browser push service is refused and nothing is saved")
+	void foreignEndpointRefused() {
+		assertThatIllegalArgumentException().isThrownBy(() -> this.push.subscribe(
+				new BrowserPushService.Request("https://127.0.0.1:8721/mcp", browserKey(), AUTH), "x"));
+		verifyNoInteractions(this.repository);
+	}
+
+	@Test
+	@DisplayName("keys that are not a P-256 point and a 16-byte secret are refused")
+	void malformedKeysRefused() {
+		assertThatIllegalArgumentException().isThrownBy(() -> this.push.subscribe(
+				new BrowserPushService.Request(ENDPOINT, "AAAA", AUTH), "x"));
+		verify(this.repository, never()).save(any());
+	}
+
+	@Test
+	@DisplayName("subscribing the same browser again keeps one row and its first date")
+	void resubscribeKeepsOneRow() {
+		PushSubscriptionEntity first = new PushSubscriptionEntity(BrowserPushService.idOf(ENDPOINT), ENDPOINT,
+				browserKey(), AUTH, "Windows · Edge", Instant.parse("2026-11-01T00:00:00Z"), null);
+		when(this.repository.findById(first.id())).thenReturn(Optional.of(first));
+		when(this.repository.save(any())).thenAnswer(call -> call.getArgument(0));
+
+		PushSubscriptionEntity saved = this.push.subscribe(
+				new BrowserPushService.Request(ENDPOINT, browserKey(), AUTH), "Windows · Edge");
+
+		assertThat(saved.id()).isEqualTo(first.id());
+		assertThat(saved.createdAt()).isEqualTo(first.createdAt());
+	}
+
+	@Test
+	@DisplayName("a browser its push service no longer knows is forgotten; a delivered one is stamped")
+	void outcomesAreSettled() {
+		PushSubscriptionEntity gone = stored();
+		PushSubscriptionEntity live = new PushSubscriptionEntity("live", ENDPOINT + "2", browserKey(), AUTH,
+				"Linux · Chrome", CLOCK.instant(), null);
+		when(this.repository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(gone, live));
+		when(this.client.send(any(), any())).thenAnswer(call -> CompletableFuture.completedFuture(
+				((WebPushClient.Subscription) call.getArgument(0)).endpoint().equals(ENDPOINT)
+						? Outcome.GONE : Outcome.DELIVERED));
+
+		int delivered = this.push.notify("💰 SELL · Apple (AAPL)", "", "sell.AAPL").join();
+
+		assertThat(delivered).isEqualTo(1);
+		verify(this.repository).deleteById(gone.id());
+		verify(this.repository).save(live.delivered(CLOCK.instant()));
+	}
+
+	@Test
+	@DisplayName("with no key pair the channel is off: nothing is read and nothing is sent")
+	void offWithoutKeys() {
+		BrowserPushService off = new BrowserPushService(this.repository, null, "KEY", CLOCK);
+
+		assertThat(off.notify("t", "b", "g").join()).isZero();
+		assertThat(off.publicKey()).isEmpty();
+		verifyNoInteractions(this.repository);
+	}
+
+	/** Test access to the client's package-private key helpers. */
+	private static final class WebPushClientKeys {
+
+		static KeyPair pair() {
+			try {
+				java.security.KeyPairGenerator generator = java.security.KeyPairGenerator.getInstance("EC");
+				generator.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+				return generator.generateKeyPair();
+			}
+			catch (java.security.GeneralSecurityException ex) {
+				throw new IllegalStateException(ex);
+			}
+		}
+
+		static byte[] point(ECPublicKey key) {
+			byte[] out = new byte[65];
+			out[0] = 4;
+			copy(key.getW().getAffineX().toByteArray(), out, 1);
+			copy(key.getW().getAffineY().toByteArray(), out, 33);
+			return out;
+		}
+
+		private static void copy(byte[] raw, byte[] out, int at) {
+			int length = Math.min(raw.length, 32);
+			System.arraycopy(raw, raw.length - length, out, at + 32 - length, length);
+		}
+	}
+}

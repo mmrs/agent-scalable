@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 import org.junit.jupiter.api.DisplayName;
@@ -38,6 +39,7 @@ import capital.scalable.agent.platform.model.PowerReading;
 import capital.scalable.agent.platform.model.PowerSource;
 import capital.scalable.agent.platform.service.DesktopNotifierService;
 import capital.scalable.agent.platform.Platform;
+import capital.scalable.agent.push.service.BrowserPushService;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.model.EarningsReaction;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
@@ -371,6 +373,38 @@ class PushedMessageSurfaceTest {
 		assertThat(telegram.sent).as("the same event, redacted for the relay")
 				.allSatisfy(text -> assertThat(text)
 						.doesNotContain("398.52").doesNotContain(" shares"));
+	}
+
+	@Test
+	@DisplayName("a browser notification names the kind and the holding, and no amount")
+	void theBrowserChannelCarriesNoAmounts() {
+		// It is encrypted on the way, but it lands on whatever lock screen each subscribed browser
+		// runs on — further from the user than their own desktop, so it carries less than either.
+		List<String> pushed = new ArrayList<>();
+		AlertDeliveryService delivery = new AlertDeliveryService(new Recording(),
+				new ChatAuthorisationService(CHAT), new AlertTextService(), CHAT, "EUR", silentNotifier(),
+				false, AlertDeliveryService.Routing.all());
+		delivery.pushToBrowsers(new BrowserPushService(null, null, "", Clock.systemUTC()) {
+			@Override
+			public boolean isConfigured() {
+				return true;
+			}
+
+			@Override
+			public CompletableFuture<Integer> notify(String title, String body, String tag) {
+				pushed.add(title + "\n" + body);
+				return CompletableFuture.completedFuture(1);
+			}
+		});
+
+		delivery.deliver(List.of(Announcement.of(verdict())));
+		delivery.deliverMoves(List.of(move()));
+		delivery.deliverSample(verdict(), null, false, false);
+
+		assertThat(pushed).as("the cycle and a sample must reach the browser channel at all").hasSize(3);
+		assertThat(pushed).allSatisfy(text -> assertThat(text)
+				.doesNotContain("398.52").doesNotContain(" shares").doesNotContain("EUR")
+				.doesNotContainPattern("\\d+[.,]\\d{2}"));
 	}
 
 	@Test

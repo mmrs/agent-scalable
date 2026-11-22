@@ -37,6 +37,8 @@ public record ActivityEventEntity(
 		SIGNED_OUT("🚪", "sign-ins"),
 		SIGN_IN_ENDED("✂️", "sign-ins"),
 		SIGNED_OUT_EVERYWHERE("🧹", "sign-ins"),
+		NOTIFICATIONS_ON("🔔", "sign-ins"),
+		NOTIFICATIONS_OFF("🔇", "sign-ins"),
 		REPLAYED_TOKEN("🚨", "security"),
 		CODES_SPENT("🚫", "security"),
 		OVERRIDE_CHANGED("🎯", "agent"),

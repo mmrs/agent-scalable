@@ -4,7 +4,7 @@
 # Describe behaviour only, never a current value; the page shows the value beside it.
 
 # ── Sections ─────────────────────────────────────────────────────────────────
-agent.alerts: "Where each kind of alert is delivered: your Telegram chat, desktop banners, both or neither."
+agent.alerts: "Where each kind of alert is delivered: your Telegram chat, your browsers, desktop banners, any of them or none."
 agent.verdict: "The rules that turn a holding into a SELL or BUY suggestion, and how far it must move before it speaks again."
 agent.watch: "Alerts for names on your watchlist that you do not hold, which have no purchase price, so they alert on price moves instead."
 agent.pnl-notice: "The Telegram message after the close with the day's realized profit or loss."
@@ -13,6 +13,7 @@ agent.notifications: "Banners on this computer's desktop. Telegram is the main c
 
 # ── Where alerts go ──────────────────────────────────────────────────────────
 agent.alerts.telegram-kinds: "Which alerts are sent to your Telegram chat: SELL and BUY suggestions, WATCH moves on watchlist names, the EARNINGS digest, and your own REMINDERs. A kind left out is still worked out, just not sent there."
+agent.alerts.browser-kinds: "Which alerts also arrive as a notification in the browsers you turned them on for (Profile page). It shows the kind and the holding only, never an amount; tap it to open the console. None selected keeps browsers quiet."
 agent.alerts.desktop-kinds: "Which alerts also show as a banner on this computer. Banners appear only while desktop banners are switched on; none selected keeps the desktop quiet."
 
 # ── Sell and buy lines ──────────────────────────────────────────────────────

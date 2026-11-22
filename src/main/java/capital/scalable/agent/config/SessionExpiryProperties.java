@@ -3,6 +3,7 @@ package capital.scalable.agent.config;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
+import java.util.function.Supplier;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -30,5 +31,11 @@ public record SessionExpiryProperties(
 		 * missing value fails the context naming the key. "-" turns the timer off.
 		 */
 		@NotBlank(message = "agent.broker.session-expiry.cron is required")
-		String cron) {
+		String cron) implements Supplier<SessionExpiryProperties> {
+
+	@Override
+	public SessionExpiryProperties get() {
+		return this;
+	}
+
 }

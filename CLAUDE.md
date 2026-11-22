@@ -100,8 +100,8 @@ scheduled reports and the Telegram chat bridge running in-process.
   protected ones.** Defaults ship in `settings-seed.yaml` and are inserted only where a key is
   missing, and what each means is in `settings-descriptions.yaml` (else the seed's comment);
   `SettingsService` re-reads the collection every minute. Most tunables are live — read at
-  the moment of use, listed in `SettingsCatalogue.LIVE` (the scheduled-report switches among them);
-  crons, intervals, the other job switches, zones and connection settings apply at the next start. Chat, security,
+  the moment of use, listed in `SettingsCatalogue.LIVE` (the scheduled-report switches and times among them);
+  other crons, intervals, the other job switches, zones and connection settings apply at the next start. Chat, security,
   the console, `power.shutdown-after`, the sign-in, secrets and host paths stay in the yaml,
   which wins over the database; `SettingsSeedTest` fails the build if one reaches the seed. No
   threshold, cooldown or window is hardcoded; `ThresholdsAreNeverHardcodedTest` fails the build
@@ -110,7 +110,7 @@ scheduled reports and the Telegram chat bridge running in-process.
   `instrument_override` tool.
 - **Packages by domain** — `broker`, `engine`, `market`, `chat`, `income`, `reminders`,
   `reports`, `schedule`, `mcp`, `migration`, `security`, `portfolio`, `platform`, `config`,
-  `usage`, `activity`, `transactions`, `jobs`, `health` — each layered as `entity/`, `repository/`, `service/`, `client/`, `model/`,
+  `usage`, `activity`, `transactions`, `jobs`, `health`, `push` — each layered as `entity/`, `repository/`, `service/`, `client/`, `model/`,
   `config/`. `docs/conventions.md` is the authority on shape and naming.
 - **`broker/client/ScClient`** is the only class that runs `sc`. Read commands only, plus
   the one read-only sign-in the user asks for (`startReadOnlySignIn`, a fixed argv behind
@@ -147,8 +147,8 @@ scheduled reports and the Telegram chat bridge running in-process.
   Sign-in has no password: a six-digit code goes by email through a dedicated Gmail sender, or
   to the authorised Telegram chat, for the one address in `CONSOLE_EMAIL`. Remembered sign-ins
   live in `console_sign_ins` and survive a deploy. `ConsoleIsWalledOffTest` fails the build if
-  `console` reaches `broker` or `mcp`, if `transactions`, `jobs` or `health` (what the
-  Transactions, Jobs and Health pages read) reach the broker client or services, or if a page
+  `console` reaches `broker` or `mcp`, if `transactions`, `jobs`, `health` or `push` (what the
+  Transactions, Jobs, Health and Profile pages read) reach the broker client or services, or if a page
   appears that its list does not name.
   `/console/settings` is the only writer of `settings` besides mongosh: a change waits for a code
   sent to Telegram, and `OnlyTheConsoleWritesSettingsTest` keeps MCP and chat away from it.

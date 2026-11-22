@@ -10,6 +10,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -226,6 +227,20 @@ class RateLimitPausesCyclesTest {
 		assertThatThrownBy(() -> scheduleWith(clock, breaker).runOnce(false))
 				.isInstanceOf(AssertionError.class)
 				.hasMessageContaining("the broker was read");
+	}
+
+	@Test
+	@DisplayName("a changed cool-off applies to the next refusal, no restart")
+	void changedCoolOffIsLive() {
+		MovableClock clock = new MovableClock(OPEN.toInstant());
+		AtomicReference<Duration> synced = new AtomicReference<>(COOL_OFF);
+		RateLimitBreakerService breaker = new RateLimitBreakerService(synced::get, clock);
+
+		synced.set(Duration.ofMinutes(2));
+		breaker.trip();
+		clock.advance(Duration.ofMinutes(2).plusSeconds(1));
+
+		assertThat(breaker.isOpen()).isFalse();
 	}
 
 	@Test

@@ -51,7 +51,16 @@ class ConsoleIsWalledOffTest {
 			"POST /console/settings/propose",
 			"POST /console/settings/reset",
 			"POST /console/settings/confirm",
-			"POST /console/settings/cancel");
+			"POST /console/settings/cancel",
+			"GET /console/sw.js",
+			"GET /console/manifest.webmanifest",
+			"GET /console/icon-180.png",
+			"GET /console/icon-192.png",
+			"GET /console/icon-512.png",
+			"POST /console/push/subscribe",
+			"POST /console/push/unsubscribe",
+			"POST /console/push/remove",
+			"POST /console/push/test");
 
 	@Test
 	@DisplayName("console code depends on nothing in broker and on no MCP tool class")
@@ -65,10 +74,12 @@ class ConsoleIsWalledOffTest {
 	@Test
 	@DisplayName("what the console lists and checks is read here, never asked of the broker")
 	void transactionsAreStoreOnly() {
-		noClasses().that().resideInAnyPackage("..agent.transactions..", "..agent.health..", "..agent.jobs..")
+		noClasses().that().resideInAnyPackage("..agent.transactions..", "..agent.health..", "..agent.jobs..",
+				"..agent.push..")
 				.should().dependOnClassesThat().resideInAnyPackage("..agent.broker.client..",
 						"..agent.broker.service..", "..agent.mcp..", "..agent.chat..", "..agent.schedule..")
-				.because("the console reads transactions, jobs and health through these packages, so "
+				.because("the console reads transactions, jobs and health, and keeps browser subscriptions, "
+						+ "through these packages, so "
 						+ "they must not reach the broker, a tool, or a scheduler that does")
 				.check(PRODUCTION);
 	}

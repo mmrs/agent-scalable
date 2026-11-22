@@ -87,7 +87,9 @@
 	.label { font-weight:600; font-size:13.5px; letter-spacing:-.005em; }
 	.tags { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
 	.edit { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0; }
-	.edit > input[type=text], .edit > select { flex:1 1 180px; }
+	.edit > input[type=text] { flex:1 1 180px; }
+	/* A select keeps its own width, so the arrow sits beside the choice, not at the row's far end. */
+	.edit > select { flex:0 1 auto; min-width:9em; }
 	.stepper { display:flex; gap:6px; align-items:center; flex:1 1 220px; }
 	.stepper input { width:6.5em; text-align:center; }
 	.stepper .btn { width:34px; padding:6px 0; font-size:16px; line-height:1; }
@@ -146,5 +148,12 @@
 	.auth .stack .btn { width:100%; padding:11px; font-size:14px; text-align:center; text-decoration:none; box-sizing:border-box; }
 	.notice p, p.notice { margin:0 0 12px; }
 </style>
+<!-- What "Add to Home Screen" reads: a name, an icon and a full-screen window, on every console page. -->
+<th:block th:fragment="pwa">
+	<link rel="manifest" th:href="@{/console/manifest.webmanifest}"/>
+	<link rel="apple-touch-icon" th:href="@{/console/icon-180.png}"/>
+	<meta name="apple-mobile-web-app-title" content="Portfolio"/>
+	<meta name="theme-color" content="#0b0d12"/>
+</th:block>
 </head>
 </html>

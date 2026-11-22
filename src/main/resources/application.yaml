@@ -236,6 +236,20 @@ agent:
       # How many clients the request limit, and users the settings code cap, keep track of.
       tracked-clients: 10000
 
+  # Browser notifications: Web Push to the browsers that turned them on in the console's
+  # Profile page. Each message is encrypted to its browser, so the push service relaying it
+  # (Google, Mozilla, Microsoft, Apple) cannot read it. Off until both keys are set; make a
+  # pair with bin/vapid-keys.sh and put it in secret/prod.yaml.
+  push:
+    public-key: "${PUSH_VAPID_PUBLIC_KEY:}"
+    private-key: "${PUSH_VAPID_PRIVATE_KEY:}"
+    # Who the push services may contact about this sender: a mailto: or https: URL.
+    subject: "${PUSH_VAPID_SUBJECT:}"
+    # How long a push service holds a message for a browser that is not running. An alert
+    # older than this is stale; Telegram carries the record.
+    ttl: "6h"
+    timeout: "10s"
+
   power:
     # The host's own grace period before it powers off, so the warning can name the
     # deadline and not only the condition.

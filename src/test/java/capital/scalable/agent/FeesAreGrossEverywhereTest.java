@@ -54,7 +54,9 @@ class FeesAreGrossEverywhereTest {
 		List<Claim> found = new ArrayList<>();
 		for (Path root : SCANNED) {
 			try (Stream<Path> files = Files.walk(root)) {
-				for (Path file : files.filter(Files::isRegularFile).toList()) {
+				// An image holds no prose, and does not decode as text.
+				for (Path file : files.filter(Files::isRegularFile)
+						.filter(file -> !file.toString().endsWith(".png")).toList()) {
 					if (QUOTES_RATHER_THAN_CLAIMS.stream().anyMatch(file.toString()::endsWith)) {
 						continue;
 					}

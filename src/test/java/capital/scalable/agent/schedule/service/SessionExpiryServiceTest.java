@@ -3,6 +3,7 @@ package capital.scalable.agent.schedule.service;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,20 @@ class SessionExpiryServiceTest {
 		// 17.10 10:05 UTC is 12:05 in Berlin.
 		assertThat(outcome.message())
 				.contains("Sat 17.10 12:05", "estimated", "/login", "sc login --local-read-only");
+	}
+
+	@Test
+	@DisplayName("a changed lead time applies at the next tick, no restart")
+	void changedLeadTimeIsLive() {
+		SessionSightingEntity stored = new SessionSightingEntity("fp-1", SIGNED_IN, null);
+		AtomicReference<Duration> lead = new AtomicReference<>(DAY);
+		SessionExpiryService live = new SessionExpiryService(() -> WEEK, lead::get,
+				ZoneId.of("Europe/Berlin"));
+		Instant twoDaysBefore = SIGNED_IN.plus(WEEK).minus(Duration.ofDays(2));
+
+		assertThat(live.observe("fp-1", stored, twoDaysBefore).message()).isNull();
+		lead.set(Duration.ofDays(3));
+		assertThat(live.observe("fp-1", stored, twoDaysBefore).message()).contains("/login");
 	}
 
 	@Test

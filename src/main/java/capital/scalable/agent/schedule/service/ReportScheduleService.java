@@ -11,7 +11,6 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -113,7 +112,7 @@ public class ReportScheduleService {
 	/** The one kind that needs neither the report tools nor a model. */
 	private final AlertJournalReportService alerts;
 
-	/** Crons parsed once at start; whether the brief is researched is read at each run. */
+	/** As last synced, read at each use: the crons, the switches and whether the brief is researched. */
 	private final Supplier<ScheduledReportsProperties> properties;
 
 	private final boolean ticking;
@@ -127,9 +126,6 @@ public class ReportScheduleService {
 	private final Clock clock;
 
 	private final ZoneId zone;
-
-	/** The parsed crons of every kind that has them, enabled or not — status names both. */
-	private final Map<Kind, List<CronExpression>> crons = new EnumMap<>(Kind.class);
 
 	/** Concurrent, and read without the tick's lock: status must not wait out a model run. */
 	private final Map<Kind, Outcome> last = new ConcurrentHashMap<>();
@@ -167,7 +163,7 @@ public class ReportScheduleService {
 		}
 		List<JobMonitorService.InnerJob> described = new ArrayList<>();
 		for (Kind kind : Kind.values()) {
-			List<String> crons = Objects.requireNonNullElse(this.crons.get(kind), List.<CronExpression>of())
+			List<String> crons = Objects.requireNonNullElse(crons(kind), List.<CronExpression>of())
 					.stream().map(CronExpression::toString).toList();
 			described.add(new JobMonitorService.InnerJob(JobMonitorService.REPORT_PREFIX + label(kind),
 					NAMES.get(kind), crons, this.ticking && isEnabled(kind) && !crons.isEmpty()));
@@ -192,22 +188,28 @@ public class ReportScheduleService {
 		this.sessionMode = sessionMode;
 		this.clock = clock;
 		this.zone = zone;
-		parse(Kind.PNL, properties.get().pnl().cron());
-		parse(Kind.VOLUME, properties.get().volume().cron());
-		parse(Kind.PROJECTION, properties.get().projection().cron());
-		parse(Kind.CASH_FLOW, properties.get().cashFlow().cron());
-		parse(Kind.PORTFOLIO, properties.get().portfolio().cron());
-		parse(Kind.MARKET, properties.get().market().cron());
-		parse(Kind.ALERTS, properties.get().alerts().cron());
-		parse(Kind.EARNINGS_REACTION, properties.get().earningsReaction().cron());
 		this.lastChecked = ZonedDateTime.now(clock).withZoneSameInstant(zone);
 		this.ticking = !Scheduled.CRON_DISABLED.equals(properties.get().tick());
 	}
 
-	private void parse(Kind kind, List<String> crons) {
-		if (Objects.nonNull(crons) && !crons.isEmpty()) {
-			this.crons.put(kind, crons.stream().map(CronExpression::parse).toList());
-		}
+	/**
+	 * A kind's crons as last synced, enabled or not — status names both. Read at every use, so a
+	 * changed time applies at the next tick; the bind has already refused one that does not parse.
+	 */
+	private List<CronExpression> crons(Kind kind) {
+		ScheduledReportsProperties now = this.properties.get();
+		List<String> crons = switch (kind) {
+			case PNL -> now.pnl().cron();
+			case VOLUME -> now.volume().cron();
+			case PROJECTION -> now.projection().cron();
+			case CASH_FLOW -> now.cashFlow().cron();
+			case PORTFOLIO -> now.portfolio().cron();
+			case MARKET -> now.market().cron();
+			case ALERTS -> now.alerts().cron();
+			case EARNINGS_REACTION -> now.earningsReaction().cron();
+		};
+		return Objects.isNull(crons) || crons.isEmpty() ? null
+				: crons.stream().map(CronExpression::parse).toList();
 	}
 
 	@Scheduled(cron = "${agent.scheduled-reports.tick}")
@@ -230,7 +232,7 @@ public class ReportScheduleService {
 			if (!isEnabled(kind)) {
 				continue;
 			}
-			latestFiring(this.crons.get(kind), this.lastChecked, now)
+			latestFiring(crons(kind), this.lastChecked, now)
 					.ifPresent(firing -> due.add(new Due(kind, firing, isModelBacked(kind))));
 		}
 		// The window's end is this tick's start: a firing that lands while the runs below take
@@ -549,7 +551,7 @@ public class ReportScheduleService {
 	public List<Line> lines(ZonedDateTime now) {
 		List<Line> lines = new ArrayList<>();
 		for (Kind kind : Kind.values()) {
-			List<CronExpression> crons = this.crons.get(kind);
+			List<CronExpression> crons = crons(kind);
 			ZonedDateTime next = isEnabled(kind) ? next(crons, now) : null;
 			lines.add(new Line(label(kind), isEnabled(kind), next, this.last.get(kind),
 					firesAgainSameDay(crons, next)));

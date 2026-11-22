@@ -2,6 +2,7 @@ package capital.scalable.agent.schedule.service;
 
 import java.time.Clock;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -36,11 +37,13 @@ public class PowerScheduleService {
 	private final PowerHealthService health;
 
 	public PowerScheduleService(PowerSourceService source, AlertDeliveryService delivery,
-			Clock clock, PowerProperties properties) {
+			Clock clock, Supplier<PowerProperties> properties) {
 		this.source = source;
 		this.delivery = delivery;
 		this.clock = clock;
-		this.health = new PowerHealthService(properties.alertAfter(), properties.shutdownAfter());
+		// The deadline is protected and fixed at start; the delay before warning is live.
+		this.health = new PowerHealthService(() -> properties.get().alertAfter(),
+				properties.get().shutdownAfter());
 	}
 
 	@Scheduled(fixedDelayString = "${agent.power.poll}")

@@ -7,6 +7,11 @@ be added without touching the monitor loop.
 Each channel has its own `kinds` list so you can control which alert kinds it
 receives. The desktop might carry everything; Telegram might take SELL only.
 
+The desktop banner is the offline option: it is raised on the machine itself and never
+leaves it, with no Telegram bot and no browser push service involved. Browser
+notifications reach a phone and need neither a terminal nor extra tools, but travel
+through the browser maker's push service; keep the banner for alerts that must stay local.
+
 There are five kinds, produced by three different schedules:
 
 | Kind | Subject | Fires when | Produced by |
@@ -37,6 +42,27 @@ switch. The marker never fires an alert on its own; it only decorates a
 `sell`/`buy`/`watch` alert that was already going out.
 
 ---
+
+## Browser notifications
+
+A notification in every browser that turned them on — Chrome, Edge and Firefox on a
+desktop or Android, Safari on a Mac or an iPhone. On an iPhone, Share → *Add to Home Screen*
+installs the console as an app with its own icon (the console serves a web app manifest),
+and that app turns notifications on for itself; it signs in separately from Safari. It
+arrives while the browser runs, the console open or not.
+
+**Turning it on:** the console's Profile page, *Turn on for this browser*, then allow
+notifications when the browser asks. The same page lists every subscribed browser, removes
+one, and sends a test. The server needs a VAPID key pair first — `bin/vapid-keys.sh`, then
+`secret/prod.yaml`; see [configuration](configuration.md#push--browser-notifications).
+
+**What it says:** the title alone — the kind and the holding, `💰 SELL · Apple (AAPL)` —
+never an amount, a share count or a price. It is encrypted to the browser on the way, but
+it lands on lock screens, so it carries less than Telegram. Tapping it opens the console.
+A newer alert for the same holding replaces the older one.
+
+**What it does not do:** nothing in a fixture run, as for Telegram; and nothing for a
+browser that is closed for longer than `push.ttl`.
 
 ## macOS banners
 
@@ -198,6 +224,7 @@ Each channel independently controls which alert kinds it receives, under
 alerts:
   desktop-kinds: [BUY, SELL]                    # banners: both decision kinds
   telegram-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]   # the phone gets everything
+  browser-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]    # subscribed browsers, titles only
 ```
 
 A kind reaches a channel **only** if named for it — there is no inherited default,

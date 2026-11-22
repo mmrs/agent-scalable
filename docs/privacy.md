@@ -42,6 +42,7 @@ credential file behind it.
 | Settings copy — every value, one file rewritten when a sync changes something | `output/Settings/Settings.txt` | No |
 | Console sign-ins — the address, a device name from the browser, start and last use, a hashed token | MongoDB (`console_sign_ins`) | **Yes**, when the database is hosted — deleted at the sign-in's end by TTL |
 | Console activity — sign-ins and sign-outs by device name, a replayed token, codes running out, instrument overrides with the sentence that asked for them, reminders set or stopped with their text, production starts and stops; never the address or a code | MongoDB (`activity_events`) | **Yes**, when the database is hosted — no TTL |
+| Browser subscriptions — each browser's push address, its message keys, a device name from the browser, when it subscribed and was last reached | MongoDB (`push_subscriptions`) | **Yes**, when the database is hosted — removed when you remove the browser or its push service reports it gone |
 | Job runs — each scheduled job's start, length and outcome, with the warnings and errors it logged (their messages, which can name an instrument or a broker error) | MongoDB (`job_runs`) | **Yes**, when the database is hosted — deleted after `agent.jobs.keep-runs-for` by TTL |
 | Console codes — sign-in and settings codes, as salted hashes only | MongoDB (`console_login_codes`, `console_setting_changes`) | **Yes**, when the database is hosted — deleted after five minutes by TTL, or once used |
 | Logo cache | `data/logos/` (git-ignored) | Images stay local; the **ISIN** goes out once per instrument to fetch them — see §4 |
@@ -112,6 +113,19 @@ market price, P/L percentage, and the configured threshold.
 
 **What is never sent:** euro position value, cost basis, number of shares, or
 any figure that reveals the size of your position.
+
+### 1a. Browser notifications → the browser's push service
+
+When an alert fires and a browser has turned notifications on, one message goes to that
+browser's push service — Google's for Chrome, Mozilla's for Firefox, Microsoft's for Edge,
+Apple's for Safari — which hands it to the browser. It is **encrypted to the browser**
+(RFC 8291): the service relays ciphertext it cannot read, and sees only the browser's push
+address, the time and the size.
+
+**What is sent:** the alert's title — the kind and the holding's name and ticker.
+
+**What is never sent:** a price, a percentage, a euro amount or a share count. The text
+lands on the browser's lock screen, so it carries less than Telegram does.
 
 ### 2. Telegram bot replies → Telegram's servers
 

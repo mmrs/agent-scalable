@@ -21,5 +21,9 @@ public record AlertsProperties(
 		List<AlertKind> desktopKinds,
 
 		@NotNull(message = "agent.alerts.telegram-kinds is required")
-		List<AlertKind> telegramKinds) {
+		List<AlertKind> telegramKinds,
+
+		/** The browsers that turned notifications on in the console; titles only, no amounts. */
+		@NotNull(message = "agent.alerts.browser-kinds is required")
+		List<AlertKind> browserKinds) {
 }

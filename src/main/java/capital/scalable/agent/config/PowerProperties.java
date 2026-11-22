@@ -4,6 +4,7 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -43,7 +44,13 @@ public record PowerProperties(
 		 * which is the honest setting for a host with no such rule.
 		 */
 		@NotNull(message = "agent.power.shutdown-after is required (0s for none)")
-		Duration shutdownAfter) {
+		Duration shutdownAfter) implements Supplier<PowerProperties> {
+
+	@Override
+	public PowerProperties get() {
+		return this;
+	}
+
 
 	/**
 	 * The warning must go out before the host powers off; once this was a build test over the

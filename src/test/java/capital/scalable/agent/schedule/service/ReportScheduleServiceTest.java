@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -192,6 +193,26 @@ class ReportScheduleServiceTest {
 		assertThat(service.runDue(at(8, 0, 0))).containsExactly(Kind.PORTFOLIO);
 		assertThat(service.runDue(at(8, 1, 0))).isEmpty();
 		verify(this.reports).buildPortfolioReport(null);
+	}
+
+	@Test
+	@DisplayName("a report time changed after start applies at the next tick, no restart")
+	void changedTimeIsLive() {
+		ScheduledReportsProperties eight = schedule(false, true, false, false);
+		ScheduledReportsProperties nine = new ScheduledReportsProperties(eight.tick(), eight.pnl(),
+				eight.volume(), eight.projection(), eight.cashFlow(),
+				new ScheduledReportsProperties.PortfolioSchedule(true, List.of("0 0 9 * * MON-FRI"), false),
+				eight.market(), eight.alerts(), eight.earningsReaction());
+		AtomicReference<ScheduledReportsProperties> synced = new AtomicReference<>(eight);
+		ReportScheduleService service = new ReportScheduleService(this.reports, this.cashFlow,
+				this.reactions, this.archive, this.alerts, synced::get, this.providers, this.audit,
+				() -> SessionMode.READ_ONLY, Clock.fixed(at(7, 58, 30).toInstant(), ZoneId.of("UTC")),
+				BERLIN);
+
+		synced.set(nine);
+
+		assertThat(service.runDue(at(8, 0, 0))).isEmpty();
+		assertThat(service.runDue(at(9, 0, 0))).containsExactly(Kind.PORTFOLIO);
 	}
 
 	@Test

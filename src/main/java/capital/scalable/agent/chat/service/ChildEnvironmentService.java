@@ -152,7 +152,8 @@ public class ChildEnvironmentService {
 	static final List<String> WITHHELD = List.of("MONGO_URI",
 			McpRegistrationService.CONNECTION_STRING, "MONGO_CHAT_URI", "TELEGRAM_BOT_TOKEN",
 			"TELEGRAM_CHAT_ID", "FINNHUB_API_KEY", "CONSOLE_EMAIL", "CONSOLE_MAIL_USER",
-			"CONSOLE_MAIL_PASSWORD", "CONSOLE_PUBLIC_URL", "REPORTS_USER", "REPORTS_PASSWORD");
+			"CONSOLE_MAIL_PASSWORD", "CONSOLE_PUBLIC_URL", "REPORTS_USER", "REPORTS_PASSWORD",
+			"PUSH_VAPID_PUBLIC_KEY", "PUSH_VAPID_PRIVATE_KEY", "PUSH_VAPID_SUBJECT");
 
 	/**
 	 * Where {@code name} resolves for the child, or empty: what a test asks to prove the broker

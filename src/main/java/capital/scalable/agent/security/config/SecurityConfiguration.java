@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.Objects;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
@@ -94,6 +95,11 @@ public class SecurityConfiguration {
 				.authorizeHttpRequests(requests -> requests
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers(LOGIN, LOGIN + "/**").permitAll()
+						// The notification service worker, the install manifest and its icons: static, and
+						// fetched by the browser itself, without the session.
+						.requestMatchers(HttpMethod.GET, "/console/sw.js", "/console/manifest.webmanifest",
+								"/console/icon-180.png", "/console/icon-192.png", "/console/icon-512.png")
+						.permitAll()
 						.requestMatchers("/", "/console/**").hasRole("CONSOLE")
 						.anyRequest().denyAll())
 				.oneTimeTokenLogin(ott -> ott
@@ -153,7 +159,8 @@ public class SecurityConfiguration {
 		}
 		String path = ConsolePaths.within(request);
 		String back = path.startsWith("/console/settings") ? "/console/settings"
-				: path.startsWith("/console/profile") ? "/console/profile"
+				: path.startsWith("/console/profile") || path.startsWith("/console/push")
+						? "/console/profile"
 				: path.startsWith(LOGIN) || path.equals("/console/logout") ? LOGIN
 				: "/console/reports";
 		response.sendRedirect(ConsolePaths.to(request, back + "?expired"));

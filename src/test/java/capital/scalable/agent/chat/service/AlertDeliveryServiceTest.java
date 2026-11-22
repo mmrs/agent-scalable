@@ -1,11 +1,13 @@
 package capital.scalable.agent.chat.service;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -18,6 +20,7 @@ import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.platform.service.DesktopNotifierService;
 import capital.scalable.agent.platform.Platform;
+import capital.scalable.agent.push.service.BrowserPushService;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.model.EarningsHit;
 
@@ -418,6 +421,87 @@ class AlertDeliveryServiceTest {
 			assertThat(result.sent()).as("a sample was asked for; empty kinds must not mute it")
 					.isEqualTo(1);
 			assertThat(desktop.banners).hasSize(1);
+		}
+	}
+
+	@Nested
+	@DisplayName("the browser channel")
+	class Browser {
+
+		/** Records what would have been pushed, and pushes nothing. */
+		final class RecordingBrowser extends BrowserPushService {
+
+			private final List<String> pushed = new ArrayList<>();
+
+			RecordingBrowser() {
+				super(null, null, "", Clock.systemUTC());
+			}
+
+			@Override
+			public boolean isConfigured() {
+				return true;
+			}
+
+			@Override
+			public CompletableFuture<Integer> notify(String title, String body, String tag) {
+				this.pushed.add(title + "|" + body);
+				return CompletableFuture.completedFuture(1);
+			}
+		}
+
+		private AlertDeliveryService routed(RecordingBrowser browser, boolean offline,
+				Set<AlertKind> browserKinds) {
+			AlertDeliveryService delivery = new AlertDeliveryService(new RecordingTelegram(false),
+					new ChatAuthorisationService(MINE), new AlertTextService(), MINE, "EUR",
+					silentNotifier(), offline,
+					new AlertDeliveryService.Routing(Set.of(), Set.of(AlertKind.SELL), browserKinds));
+			delivery.pushToBrowsers(browser);
+			return delivery;
+		}
+
+		@Test
+		@DisplayName("a routed kind reaches the browsers as a title naming the kind and the holding")
+		void routedKindIsPushed() {
+			RecordingBrowser browser = new RecordingBrowser();
+
+			routed(browser, false, Set.of(AlertKind.SELL)).deliver(announce(verdict()));
+
+			assertThat(browser.pushed).singleElement().satisfies(text -> assertThat(text)
+					.contains("SELL").contains("Apple (AAPL)").endsWith("|"));
+		}
+
+		@Test
+		@DisplayName("a kind not named for the browser is not pushed")
+		void unroutedKindIsNot() {
+			RecordingBrowser browser = new RecordingBrowser();
+
+			routed(browser, false, Set.of(AlertKind.BUY)).deliver(announce(verdict()));
+
+			assertThat(browser.pushed).isEmpty();
+		}
+
+		@Test
+		@DisplayName("a fixture run pushes nothing: a fixture SELL on a phone reads as a live one")
+		void offlinePushesNothing() {
+			RecordingBrowser browser = new RecordingBrowser();
+			AlertDeliveryService delivery = routed(browser, true, Set.of(AlertKind.values()));
+
+			delivery.deliver(announce(verdict()));
+			delivery.deliverSample(verdict(), null, false, false);
+
+			assertThat(browser.pushed).isEmpty();
+		}
+
+		@Test
+		@DisplayName("a reminder pushed to a browser counts as delivered with Telegram unrouted")
+		void reminderToBrowserIsDelivered() {
+			RecordingBrowser browser = new RecordingBrowser();
+
+			AlertDeliveryService.Delivery outcome = routed(browser, false, Set.of(AlertKind.REMINDER))
+					.deliverReminder("text", new LocalAlertTextService.Banner("Apple reports tomorrow", "b"));
+
+			assertThat(outcome).isEqualTo(AlertDeliveryService.Delivery.SENT);
+			assertThat(browser.pushed).containsExactly("Apple reports tomorrow|");
 		}
 	}
 }

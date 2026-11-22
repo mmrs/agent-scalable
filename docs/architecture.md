@@ -24,6 +24,7 @@ src/main/java/capital/scalable/agent/
   transactions/  the console's store-only read of the stored transaction history
   jobs/       each scheduled job's runs, kept for the console's Jobs page
   health/     this process, its host and its database, for the console's Health page
+  push/       browser notifications: the subscribed browsers, and Web Push to them
 ```
 
 Each package answers one question. The boundaries are load-bearing rather than tidy: three

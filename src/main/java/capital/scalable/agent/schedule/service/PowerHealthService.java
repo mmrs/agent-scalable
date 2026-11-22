@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import capital.scalable.agent.platform.model.PowerReading;
 import capital.scalable.agent.platform.model.PowerSource;
@@ -20,7 +21,8 @@ import capital.scalable.agent.platform.model.PowerSource;
  */
 public class PowerHealthService {
 
-	private final Duration alertAfter;
+	/** Read at each reading, so a changed delay applies to the outage in progress. */
+	private final Supplier<Duration> alertAfter;
 
 	private final Duration shutdownAfter;
 
@@ -38,6 +40,10 @@ public class PowerHealthService {
 	 *     than read from the rule that acts, and so kept in step by hand. Zero names none.
 	 */
 	public PowerHealthService(Duration alertAfter, Duration shutdownAfter) {
+		this(() -> alertAfter, shutdownAfter);
+	}
+
+	public PowerHealthService(Supplier<Duration> alertAfter, Duration shutdownAfter) {
 		this.alertAfter = alertAfter;
 		this.shutdownAfter = Objects.isNull(shutdownAfter) ? Duration.ZERO : shutdownAfter;
 	}
@@ -58,7 +64,7 @@ public class PowerHealthService {
 			this.lostAt = now;
 		}
 		Duration gone = Duration.between(this.lostAt, now);
-		if (this.warned || gone.compareTo(this.alertAfter) < 0) {
+		if (this.warned || gone.compareTo(this.alertAfter.get()) < 0) {
 			return Optional.empty();
 		}
 		this.warned = true;

@@ -25,7 +25,7 @@ device or all of them.
 | Health | This process, its host, its database, the settings sync, the jobs and the power source; refreshes every second |
 | Jobs | Every scheduled job and each scheduled report as a job of its own: schedule, next run, last runs with their warnings, and the last day's counts; refreshes every second |
 | Activity | Settings changes, sign-ins and sign-outs by device, security events, the agent's own changes and each start and stop, newest first |
-| Profile | The signed-in devices, and signing out of one or all |
+| Profile | The signed-in devices, and signing out of one or all; browser notifications turned on or off for this browser, the list of subscribed browsers, and a test. Every page also carries a web app manifest, so *Add to Home Screen* installs the console with its own icon |
 
 ## What it can never do
 
