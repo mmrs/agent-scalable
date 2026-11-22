@@ -48,8 +48,9 @@ public class SessionModeDetectorService {
 	private static final List<String> SCOPE_PATHS = List.of(
 			"scopes", "session.scopes", "permissions", "grantedScopes");
 
-	private static final List<String> WRITE_SCOPE_HINTS =
-			List.of("trade", "write", "order", "execute");
+	/** Words that name a write; substrings, so "trade" does not cover "trading" and both are listed. */
+	private static final List<String> WRITE_SCOPE_HINTS = List.of("trade", "trading", "write", "order",
+			"execute", "buy", "sell", "transfer", "withdraw", "payment");
 
 	/**
 	 * Read-only, on the strength of what the session declares rather than what the broker grants.

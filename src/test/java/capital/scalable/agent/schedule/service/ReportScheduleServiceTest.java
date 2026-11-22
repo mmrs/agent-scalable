@@ -1,5 +1,8 @@
 package capital.scalable.agent.schedule.service;
 
+import java.util.stream.Stream;
+import java.util.ArrayList;
+import java.util.function.Consumer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -19,6 +22,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
+import capital.scalable.agent.jobs.repository.JobRunRepository;
+import capital.scalable.agent.jobs.entity.JobRunEntity;
+import capital.scalable.agent.config.JobsProperties;
+import capital.scalable.agent.jobs.service.JobMonitorService;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.chat.exception.BackendException;
 import capital.scalable.agent.chat.service.AnswerBackendService;
@@ -33,6 +40,8 @@ import capital.scalable.agent.reports.service.EarningsReactionReportService;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportArchiveService.Kind;
 
+import org.springframework.scheduling.config.ScheduledTaskHolder;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.support.CronExpression;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -676,5 +685,54 @@ class ReportScheduleServiceTest {
 		assertThat(prompt).startsWith("It is Monday 28 September 2026, 16:30 in Berlin, which is "
 				+ "Monday 28 September 2026, 10:30 in New York.\n")
 				.endsWith(ReportScheduleService.MARKET_PROMPT);
+	}
+
+	@Test
+	@DisplayName("each report is a job of its own on the Jobs page, described by push and kept with its outcome")
+	void eachReportIsItsOwnJob() {
+		ReportScheduleService service = service(schedule(true, false, false, false), at(23, 14, 0));
+		JobRunRepository store = mock(JobRunRepository.class);
+		List<JobRunEntity> kept = new ArrayList<>();
+		when(store.save(any())).thenAnswer(call -> {
+			kept.add(call.getArgument(0));
+			return call.getArgument(0);
+		});
+		@SuppressWarnings("unchecked")
+		ObjectProvider<ScheduledTaskHolder> holders = mock(ObjectProvider.class);
+		when(holders.orderedStream()).thenAnswer(call -> Stream.empty());
+		JobMonitorService monitor = new JobMonitorService(holders,
+				Clock.fixed(at(23, 16, 0).toInstant(), ZoneId.of("UTC")), store,
+				() -> new JobsProperties(Duration.ofDays(7)));
+		try {
+			@SuppressWarnings("unchecked")
+			ObjectProvider<JobMonitorService> provider = mock(ObjectProvider.class);
+			doAnswer(call -> {
+				call.<Consumer<JobMonitorService>>getArgument(0).accept(monitor);
+				return null;
+			}).when(provider).ifAvailable(any());
+			when(provider.getIfAvailable()).thenReturn(monitor);
+			service.recordRunsWith(provider);
+
+			assertThat(service.runDue(at(23, 16, 0))).containsExactly(Kind.PNL);
+
+			assertThat(kept).singleElement().satisfies(run -> {
+				assertThat(run.job()).isEqualTo("report.pnl");
+				assertThat(run.outcome()).isEqualTo("ok");
+				assertThat(run.note()).isEqualTo("generated");
+			});
+			assertThat(monitor.jobs()).hasSize(Kind.values().length)
+					.anySatisfy(job -> {
+						assertThat(job.name()).isEqualTo("💹 P/L report");
+						assertThat(job.state()).isEqualTo("ok");
+						assertThat(job.schedule()).isEqualTo("cron 0 15 23 * * MON-FRI");
+					})
+					.anySatisfy(job -> {
+						assertThat(job.key()).isEqualTo("report.volume");
+						assertThat(job.state()).isEqualTo("off");
+					});
+		}
+		finally {
+			monitor.destroy();
+		}
 	}
 }

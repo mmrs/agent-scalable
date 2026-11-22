@@ -16,6 +16,7 @@ import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.broker.repository.SessionSightingRepository;
 import capital.scalable.agent.broker.service.SessionFileModeService;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
+import capital.scalable.agent.jobs.service.JobMonitorService;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import capital.scalable.agent.market.service.EarningsCalendarSweepService;
 import capital.scalable.agent.chat.service.AlertTextService;
@@ -475,10 +476,14 @@ public class ScheduleConfiguration {
 			EarningsReactionReportService reactions, ReportArchiveService archive,
 			Supplier<ScheduledReportsProperties> properties, ChatProviderRegistryService providers,
 			ChatAuditService audit, Supplier<SessionMode> sessionMode, Clock clock,
-			AgentProperties agent, AlertJournalReportService alerts) {
-		return new ReportScheduleService(reports, cashFlow, reactions, archive, alerts, properties,
-				providers, audit,
-				sessionMode, clock, ZoneId.of(agent.marketHours().zone()));
+			AgentProperties agent, AlertJournalReportService alerts,
+			ObjectProvider<JobMonitorService> jobs) {
+		ReportScheduleService schedule = new ReportScheduleService(reports, cashFlow, reactions,
+				archive, alerts, properties, providers, audit, sessionMode, clock,
+				ZoneId.of(agent.marketHours().zone()));
+		// Each report's run goes on the Jobs page beside the tick that runs it.
+		schedule.recordRunsWith(jobs);
+		return schedule;
 	}
 
 	@Bean

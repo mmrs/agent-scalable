@@ -99,10 +99,14 @@ public class SettingChangeService {
 	}
 
 	/**
-	 * At most {@code codes-per-hour} codes an hour, as for sign-in. Without it a session could ask
-	 * for a fresh code after every five misses and guess its way past the second factor.
+	 * At most {@code settings-codes-per-hour} codes an hour, and none once the hour's wrong guesses
+	 * are spent: that budget, not the code count, is what keeps a session from guessing past it.
 	 */
 	private void admit(String user) {
+		if (!this.limiter.settingsMissesLeft(user)) {
+			throw new RefusedChangeException("Too many wrong codes in the last hour. Wait a while and "
+					+ "save again. Nothing was changed.");
+		}
 		if (!this.limiter.tryConfirmation(user)) {
 			throw new RefusedChangeException("Too many codes were asked for in the last hour. "
 					+ "Wait a while and save again. Nothing was changed.");
@@ -136,6 +140,10 @@ public class SettingChangeService {
 	/**
 	 * Writes the held change if the code matches in time; empty for a wrong or late code. A miss
 	 * counts against it, and the last allowed miss discards it.
+	 *
+	 * <p>Throws {@link RefusedChangeException} once the hour's wrong guesses are spent (the code gone
+	 * unread), or when the value is refused after the code was used; {@link CodeSpentException} when
+	 * claiming or writing fails.
 	 */
 	public synchronized Optional<Applied> confirm(String user, String code) {
 		Optional<SettingChangeEntity> held = this.changes.findById(user);
@@ -147,13 +155,20 @@ public class SettingChangeService {
 			this.changes.deleteById(user);
 			return Optional.empty();
 		}
+		// Spent guesses end the code before it is compared, so the budget is a bound, not one short.
+		if (!this.limiter.settingsMissesLeft(user)) {
+			this.changes.deleteById(user);
+			throw new RefusedChangeException("Too many wrong codes in the last hour, so this code no "
+					+ "longer works. Wait a while and save again. Nothing was changed.");
+		}
 		String offered = Objects.toString(code, "").strip();
 		boolean matches = MessageDigest.isEqual(
 				LoginCodeService.hash(change.salt(), offered).getBytes(StandardCharsets.US_ASCII),
 				change.hash().getBytes(StandardCharsets.US_ASCII));
 		if (!matches) {
 			SettingChangeEntity tried = change.withAttempt();
-			if (tried.attempts() >= this.limits.attemptsPerCode()) {
+			// Past the hour's guesses the code dies too, however many tries it had left.
+			if (!this.limiter.trySettingsMiss(user) || tried.attempts() >= this.limits.attemptsPerCode()) {
 				this.changes.deleteById(user);
 			}
 			else {

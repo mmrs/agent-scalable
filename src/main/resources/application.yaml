@@ -124,6 +124,11 @@ server:
     remoteip:
       host-header: ""
       port-header: ""
+      # Only this machine forwards: Funnel and Serve reach the console from tailscaled on loopback.
+      # Tomcat's default also trusts 100.64.0.0/10, Tailscale's own range, which would let a tailnet
+      # peer pass a forged X-Forwarded-For off as its address and dodge the per-client limit.
+      internal-proxies: '127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0:0:0:0:0:0:0:1|::1'
+      trusted-proxies: ""
   # Only the console uses a session; MCP's chain is stateless. The __Host- prefix makes
   # the browser refuse the cookie unless it is Secure, path / and host-only, and Lax
   # lets a link opened from Telegram carry it. The remember-me cookie takes this name
@@ -197,7 +202,7 @@ agent:
     port: 7100
     # The Funnel address, for the link in a sign-in email. Configured rather than read
     # from the request, whose Host header a caller controls. Empty sends codes only.
-    public-url: "https://host.example.ts.net"
+    public-url: "${CONSOLE_PUBLIC_URL:}"
     # Passwordless sign-in: a one-time code by email, or by Telegram as the fallback.
     login:
       # The one address that may sign in, from secret/prod.yaml. Empty refuses every
@@ -207,8 +212,15 @@ agent:
       # tries is one chance in 200,000 per code.
       code-ttl: "5m"
       attempts-per-code: 5
-      # Codes issued per rolling hour, so a scanner cannot flood the inbox.
+      # Codes issued per rolling hour, so a scanner cannot flood the inbox. Also sets the hour's
+      # budget of wrong settings codes: attempts-per-code × this, however many settings codes.
       codes-per-hour: 5
+      # Settings codes one signed-in user may be sent per rolling hour. Its own cap: only a
+      # signed-in session can ask. Wrong guesses stay within the budget codes-per-hour sets.
+      settings-codes-per-hour: 20
+      # Sign-in codes per rolling day. With codes-per-hour alone, anyone who knows the address
+      # could guess every hour forever; this bounds the guesses to codes-per-day × attempts-per-code.
+      codes-per-day: 10
       # Sign-in requests (code and verify alike) one client may make per window.
       requests-per-window: 20
       window: "10m"

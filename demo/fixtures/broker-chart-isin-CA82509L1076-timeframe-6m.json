@@ -8,529 +8,529 @@
   "source": "FIXTURE",
   "point_count": 130,
   "closing_reference_point": {
-   "mid_price": 55.3644,
-   "timestamp_utc": "2026-04-20T21:59:00.000Z"
+   "mid_price": 43.9464,
+   "timestamp_utc": "2026-05-25T21:59:00.000Z"
   },
   "data_points": [
    {
-    "mid_price": 55.3644,
-    "timestamp_utc": "2026-04-20T21:59:00.000Z"
-   },
-   {
-    "mid_price": 55.269,
-    "timestamp_utc": "2026-04-21T21:59:00.000Z"
-   },
-   {
-    "mid_price": 58.4377,
-    "timestamp_utc": "2026-04-22T21:59:00.000Z"
-   },
-   {
-    "mid_price": 60.7007,
-    "timestamp_utc": "2026-04-23T21:59:00.000Z"
-   },
-   {
-    "mid_price": 60.6132,
-    "timestamp_utc": "2026-04-24T21:59:00.000Z"
-   },
-   {
-    "mid_price": 61.5009,
-    "timestamp_utc": "2026-04-27T21:59:00.000Z"
-   },
-   {
-    "mid_price": 67.1204,
-    "timestamp_utc": "2026-04-28T21:59:00.000Z"
-   },
-   {
-    "mid_price": 67.6089,
-    "timestamp_utc": "2026-04-29T21:59:00.000Z"
-   },
-   {
-    "mid_price": 72.5384,
-    "timestamp_utc": "2026-04-30T21:59:00.000Z"
-   },
-   {
-    "mid_price": 75.3081,
-    "timestamp_utc": "2026-05-01T21:59:00.000Z"
-   },
-   {
-    "mid_price": 78.7471,
-    "timestamp_utc": "2026-05-04T21:59:00.000Z"
-   },
-   {
-    "mid_price": 77.4251,
-    "timestamp_utc": "2026-05-05T21:59:00.000Z"
-   },
-   {
-    "mid_price": 80.3242,
-    "timestamp_utc": "2026-05-06T21:59:00.000Z"
-   },
-   {
-    "mid_price": 77.4827,
-    "timestamp_utc": "2026-05-07T21:59:00.000Z"
-   },
-   {
-    "mid_price": 77.2984,
-    "timestamp_utc": "2026-05-08T21:59:00.000Z"
-   },
-   {
-    "mid_price": 83.9345,
-    "timestamp_utc": "2026-05-11T21:59:00.000Z"
-   },
-   {
-    "mid_price": 78.4016,
-    "timestamp_utc": "2026-05-12T21:59:00.000Z"
-   },
-   {
-    "mid_price": 76.5465,
-    "timestamp_utc": "2026-05-13T21:59:00.000Z"
-   },
-   {
-    "mid_price": 74.0841,
-    "timestamp_utc": "2026-05-14T21:59:00.000Z"
-   },
-   {
-    "mid_price": 77.2319,
-    "timestamp_utc": "2026-05-15T21:59:00.000Z"
-   },
-   {
-    "mid_price": 76.0634,
-    "timestamp_utc": "2026-05-18T21:59:00.000Z"
-   },
-   {
-    "mid_price": 74.8519,
-    "timestamp_utc": "2026-05-19T21:59:00.000Z"
-   },
-   {
-    "mid_price": 75.5529,
-    "timestamp_utc": "2026-05-20T21:59:00.000Z"
-   },
-   {
-    "mid_price": 73.5512,
-    "timestamp_utc": "2026-05-21T21:59:00.000Z"
-   },
-   {
-    "mid_price": 74.4847,
-    "timestamp_utc": "2026-05-22T21:59:00.000Z"
-   },
-   {
-    "mid_price": 71.581,
+    "mid_price": 43.9464,
     "timestamp_utc": "2026-05-25T21:59:00.000Z"
    },
    {
-    "mid_price": 71.263,
+    "mid_price": 42.2111,
     "timestamp_utc": "2026-05-26T21:59:00.000Z"
    },
    {
-    "mid_price": 72.1537,
+    "mid_price": 42.6892,
     "timestamp_utc": "2026-05-27T21:59:00.000Z"
    },
    {
-    "mid_price": 73.0859,
+    "mid_price": 44.6639,
     "timestamp_utc": "2026-05-28T21:59:00.000Z"
    },
    {
-    "mid_price": 73.2906,
+    "mid_price": 47.2451,
     "timestamp_utc": "2026-05-29T21:59:00.000Z"
    },
    {
-    "mid_price": 76.7283,
+    "mid_price": 45.913,
     "timestamp_utc": "2026-06-01T21:59:00.000Z"
    },
    {
-    "mid_price": 76.152,
+    "mid_price": 47.1894,
     "timestamp_utc": "2026-06-02T21:59:00.000Z"
    },
    {
-    "mid_price": 76.7643,
+    "mid_price": 51.1587,
     "timestamp_utc": "2026-06-03T21:59:00.000Z"
    },
    {
-    "mid_price": 76.5811,
+    "mid_price": 47.2516,
     "timestamp_utc": "2026-06-04T21:59:00.000Z"
    },
    {
-    "mid_price": 79.227,
+    "mid_price": 49.0069,
     "timestamp_utc": "2026-06-05T21:59:00.000Z"
    },
    {
-    "mid_price": 82.9695,
+    "mid_price": 46.6467,
     "timestamp_utc": "2026-06-08T21:59:00.000Z"
    },
    {
-    "mid_price": 86.9365,
+    "mid_price": 45.2411,
     "timestamp_utc": "2026-06-09T21:59:00.000Z"
    },
    {
-    "mid_price": 85.7903,
+    "mid_price": 45.0023,
     "timestamp_utc": "2026-06-10T21:59:00.000Z"
    },
    {
-    "mid_price": 81.3432,
+    "mid_price": 48.1025,
     "timestamp_utc": "2026-06-11T21:59:00.000Z"
    },
    {
-    "mid_price": 81.5409,
+    "mid_price": 48.0059,
     "timestamp_utc": "2026-06-12T21:59:00.000Z"
    },
    {
-    "mid_price": 83.6907,
+    "mid_price": 48.1379,
     "timestamp_utc": "2026-06-15T21:59:00.000Z"
    },
    {
-    "mid_price": 86.0645,
+    "mid_price": 47.8689,
     "timestamp_utc": "2026-06-16T21:59:00.000Z"
    },
    {
-    "mid_price": 88.0925,
+    "mid_price": 46.945,
     "timestamp_utc": "2026-06-17T21:59:00.000Z"
    },
    {
-    "mid_price": 91.3826,
+    "mid_price": 46.3199,
     "timestamp_utc": "2026-06-18T21:59:00.000Z"
    },
    {
-    "mid_price": 90.3497,
+    "mid_price": 45.3917,
     "timestamp_utc": "2026-06-19T21:59:00.000Z"
    },
    {
-    "mid_price": 88.0511,
+    "mid_price": 44.639,
     "timestamp_utc": "2026-06-22T21:59:00.000Z"
    },
    {
-    "mid_price": 89.4954,
+    "mid_price": 44.5144,
     "timestamp_utc": "2026-06-23T21:59:00.000Z"
    },
    {
-    "mid_price": 86.947,
+    "mid_price": 42.8775,
     "timestamp_utc": "2026-06-24T21:59:00.000Z"
    },
    {
-    "mid_price": 86.46,
+    "mid_price": 43.3875,
     "timestamp_utc": "2026-06-25T21:59:00.000Z"
    },
    {
-    "mid_price": 91.0538,
+    "mid_price": 44.4059,
     "timestamp_utc": "2026-06-26T21:59:00.000Z"
    },
    {
-    "mid_price": 82.2566,
+    "mid_price": 44.4225,
     "timestamp_utc": "2026-06-29T21:59:00.000Z"
    },
    {
-    "mid_price": 83.0841,
+    "mid_price": 45.8171,
     "timestamp_utc": "2026-06-30T21:59:00.000Z"
    },
    {
-    "mid_price": 78.0176,
+    "mid_price": 43.8876,
     "timestamp_utc": "2026-07-01T21:59:00.000Z"
    },
    {
-    "mid_price": 78.0722,
+    "mid_price": 45.4261,
     "timestamp_utc": "2026-07-02T21:59:00.000Z"
    },
    {
-    "mid_price": 78.5616,
+    "mid_price": 47.9053,
     "timestamp_utc": "2026-07-03T21:59:00.000Z"
    },
    {
-    "mid_price": 79.0644,
+    "mid_price": 47.3763,
     "timestamp_utc": "2026-07-06T21:59:00.000Z"
    },
    {
-    "mid_price": 77.4489,
+    "mid_price": 47.7462,
     "timestamp_utc": "2026-07-07T21:59:00.000Z"
    },
    {
-    "mid_price": 77.3858,
+    "mid_price": 46.6051,
     "timestamp_utc": "2026-07-08T21:59:00.000Z"
    },
    {
-    "mid_price": 77.9894,
+    "mid_price": 48.8003,
     "timestamp_utc": "2026-07-09T21:59:00.000Z"
    },
    {
-    "mid_price": 79.7698,
+    "mid_price": 48.7722,
     "timestamp_utc": "2026-07-10T21:59:00.000Z"
    },
    {
-    "mid_price": 77.1627,
+    "mid_price": 50.0938,
     "timestamp_utc": "2026-07-13T21:59:00.000Z"
    },
    {
-    "mid_price": 74.2154,
+    "mid_price": 50.9609,
     "timestamp_utc": "2026-07-14T21:59:00.000Z"
    },
    {
-    "mid_price": 71.5408,
+    "mid_price": 51.8915,
     "timestamp_utc": "2026-07-15T21:59:00.000Z"
    },
    {
-    "mid_price": 70.7624,
+    "mid_price": 50.0046,
     "timestamp_utc": "2026-07-16T21:59:00.000Z"
    },
    {
-    "mid_price": 71.1826,
+    "mid_price": 54.3981,
     "timestamp_utc": "2026-07-17T21:59:00.000Z"
    },
    {
-    "mid_price": 68.5,
+    "mid_price": 53.2653,
     "timestamp_utc": "2026-07-20T21:59:00.000Z"
    },
    {
-    "mid_price": 73.764,
+    "mid_price": 53.1422,
     "timestamp_utc": "2026-07-21T21:59:00.000Z"
    },
    {
-    "mid_price": 75.1449,
+    "mid_price": 54.8648,
     "timestamp_utc": "2026-07-22T21:59:00.000Z"
    },
    {
-    "mid_price": 77.4896,
+    "mid_price": 53.8364,
     "timestamp_utc": "2026-07-23T21:59:00.000Z"
    },
    {
-    "mid_price": 80.2812,
+    "mid_price": 56.5569,
     "timestamp_utc": "2026-07-24T21:59:00.000Z"
    },
    {
-    "mid_price": 80.3154,
+    "mid_price": 58.3326,
     "timestamp_utc": "2026-07-27T21:59:00.000Z"
    },
    {
-    "mid_price": 80.2946,
+    "mid_price": 58.4616,
     "timestamp_utc": "2026-07-28T21:59:00.000Z"
    },
    {
-    "mid_price": 81.0381,
+    "mid_price": 57.7291,
     "timestamp_utc": "2026-07-29T21:59:00.000Z"
    },
    {
-    "mid_price": 83.1549,
+    "mid_price": 56.1278,
     "timestamp_utc": "2026-07-30T21:59:00.000Z"
    },
    {
-    "mid_price": 82.4809,
+    "mid_price": 61.0031,
     "timestamp_utc": "2026-07-31T21:59:00.000Z"
    },
    {
-    "mid_price": 86.124,
+    "mid_price": 59.551,
     "timestamp_utc": "2026-08-03T21:59:00.000Z"
    },
    {
-    "mid_price": 79.845,
+    "mid_price": 57.472,
     "timestamp_utc": "2026-08-04T21:59:00.000Z"
    },
    {
-    "mid_price": 83.5534,
+    "mid_price": 55.8034,
     "timestamp_utc": "2026-08-05T21:59:00.000Z"
    },
    {
-    "mid_price": 81.2696,
+    "mid_price": 55.2109,
     "timestamp_utc": "2026-08-06T21:59:00.000Z"
    },
    {
-    "mid_price": 78.31,
+    "mid_price": 52.2735,
     "timestamp_utc": "2026-08-07T21:59:00.000Z"
    },
    {
-    "mid_price": 79.1769,
+    "mid_price": 52.2765,
     "timestamp_utc": "2026-08-10T21:59:00.000Z"
    },
    {
-    "mid_price": 79.3556,
+    "mid_price": 53.5436,
     "timestamp_utc": "2026-08-11T21:59:00.000Z"
    },
    {
-    "mid_price": 81.0581,
+    "mid_price": 56.8894,
     "timestamp_utc": "2026-08-12T21:59:00.000Z"
    },
    {
-    "mid_price": 77.3448,
+    "mid_price": 59.1244,
     "timestamp_utc": "2026-08-13T21:59:00.000Z"
    },
    {
-    "mid_price": 82.5647,
+    "mid_price": 56.3084,
     "timestamp_utc": "2026-08-14T21:59:00.000Z"
    },
    {
-    "mid_price": 80.9741,
+    "mid_price": 56.6533,
     "timestamp_utc": "2026-08-17T21:59:00.000Z"
    },
    {
-    "mid_price": 81.4137,
+    "mid_price": 53.6072,
     "timestamp_utc": "2026-08-18T21:59:00.000Z"
    },
    {
-    "mid_price": 82.4183,
+    "mid_price": 54.8078,
     "timestamp_utc": "2026-08-19T21:59:00.000Z"
    },
    {
-    "mid_price": 78.9822,
+    "mid_price": 58.4082,
     "timestamp_utc": "2026-08-20T21:59:00.000Z"
    },
    {
-    "mid_price": 82.9975,
+    "mid_price": 61.3947,
     "timestamp_utc": "2026-08-21T21:59:00.000Z"
    },
    {
-    "mid_price": 88.1069,
+    "mid_price": 63.3423,
     "timestamp_utc": "2026-08-24T21:59:00.000Z"
    },
    {
-    "mid_price": 91.7831,
+    "mid_price": 61.5392,
     "timestamp_utc": "2026-08-25T21:59:00.000Z"
    },
    {
-    "mid_price": 92.4463,
+    "mid_price": 61.6927,
     "timestamp_utc": "2026-08-26T21:59:00.000Z"
    },
    {
-    "mid_price": 94.5595,
+    "mid_price": 60.6586,
     "timestamp_utc": "2026-08-27T21:59:00.000Z"
    },
    {
-    "mid_price": 99.192,
+    "mid_price": 58.5051,
     "timestamp_utc": "2026-08-28T21:59:00.000Z"
    },
    {
-    "mid_price": 99.5692,
+    "mid_price": 60.2532,
     "timestamp_utc": "2026-08-31T21:59:00.000Z"
    },
    {
-    "mid_price": 95.4561,
+    "mid_price": 60.157,
     "timestamp_utc": "2026-09-01T21:59:00.000Z"
    },
    {
-    "mid_price": 93.985,
+    "mid_price": 62.0455,
     "timestamp_utc": "2026-09-02T21:59:00.000Z"
    },
    {
-    "mid_price": 92.5442,
+    "mid_price": 65.2174,
     "timestamp_utc": "2026-09-03T21:59:00.000Z"
    },
    {
-    "mid_price": 93.3753,
+    "mid_price": 65.3169,
     "timestamp_utc": "2026-09-04T21:59:00.000Z"
    },
    {
-    "mid_price": 94.2182,
+    "mid_price": 64.7947,
     "timestamp_utc": "2026-09-07T21:59:00.000Z"
    },
    {
-    "mid_price": 93.5898,
+    "mid_price": 65.729,
     "timestamp_utc": "2026-09-08T21:59:00.000Z"
    },
    {
-    "mid_price": 101.3299,
+    "mid_price": 65.0295,
     "timestamp_utc": "2026-09-09T21:59:00.000Z"
    },
    {
-    "mid_price": 99.3443,
+    "mid_price": 65.0624,
     "timestamp_utc": "2026-09-10T21:59:00.000Z"
    },
    {
-    "mid_price": 104.4101,
+    "mid_price": 66.7125,
     "timestamp_utc": "2026-09-11T21:59:00.000Z"
    },
    {
-    "mid_price": 105.4504,
+    "mid_price": 67.4566,
     "timestamp_utc": "2026-09-14T21:59:00.000Z"
    },
    {
-    "mid_price": 109.9145,
+    "mid_price": 64.6989,
     "timestamp_utc": "2026-09-15T21:59:00.000Z"
    },
    {
-    "mid_price": 108.7811,
+    "mid_price": 66.5044,
     "timestamp_utc": "2026-09-16T21:59:00.000Z"
    },
    {
-    "mid_price": 104.4708,
+    "mid_price": 66.2976,
     "timestamp_utc": "2026-09-17T21:59:00.000Z"
    },
    {
-    "mid_price": 101.8003,
+    "mid_price": 67.8608,
     "timestamp_utc": "2026-09-18T21:59:00.000Z"
    },
    {
-    "mid_price": 95.6922,
+    "mid_price": 65.7509,
     "timestamp_utc": "2026-09-21T21:59:00.000Z"
    },
    {
-    "mid_price": 95.3025,
+    "mid_price": 65.1978,
     "timestamp_utc": "2026-09-22T21:59:00.000Z"
    },
    {
-    "mid_price": 94.2675,
+    "mid_price": 61.9652,
     "timestamp_utc": "2026-09-23T21:59:00.000Z"
    },
    {
-    "mid_price": 88.4806,
+    "mid_price": 64.4174,
     "timestamp_utc": "2026-09-24T21:59:00.000Z"
    },
    {
-    "mid_price": 93.2773,
+    "mid_price": 63.3117,
     "timestamp_utc": "2026-09-25T21:59:00.000Z"
    },
    {
-    "mid_price": 94.962,
+    "mid_price": 66.0953,
     "timestamp_utc": "2026-09-28T21:59:00.000Z"
    },
    {
-    "mid_price": 95.4716,
+    "mid_price": 65.3089,
     "timestamp_utc": "2026-09-29T21:59:00.000Z"
    },
    {
-    "mid_price": 98.1229,
+    "mid_price": 65.8842,
     "timestamp_utc": "2026-09-30T21:59:00.000Z"
    },
    {
-    "mid_price": 92.1817,
+    "mid_price": 71.0871,
     "timestamp_utc": "2026-10-01T21:59:00.000Z"
    },
    {
-    "mid_price": 93.3103,
+    "mid_price": 70.9594,
     "timestamp_utc": "2026-10-02T21:59:00.000Z"
    },
    {
-    "mid_price": 90.9567,
+    "mid_price": 70.2361,
     "timestamp_utc": "2026-10-05T21:59:00.000Z"
    },
    {
-    "mid_price": 93.8759,
+    "mid_price": 73.4682,
     "timestamp_utc": "2026-10-06T21:59:00.000Z"
    },
    {
-    "mid_price": 92.366,
+    "mid_price": 76.8043,
     "timestamp_utc": "2026-10-07T21:59:00.000Z"
    },
    {
-    "mid_price": 92.4127,
+    "mid_price": 80.3718,
     "timestamp_utc": "2026-10-08T21:59:00.000Z"
    },
    {
-    "mid_price": 91.7086,
+    "mid_price": 82.5784,
     "timestamp_utc": "2026-10-09T21:59:00.000Z"
    },
    {
-    "mid_price": 95.266,
+    "mid_price": 79.7054,
     "timestamp_utc": "2026-10-12T21:59:00.000Z"
    },
    {
-    "mid_price": 94.8582,
+    "mid_price": 78.5914,
     "timestamp_utc": "2026-10-13T21:59:00.000Z"
    },
    {
-    "mid_price": 90.3616,
+    "mid_price": 77.2846,
     "timestamp_utc": "2026-10-14T21:59:00.000Z"
    },
    {
-    "mid_price": 92.3421,
+    "mid_price": 80.6258,
     "timestamp_utc": "2026-10-15T21:59:00.000Z"
    },
    {
-    "mid_price": 96.1,
+    "mid_price": 82.0653,
     "timestamp_utc": "2026-10-16T21:59:00.000Z"
+   },
+   {
+    "mid_price": 83.2935,
+    "timestamp_utc": "2026-10-19T21:59:00.000Z"
+   },
+   {
+    "mid_price": 82.7082,
+    "timestamp_utc": "2026-10-20T21:59:00.000Z"
+   },
+   {
+    "mid_price": 85.0974,
+    "timestamp_utc": "2026-10-21T21:59:00.000Z"
+   },
+   {
+    "mid_price": 89.0245,
+    "timestamp_utc": "2026-10-22T21:59:00.000Z"
+   },
+   {
+    "mid_price": 87.9904,
+    "timestamp_utc": "2026-10-23T21:59:00.000Z"
+   },
+   {
+    "mid_price": 83.8144,
+    "timestamp_utc": "2026-10-26T21:59:00.000Z"
+   },
+   {
+    "mid_price": 81.0836,
+    "timestamp_utc": "2026-10-27T21:59:00.000Z"
+   },
+   {
+    "mid_price": 80.2065,
+    "timestamp_utc": "2026-10-28T21:59:00.000Z"
+   },
+   {
+    "mid_price": 82.1949,
+    "timestamp_utc": "2026-10-29T21:59:00.000Z"
+   },
+   {
+    "mid_price": 82.5271,
+    "timestamp_utc": "2026-10-30T21:59:00.000Z"
+   },
+   {
+    "mid_price": 82.9369,
+    "timestamp_utc": "2026-11-02T21:59:00.000Z"
+   },
+   {
+    "mid_price": 85.213,
+    "timestamp_utc": "2026-11-03T21:59:00.000Z"
+   },
+   {
+    "mid_price": 87.6722,
+    "timestamp_utc": "2026-11-04T21:59:00.000Z"
+   },
+   {
+    "mid_price": 84.3445,
+    "timestamp_utc": "2026-11-05T21:59:00.000Z"
+   },
+   {
+    "mid_price": 83.6926,
+    "timestamp_utc": "2026-11-06T21:59:00.000Z"
+   },
+   {
+    "mid_price": 83.2712,
+    "timestamp_utc": "2026-11-09T21:59:00.000Z"
+   },
+   {
+    "mid_price": 86.0808,
+    "timestamp_utc": "2026-11-10T21:59:00.000Z"
+   },
+   {
+    "mid_price": 83.9791,
+    "timestamp_utc": "2026-11-11T21:59:00.000Z"
+   },
+   {
+    "mid_price": 90.0492,
+    "timestamp_utc": "2026-11-12T21:59:00.000Z"
+   },
+   {
+    "mid_price": 89.9197,
+    "timestamp_utc": "2026-11-13T21:59:00.000Z"
+   },
+   {
+    "mid_price": 89.5152,
+    "timestamp_utc": "2026-11-16T21:59:00.000Z"
+   },
+   {
+    "mid_price": 93.85,
+    "timestamp_utc": "2026-11-17T21:59:00.000Z"
+   },
+   {
+    "mid_price": 92.2938,
+    "timestamp_utc": "2026-11-18T21:59:00.000Z"
+   },
+   {
+    "mid_price": 94.3976,
+    "timestamp_utc": "2026-11-19T21:59:00.000Z"
+   },
+   {
+    "mid_price": 96.1,
+    "timestamp_utc": "2026-11-20T21:59:00.000Z"
    }
   ]
  }

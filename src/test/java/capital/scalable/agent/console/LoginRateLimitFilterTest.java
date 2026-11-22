@@ -45,7 +45,7 @@ class LoginRateLimitFilterTest {
 	void limitTurnsAway() throws Exception {
 		ConsoleProperties.Login login = new ConsoleProperties.Login("owner@example.com",
 				Duration.ofMinutes(5), 5, 5, 2, Duration.ofMinutes(10), Duration.ofDays(14),
-				Duration.ofSeconds(30), Duration.ofMinutes(1), 10_000);
+				Duration.ofSeconds(30), Duration.ofMinutes(1), 10_000, 20, 10_000);
 		LoginRateLimitFilter filter = new LoginRateLimitFilter(new LoginRateLimitService(login,
 				Clock.fixed(Instant.parse("2026-11-20T10:00:00Z"), ZoneOffset.UTC)));
 
@@ -73,7 +73,7 @@ class LoginRateLimitFilterTest {
 	void onlyTheOwnerIsCounted() {
 		ConsoleProperties.Login login = new ConsoleProperties.Login("owner@example.com",
 				Duration.ofMinutes(5), 5, 2, 100, Duration.ofMinutes(10), Duration.ofDays(14),
-				Duration.ofSeconds(30), Duration.ofMinutes(1), 1);
+				Duration.ofSeconds(30), Duration.ofMinutes(1), 1, 20, 10_000);
 		LoginRateLimitService limits = new LoginRateLimitService(login,
 				Clock.fixed(Instant.parse("2026-11-20T10:00:00Z"), ZoneOffset.UTC));
 
@@ -87,7 +87,7 @@ class LoginRateLimitFilterTest {
 	void spentNoticeIsClaimedOnceAnHour() {
 		ConsoleProperties.Login login = new ConsoleProperties.Login("owner@example.com",
 				Duration.ofMinutes(5), 5, 1, 100, Duration.ofMinutes(10), Duration.ofDays(14),
-				Duration.ofSeconds(30), Duration.ofMinutes(1), 1);
+				Duration.ofSeconds(30), Duration.ofMinutes(1), 1, 20, 10_000);
 		AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-11-20T10:00:00Z"));
 		LoginRateLimitService limits = new LoginRateLimitService(login, new Clock() {
 			@Override
@@ -122,11 +122,62 @@ class LoginRateLimitFilterTest {
 	void spentIsRecordedOnceAnHour() {
 		ConsoleProperties.Login login = new ConsoleProperties.Login("owner@example.com",
 				Duration.ofMinutes(5), 5, 1, 100, Duration.ofMinutes(10), Duration.ofDays(14),
-				Duration.ofSeconds(30), Duration.ofMinutes(1), 1);
+				Duration.ofSeconds(30), Duration.ofMinutes(1), 1, 20, 10_000);
 		LoginRateLimitService limits = new LoginRateLimitService(login,
 				Clock.fixed(Instant.parse("2026-11-20T10:00:00Z"), ZoneOffset.UTC));
 
 		assertThat(limits.recordSpent()).isTrue();
 		assertThat(limits.recordSpent()).isFalse();
+	}
+
+	@Test
+	@DisplayName("settings guesses stay at attempts-per-code × codes-per-hour, however many settings codes are allowed")
+	void settingsGuessesKeepTheOldBudget() {
+		ConsoleProperties.Login login = new ConsoleProperties.Login("owner@example.com",
+				Duration.ofMinutes(5), 2, 2, 100, Duration.ofMinutes(10), Duration.ofDays(14),
+				Duration.ofSeconds(30), Duration.ofMinutes(1), 10, 50, 10_000);
+		LoginRateLimitService limits = new LoginRateLimitService(login,
+				Clock.fixed(Instant.parse("2026-11-20T10:00:00Z"), ZoneOffset.UTC));
+
+		for (int i = 0; i < 4; i++) {
+			assertThat(limits.trySettingsMiss("owner")).isTrue();
+		}
+		assertThat(limits.trySettingsMiss("owner")).as("2 attempts × 2 codes an hour").isFalse();
+		assertThat(limits.settingsMissesLeft("owner")).isFalse();
+		assertThat(limits.settingsMissesLeft("other")).isTrue();
+	}
+
+	@Test
+	@DisplayName("sign-in codes stop at codes-per-day however many hours pass, so guessing is bounded over days")
+	void codesStopAtTheDailyCap() {
+		ConsoleProperties.Login login = new ConsoleProperties.Login("owner@example.com",
+				Duration.ofMinutes(5), 5, 5, 100, Duration.ofMinutes(10), Duration.ofDays(14),
+				Duration.ofSeconds(30), Duration.ofMinutes(1), 10, 20, 3);
+		AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-11-20T10:00:00Z"));
+		LoginRateLimitService limits = new LoginRateLimitService(login, new Clock() {
+			@Override
+			public ZoneId getZone() {
+				return ZoneOffset.UTC;
+			}
+
+			@Override
+			public Clock withZone(ZoneId zone) {
+				return this;
+			}
+
+			@Override
+			public Instant instant() {
+				return now.get();
+			}
+		});
+
+		for (int hour = 0; hour < 3; hour++) {
+			now.set(Instant.parse("2026-11-20T10:00:00Z").plus(Duration.ofHours(hour * 2L)));
+			assertThat(limits.tryIssue()).isTrue();
+		}
+		now.set(Instant.parse("2026-11-20T20:00:00Z"));
+		assertThat(limits.tryIssue()).as("a fresh hour, but the day's codes are spent").isFalse();
+		now.set(Instant.parse("2026-11-21T10:30:00Z"));
+		assertThat(limits.tryIssue()).as("a day later").isTrue();
 	}
 }

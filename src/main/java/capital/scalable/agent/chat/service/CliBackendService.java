@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import lombok.extern.slf4j.Slf4j;
@@ -68,6 +69,15 @@ public abstract class CliBackendService implements AnswerBackendService {
 	 * command; {@link #run} swaps in the child's own link to it before launching.
 	 */
 	protected abstract List<String> command(String question, String resumeId);
+
+	/**
+	 * What the CLI reads on stdin, or empty for nothing. A CLI that takes the question as a
+	 * positional argument parses one starting with a dash as its own option, or a bare word as a
+	 * subcommand; one that reads it from stdin never parses it at all.
+	 */
+	protected Optional<String> stdin(String question) {
+		return Optional.empty();
+	}
 
 	/** The envelope on stdout, or the raw text as the answer when it is not one. */
 	protected abstract Parsed parse(String stdout);
@@ -149,6 +159,7 @@ public abstract class CliBackendService implements AnswerBackendService {
 	private Answer run(String question, String resumeId) {
 		Path out = null;
 		Path err = null;
+		Path in = null;
 		Path denials = null;
 		Process process;
 		try {
@@ -159,13 +170,19 @@ public abstract class CliBackendService implements AnswerBackendService {
 			// it on timeout kills the model run rather than an orphaned shell.
 			List<String> argv = command(question, resumeId);
 			argv.set(0, this.environment.executable().toString());
+			Optional<String> input = stdin(question);
+			if (input.isPresent()) {
+				in = Files.createTempFile("agent-chat-", ".in");
+				Files.writeString(in, input.get());
+			}
 			ProcessBuilder builder = new ProcessBuilder(argv);
 			builder.environment().clear();
 			builder.environment().putAll(this.environment.environment());
 			builder.environment().put(DENIAL_LOG, denials.toString());
 			process = builder
 					.directory(this.workingDirectory.toFile())
-					.redirectInput(ProcessBuilder.Redirect.from(new File(nullDevice())))
+					.redirectInput(ProcessBuilder.Redirect.from(Objects.isNull(in) ? new File(nullDevice())
+							: in.toFile()))
 					.redirectOutput(out.toFile())
 					.redirectError(err.toFile())
 					.start();
@@ -175,6 +192,7 @@ public abstract class CliBackendService implements AnswerBackendService {
 			// environment could not be built, and its message names the executable at fault.
 			delete(out);
 			delete(err);
+			delete(in);
 			delete(denials);
 			throw new BackendException("`" + commandName() + "` could not be started — "
 					+ ex.getMessage(), ex);
@@ -237,6 +255,7 @@ public abstract class CliBackendService implements AnswerBackendService {
 		finally {
 			delete(out);
 			delete(err);
+			delete(in);
 			delete(denials);
 		}
 	}

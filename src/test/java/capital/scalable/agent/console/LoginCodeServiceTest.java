@@ -45,7 +45,7 @@ class LoginCodeServiceTest {
 	private LoginCodeService service(String email, int codesPerHour) {
 		ConsoleProperties.Login login = new ConsoleProperties.Login(email, Duration.ofMinutes(5), 5,
 				codesPerHour, 100, Duration.ofMinutes(10), Duration.ofDays(14), Duration.ofSeconds(30),
-				Duration.ofMinutes(1), 10_000);
+				Duration.ofMinutes(1), 10_000, 20, 10_000);
 		return new LoginCodeService(login, this.codes, new LoginRateLimitService(login, this.clock),
 				this.clock);
 	}

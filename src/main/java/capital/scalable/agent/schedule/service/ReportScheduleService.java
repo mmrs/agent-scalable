@@ -29,6 +29,7 @@ import capital.scalable.agent.chat.service.AnswerBackendService;
 import capital.scalable.agent.chat.service.ChatAuditService;
 import capital.scalable.agent.chat.service.ChatProviderRegistryService;
 import capital.scalable.agent.config.ScheduledReportsProperties;
+import capital.scalable.agent.jobs.service.JobMonitorService;
 import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.reports.service.AlertJournalReportService;
 import capital.scalable.agent.reports.service.CashFlowReportService;
@@ -36,6 +37,7 @@ import capital.scalable.agent.reports.service.EarningsReactionReportService;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.reports.service.ReportArchiveService.Kind;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
 
@@ -134,6 +136,45 @@ public class ReportScheduleService {
 
 	private ZonedDateTime lastChecked;
 
+	/** Where each report's run is kept for the Jobs page; absent where no monitor is built. */
+	private ObjectProvider<JobMonitorService> jobs;
+
+	/** The report being generated, as a run of its own on the Jobs page; null between runs. */
+	private JobMonitorService.InnerRun inner;
+
+	/** The name the reports are described under on the Jobs page: the tick that runs them. */
+	private static final String TICK_KEY = ReportScheduleService.class.getName() + ".tick";
+
+	/** The reports in plain words, for the Jobs page. */
+	private static final Map<Kind, String> NAMES = Map.of(Kind.PNL, "💹 P/L report",
+			Kind.VOLUME, "📊 Volume report", Kind.PROJECTION, "🔮 Projection report",
+			Kind.CASH_FLOW, "💸 Cash flow report", Kind.PORTFOLIO, "💼 Portfolio brief",
+			Kind.MARKET, "🌍 Market brief", Kind.ALERTS, "🔔 Alerts report",
+			Kind.EARNINGS_REACTION, "📈 Earnings reaction report");
+
+	public void recordRunsWith(ObjectProvider<JobMonitorService> jobs) {
+		this.jobs = jobs;
+		describeJobs();
+	}
+
+	/**
+	 * Tells the Jobs page each report's name, crons and switch. Pushed, at wiring and on each
+	 * tick, so the page never calls in here. With the tick off no report runs, so each reads off.
+	 */
+	private void describeJobs() {
+		if (Objects.isNull(this.jobs)) {
+			return;
+		}
+		List<JobMonitorService.InnerJob> described = new ArrayList<>();
+		for (Kind kind : Kind.values()) {
+			List<String> crons = Objects.requireNonNullElse(this.crons.get(kind), List.<CronExpression>of())
+					.stream().map(CronExpression::toString).toList();
+			described.add(new JobMonitorService.InnerJob(JobMonitorService.REPORT_PREFIX + label(kind),
+					NAMES.get(kind), crons, this.ticking && isEnabled(kind) && !crons.isEmpty()));
+		}
+		this.jobs.ifAvailable(monitor -> monitor.describeInnerJobs(TICK_KEY, described, this.zone));
+	}
+
 	public ReportScheduleService(ReportTools reports, CashFlowReportService cashFlow,
 			EarningsReactionReportService reactions,
 			ReportArchiveService archive, AlertJournalReportService alerts,
@@ -183,6 +224,7 @@ public class ReportScheduleService {
 
 	/** Generates every enabled kind whose firing fell after the previous tick, and returns them. */
 	synchronized List<Kind> runDue(ZonedDateTime now) {
+		describeJobs();
 		List<Due> due = new ArrayList<>();
 		for (Kind kind : Kind.values()) {
 			if (!isEnabled(kind)) {
@@ -232,6 +274,8 @@ public class ReportScheduleService {
 
 	private void run(Due due) {
 		Kind kind = due.kind();
+		this.inner = Objects.isNull(this.jobs) ? null : Optional.ofNullable(this.jobs.getIfAvailable())
+				.map(monitor -> monitor.startInner(JobMonitorService.REPORT_PREFIX + label(kind))).orElse(null);
 		try {
 			if (writtenSince(kind, due.firing().toInstant())) {
 				record(kind, "already written");
@@ -263,7 +307,23 @@ public class ReportScheduleService {
 		catch (RuntimeException ex) {
 			// One kind failing must not cost the kinds after it in the same tick.
 			log.warn("Scheduled {} report failed: {}", label(kind), ex.getMessage());
-			record(kind, "failed: " + reason(ex));
+			record(kind, JobMonitorService.Outcome.ERROR, "failed: " + reason(ex));
+		}
+		catch (VirtualMachineError error) {
+			// Out of memory or stack: nothing after it can be trusted, so recorded and let go.
+			record(kind, JobMonitorService.Outcome.ERROR, "failed: " + error.getClass().getSimpleName());
+			throw error;
+		}
+		catch (Error error) {
+			// A linkage or assertion failure in one report must not cost the reports after it.
+			log.error("Scheduled {} report failed", label(kind), error);
+			record(kind, JobMonitorService.Outcome.ERROR, "failed: " + error.getClass().getSimpleName());
+		}
+		finally {
+			if (Objects.nonNull(this.inner)) {
+				this.inner.finish(JobMonitorService.Outcome.WARN, "ended without an outcome");
+				this.inner = null;
+			}
 		}
 	}
 
@@ -273,8 +333,12 @@ public class ReportScheduleService {
 	 */
 	private void runProjection() {
 		ReportTools.BuiltProjection built = this.reports.buildProjectionReport(null);
-		record(Kind.PROJECTION, Objects.isNull(built.unavailable()) ? "generated"
-				: "failed: " + built.unavailable());
+		if (Objects.isNull(built.unavailable())) {
+			record(Kind.PROJECTION, "generated");
+		}
+		else {
+			record(Kind.PROJECTION, JobMonitorService.Outcome.ERROR, "failed: " + built.unavailable());
+		}
 	}
 
 	/** Spends no tokens and reads no portfolio, so it has no fallback: it writes or it throws. */
@@ -292,7 +356,7 @@ public class ReportScheduleService {
 		Optional<String> failure = modelRun(Kind.PORTFOLIO, withTime(PORTFOLIO_PROMPT));
 		if (failure.isEmpty()) {
 			// A file proves the brief was written, not that research went into it.
-			record(Kind.PORTFOLIO, researchOmitted()
+			record(Kind.PORTFOLIO, researchOmitted() ? JobMonitorService.Outcome.WARN : JobMonitorService.Outcome.OK, researchOmitted()
 					? "generated without research: the model supplied none"
 					: "generated with research");
 			return;
@@ -301,7 +365,7 @@ public class ReportScheduleService {
 		log.warn("Scheduled portfolio research failed ({}); writing the brief without it",
 				failure.get());
 		this.reports.buildPortfolioReport(null);
-		record(Kind.PORTFOLIO, "fell back to no research: " + failure.get());
+		record(Kind.PORTFOLIO, JobMonitorService.Outcome.WARN, "fell back to no research: " + failure.get());
 	}
 
 	/**
@@ -320,7 +384,7 @@ public class ReportScheduleService {
 		Optional<String> failure = modelRun(Kind.MARKET, withTime(MARKET_PROMPT));
 		if (failure.isPresent()) {
 			log.warn("Scheduled market brief failed: {}", failure.get());
-			record(Kind.MARKET, "failed: " + failure.get());
+			record(Kind.MARKET, JobMonitorService.Outcome.ERROR, "failed: " + failure.get());
 			return;
 		}
 		record(Kind.MARKET, "generated");
@@ -428,7 +492,16 @@ public class ReportScheduleService {
 	}
 
 	private void record(Kind kind, String text) {
+		record(kind, JobMonitorService.Outcome.OK, text);
+	}
+
+	/** How the run ended, stated by the caller rather than read back out of the text. */
+	private void record(Kind kind, JobMonitorService.Outcome outcome, String text) {
 		log.info("Scheduled {} report: {}", label(kind), text);
+		if (Objects.nonNull(this.inner)) {
+			this.inner.finish(outcome, text);
+			this.inner = null;
+		}
 		this.last.put(kind, new Outcome(ZonedDateTime.now(this.clock).withZoneSameInstant(this.zone),
 				text));
 	}

@@ -30,7 +30,10 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DisplayName("each scheduled run is kept with its outcome and the warnings it logged")
@@ -101,13 +104,19 @@ class JobMonitorServiceTest {
 	}
 
 	@Test
-	@DisplayName("a run that cannot be stored is dropped and the job goes on")
+	@DisplayName("a run that cannot be stored is dropped and the job goes on; after the first, no history read follows")
 	void storeFailureIsContained() {
 		JobMonitorService service = jobs();
 		when(this.runs.save(any())).thenThrow(new IllegalStateException("database out"));
+		service.describeInnerJobs("a.Tick.tick", List.of(new JobMonitorService.InnerJob("report.pnl",
+				"💹 P/L report", List.of("0 15 23 * * *"), true)), ZoneOffset.UTC);
+		service.decorator().decorate(named("a.First.tick", () -> { })).run();
+		clearInvocations(this.runs);
 
 		assertThatCode(() -> service.decorator().decorate(named("a.Quiet.tick", () -> { })).run())
 				.doesNotThrowAnyException();
+		verify(this.runs, never()).findByStartAfterOrderByStartDesc(any());
+		verify(this.runs, never()).findTop10ByJobOrderByStartDesc(any());
 	}
 
 	@Test
@@ -146,5 +155,77 @@ class JobMonitorServiceTest {
 		for (int i = 0; i < 100 && !done.getAsBoolean(); i++) {
 			Thread.sleep(20);
 		}
+	}
+
+	@Test
+	@DisplayName("jobs keep one order whatever their state, so a refresh never moves a card")
+	void orderIsFixed() {
+		assertThat(JobMonitorService.rankOf("x.MonitorScheduleService.tick"))
+				.isLessThan(JobMonitorService.rankOf("x.DailyPnlNoticeService.tick"));
+		assertThat(JobMonitorService.rankOf("x.Unknown.run"))
+				.isGreaterThan(JobMonitorService.rankOf("x.DailyPnlNoticeService.tick"));
+	}
+
+	@Test
+	@DisplayName("a run inside a job keeps its own warnings and outcome, and the outer run stays clean")
+	void innerRunKeepsItsOwnLogs() {
+		JobMonitorService service = jobs();
+		Logger log = LoggerFactory.getLogger("capital.scalable.agent.schedule.service.Example");
+
+		service.decorator().decorate(named("a.Tick.tick", () -> {
+			JobMonitorService.InnerRun inner = service.startInner("report.market");
+			log.warn("Scheduled market brief failed: limit");
+			inner.finish(JobMonitorService.Outcome.ERROR, "failed: limit");
+		})).run();
+
+		assertThat(this.saved).extracting(JobRunEntity::job, JobRunEntity::outcome).containsExactly(
+				tuple("report.market", "error"), tuple("a.Tick.tick", "ok"));
+		assertThat(this.saved.getFirst().logs()).singleElement()
+				.satisfies(line -> assertThat(line.message()).contains("market brief failed"));
+		assertThat(this.saved.get(1).logs()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("an inner run stated ok but which logged a warning is kept as a warning, with it as the note")
+	void innerWarningRaisesOk() {
+		JobMonitorService service = jobs();
+		Logger log = LoggerFactory.getLogger("capital.scalable.agent.schedule.service.Example");
+
+		JobMonitorService.InnerRun inner = service.startInner("report.pnl");
+		log.warn("Could not rewrite index.html");
+		inner.finish(JobMonitorService.Outcome.OK, "generated");
+
+		assertThat(this.saved).singleElement().satisfies(run -> {
+			assertThat(run.outcome()).isEqualTo("warn");
+			assertThat(run.note()).isEqualTo("Could not rewrite index.html");
+		});
+	}
+
+	@Test
+	@DisplayName("described inner jobs list with their next run, off when switched off, running while they run")
+	void innerJobsAreDescribedByPush() {
+		JobMonitorService service = jobs();
+		service.describeInnerJobs("a.Tick.tick", List.of(
+				new JobMonitorService.InnerJob("report.pnl", "💹 P/L report", List.of("0 15 23 * * *"), true),
+				new JobMonitorService.InnerJob("report.volume", "📊 Volume report", List.of("0 15 23 * * *"),
+						false)), ZoneOffset.UTC);
+
+		JobMonitorService.InnerRun run = service.startInner("report.pnl");
+		List<JobMonitorService.Job> listed = service.jobs();
+		run.finish(JobMonitorService.Outcome.OK, "generated");
+
+		assertThat(listed).anySatisfy(job -> {
+			assertThat(job.key()).isEqualTo("report.pnl");
+			assertThat(job.state()).isEqualTo("running");
+			assertThat(job.next()).isEqualTo(Instant.parse("2026-11-22T23:15:00Z"));
+		}).anySatisfy(job -> {
+			assertThat(job.key()).isEqualTo("report.volume");
+			assertThat(job.state()).isEqualTo("off");
+			assertThat(job.next()).isNull();
+		});
+		assertThat(service.jobs()).anySatisfy(job -> {
+			assertThat(job.key()).isEqualTo("report.pnl");
+			assertThat(job.state()).isEqualTo("ok");
+		});
 	}
 }

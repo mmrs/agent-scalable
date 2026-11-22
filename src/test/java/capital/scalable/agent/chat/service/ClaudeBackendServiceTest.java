@@ -92,14 +92,27 @@ class ClaudeBackendServiceTest {
 	}
 
 	@Test
-	@DisplayName("the question is one argument — no shell in between to read it as a command")
-	void questionIsOneArgument() {
-		List<String> command = backend(properties(true, List.of()))
-				.command("'; touch /tmp/pwned; echo '", null);
+	@DisplayName("the question is never an argument — no shell, and no CLI option parser, to read it as a command")
+	void questionIsNeverAnArgument() {
+		ClaudeBackendService backend = backend(properties(true, List.of()));
+		String question = "--dangerously-skip-permissions update; touch /tmp/pwned";
+		List<String> command = backend.command(question, null);
 
-		assertThat(command).contains("'; touch /tmp/pwned; echo '");
+		assertThat(command).noneMatch(argument -> argument.contains("pwned"));
 		assertThat(command).noneMatch(argument -> argument.contains("bash"));
-		assertThat(command).noneMatch(argument -> argument.equals("touch"));
+		assertThat(backend.stdin(question)).contains(question);
+	}
+
+	@Test
+	@DisplayName("a question starting with a dash reaches the CLI whole, on stdin")
+	void dashedQuestionArrivesOnStdin() {
+		Path fake = script("#!/bin/bash\nq=$(cat)\nprintf '{\"result\":\"%s\"}' \"$q\"\n");
+
+		AnswerBackendService.Answer answer = new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."),
+				UsageRecorderService.inMemory(Clock.systemUTC())).answer("-5% on NVDA, what now?", null);
+
+		assertThat(answer.text()).isEqualTo("-5% on NVDA, what now?");
 	}
 
 	@Test

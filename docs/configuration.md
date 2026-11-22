@@ -122,20 +122,29 @@ amount where the detail record was read; nothing is computed. It reads the datab
 `transactions` package and never asks the broker, so it shows what the syncs last wrote;
 `ConsoleIsWalledOffTest` keeps that package away from the broker client, its services, MCP and chat.
 
-The **Jobs** page (`/console/jobs`, ⏱️) lists every scheduled job from Spring's own registry: its
-schedule, its next run, and its last ten runs, each with its length and outcome, and how many of
-the last day's ran clean, warned or failed. Every run is stored in `job_runs` and removed
-`agent.jobs.keep-runs-for` after it started (a setting, default seven days: every job together writes about thirteen thousand rows a day), so the history
-survives a restart; the last day's runs are also held in memory, loaded once at start, so the page
-can refresh every second without a database read. Runs are recorded by a decorator on the
-scheduler, and the warnings and errors a run logs are kept with it: most jobs here catch their own
-failures to stay scheduled, so a logged warning is how a failed run shows. A job switched off in
-its settings is not scheduled and does not appear. The **Health** page, which like Jobs refreshes
+The **Jobs** page (`/console/jobs`, ⏱️) lists every scheduled job from Spring's own registry, in
+one fixed order so a refresh never moves a card, and each scheduled report as a job of its own
+right after the report tick that runs it: its schedule, its next run, and its last ten runs, each
+with its length and outcome, and how many of the last day's ran clean, warned or failed. Every run
+is stored in `job_runs` and removed `agent.jobs.keep-runs-for` after it started (a setting, default
+seven days: every job together writes about thirteen thousand rows a day), so the history survives
+a restart; the last day's runs are also held in memory, loaded on a scheduler thread as runs
+finish, so the page reads no database at all and refreshes every second even while it is
+unreachable. Runs are recorded by a decorator on the scheduler, and the warnings and errors a run
+logs are kept with it: most jobs here catch their own failures to stay scheduled, so a logged
+warning is how a failed run shows. A report runs as a nested run inside the tick: it shows as
+running while it generates (the 'running now' count names the report, not the tick around it),
+keeps its own warnings, and its outcome is stated by the scheduler, not read from its text, though
+a run that logged a warning reads as one, the warning as its note; with the tick off, or the report
+switched off, it shows as Off. The scheduler pushes the reports' names, crons and switches to the
+page's monitor, so a page view never calls into the scheduler. Any other job switched off in its
+settings is not scheduled and does not appear. The **Health** page, which like Jobs refreshes
 itself every second, (`/console/health`, 🩺) shows this process (profile, uptime, jar, Java), its
 memory, the host (load, CPU, memory, disk), the database (a ping every refresh, its size at most
 once a minute, its version once), the settings sync, the jobs and the power source. Neither looks
 at the broker or its session: the `jobs` and `health` packages are kept from the broker client, its
-services, MCP and chat by `ConsoleIsWalledOffTest`, like `transactions`.
+services, MCP and chat by `ConsoleIsWalledOffTest`, like `transactions`, and from the `schedule`
+package too.
 
 What a setting means comes from `settings-descriptions.yaml`, written for the person changing it,
 or else from the comment above the key in `settings-seed.yaml`. Every start writes the description
@@ -347,12 +356,14 @@ naming no deadline beats naming a wrong one.
 console:
   address: 127.0.0.1
   port: 7100
-  public-url: "https://host.example.ts.net"
+  public-url: "${CONSOLE_PUBLIC_URL:}"   # e.g. https://<machine>.<tailnet>.ts.net
   login:
     email: "${CONSOLE_EMAIL:}"
     code-ttl: "5m"
     attempts-per-code: 5
     codes-per-hour: 5
+    settings-codes-per-hour: 20
+    codes-per-day: 10
     requests-per-window: 20
     window: "10m"
     remember-for: "14d"
@@ -373,6 +384,7 @@ Sign-in has no password. `login.email` is the one address that may sign in; a co
 email through the `spring.mail` sender or, on the page's second button, to the authorised
 Telegram chat. Any other address gets the same "check your email" page and nothing is sent.
 
+`codes-per-day` caps the sign-in codes over a rolling day as well, so someone who knows the address cannot guess hour after hour indefinitely: at most `codes-per-day` × `attempts-per-code` guesses a day. Settings codes have their own cap, `settings-codes-per-hour`, per signed-in user: only a session can ask for one, so it is looser than the sign-in cap. The guesses are not: wrong settings codes are held to `attempts-per-code` × `codes-per-hour` an hour across all codes (the budget before settings had a cap of their own), and past it the code dies and no new one is sent until the hour moves on.
 A code works once, for `code-ttl`, and `attempts-per-code` wrong tries kill it. `codes-per-hour`
 caps how many are issued, so a scanner cannot flood the inbox; `requests-per-window` per `window`
 caps sign-in posts per client. `codes-per-hour` counts the configured address alone; another

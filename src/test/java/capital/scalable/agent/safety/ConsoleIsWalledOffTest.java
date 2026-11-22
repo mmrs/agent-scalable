@@ -67,9 +67,9 @@ class ConsoleIsWalledOffTest {
 	void transactionsAreStoreOnly() {
 		noClasses().that().resideInAnyPackage("..agent.transactions..", "..agent.health..", "..agent.jobs..")
 				.should().dependOnClassesThat().resideInAnyPackage("..agent.broker.client..",
-						"..agent.broker.service..", "..agent.mcp..", "..agent.chat..")
+						"..agent.broker.service..", "..agent.mcp..", "..agent.chat..", "..agent.schedule..")
 				.because("the console reads transactions, jobs and health through these packages, so "
-						+ "they must not reach the broker or a tool")
+						+ "they must not reach the broker, a tool, or a scheduler that does")
 				.check(PRODUCTION);
 	}
 

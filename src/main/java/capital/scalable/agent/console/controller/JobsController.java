@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 
 import capital.scalable.agent.jobs.service.JobMonitorService;
 import capital.scalable.agent.jobs.service.JobMonitorService.Job;
+import capital.scalable.agent.jobs.service.JobMonitorService.Outcome;
 import capital.scalable.agent.jobs.service.JobMonitorService.Run;
 
 /** Every scheduled job: when it last ran and how, when it runs next, and what it warned. Read-only. */
@@ -25,8 +26,9 @@ public class JobsController {
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("dd.MM. HH:mm:ss",
 			Locale.ROOT);
 
-	private static final Map<String, String> STATES = Map.of("ok", "✅ OK", "warn", "⚠️ Warning",
-			"error", "❌ Error", "running", "⏳ Running", "waiting", "💤 Not run yet");
+	private static final Map<String, String> STATES = Map.of(Outcome.OK.stored(), "✅ OK",
+			Outcome.WARN.stored(), "⚠️ Warning", Outcome.ERROR.stored(), "❌ Error", JobMonitorService.RUNNING, "⏳ Running", JobMonitorService.WAITING, "💤 Not run yet",
+			JobMonitorService.OFF, "⏸️ Off");
 
 	/** One run as the page shows it. */
 	public record RunView(String at, String ago, String took, String outcome, String note) {
@@ -52,11 +54,17 @@ public class JobsController {
 
 	@GetMapping("/console/jobs")
 	String jobs(Model model) {
-		List<JobView> views = this.jobs.jobs().stream().map(this::view).toList();
+		List<Job> all = this.jobs.jobs();
+		List<JobView> views = all.stream().map(this::view).toList();
 		model.addAttribute("jobs", views);
-		model.addAttribute("failing", views.stream().filter(job -> job.state().equals("error")).count());
-		model.addAttribute("warning", views.stream().filter(job -> job.state().equals("warn")).count());
-		model.addAttribute("running", views.stream().filter(job -> job.state().equals("running")).count());
+		model.addAttribute("scheduled", views.stream().filter(job -> !job.state().equals(JobMonitorService.OFF)).count());
+		model.addAttribute("failing", views.stream()
+				.filter(job -> job.state().equals(Outcome.ERROR.stored())).count());
+		model.addAttribute("warning", views.stream()
+				.filter(job -> job.state().equals(Outcome.WARN.stored())).count());
+		// One snapshot for the cards and the count; a tick running a report is counted once, as it.
+		model.addAttribute("running", all.stream()
+				.filter(job -> job.state().equals(JobMonitorService.RUNNING) && !job.hostsRunning()).count());
 		model.addAttribute("now", STAMP.format(this.clock.instant().atZone(this.zone)));
 		model.addAttribute("zone", this.zone.getId());
 		return "console/jobs";

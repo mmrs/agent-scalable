@@ -61,7 +61,7 @@ class PowerScheduleServiceTest {
 		}
 	}
 
-	private static final class Recording extends TelegramClient {
+	private static class Recording extends TelegramClient {
 
 		private final List<String> sent = new ArrayList<>();
 
@@ -188,5 +188,49 @@ class PowerScheduleServiceTest {
 
 		assertThat(telegram.sent).allSatisfy(text -> assertThat(text)
 				.doesNotContain("€").doesNotContain(" shares"));
+	}
+
+	@Test
+	@DisplayName("a warning that did not reach the chat is tried again, and an outage nobody heard of earns no all-clear")
+	void anUndeliveredWarningIsOwedAgain() {
+		List<String> delivered = new ArrayList<>();
+		boolean[] up = { false };
+		Recording telegram = new Recording() {
+			@Override
+			public List<Long> send(String chatId, String text, String parseMode) {
+				if (!up[0]) {
+					throw new IllegalStateException("Telegram unreachable");
+				}
+				delivered.add(text);
+				return List.of(1L);
+			}
+		};
+		FakeSource source = new FakeSource();
+		TestClock clock = new TestClock();
+		PowerScheduleService watch = new PowerScheduleService(source, deliveryTo(telegram, CHAT),
+				clock, properties());
+
+		source.reading = new PowerReading(PowerSource.BATTERY, 78);
+		watch.tick();
+		clock.advance(5);
+		watch.tick();
+		assertThat(delivered).as("Telegram down").isEmpty();
+
+		up[0] = true;
+		clock.advance(1);
+		watch.tick();
+		assertThat(delivered).singleElement().satisfies(text -> assertThat(text).contains("ON BATTERY"));
+
+		up[0] = false;
+		source.reading = new PowerReading(PowerSource.MAINS, 80);
+		watch.tick();
+		source.reading = new PowerReading(PowerSource.BATTERY, 79);
+		watch.tick();
+		clock.advance(6);
+		watch.tick();
+		source.reading = new PowerReading(PowerSource.MAINS, 81);
+		up[0] = true;
+		watch.tick();
+		assertThat(delivered).as("the second warning never arrived, so no all-clear for it").hasSize(1);
 	}
 }

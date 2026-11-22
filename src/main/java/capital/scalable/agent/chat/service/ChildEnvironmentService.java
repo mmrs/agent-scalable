@@ -144,9 +144,15 @@ public class ChildEnvironmentService {
 	 * Never inherited: the agent's own database credential, and the string the user's
 	 * interactive database server reads. A chat child that reads the database does so as the
 	 * read-only user configured for it, handed in as an override under the second name.
+	 *
+	 * <p>Nor any other secret the server is started with: the chat model reads web pages, and a
+	 * page that talks it into reading its own environment must find nothing there to send. Named,
+	 * not matched by pattern, so the CLIs' own credentials stay; AGENT_TOKEN stays for .mcp.json.
 	 */
 	static final List<String> WITHHELD = List.of("MONGO_URI",
-			McpRegistrationService.CONNECTION_STRING);
+			McpRegistrationService.CONNECTION_STRING, "MONGO_CHAT_URI", "TELEGRAM_BOT_TOKEN",
+			"TELEGRAM_CHAT_ID", "FINNHUB_API_KEY", "CONSOLE_EMAIL", "CONSOLE_MAIL_USER",
+			"CONSOLE_MAIL_PASSWORD", "CONSOLE_PUBLIC_URL", "REPORTS_USER", "REPORTS_PASSWORD");
 
 	/**
 	 * Where {@code name} resolves for the child, or empty: what a test asks to prove the broker

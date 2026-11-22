@@ -88,7 +88,20 @@ public record ConsoleProperties(
 			/** How many clients, and users' settings codes, the limits remember; past it the oldest goes. */
 			@NotNull(message = "agent.console.login.tracked-clients is required")
 			@Min(value = 1, message = "agent.console.login.tracked-clients must be at least 1")
-			Integer trackedClients) {
+			Integer trackedClients,
+
+			/** Settings codes one signed-in user may be sent per rolling hour; sign-in has its own cap. */
+			@NotNull(message = "agent.console.login.settings-codes-per-hour is required")
+			@Min(value = 1, message = "agent.console.login.settings-codes-per-hour must be at least 1")
+			Integer settingsCodesPerHour,
+
+			/**
+			 * Sign-in codes per rolling day, so guessing is bounded over days too: codes-per-hour
+			 * alone lets anyone who knows the address try again every hour, indefinitely.
+			 */
+			@NotNull(message = "agent.console.login.codes-per-day is required")
+			@Min(value = 1, message = "agent.console.login.codes-per-day must be at least 1")
+			Integer codesPerDay) {
 
 		/** Whether anyone can sign in at all. */
 		public boolean enabled() {

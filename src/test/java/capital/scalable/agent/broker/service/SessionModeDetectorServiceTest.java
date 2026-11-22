@@ -105,8 +105,8 @@ class SessionModeDetectorServiceTest {
 		@Test
 		@DisplayName("the subject is still reported when it is present")
 		void subjectSurvives() {
-			assertThat(from("{\"name\": \"Test Person\"}").subject())
-					.isEqualTo("Test Person");
+			assertThat(from("{\"name\": \"Erika Mustermann\"}").subject())
+					.isEqualTo("Erika Mustermann");
 		}
 	}
 
@@ -248,5 +248,21 @@ class SessionModeDetectorServiceTest {
 			assertThat(status.session()).isEqualTo(SessionMode.UNKNOWN);
 			assertThat(status.detail()).contains("could not determine");
 		}
+	}
+
+	@Test
+	@DisplayName("trading, buying, selling and moving money are write scopes, whatever they are spelled beside")
+	void moneyMovingScopesWrite() throws Exception {
+		SessionModeDetectorService detector = this.detector;
+		ObjectMapper json = MAPPER;
+
+		assertThat(detector.fromWhoami(json.readTree("{\"scopes\": [\"account:read\", \"trading\"]}"))
+				.session()).isEqualTo(SessionMode.READ_WRITE);
+		assertThat(detector.fromWhoami(json.readTree("{\"scopes\": [\"account:read\", \"securities:sell\"]}"))
+				.session()).isEqualTo(SessionMode.READ_WRITE);
+		assertThat(detector.fromWhoami(json.readTree("{\"mode\": \"read / trading only\"}"))
+				.session()).isEqualTo(SessionMode.READ_WRITE);
+		assertThat(detector.fromWhoami(json.readTree("{\"scopes\": [\"account:read\", \"quotes:read\"]}"))
+				.session()).isEqualTo(SessionMode.READ_ONLY);
 	}
 }

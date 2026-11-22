@@ -31,8 +31,8 @@ After=network-online.target
 # Basic auth and the session cookie are both sent in the clear. On the LAN the password
 # and the pages are readable by anyone who can see the traffic — a lock on the door, not a
 # tunnel. Over the tailnet it is inside WireGuard.
-ExecStart=/home/user/workspace/agent-scalable/bin/report-server.py \
-    7000 /home/user/workspace/agent-scalable/output lan tailnet
+ExecStart=%h/workspace/agent-scalable/bin/report-server.py \
+    7000 %h/workspace/agent-scalable/output lan tailnet
 # An address may not exist yet at boot, and a report browser that gave up once is one
 # nobody notices is gone.
 Restart=always

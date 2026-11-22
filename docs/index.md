@@ -55,6 +55,7 @@ character for character by frozen parity baselines.
 |---|---|
 | [Getting started](getting-started.md) | Prerequisites, building the server, first run |
 | [Installation](installation.md) | The host build: what is installed, why, and the PATH traps |
+| [The console](console.md) | The web console: sign-in, its pages, and the walls that keep it from the broker |
 | [The report browser](report-browser.md) | Reading the reports from another machine: login, sessions, addresses |
 | [Configuration](configuration.md) | `application.yaml` reference, profiles, secrets, per-holding overrides |
 | [The Java MCP server](java-server.md) | What it exposes, how it is configured, how it differs from the CLI |

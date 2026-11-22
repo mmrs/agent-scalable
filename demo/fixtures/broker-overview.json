@@ -12,8 +12,8 @@
    "account_id": "acct_0000000000000000",
    "portfolio_id": "pf_00000000000000000",
    "valuation": {
-    "total": 105771.12,
-    "securities": 100776.79,
+    "total": 104473.69,
+    "securities": 76443.9,
     "crypto": 0
    },
    "performance": [
@@ -59,8 +59,8 @@
     }
    ],
    "timestamps": {
-    "inventory_timestamp_utc": "2026-10-16T21:59:00.000Z",
-    "valuation_timestamp_utc": "2026-10-16T21:59:00.000Z"
+    "inventory_timestamp_utc": "2026-11-20T21:59:00.000Z",
+    "valuation_timestamp_utc": "2026-11-20T21:59:00.000Z"
    }
   }
  }

@@ -10,7 +10,9 @@
 	<style th:replace="~{console/app :: app}"></style>
 	<style>
 		.job { padding:0; overflow:hidden; }
-		.job > summary { list-style:none; cursor:pointer; display:flex; gap:12px; align-items:flex-start; padding:14px; }
+		.job > summary { list-style:none; cursor:pointer; display:block; padding:14px; }
+		.job-head { display:flex; gap:10px; align-items:flex-start; justify-content:space-between; }
+		.job-title { min-width:0; }
 		.job > summary::-webkit-details-marker { display:none; }
 		.job-body { flex:1; min-width:0; }
 		.job-name { font-size:15px; font-weight:650; color:var(--ink); }
@@ -18,14 +20,16 @@
 		.job-times { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin-top:10px; }
 		.job-times div { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:7px 10px; min-width:0; }
 		.job-times small { display:block; font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
-		.job-times b { font-size:13.5px; font-variant-numeric:tabular-nums; }
-		.job-times span { display:block; font-size:11.5px; color:var(--ink2); font-variant-numeric:tabular-nums; }
+		.job-times b { display:block; font-size:14px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+		.job-times span { display:block; font-size:11.5px; color:var(--ink2); font-variant-numeric:tabular-nums;
+		                  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 		.badge { flex:none; font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap; }
 		.badge.ok { color:var(--up); background:var(--uptint); }
 		.badge.warn { color:var(--warn); background:color-mix(in srgb, var(--warn) 14%, transparent); }
 		.badge.error { color:var(--down); background:var(--downtint); }
 		.badge.running { color:var(--accent); background:var(--accenttint); }
-		.badge.waiting { color:var(--muted); border:1px solid var(--line); }
+		.badge.waiting, .badge.off { color:var(--muted); border:1px solid var(--line); }
+		.job.state-off { opacity:.7; }
 		.job.state-error { border-color:var(--down); }
 		.job.state-warn { border-color:var(--warnline); }
 		.job-note { margin-top:8px; font-size:12.5px; padding:6px 10px; border-radius:8px; overflow-wrap:anywhere; }
@@ -65,7 +69,7 @@
 	</header>
 
 	<div class="stats">
-		<div class="stat"><span class="num" th:text="${#lists.size(jobs)}">10</span><span>⏱️ scheduled jobs</span></div>
+		<div class="stat"><span class="num" th:text="${scheduled}">10</span><span>⏱️ scheduled jobs</span></div>
 		<div class="stat"><span class="num" th:text="${running}">0</span><span>⏳ running now</span></div>
 		<div class="stat"><span class="num" th:text="${warning}">1</span><span>⚠️ last run warned</span></div>
 		<div class="stat"><span class="num" th:text="${failing}">0</span><span>❌ last run failed</span></div>
@@ -77,8 +81,13 @@
 			th:attr="data-key=${job.name}">
 		<summary>
 			<div class="job-body">
-				<div class="job-name" th:text="${job.name}">🔄 Trade history sync</div>
-				<div class="job-sched" th:text="${job.schedule}">cron 0 */10 * * * *</div>
+				<div class="job-head">
+					<div class="job-title">
+						<div class="job-name" th:text="${job.name}">🔄 Trade history sync</div>
+						<div class="job-sched" th:text="${job.schedule}">cron 0 */10 * * * *</div>
+					</div>
+					<span class="badge" th:classappend="${job.state}" th:text="${job.stateLabel}">✅ OK</span>
+				</div>
 				<div class="job-times">
 					<div><small>Last run</small>
 						<th:block th:if="${job.last != null}">
@@ -102,7 +111,6 @@
 				<div class="job-note" th:if="${job.last != null and job.last.note != '' and job.last.outcome != 'ok'}"
 						th:classappend="${job.last.outcome}" th:text="${job.last.note}">Trade history sync failed: …</div>
 			</div>
-			<span class="badge" th:classappend="${job.state}" th:text="${job.stateLabel}">✅ OK</span>
 		</summary>
 		<div class="job-more">
 			<h3>Recent runs</h3>
@@ -127,10 +135,11 @@
 		</div>
 	</details>
 
-	<p class="hint">Tap a job for its last ten runs and warnings. Runs are kept across restarts, for as long
+	<p class="hint">Jobs keep one order, so a refresh never moves them. Tap a job for its last ten runs and warnings. Runs are kept across restarts, for as long
 		as the Jobs setting says;
 		times are <span th:text="${zone}">Europe/Berlin</span>, as of <span th:text="${now}">10:44</span>.
-		A job turned off in its settings is not scheduled and does not appear.</p>
+		Each scheduled report is listed after the report schedule that runs it; one turned off shows as
+		Off. Any other job turned off in its settings is not scheduled and does not appear.</p>
 </main>
 <footer th:replace="~{console/nav :: footer}"></footer>
 </body>

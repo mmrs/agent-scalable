@@ -19,6 +19,11 @@ src/main/java/capital/scalable/agent/
   config/     every tunable, bound and validated in one place
   platform/   what differs per operating system, behind one seam
   usage/      the outbound-call tally
+  console/    the web console: sign-in, its pages, and the settings write path
+  activity/   the account's history of sign-ins, security events and agent changes
+  transactions/  the console's store-only read of the stored transaction history
+  jobs/       each scheduled job's runs, kept for the console's Jobs page
+  health/     this process, its host and its database, for the console's Health page
 ```
 
 Each package answers one question. The boundaries are load-bearing rather than tidy: three

@@ -86,7 +86,8 @@ and still gets a verdict; the verdict is just never delivered, and the status ma
 so suppression stays distinguishable from calm.
 
 For a global change, name the exact key and value, and send the user to
-`https://host.example.ts.net/agent-scalable/console/settings`: they save it there and
+the console's Settings page (`/agent-scalable/console/settings` under the console's public
+address, `agent.console.public-url`): they save it there and
 confirm it with the code Telegram sends. Say that it applies at the next monitor cycle.
 
 ### 4. Confirm from the tool's answer, not from the request

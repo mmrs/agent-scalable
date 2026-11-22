@@ -29,7 +29,7 @@ The unit is `systemd/agent-reports.service`, symlinked into `~/.config/systemd/u
 it is in [Installation](installation.md#the-systemd-units). It runs:
 
 ```bash
-bin/report-server.py 7000 /home/user/workspace/agent-scalable/output lan tailnet
+bin/report-server.py 7000 "$PWD/output" lan tailnet
 ```
 
 the port, the directory, and one or more addresses. Moving this repository breaks the symlink and

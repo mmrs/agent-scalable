@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 BASE = HERE.parent.parent / "tests" / "fixtures"
 SEED = 20261017
 START = date(2023, 1, 2)
-END = date(2026, 10, 16)
+END = date(2026, 11, 20)
 TAX = 0.26375  # capital gains tax plus solidarity surcharge, on a sale's gain
 STAMP = END.isoformat() + "T21:59:00.000Z"
 

@@ -180,6 +180,10 @@ enrichment fills tax by writing that cache. The figures are in the fixtures rega
 settled sale has its own `broker-transaction-details-transaction-id-*.json`, including a
 negative loss-pot refund. They are simply not read on this path.
 
+The simulated account now runs to 20 November 2026 (`END` in `generate.py`); the report
+screenshots above were captured on its October run, so their figures and dates are a month behind
+until they are recaptured through the recipe below.
+
 Run `python3 demo/fixtures/generate.py` if the fixtures need rebuilding (it is seeded, so the
 same account comes out every time). Then call `portfolio_backfill_cash` and
 `portfolio_backfill_income` first — without them the projection has no contribution, and the

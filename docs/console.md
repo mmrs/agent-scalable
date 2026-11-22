@@ -1,0 +1,43 @@
+# The console
+
+A small web app inside the agent, for reading its state and changing its settings from a phone or
+a browser. It runs in the same JVM as the MCP server, on its own loopback port (`7100` in
+production), with its own security chain, and answers only `/console/**`. It is published to the
+internet through Tailscale Funnel under `/<spring.application.name>`, so other apps can share the
+machine's name; see [Configuration](configuration.md#console--the-browser-facing-part) for every setting.
+
+## Signing in
+
+There is no password. The one address in `CONSOLE_EMAIL` asks for a six-digit code, which goes by
+email (when a sender is configured) or to the authorised Telegram chat. A code works once, for a few
+minutes, and dies after a few wrong tries; codes are capped per hour. Every request gets the same
+answer whatever the address, so the page never tells a stranger which address is the real one. A
+sign-in is remembered per browser, survives a deploy, and can be ended from the profile page, one
+device or all of them.
+
+## Pages
+
+| Page | What it shows |
+|---|---|
+| Reports | Every report the agent has written, newest first, rendered in place |
+| Transactions | Every stored trade, deposit, withdrawal, dividend, interest and tax row, with filters by type, money in or out, name or ISIN, and dates. Stored figures only |
+| Settings | Every tunable in the `settings` collection, grouped, each with a control that fits it. A change waits for a code sent to Telegram, then applies at once (live keys) or at the next start |
+| Health | This process, its host, its database, the settings sync, the jobs and the power source; refreshes every second |
+| Jobs | Every scheduled job and each scheduled report as a job of its own: schedule, next run, last runs with their warnings, and the last day's counts; refreshes every second |
+| Activity | Settings changes, sign-ins and sign-outs by device, security events, the agent's own changes and each start and stop, newest first |
+| Profile | The signed-in devices, and signing out of one or all |
+
+## What it can never do
+
+The console is the only part of the agent that answers the internet, so it is walled off in code,
+not by convention:
+
+- It cannot reach the broker. `ConsoleIsWalledOffTest` fails the build if anything in `console`
+  depends on `broker` or `mcp`, or if the packages it reads through (`transactions`, `jobs`,
+  `health`) reach the broker client or services, MCP, chat or the schedulers. The Transactions page
+  reads what the syncs already stored; Health does not check the broker session.
+- It serves exactly the pages that test names; a new page fails the build until it is listed.
+- It is the only writer of `settings` besides `mongosh`, and every write needs a Telegram code.
+  MCP and chat cannot write settings at all (`OnlyTheConsoleWritesSettingsTest`).
+- It never shows an address or a code in its history, and a failed history write never stops the
+  action it describes.

@@ -28,6 +28,9 @@ It never places or cancels an order. It never logs in on your behalf. It monitor
   card the trading day before the report (or an hour before the US close), with your note
   verbatim and a price snapshot. Created and stopped from chat; a moved reporting date or a
   late card says so on the card itself.
+- **A web console** for the phone: reports, every transaction with filters, the settings (each
+  change confirmed with a Telegram code), live health and job pages, and an activity history.
+  Passwordless sign-in by code, and walled off in code from the broker. See [the console](docs/console.md).
 - **Everything asks the broker read-only** through the official `sc` CLI, and the trade history,
   prices and income it has seen are cached in MongoDB — which also makes the database itself
   queryable: ad-hoc questions ("what did I pay in tax in 2026?") need no report to exist.

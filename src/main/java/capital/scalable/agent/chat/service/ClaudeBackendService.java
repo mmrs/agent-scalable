@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -90,15 +91,17 @@ public class ClaudeBackendService extends CliBackendService {
 	/**
 	 * The full argument vector, exactly as the CLI receives it.
 	 *
-	 * <p>No shell in between: the question is one argument and can never be read as part of a
-	 * command, and there is no login shell to source a profile that rebuilds PATH. The first
-	 * element is the configured command; the launch swaps in the child's own link to it.
+	 * <p>No shell in between, and no question in it: {@code -p} is a switch and the prompt a
+	 * positional argument, so a question starting with a dash would be parsed as an option and a
+	 * bare word as a subcommand. It goes on stdin instead, which the CLI never parses.
+	 *
+	 * <p>The first element is the configured command; the launch swaps in the child's own link.
 	 */
 	@Override
 	protected List<String> command(String question, String resumeId) {
 		List<String> argv = new ArrayList<>(List.of(
 				this.provider.command(),
-				"-p", question,
+				"-p",
 				"--append-system-prompt", systemPrompt(),
 				"--model", this.provider.model(),
 				"--output-format", "json"));
@@ -114,6 +117,11 @@ public class ClaudeBackendService extends CliBackendService {
 		// Last, always: --allowedTools is variadic and swallows every token after it.
 		argv.addAll(this.provider.extraArgs());
 		return argv;
+	}
+
+	@Override
+	protected Optional<String> stdin(String question) {
+		return Optional.of(question);
 	}
 
 	/**

@@ -3,14 +3,18 @@ package capital.scalable.agent.jobs.service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -32,6 +36,7 @@ import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.scheduling.config.Task;
 import org.springframework.scheduling.config.TaskExecutionOutcome;
+import org.springframework.scheduling.support.CronExpression;
 
 import capital.scalable.agent.config.JobsProperties;
 import capital.scalable.agent.jobs.entity.JobRunEntity;
@@ -75,6 +80,15 @@ public class JobMonitorService implements DisposableBean {
 			Map.entry("PowerScheduleService", "🔌 Power watch"),
 			Map.entry("SettingsService", "⚙️ Settings sync"));
 
+	/**
+	 * The order the page lists jobs in, fixed so a refresh never moves one: frequent ones first.
+	 * A job not named here follows, in the scheduler's own order.
+	 */
+	private static final List<String> ORDER = List.of("MonitorScheduleService", "PowerScheduleService",
+			"SettingsService", "ReminderScheduleService", "EarningsScheduleService", "ReportScheduleService",
+			"SessionExpiryScheduleService", "TradeHistorySyncScheduleService",
+			"EarningsCalendarScheduleService", "DailyPnlNoticeService");
+
 	/** One run of a job. */
 	public record Run(Instant start, Duration took, String outcome, String note) {
 	}
@@ -83,13 +97,76 @@ public class JobMonitorService implements DisposableBean {
 	public record Day(long runs, long warned, long failed) {
 	}
 
-	/** A job as the page shows it. {@code state} is running, ok, warn, error or waiting. */
+	/** A job as the page shows it. {@code state} is running, ok, warn, error, waiting or off. */
 	public record Job(String key, String name, String schedule, Instant next, String state, Run last,
-			List<Run> runs, List<LogLine> logs, Day day) {
+			List<Run> runs, List<LogLine> logs, Day day, boolean hostsRunning) {
+	}
+
+	/** A job's state besides its last outcome: running now, never run yet, or switched off. */
+	public static final String RUNNING = "running";
+
+	public static final String WAITING = "waiting";
+
+	public static final String OFF = "off";
+
+	/** How a run ended, as an owner states it; stored as its lower-case name. */
+	public enum Outcome {
+		OK, WARN, ERROR;
+
+		public String stored() {
+			return name().toLowerCase(Locale.ROOT);
+		}
+	}
+
+	/**
+	 * A job that runs inside another, such as one scheduled report inside the report tick, as its
+	 * owner describes it. The page reads only this description, never the owner.
+	 */
+	public record InnerJob(String key, String name, List<String> crons, boolean enabled) {
+	}
+
+	/** One owner's inner jobs, their crons parsed once, and the zone they are read in. */
+	private record Described(List<InnerJob> jobs, Map<String, List<CronExpression>> crons, ZoneId zone) {
+	}
+
+	/** An inner run in progress; {@link #finish} ends it once, with the outcome its owner states. */
+	public final class InnerRun {
+
+		private final Current run;
+
+		private boolean done;
+
+		private InnerRun(Current run) {
+			this.run = run;
+		}
+
+		/**
+		 * Ends the run with the outcome its owner states, raised to a warning if it logged one: a
+		 * logged warning is how a failed run shows, here as anywhere. A second call does nothing.
+		 */
+		public void finish(Outcome stated, String note) {
+			if (this.done) {
+				return;
+			}
+			this.done = true;
+			boolean warned = stated == Outcome.OK && this.run.warnings > 0;
+			Outcome outcome = warned ? Outcome.WARN : stated;
+			JobMonitorService.this.current.set(this.run.outer);
+			if (Objects.isNull(this.run.outer)) {
+				JobMonitorService.this.current.remove();
+			}
+			// Kept before it stops reading as running, so the page never shows the previous outcome.
+			keep(this.run.key, this.run.start, outcome.stored(), warned ? this.run.firstWarning : note,
+					this.run.logs);
+			JobMonitorService.this.running.remove(this.run.key);
+		}
 	}
 
 	/** A run in progress on this thread, collecting what it logs. */
 	private static final class Current {
+
+		/** The run this one is nested in, which takes back the thread's logs when this one ends. */
+		Current outer;
 
 		final String key;
 
@@ -119,6 +196,15 @@ public class JobMonitorService implements DisposableBean {
 	private final JobRunRepository runs;
 
 	private final Supplier<JobsProperties> properties;
+
+	/** Jobs run inside others, by the key of the job that hosts them, as last described. */
+	private final Map<String, Described> inner = new ConcurrentHashMap<>();
+
+	/** Whether a history read was tried yet, which the first finished run does whatever its save did. */
+	private volatile boolean readTried;
+
+	/** The inner jobs whose stored history has been loaded. */
+	private final Set<String> loaded = ConcurrentHashMap.newKeySet();
 
 	private final Map<String, Current> running = new ConcurrentHashMap<>();
 
@@ -151,6 +237,51 @@ public class JobMonitorService implements DisposableBean {
 		this.appender.stop();
 	}
 
+	/**
+	 * Replaces the description of the inner jobs one owner runs. Pushed by the owner, so the page
+	 * never calls into it; their stored runs load on a scheduler thread, as the next run finishes.
+	 */
+	public void describeInnerJobs(String host, List<InnerJob> jobs, ZoneId zone) {
+		Map<String, List<CronExpression>> parsed = new HashMap<>();
+		for (InnerJob job : jobs) {
+			parsed.put(job.key(), job.crons().stream().map(cron -> {
+				try {
+					return CronExpression.parse(cron);
+				}
+				catch (IllegalArgumentException ex) {
+					return null;
+				}
+			}).filter(Objects::nonNull).toList());
+		}
+		this.inner.put(host, new Described(List.copyOf(jobs), Map.copyOf(parsed), zone));
+	}
+
+	/** Loads each described inner job's stored runs once; one that fails is tried again later. */
+	private void loadInner() {
+		this.inner.values().forEach(described -> described.jobs().forEach(job -> {
+			if (this.loaded.add(job.key())) {
+				try {
+					this.runs.findTop10ByJobOrderByStartDesc(job.key()).forEach(run -> remember(run, true));
+				}
+				catch (RuntimeException ex) {
+					this.loaded.remove(job.key());
+				}
+			}
+		}));
+	}
+
+	/**
+	 * Starts a run of an inner job on this thread. What it logs is its own, not the enclosing job's,
+	 * until {@link InnerRun#finish}; meanwhile the page shows it running.
+	 */
+	public InnerRun startInner(String key) {
+		Current run = new Current(key, this.clock.instant());
+		run.outer = this.current.get();
+		this.current.set(run);
+		this.running.put(key, run);
+		return new InnerRun(run);
+	}
+
 	/** Wraps every scheduled run, so its start, length, outcome and warnings are kept. */
 	public TaskDecorator decorator() {
 		return runnable -> () -> {
@@ -167,8 +298,8 @@ public class JobMonitorService implements DisposableBean {
 			}
 			finally {
 				this.current.remove();
-				this.running.remove(key);
 				finish(current);
+				this.running.remove(key);
 			}
 		};
 	}
@@ -189,21 +320,34 @@ public class JobMonitorService implements DisposableBean {
 
 	/** Keeps the run; a failed write is logged and the job goes on, its run simply not kept. */
 	private void finish(Current current) {
-		Instant end = this.clock.instant();
-		String outcome = Objects.nonNull(current.error) ? "error" : current.warnings > 0 ? "warn" : "ok";
+		String outcome = (Objects.nonNull(current.error) ? Outcome.ERROR
+				: current.warnings > 0 ? Outcome.WARN : Outcome.OK).stored();
 		String note = Objects.nonNull(current.error) ? current.error.getClass().getSimpleName()
 				: current.warnings > 0 ? current.firstWarning : "";
-		JobRunEntity run = new JobRunEntity(UUID.randomUUID().toString(), current.key, current.start,
-				Duration.between(current.start, end).toMillis(), outcome, note, List.copyOf(current.logs),
-				current.start.plus(this.properties.get().keepRunsFor()));
-		warm();
+		keep(current.key, current.start, outcome, note, current.logs);
+	}
+
+	/** The one way a run is kept: in memory for the page, and in the store for after a restart. */
+	private void keep(String key, Instant start, String outcome, String note, List<LogLine> logs) {
+		JobRunEntity run = new JobRunEntity(UUID.randomUUID().toString(), key, start,
+				Duration.between(start, this.clock.instant()).toMillis(), outcome,
+				Objects.toString(note, ""), List.copyOf(logs), start.plus(this.properties.get().keepRunsFor()));
 		remember(run, false);
 		try {
 			this.runs.save(run);
 		}
 		catch (RuntimeException ex) {
-			LOG.info("Job run not kept ({}): {}", current.key, ex.getClass().getSimpleName());
+			LOG.info("Job run not kept ({}): {}", key, ex.getClass().getSimpleName());
+			if (this.readTried) {
+				return;
+			}
 		}
+		// Tried once whatever the save did, since a store can answer reads while it refuses writes;
+		// after that only once a write has gone through, so an unreachable store costs a job its
+		// own save, never a string of history reads besides.
+		this.readTried = true;
+		warm();
+		loadInner();
 	}
 
 	/** Loads the last day's runs, and each job's last few, once; a failed load is tried again. */
@@ -270,8 +414,8 @@ public class JobMonitorService implements DisposableBean {
 				}
 				if (run.start().isAfter(since)) {
 					runs++;
-					warned += "warn".equals(run.outcome()) ? 1 : 0;
-					failed += "error".equals(run.outcome()) ? 1 : 0;
+					warned += Outcome.WARN.stored().equals(run.outcome()) ? 1 : 0;
+					failed += Outcome.ERROR.stored().equals(run.outcome()) ? 1 : 0;
 				}
 			}
 			return new Recent(last, new Day(runs, warned, failed));
@@ -297,9 +441,13 @@ public class JobMonitorService implements DisposableBean {
 				.distinct().toList();
 	}
 
-	/** Every scheduled job, those needing attention first, then by their next run. */
+	/**
+	 * Every scheduled job, always in the same order, from one copy of what is running. Reads memory
+	 * only: stored history loads on a scheduler thread as runs finish, so a page refreshing every
+	 * second never waits on the database.
+	 */
 	public List<Job> jobs() {
-		warm();
+		Map<String, Current> runningNow = Map.copyOf(this.running);
 		List<Job> jobs = new ArrayList<>();
 		for (ScheduledTask scheduled : tasks()) {
 			Task task = scheduled.getTask();
@@ -311,17 +459,16 @@ public class JobMonitorService implements DisposableBean {
 			List<LogLine> logs = stored.stream().flatMap(run -> Objects.requireNonNullElse(run.logs(),
 					List.<LogLine>of()).stream()).limit(KEPT).toList();
 			Run last = history.isEmpty() ? lastFromSpring(task) : history.getFirst();
-			String state = this.running.containsKey(key) ? "running"
-					: Objects.isNull(last) ? "waiting" : last.outcome();
+			String state = runningNow.containsKey(key) ? RUNNING
+					: Objects.isNull(last) ? WAITING : last.outcome();
+			// Known from the runs themselves: a nested run names the run it is inside.
+			boolean hostsRunning = runningNow.values().stream()
+					.anyMatch(run -> Objects.nonNull(run.outer) && run.outer.key.equals(key));
 			jobs.add(new Job(key, name(key), schedule(task), next(scheduled), state, last, history, logs,
-					recent.day()));
+					recent.day(), hostsRunning));
 		}
-		jobs.sort(Comparator.comparingInt((Job job) -> switch (job.state()) {
-			case "error" -> 0;
-			case "warn" -> 1;
-			case "running" -> 2;
-			default -> 3;
-		}).thenComparing(Job::next, Comparator.nullsLast(Comparator.naturalOrder())));
+		jobs.addAll(innerJobs(runningNow));
+		jobs.sort(Comparator.comparingInt((Job job) -> rankOf(job.key())));
 		return jobs;
 	}
 
@@ -332,9 +479,9 @@ public class JobMonitorService implements DisposableBean {
 			return null;
 		}
 		String state = switch (outcome.status()) {
-			case ERROR -> "error";
-			case STARTED -> "running";
-			default -> "ok";
+			case ERROR -> Outcome.ERROR.stored();
+			case STARTED -> RUNNING;
+			default -> Outcome.OK.stored();
 		};
 		return new Run(outcome.executionTime(), null, state,
 				Objects.isNull(outcome.throwable()) ? "" : outcome.throwable().getClass().getSimpleName());
@@ -347,6 +494,44 @@ public class JobMonitorService implements DisposableBean {
 		catch (RuntimeException ex) {
 			return null;
 		}
+	}
+
+	/** Its place in {@link #ORDER}; an inner report job sits right after the report schedule. */
+	static int rankOf(String key) {
+		if (key.startsWith(REPORT_PREFIX)) {
+			return ORDER.indexOf("ReportScheduleService") * 2 + 1;
+		}
+		String[] parts = key.split("\\.");
+		int at = parts.length < 2 ? -1 : ORDER.indexOf(parts[parts.length - 2]);
+		return (at < 0 ? ORDER.size() : at) * 2;
+	}
+
+	/** The key prefix of a report's own runs in {@code job_runs}. */
+	public static final String REPORT_PREFIX = "report.";
+
+	/** The inner jobs from their owners' last description; nothing here calls an owner. */
+	private List<Job> innerJobs(Map<String, Current> runningNow) {
+		List<Job> jobs = new ArrayList<>();
+		for (Described described : this.inner.values()) {
+			ZonedDateTime now = this.clock.instant().atZone(described.zone());
+			for (InnerJob each : described.jobs()) {
+				Recent recent = recentOf(each.key());
+				List<Run> history = recent.last().stream().map(run -> new Run(run.start(),
+						Duration.ofMillis(run.tookMillis()), run.outcome(), run.note())).toList();
+				List<LogLine> logs = recent.last().stream().flatMap(run -> Objects.requireNonNullElse(
+						run.logs(), List.<LogLine>of()).stream()).limit(KEPT).toList();
+				Run last = history.isEmpty() ? null : history.getFirst();
+				String state = runningNow.containsKey(each.key()) ? RUNNING : !each.enabled() ? OFF
+						: Objects.isNull(last) ? WAITING : last.outcome();
+				Instant next = each.enabled() ? described.crons().getOrDefault(each.key(), List.of()).stream()
+						.map(cron -> cron.next(now)).filter(Objects::nonNull).min(Comparator.naturalOrder())
+						.map(ZonedDateTime::toInstant).orElse(null) : null;
+				jobs.add(new Job(each.key(), each.name(), each.crons().isEmpty() ? "no schedule"
+						: "cron " + String.join(" · ", each.crons()), next, state, last, history, logs,
+						recent.day(), false));
+			}
+		}
+		return jobs;
 	}
 
 	static String name(String key) {
@@ -367,8 +552,10 @@ public class JobMonitorService implements DisposableBean {
 		};
 	}
 
-	/** Takes the agent's warnings and errors, and gives each to the run it happened in. */
-	/** Unsynchronized: it sees every event in the process, and touches only this thread's run. */
+	/**
+	 * Takes the agent's warnings and errors, and gives each to the run it happened in. Unsynchronized:
+	 * it sees every event in the process, and touches only this thread's run.
+	 */
 	private final class Appender extends UnsynchronizedAppenderBase<ILoggingEvent> {
 
 		@Override

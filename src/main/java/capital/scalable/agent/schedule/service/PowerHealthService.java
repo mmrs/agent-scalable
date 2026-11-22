@@ -65,6 +65,14 @@ public class PowerHealthService {
 		return Optional.of(warning(reading, gone, this.shutdownAfter));
 	}
 
+	/**
+	 * The warning just returned did not reach anyone: it is owed again at the next reading, and
+	 * no all-clear follows one nobody saw.
+	 */
+	public void warningNotDelivered() {
+		this.warned = false;
+	}
+
 	private Optional<String> restored(Instant now) {
 		Instant lost = this.lostAt;
 		boolean owed = this.warned;

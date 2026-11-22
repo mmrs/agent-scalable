@@ -1,6 +1,6 @@
 [Unit]
 Description=Scalable portfolio monitoring agent
-Documentation=file:///home/user/workspace/agent-scalable/CLAUDE.md
+Documentation=file://%h/workspace/agent-scalable/CLAUDE.md
 
 # [Unit], not [Service]: systemd moved these here in v229 and silently ignores the
 # interval where it used to live, falling back to a 10s default that no restart
@@ -10,7 +10,8 @@ StartLimitBurst=30
 
 [Service]
 Type=simple
-WorkingDirectory=/home/user/workspace/agent-scalable
+# Where the repository is cloned; %h is the user's home. Change it to match your clone.
+WorkingDirectory=%h/workspace/agent-scalable
 ExecStart=/usr/bin/bash bin/run-prod.sh
 
 # The launcher builds its own PATH and reads secret/prod.yaml, so it needs no

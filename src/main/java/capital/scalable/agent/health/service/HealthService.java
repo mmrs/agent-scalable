@@ -209,9 +209,10 @@ public class HealthService {
 	}
 
 	private Section scheduled() {
-		List<JobMonitorService.Job> all = this.jobs.jobs();
-		long failing = all.stream().filter(job -> job.state().equals("error")).count();
-		long warning = all.stream().filter(job -> job.state().equals("warn")).count();
+		List<JobMonitorService.Job> all = this.jobs.jobs().stream()
+				.filter(job -> !job.state().equals(JobMonitorService.OFF)).toList();
+		long failing = all.stream().filter(job -> job.state().equals(JobMonitorService.Outcome.ERROR.stored())).count();
+		long warning = all.stream().filter(job -> job.state().equals(JobMonitorService.Outcome.WARN.stored())).count();
 		List<Check> checks = List.of(
 				Check.info("Scheduled", String.valueOf(all.size())),
 				new Check("Last run failed", String.valueOf(failing), failing > 0 ? "error" : "ok", null),

@@ -57,6 +57,8 @@ import static org.mockito.Mockito.when;
 				// The suite signs in many times from one address; the limits have unit tests.
 				"agent.console.login.requests-per-window=10000",
 				"agent.console.login.codes-per-hour=10000",
+				"agent.console.login.settings-codes-per-hour=10000",
+				"agent.console.login.codes-per-day=10000",
 		})
 abstract class ConsoleIT extends BaseIT {
 

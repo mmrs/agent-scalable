@@ -21,6 +21,8 @@ import capital.scalable.agent.config.ConsoleProperties;
  */
 public class LoginRateLimitService {
 
+	private static final Duration DAY = Duration.ofDays(1);
+
 	private static final Duration HOUR = Duration.ofHours(1);
 
 	private final ConsoleProperties.Login login;
@@ -42,7 +44,7 @@ public class LoginRateLimitService {
 		this.clock = clock;
 	}
 
-	/** Each user's settings codes in the last hour, held to the same cap as sign-in codes. */
+	/** Each user's settings codes in the last hour, held to {@code settings-codes-per-hour}. */
 	private final Map<String, Deque<Instant>> confirmations = new LinkedHashMap<>(16, 0.75f, true) {
 		@Override
 		protected boolean removeEldestEntry(Map.Entry<String, Deque<Instant>> eldest) {
@@ -50,14 +52,56 @@ public class LoginRateLimitService {
 		}
 	};
 
+	/** Each user's wrong settings codes in the last hour, however many codes they were spread over. */
+	private final Map<String, Deque<Instant>> misses = new LinkedHashMap<>(16, 0.75f, true) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, Deque<Instant>> eldest) {
+			return size() > LoginRateLimitService.this.login.trackedClients();
+		}
+	};
+
+	/**
+	 * The wrong settings codes a user may enter in an hour: what the sign-in cap allowed before
+	 * settings had a cap of their own, so more codes an hour buys convenience, never more guesses.
+	 */
+	private int missBudget() {
+		return this.login.attemptsPerCode() * this.login.codesPerHour();
+	}
+
+	/** Counts one wrong settings code; false once the hour's budget is spent. */
+	public synchronized boolean trySettingsMiss(String user) {
+		return tryRecord(this.misses.computeIfAbsent(user, ignored -> new ArrayDeque<>()), HOUR, missBudget());
+	}
+
+	/** Whether the user may still guess this hour, checked before a new settings code is sent. */
+	public synchronized boolean settingsMissesLeft(String user) {
+		Deque<Instant> recent = this.misses.get(user);
+		if (Objects.isNull(recent)) {
+			return true;
+		}
+		prune(recent, HOUR);
+		return recent.size() < missBudget();
+	}
+
 	/**
 	 * Counts one code for the configured address against its hourly limit, or refuses it. Only the
 	 * owner is counted: other addresses get no code and leave no state, so no flood of them can
 	 * reach this count, and the page answers every address alike whatever it returns.
 	 */
 	public synchronized boolean tryIssue() {
-		return tryRecord(this.owner, HOUR, this.login.codesPerHour());
+		prune(this.ownerDay, DAY);
+		if (this.ownerDay.size() >= this.login.codesPerDay()) {
+			return false;
+		}
+		if (!tryRecord(this.owner, HOUR, this.login.codesPerHour())) {
+			return false;
+		}
+		this.ownerDay.addLast(this.clock.instant());
+		return true;
 	}
+
+	/** The configured address's codes in the last day, for the daily cap. */
+	private final Deque<Instant> ownerDay = new ArrayDeque<>();
 
 	/** When the owner was last told the codes are spent; the notice comes once per code hour. */
 	private Instant spentTold;
@@ -106,7 +150,7 @@ public class LoginRateLimitService {
 	/** Counts one settings code for a user against the hourly cap, or refuses it. */
 	public synchronized boolean tryConfirmation(String user) {
 		return tryRecord(this.confirmations.computeIfAbsent(user, ignored -> new ArrayDeque<>()), HOUR,
-				this.login.codesPerHour());
+				this.login.settingsCodesPerHour());
 	}
 
 	/** Counts one sign-in request from a client, or refuses it. */
@@ -116,15 +160,19 @@ public class LoginRateLimitService {
 	}
 
 	private boolean tryRecord(Deque<Instant> times, Duration window, int limit) {
-		Instant now = this.clock.instant();
-		Instant since = now.minus(window);
-		while (!times.isEmpty() && !times.peekFirst().isAfter(since)) {
-			times.pollFirst();
-		}
+		prune(times, window);
 		if (times.size() >= limit) {
 			return false;
 		}
-		times.addLast(now);
+		times.addLast(this.clock.instant());
 		return true;
+	}
+
+	/** Drops what is older than the window, by the one boundary every count here uses. */
+	private void prune(Deque<Instant> times, Duration window) {
+		Instant since = this.clock.instant().minus(window);
+		while (!times.isEmpty() && !times.peekFirst().isAfter(since)) {
+			times.pollFirst();
+		}
 	}
 }
