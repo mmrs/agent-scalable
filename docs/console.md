@@ -19,14 +19,28 @@ device or all of them.
 
 | Page | What it shows |
 |---|---|
-| Reports | Every report the agent has written, newest first, rendered in place |
+| Reports | Every report the agent has written, newest first, rendered in place. A report opens over the index, so going back returns to the list where it was, with nothing to reload |
 | Transactions | Every stored trade, deposit, withdrawal, dividend, interest and tax row, with filters by type, money in or out, name or ISIN, and dates. Stored figures only |
 | Settings | Every tunable in the `settings` collection, grouped, each with a control that fits it. A change waits for a code sent to Telegram, then applies at once (live keys) or at the next start. **Restart the agent**, behind its own Telegram code, applies the ones waiting for a start; it is shown only when the server runs as the `agent-scalable` user unit |
 | Health | Setup first: each optional part on or off, with the secret that turns it on (never a value). Then this process, its host, its database, the settings sync, the jobs and the power source; refreshes every second |
-| Session | The broker sign-in as the agent last recorded it: first seen, estimated end, the reminder. Viewing it asks the broker nothing. **Start a read-only sign-in**, behind a Telegram code, starts the same sign-in as `/login`; the outcome, mode checked, arrives in Telegram |
+| Session | The broker sign-in as the agent last recorded it: first seen, whether it declared read-only (a terminal sign-in without the flag shows ⚠️ Not read-only, with a warning, and Telegram is told once), estimated end or when it was found signed out, the reminder. Viewing it asks the broker nothing. **Start a read-only sign-in**, behind a Telegram code, starts the same sign-in as `/login`; the outcome, mode checked, arrives in Telegram |
 | Jobs | Every scheduled job and each scheduled report as a job of its own: schedule, next run, last runs with their warnings, and the last day's counts; refreshes every second |
 | Activity | Settings changes, sign-ins and sign-outs by device, security events, the agent's own changes and each start and stop, newest first |
 | Profile | The signed-in devices, and signing out of one or all; browser notifications turned on or off for this browser, the list of subscribed browsers, and a test. Every page also carries a web app manifest, so *Add to Home Screen* installs the console with its own icon |
+
+## Using it
+
+- **As an app.** Every page carries a web app manifest and the agent's icon, so *Add to Home
+  Screen* on a phone installs the console with its own icon, and a browser tab shows the same mark.
+- **Feedback while it works.** A bar runs along the top while a page loads, and a button shows it
+  is busy once pressed; a form posts once, however often it is tapped. Transactions and Activity
+  change filters and pages in place, without a full reload.
+- **Saving a setting** happens in place: the row asks for its Telegram code and updates, and the
+  rest of the page stays where it was. A change that needs a start reads
+  "⏳ Saved as … ; the agent still runs … until it next starts" until the agent restarts.
+- **Restarting** from the Settings page opens a short explanation first: what takes effect, that
+  for about a minute nothing runs, and what stays (the jar, the broker session, your sign-ins and
+  the stored data). Then a Telegram code confirms it.
 
 ## What it can never do
 
@@ -36,7 +50,9 @@ not by convention:
 - It cannot reach the broker. `ConsoleIsWalledOffTest` fails the build if anything in `console`
   depends on `broker` or `mcp`, or if the packages it reads through (`transactions`, `jobs`,
   `health`) reach the broker client or services, MCP, chat or the schedulers. The Transactions page
-  reads what the syncs already stored; Health does not check the broker session.
+  reads what the syncs already stored; Health does not check the broker session. The one exception
+  is the Session page's read-only sign-in: `ConsoleSignInService` is the console's single door to
+  it, and calls only what Telegram's `/login` calls.
 - It serves exactly the pages that test names; a new page fails the build until it is listed.
 - It is the only writer of `settings` besides `mongosh`, and every write needs a Telegram code.
   MCP and chat cannot write settings at all (`OnlyTheConsoleWritesSettingsTest`).

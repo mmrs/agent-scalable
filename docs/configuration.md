@@ -58,7 +58,7 @@ list is an array, a duration a string such as `"5m"` — the shapes the yaml use
   default that must change for an existing database ships as a Mongock migration.
 - **Every minute** `SettingsService` re-reads the whole collection. A change is validated
   by binding every record as startup does, then applied whole and written to
-  `settings_audit` with source `sync`, and `output/Settings/Settings.txt` is rewritten with
+  `settings_audit` with source `sync`, and `output/reports/Settings/Settings.txt` is rewritten with
   every value — one file, always the latest, as the copy outside the database (the history is
   `settings_audit`'s). An invalid change is refused, the previous values stay in force,
   and `background_status` says so under `settings`.
@@ -114,7 +114,7 @@ and stop of the production agent with the jar it ran. Filters narrow it to setti
 security, the agent or the system, each with its count. The page only reads; an event never holds
 the address or a code, and a failed write is logged and never stops the action it describes.
 
-The **Transactions** page (`/console/transactions`, 💳 in the drawer) lists every stored row of
+The **Transactions** page (`/console/transactions`, 💸 in the drawer) lists every stored row of
 `broker_transactions` — buys, sells, deposits, withdrawals, dividends, interest, tax and tax refunds,
 and any kind the broker adds later — newest first, grouped by day, twenty-five to a page. It filters
 by type (the kinds actually stored), money in or out (the stored amount's sign), name or ISIN, and a
@@ -167,7 +167,8 @@ the collection, which stays.
 ## Secrets
 
 ```bash
-cp secret/prod.yaml.example secret/prod.yaml
+cp secret/dev.yaml.example secret/dev.yaml     # the dev profile
+cp secret/prod.yaml.example secret/prod.yaml   # the real account
 ```
 
 | Variable | What it is |
@@ -180,6 +181,10 @@ cp secret/prod.yaml.example secret/prod.yaml
 | `CONSOLE_EMAIL` | The one address that may sign in to the console. Empty refuses every sign-in — never "anyone". |
 | `CONSOLE_MAIL_USER` | A **dedicated** Gmail account that sends sign-in codes; never your own. |
 | `CONSOLE_MAIL_PASSWORD` | That account's App password (2-Step Verification on). Empty leaves Telegram codes only. |
+| `CONSOLE_PUBLIC_URL` | The console's outside address, for the link in a sign-in email — the host only; the app's name is appended. Empty sends no link. |
+| `MONGO_CHAT_URI` | A read-only database user for the chat child's Mongo tools. Empty: chat has no database access. |
+| `PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY` | The Web Push key pair, printed by `bin/vapid-keys.sh`. Empty leaves browser notifications off. |
+| `PUSH_VAPID_SUBJECT` | A `mailto:` or `https:` contact the push services require. Empty leaves browser notifications off. |
 
 **One poller per token.** Telegram permits exactly one `getUpdates` caller per bot token.
 If two machines both have it, the second gets a 409 and answers nothing — while every
@@ -383,7 +388,7 @@ naming no deadline beats naming a wrong one.
 console:
   address: 127.0.0.1
   port: 7100
-  public-url: "${CONSOLE_PUBLIC_URL:}"   # e.g. https://<machine>.<tailnet>.ts.net
+  public-url: "${CONSOLE_PUBLIC_URL:}"   # e.g. https://<machine>.<tailnet>.ts.net; the app name is appended
   login:
     email: "${CONSOLE_EMAIL:}"
     code-ttl: "5m"
@@ -567,7 +572,7 @@ reports:
 
 `output-dir` is relative to the working directory, so **start the server from the
 repository root**. `index.html` sits at its root and each kind in a folder of its own, named for
-the filename's literal: `output/Realized P&L/20261016 - Realized P&L.html`. Launched from anywhere else it writes beside the real archive rather than
+the filename's literal: `output/reports/Realized P&L/20261016 - Realized P&L.html`. Launched from anywhere else it writes beside the real archive rather than
 into it, and `report_list` finds nothing.
 
 `max-news-per-instrument` is enforced when the report is built, not requested of whoever
@@ -678,7 +683,6 @@ chat:
       permissions: []
   database:
     uri: "${MONGO_CHAT_URI:}"
-    registration: "mcp/chat/database.json"
   redact: false
   header: true
   expire-replies-after: "0s"
@@ -798,15 +802,14 @@ cheaper, narrowing what it is given beats trimming any prompt.
 the bridge, not to a CLI, so every provider's child gets the same one. `uri` is the
 connection string of a **read-only** Atlas user made for chat — `MONGO_CHAT_URI` in
 `secret/prod.yaml` — never the agent's writer, which no chat child inherits (`MONGO_URI`
-is withheld from the child's environment outright). Empty registers no database server at
-all. `registration` is the database MCP server in `.mcp.json`'s own shape, checked in at
-`mcp/chat/database.json`, so the pinned version and the `--readOnly` flag are reviewable in
+is withheld from the child's environment outright). Empty leaves the database server
+registered but unable to connect. The server is declared in each CLI's registration,
+`mcp/chat/claude.json` and `mcp/chat/antigravity.json`, so the pinned version and the `--readOnly` flag are reviewable in
 git rather than assembled in code. The flag is the second layer; the credential is the guard —
 specifically the *role* granted to that Atlas user, which lives in the Atlas console and is
-pinned nowhere in this repository, so widening it is a change nothing here will notice. Every
-chat child reads the same two files — Claude Code natively, through
-`--mcp-config` with `--strict-mcp-config` so nothing registered elsewhere reaches it; agy
-through a translation into the home of its own. Reaching the tools still takes an
+pinned nowhere in this repository, so widening it is a change nothing here will notice. Each chat
+child reads its own CLI's file — Claude Code through `--mcp-config` with `--strict-mcp-config`,
+so nothing registered elsewhere reaches it; agy from the home of its own. Reaching the tools still takes an
 allow-list entry per tool, which is yours: the Claude list under `providers.claude.extra-args`,
 the agy rules under `providers.antigravity.permissions`.
 
@@ -958,7 +961,7 @@ Every key here but `timeout` is macOS only: the Linux notifier takes none of the
 reports:
   logos-enabled: true
   logo-url-template: "https://assets.parqet.com/logos/isin/{isin}"
-  logo-cache-dir: "data/logos"
+  logo-cache-dir: "output/logos"
   logo-timeout: "6s"
   logo-max-bytes: 262144
 ```

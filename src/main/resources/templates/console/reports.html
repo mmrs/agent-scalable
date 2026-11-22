@@ -15,10 +15,64 @@
 		html, body { height:100%; margin:0; overflow:hidden; }
 		.cframe { position:fixed; top:52px; left:0; right:0; bottom:0; width:100%; height:calc(100% - 52px);
 		          border:0; background:var(--bg); }
+		/* A report opens over the index rather than in its place, so going back uncovers the
+		   index as it was, scrolled where it was, with nothing to load. */
+		/* Hidden at once, not faded: going back, Chrome reloads the overlay's earlier report into it,
+		   and a fade would show that swap. */
+		.cframe.doc { opacity:0; visibility:hidden; }
+		.cframe.doc.shown { opacity:1; visibility:visible; transition:opacity .18s; }
 	</style>
 </head>
 <body>
 <th:block th:replace="~{console/nav :: drawer('Reports')}"></th:block>
-<iframe class="cframe" th:src="@{/console/report/}" title="Reports"></iframe>
+<iframe class="cframe" id="index" th:src="@{/console/report/}" title="Reports"></iframe>
+<iframe class="cframe doc" id="doc" title="Report"></iframe>
+<script>
+	(function () {
+		const index = document.getElementById('index'), doc = document.getElementById('doc');
+		const root = new URL(index.getAttribute('src'), location.href).pathname;
+		function isReport(url) {
+			return url.origin === location.origin && url.pathname.startsWith(root)
+					&& url.pathname !== root && !url.pathname.endsWith('/index.html');
+		}
+		// Replaced rather than navigated: a new src would add its own history entry, and back
+		// would then step the overlay through earlier reports instead of closing it.
+		// The report asked for, if any. Going back restores the overlay's own earlier page too,
+		// so a load shows only when it is the one wanted.
+		let wanted = null;
+		function show(href) {
+			wanted = new URL(href).pathname;
+			document.documentElement.classList.add('loading');
+			doc.contentWindow.location.replace(href);
+		}
+		function hide() {
+			wanted = null;
+			doc.classList.remove('shown');
+			document.documentElement.classList.remove('loading');
+		}
+		doc.addEventListener('load', function () {
+			document.documentElement.classList.remove('loading');
+			doc.classList.toggle('shown', wanted !== null && doc.contentWindow.location.pathname === wanted);
+		});
+		// Links inside the index open the report over it; anything else behaves as before.
+		index.addEventListener('load', function () {
+			const page = index.contentDocument;
+			if (!page) { return; }
+			page.addEventListener('click', function (event) {
+				const link = event.target.closest && event.target.closest('a[href]');
+				if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey
+						|| link.target) { return; }
+				const url = new URL(link.href, page.location.href);
+				if (!isReport(url)) { return; }
+				event.preventDefault();
+				history.pushState({ report: url.href }, '');
+				show(url.href);
+			});
+		});
+		window.addEventListener('popstate', function (event) {
+			if (event.state && event.state.report) { show(event.state.report); } else { hide(); }
+		});
+	})();
+</script>
 </body>
 </html>

@@ -54,7 +54,7 @@ already in the deterministic report, and the server renders it.
    reportable — the tool's own contract says so. An empty list is for searches that
    failed, never for searches that were not run.
 
-4. **Deliver.** The result carries `path`, and the file in `output/` is the deliverable —
+4. **Deliver.** The result carries `path`, and the file in `output/reports/` is the deliverable —
    never a text rendering of it. Answering over Telegram, send it with `report_send`
    (`kind: "portfolio"`), which delivers the newest of that kind; otherwise share the
    path with `SendUserFile`. Add a one-sentence summary that says how many holdings were

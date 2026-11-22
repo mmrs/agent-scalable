@@ -122,6 +122,11 @@ public class ConsoleRememberMeServices extends PersistentTokenBasedRememberMeSer
 				request.getSession().setAttribute(SERIES, series);
 				return getUserDetailsService().loadUserByUsername(crossed.get());
 			}
+			log.warn("Console sign-in {} on {} presented a replaced token ({}) for {}", tag(series),
+					this.signIns.device(series).orElse("an unnamed device"),
+					this.signIns.replacedAgo(series, presented)
+							.map(ago -> "the last one, replaced " + ago.toSeconds() + " s ago")
+							.orElse("older than the last one"), described(request));
 			this.signIns.removeUserTokens(token.getUsername());
 			throw new CookieTheftException("A console sign-in token was presented after it was replaced");
 		}
@@ -144,12 +149,25 @@ public class ConsoleRememberMeServices extends PersistentTokenBasedRememberMeSer
 			throw new RememberMeAuthenticationException("The sign-in could not be renewed");
 		}
 		if (rotated) {
+			log.info("Console sign-in {} on {} renewed by {}", tag(series),
+					this.signIns.device(series).orElse("an unnamed device"), described(request));
 			setCookie(new String[] { series, next }, getTokenValiditySeconds(), request, response);
 		}
 		else {
 			request.getSession().setAttribute(SERIES, series);
 		}
 		return getUserDetailsService().loadUserByUsername(token.getUsername());
+	}
+
+	/** A short handle for one sign-in in the log, not its series. */
+	private static String tag(String series) {
+		return SignInService.hash(series).substring(0, 8);
+	}
+
+	/** The request's method, path and kind, never its parameters. */
+	private static String described(HttpServletRequest request) {
+		return request.getMethod() + " " + request.getRequestURI() + " ("
+				+ Objects.requireNonNullElse(request.getHeader("Sec-Fetch-Dest"), "?") + ")";
 	}
 
 	@Override

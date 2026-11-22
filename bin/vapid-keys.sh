@@ -23,3 +23,5 @@ private="${private: -64}"   # a leading 00 byte, when there is one, is not part 
 
 printf 'PUSH_VAPID_PUBLIC_KEY: "%s"\n' "$(printf '%s' "$public" | b64url)"
 printf 'PUSH_VAPID_PRIVATE_KEY: "%s"\n' "$(printf '%s' "$private" | b64url)"
+# Required too: without a contact the push services are not used and the channel stays off.
+printf 'PUSH_VAPID_SUBJECT: "mailto:you@example.com"   # edit: a mailto: or https: contact\n'

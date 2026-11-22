@@ -1,6 +1,7 @@
 package capital.scalable.agent.console;
 
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
@@ -24,6 +25,23 @@ class ConsolePortsTest extends ConsoleIT {
 	@BeforeEach
 	void writeArchive() throws Exception {
 		archiveRoot(this.archive.root());
+	}
+
+	@Test
+	@DisplayName("the console's pages go gzipped to a browser that accepts it; MCP's port is left as it was")
+	void consoleIsCompressed() throws Exception {
+		HttpRequest console = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + CONSOLE_PORT + "/console/login"))
+				.header("Accept-Encoding", "gzip").GET().build();
+		HttpResponse<byte[]> page = HttpClient.newHttpClient().send(console,
+				HttpResponse.BodyHandlers.ofByteArray());
+
+		assertThat(page.statusCode()).isEqualTo(200);
+		assertThat(page.headers().firstValue("Content-Encoding")).hasValue("gzip");
+
+		HttpRequest mcp = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + this.mcpPort + "/mcp"))
+				.header("Accept-Encoding", "gzip").GET().build();
+		assertThat(HttpClient.newHttpClient().send(mcp, HttpResponse.BodyHandlers.discarding())
+				.headers().firstValue("Content-Encoding")).isEmpty();
 	}
 
 	@Test

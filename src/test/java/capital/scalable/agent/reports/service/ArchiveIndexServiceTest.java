@@ -66,6 +66,22 @@ class ArchiveIndexServiceTest {
 	}
 
 	@Test
+	@DisplayName("past the first page a row is sent hidden, so the list never draws long and then shrinks")
+	void laterRowsArriveHidden(@TempDir Path root) throws Exception {
+		ReportArchiveService archive = archiveAt(root);
+		for (int day = 1; day <= 12; day++) {
+			archive.write(ReportArchiveService.Kind.PORTFOLIO, LocalDate.of(2026, 8, day), "x");
+		}
+
+		String page = Files.readString(root.resolve("index.html"));
+
+		assertThat(page).contains("data-per-page=\"10\"");
+		assertThat(page.split("<li class=\"row\" hidden ", -1)).as("two of twelve start hidden").hasSize(3);
+		assertThat(page).contains("html:not(.js) li.row[hidden] { display:list-item !important; }");
+		assertThat(page).as("fades into a report and back rather than blanking").contains("@view-transition { navigation: auto; }");
+	}
+
+	@Test
 	@DisplayName("every kind of report is listed under its own heading")
 	void listsEveryKind(@TempDir Path root) throws Exception {
 		ReportArchiveService archive = archiveAt(root);

@@ -29,17 +29,17 @@ spring:
       - "optional:file:./secret/prod.yaml"
 
 # A file, because prod stdout goes wherever the launching shell pointed it — a
-# location that changed per launch and was lost on reboot. data/ is where runtime
-# state already lives (the audit journal), gitignored, next to what it describes.
+# location that changed per launch and was lost on reboot. output/ holds everything the
+# agent generates, gitignored: reports, logs, the logo cache and the published jars.
 #
 # One file per day, rolled at midnight: agent.log is always today, dated files are
 # history. Prod only — dev reads its console and tests must not write files.
 logging:
   file:
-    name: "data/logs/agent.log"
+    name: "output/logs/agent.log"
   logback:
     rollingpolicy:
-      file-name-pattern: "data/logs/agent-%d{yyyy-MM-dd}.%i.log"
+      file-name-pattern: "output/logs/agent-%d{yyyy-MM-dd}.%i.log"
       # Within one day a file this size rolls to .1, .2 … — a runaway logger fills
       # a bounded file, not the disk. History is capped by age, not recounted here.
       max-file-size: "50MB"

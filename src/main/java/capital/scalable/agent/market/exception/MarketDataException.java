@@ -33,7 +33,7 @@ public class MarketDataException extends RuntimeException {
 	public static class MissingApiKey extends MarketDataException {
 
 		public MissingApiKey() {
-			super("No finance API key is configured. Add FINNHUB_API_KEY to config/secrets.toml — "
+			super("No finance API key is configured. Add FINNHUB_API_KEY to secret/prod.yaml — "
 					+ "sign up free at https://finnhub.io/register. Everything that does not need "
 					+ "market data continues to work.");
 		}

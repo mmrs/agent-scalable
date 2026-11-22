@@ -249,10 +249,14 @@ public class ArchiveIndexService {
 
 	private String reportList(List<Row> rows) {
 		StringBuilder items = new StringBuilder();
+		int index = 0;
 		for (Row row : rows) {
 			String date = dateText(row);
 			String time = TIME.format(row.modified().atZone(this.zone));
-			items.append("  <li class=\"row\" data-kind=\"").append(row.slug())
+			// Past the first page a row is sent hidden, so the list does not draw long and then shrink
+			// as the script runs; without the script the stylesheet shows it again.
+			items.append("  <li class=\"row\"").append(index++ < PER_PAGE ? "" : " hidden")
+					.append(" data-kind=\"").append(row.slug())
 					.append("\" data-text=\"")
 					.append(escape((date + " " + row.label() + " " + stem(row.name()))
 							.toLowerCase(Locale.ENGLISH)))
@@ -305,6 +309,9 @@ public class ArchiveIndexService {
 	 *
 	 * <p>{@code data-per-page} is a layout choice made against a phone's height, not a tunable.
 	 */
+	/** Rows a page opens with: the body's data-per-page, which the script reads, says the same. */
+	private static final int PER_PAGE = 10;
+
 	private static final String HEAD = """
 			<!DOCTYPE html>
 			<html lang="en"><head><meta charset="UTF-8">
@@ -313,7 +320,7 @@ public class ArchiveIndexService {
 			<title>Portfolio Briefs</title>
 			<script>document.documentElement.className = "js";</script>
 			<link rel="preconnect" href="https://fonts.googleapis.com">
-			<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+			<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=optional">
 			<style>
 			 :root { --ink:#0b1220; --ink2:#475569; --muted:#8a94a6; --line:#e6e8ee; --bg:#f4f5f8;
 			         --card:#fff; --accent:#4f46e5; --chip:#eceef3;
@@ -433,6 +440,9 @@ public class ArchiveIndexService {
 			 .foot { margin:40px auto 0; padding:14px 16px 40px; border-top:1px solid var(--line);
 			         font-size:11.5px; color:var(--muted); }
 			 html:not(.js) .js-only, [hidden] { display:none !important; }
+			 html:not(.js) li.row[hidden] { display:list-item !important; }
+			 @view-transition { navigation: auto; }
+			 ::view-transition-old(root), ::view-transition-new(root) { animation-duration:.18s; }
 			</style></head>
 			<body data-per-page="10">
 			""";

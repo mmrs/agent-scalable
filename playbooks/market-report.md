@@ -47,7 +47,7 @@ news since that close. Never set `marketsClosed` during the session.
 ## Build & deliver
 
 Call `report_market` with what you found. The result carries `path`, and the file
-in `output/` is the deliverable — never a text rendering of it. Answering over Telegram,
+in `output/reports/` is the deliverable — never a text rendering of it. Answering over Telegram,
 send it with `report_send` (`kind: "market"`), which delivers the newest of that kind;
 otherwise share the path with `SendUserFile`. Add a one-sentence summary. Do not email or
 post it anywhere. No auto-deletion — older reports stay.

@@ -311,7 +311,7 @@ agent:
       - "Dividend * (Transfer *)"
 
   # Reports that write themselves. Each kind has its own switch and cron, read as Berlin
-  # wall time like every cron here. Files land in output/ and on its index.html — nothing
+  # wall time like every cron here. Files land in output/reports/ and on its index.html — nothing
   # is sent to chat.
   #
   # One minute tick checks all four; a firing missed while the host is off (the socket's

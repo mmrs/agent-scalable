@@ -8,15 +8,10 @@
 #  default rather than by luck.
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Local state mirror: transactions, lots, cached prices, snapshots, cooldowns.
-data/
 *.snapshot.json
 
-# Resolved-but-reusable lookups from third parties: logos, finance-symbol
-# search results. No account data — safe to delete, just costs a re-fetch.
-cache/
-
-# Generated deliverables: daily briefs and alert logs contain real figures.
+# Everything the agent generates: reports (real figures), logs, the logo cache and
+# the published jars. One folder, so a clean checkout has nothing else to ignore.
 output/
 # Fixture runs write here instead, so a rendered brief built from sample data
 # never lands beside the real series.
@@ -25,9 +20,11 @@ output/
 # var.offline/ — one of which accumulated 43 files here before this pattern was widened.
 *.offline/
 
+# Your own brief preferences and their log; the repo ships only the example.
+ai-instructions/*
+!ai-instructions/instructions.example.md
+
 # Anything the CLI or a future integration might drop here.
-config/*.local.toml
-config/secrets.toml
 **/credentials.json
 **/installation_code.json
 *.pem
@@ -35,10 +32,6 @@ config/secrets.toml
 .env
 .env.*
 
-# The launchd job is generated from launchd/*.plist.template and contains
-# absolute paths for this machine.
-launchd/*.plist
-!launchd/*.plist.template
 
 # Claude Code local overrides (may contain machine-specific permissions).
 .claude/settings.local.json
@@ -60,10 +53,5 @@ target/
 # so a secrets file there would ship the Atlas password inside the build artifact.
 secret/*.yaml
 !secret/*.yaml.example
-# Half of what signs a report-browser session cookie; rotated on every sign-out.
-secret/reports-session.key
 notes/
 
-# Published jars, written only by bin/deploy.sh. Never the build tree: a clean
-# must not be able to delete what production is running.
-deploy/

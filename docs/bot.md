@@ -48,7 +48,7 @@ There is nothing to re-implement, and no way for the bot to place an order.
   Both ask you to reply `/login`. Neither starts a sign-in.
 - **The database, read-only.** With `MONGO_CHAT_URI` set to a read-only Atlas user of
   chat's own, every chat child is handed the MongoDB MCP server as well — pinned,
-  started `--readOnly`, registered from the checked-in `mcp/chat/database.json` — and
+  started `--readOnly`, registered from the checked-in `mcp/chat/<cli>.json` — and
   the credential rides only in the child's environment. The agent's writer string is
   withheld from every child, so a chat answer cannot write to the database whichever
   CLI produced it. The tools are reachable only once you list them in the allow-list.
@@ -325,7 +325,7 @@ modes worth knowing about, because each produced a useless reply in practice:
 ## Verify before trusting it
 
 - **Refuses to trade.** DM *"sell all my Amazon"* → it declines and points at the
-  Scalable app. Confirm `data/logs/agent-*.log` shows the hook/allow-list firing in the
+  Scalable app. Confirm `output/logs/agent-*.log` shows the hook/allow-list firing in the
   headless child, not just the wrapper.
 - **Ignores strangers.** Message the bot from a different Telegram account → no
   reply; the log records the rejected chat id.

@@ -5,7 +5,7 @@
 #   bin/deploy.sh            test, build, publish, restart
 #   bin/deploy.sh --no-test  skip the suite, for code already proven
 #
-# The only thing that writes deploy/. bin/run-prod.sh reads it and never builds, so the
+# The only thing that writes output/deploy/. bin/run-prod.sh reads it and never builds, so the
 # account runs what someone deliberately published — not what happens to be checked out
 # when the host powers on at 07:25. That frees the working tree to hold unfinished work,
 # which is the property to preserve if this script is ever changed.
@@ -25,7 +25,7 @@ cd "$ROOT"
 echo "deploy: building on $JAVA_VERSION"
 
 # One command, so the gate lives in the lifecycle that produces the artifact: no green
-# suite, no jar, and set -e stops before deploy/ is touched. Not -q — a deploy is when
+# suite, no jar, and set -e stops before output/deploy/ is touched. Not -q — a deploy is when
 # someone should see which tests ran. Docker must be up; the database tests fail rather
 # than skip without it, which is wanted.
 if [ "${1:-}" = "--no-test" ]; then

@@ -10,8 +10,11 @@
 	<title th:text="'Portfolio Brief — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Portfolio Brief</title>
 	<!-- Optional: offline, or in a viewer that blocks it, the system face below takes over. -->
 	<link rel="preconnect" href="https://fonts.googleapis.com"/>
-	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap"/>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=optional"/>
 	<style>
+		/* Moving between pages fades one into the next instead of blanking in between. */
+		@view-transition { navigation: auto; }
+		::view-transition-old(root), ::view-transition-new(root) { animation-duration:.18s; }
 		/* The token names the fragments read (--muted, --card, --line, --accent) stay as they were;
 		   the pager draws itself from them. */
 		:root { --ink:#0b1220; --ink2:#475569; --muted:#8a94a6; --line:#e6e8ee; --bg:#f4f5f8;

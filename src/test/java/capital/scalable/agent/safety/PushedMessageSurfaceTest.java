@@ -180,6 +180,10 @@ class PushedMessageSurfaceTest {
 					return delivery.notifyOperationalHtml(
 							expiry.observe("", null, SIGNED_IN.plus(Duration.ofDays(7))).message());
 				});
+		// Once per sign-in found not read-only, as a terminal one without the flag is; invites /login
+		// and signs in to nothing itself.
+		PUSHED.put("session not read-only — a sign-in can trade through the CLI",
+				delivery -> delivery.notifyOperationalHtml(SessionExpiryService.notReadOnlyMessage()));
 		// Follows a /login the user sent, but arrives minutes later and unannounced, when the
 		// browser sign-in finishes.
 		PUSHED.put("sign-in outcome — READ-ONLY confirmed after /login",

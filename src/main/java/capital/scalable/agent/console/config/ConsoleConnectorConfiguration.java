@@ -30,6 +30,12 @@ public class ConsoleConnectorConfiguration {
 			Connector connector = new Connector(TomcatWebServerFactory.DEFAULT_PROTOCOL);
 			connector.setPort(properties.port());
 			connector.setProperty("address", properties.address());
+			// A phone on a mobile network waits on the bytes: the settings page is 318 KB as sent
+			// and 38 KB gzipped. The console's port only; MCP's streams and keeps its own.
+			connector.setProperty("compression", "on");
+			connector.setProperty("compressionMinSize", "1024");
+			connector.setProperty("compressibleMimeType",
+					"text/html,text/css,text/javascript,application/javascript,application/json,application/manifest+json");
 			factory.addAdditionalConnectors(connector);
 		};
 	}

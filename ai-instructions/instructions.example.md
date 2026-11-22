@@ -1,14 +1,15 @@
 # Standing instructions
 
-Plain language, yours to edit. The portfolio skill reads this file every run and
-honours it; `/instruct` routes changes into it.
+Plain language, yours to edit. Copy this file to `ai-instructions/instructions.md` (kept out of
+git) and change it there; the portfolio skill reads that copy every run and honours it, and
+`/instruct` routes changes into it.
 
 **What belongs here:** emphasis, framing, what to highlight, what context to research,
 what to remind you about.
 
-**What does not:** numbers. Global thresholds, cooldowns and windows live in
-`src/main/resources/application.yaml`; per-holding lines and mutes live in the
-instruments table, changed through `/instruct`. Say it in chat and `/instruct` routes
+**What does not:** numbers. Global thresholds, cooldowns and windows live in the console's
+Settings page; per-holding lines and mutes live in the instruments table, changed through
+`/instruct`. Say it in chat and `/instruct` routes
 it. Nothing here can unblock trading, relax read-only, or change the agent mode.
 
 ---

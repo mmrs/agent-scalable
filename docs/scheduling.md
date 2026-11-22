@@ -18,7 +18,7 @@ second instance is ever started against the same database. A manual
 read and write the same alert state, and interleaving them would let one overwrite
 readings the other had just taken.
 
-**The earnings digest is one of the other eight**, and the same guarantee does not cover
+**The earnings digest is one of the other schedules**, and the same guarantee does not cover
 it: a lock serialises a task against *itself*, and says nothing about two
 different schedules. They share nothing that needs protecting — the digest keeps no
 state and writes none — which is why it needs none. It ticks on
@@ -31,7 +31,7 @@ keeps sixty ticks inside a minute from becoming sixty cards. See
 
 ### Trade history sync
 
-**The smallest of the eight**: `TradeHistorySyncScheduleService` fires on
+**The smallest schedule**: `TradeHistorySyncScheduleService` fires on
 `agent.broker.history-sync-cron` (every ten minutes, clock-aligned; status wording reads the
 gap between two firings from it) and does one thing — call the same
 cache-aware fetch a report used to call itself, so the trade history cache stays warm
@@ -172,7 +172,7 @@ provider, fresh and never resuming the chat's conversation, under the same allow
 uses; each run is recorded in `chat_audit` as `scheduled-<kind>-<date>`. A run only counts if
 the file appears — a failed research run falls back to the research-free brief, a failed
 market brief writes nothing. Nothing is sent to chat: each file lands in its kind's folder
-under `output/` (`output/Cash Flow/`, `output/Realized P&L/` …) and on the root's
+under `output/reports/` (`output/reports/Cash Flow/`, `output/reports/Realized P&L/` …) and on the root's
 `index.html`. There is no separate status line for them: `background_status` folds the
 times into its `reports` line (`auto: brief 16:30, P&L next 14:45, alerts next 14:45,
 market next 16:30`) and adds a run
@@ -187,9 +187,9 @@ construction, so the boot tick finds nothing due and a firing missed while the h
 the socket's 23:15–07:25 window — is not caught up. The P&L's 23:15 sits inside the battery
 window; past 23:30 it would never run on a weeknight.
 
-Eight `@Scheduled` methods, and `spring.task.scheduling.pool.size` is set to match. Boot's
+Ten `@Scheduled` methods, and `spring.task.scheduling.pool.size` is set to match. Boot's
 default of one thread for all of them queued the monitor's one-minute cycle behind the
-ten-minute trade-history sync; a ninth job added without raising the pool reintroduces
+ten-minute trade-history sync; an eleventh job added without raising the pool reintroduces
 that for whichever job loses the race.
 
 ---

@@ -40,7 +40,7 @@ handles multiple versions better than either.
 | **git** | 2.53.0 | apt | — |
 | **node** | 26.7.0 | Homebrew | Tooling only; the server itself needs none. |
 | **python3** | 3.14.7 | Homebrew / pyenv | Hooks — `hooks/block-trading.py` runs on every Bash command. |
-| **openspec** | 1.9.0 | npm, global | Optional; backs the `opsx` skills. Not a brew formula — `npm i -g @fission-ai/openspec` links it into Homebrew's node prefix, which is why it sits under `/home/linuxbrew`. |
+| **openspec** | 1.9.0 | npm, global | Optional development tooling, not needed to build or run the agent; backs the `opsx` skills used to plan changes. Not a brew formula — `npm i -g @fission-ai/openspec` links it into Homebrew's node prefix, which is why it sits under `/home/linuxbrew`. |
 
 **There is no MongoDB server installed locally.** `mongosh` is a client. The dev database runs
 as a container (see below), and production is Atlas.
@@ -90,7 +90,8 @@ satisfied either way, which is what hides it.
 ## Verifying a fresh host
 
 ```bash
-./mvnw test
+. bin/common.sh
+./mvnw package
 ```
 
 Needs Docker and no broker session. Then, without touching the real account:
@@ -113,29 +114,30 @@ database.
 
 ## The systemd units
 
-All three user units live in `systemd/` and are tracked here. What is under
+Both user units live in `systemd/` and are tracked here. What is under
 `~/.config/systemd/user/` is a **symlink to each**, so there is one copy of every unit and
 no second file to keep in step — edit here, `systemctl --user daemon-reload`, done.
 
 | Unit | What it runs |
 |---|---|
 | `agent-scalable.service` | `bin/run-prod.sh` — the account monitor |
-| `agent-reports.service` | `bin/report-server.py` — the report browser |
 | `claude-remote.service` | the Remote Control tmux session, ordered after the agent |
 
-Installing them on a fresh host is the symlink plus an enable:
+The agent's unit assumes the clone at `~/workspace/agent-scalable` (`WorkingDirectory=` in
+`systemd/agent-scalable.service`); clone there, or edit that line. Installing them on a fresh host
+is the symlink plus an enable:
 
 ```bash
-for u in agent-scalable agent-reports claude-remote; do
+for u in agent-scalable claude-remote; do
   ln -sf "$PWD/systemd/$u.service" ~/.config/systemd/user/$u.service
 done
 systemctl --user daemon-reload
-systemctl --user enable --now agent-scalable agent-reports claude-remote
+systemctl --user enable --now agent-scalable claude-remote
 loginctl enable-linger "$USER"      # so they start at boot with nobody logged in
 ```
 
 A symlinked unit file is ordinary to systemd, but it does mean **moving or deleting this
-repository breaks all three**, along with the absolute paths inside them.
+repository breaks both**, along with the absolute paths inside them.
 
 ## The power-loss shutdown
 
@@ -157,6 +159,7 @@ Wi-Fi and the desktop's own power settings. A host setting changed by hand belon
 | `wifi-powersave-off.conf` | `/etc/NetworkManager/conf.d/` | keeps the Wi-Fi card from dozing; it sorts after Ubuntu's `default-wifi-powersave-on.conf`, so it wins |
 | `cfg80211.conf` | `/etc/modprobe.d/` | sets the Wi-Fi regulatory domain to `DE` |
 | `gnome-power.dconf` | the user's dconf, `/org/gnome/settings-daemon/plugins/power/` | no idle suspend on AC or battery, and the power button does nothing |
+| `console-funnel.conf` | `tailscale funnel` | publishes the console's `127.0.0.1:7100` at `https://<machine>.<tailnet>.ts.net/agent-scalable` |
 
 Install or update them, and see what has drifted:
 
@@ -181,15 +184,22 @@ before the unit took `systemd-inhibit --what=sleep:idle --mode=block`.
 `ShutdownDeadlineMatchesTheHostTest` fails the build if they disagree, or if the installed
 script differs from the shipped one.
 
-## The report browser
-
-`agent-reports.service` runs `bin/report-server.py`, which serves `output/` behind a login on
-port 7000, on the LAN and the tailnet. Everything about it — addresses, credentials, sessions,
-sign-out — is in [The report browser](report-browser.md).
-
-Moving this repository breaks the symlink and the two absolute paths in the unit.
-
 ---
+
+## Console from a phone (optional)
+
+The console works on loopback with nothing more. To reach it from a phone, publish port 7100
+under the app's name — Tailscale Funnel is what this host uses, and the mount must match
+`spring.application.name`:
+
+```bash
+sudo tailscale funnel --bg --https=443 --set-path /agent-scalable http://127.0.0.1:7100
+```
+
+Funnel must first be allowed for the node in the tailnet's admin console. `bin/install-host.sh`
+applies the same from `systemd/host/console-funnel.conf`, together with the host's power files;
+this one command is all the console needs. Then set `CONSOLE_PUBLIC_URL` to
+`https://<machine>.<tailnet>.ts.net`. Never publish MCP's port 8721.
 
 ## Known host quirks
 

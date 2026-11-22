@@ -394,3 +394,56 @@ cards it delivers SHALL be unchanged in content by this.
 - **WHEN** a scheduled pass runs while the calendar has never been refreshed
 - **THEN** nothing is delivered — an empty calendar is not an empty day, and announcing one as
   the other is a false report on the channel the user actually reads
+
+### Requirement: An entry records when in the day the report lands
+
+Each stored entry SHALL carry the time of day the provider gives for the report — before the open,
+during market hours, or after the close — where the provider gives one, and SHALL record it as
+unknown where the provider gives none or gives a value outside those three. A refresh SHALL update
+the time of day in place, as it does the estimate. Entries stored before the field existed SHALL
+read as unknown, and SHALL NOT be assigned a time of day by inference.
+
+#### Scenario: The provider names the time
+
+- **WHEN** the provider returns an entry marked as after the close
+- **THEN** the stored entry reads as after the close
+
+#### Scenario: The provider says nothing
+
+- **WHEN** the provider returns an entry with no time of day, or an unrecognised one
+- **THEN** the stored entry reads as unknown, and the refresh is not treated as failed
+
+#### Scenario: An entry stored before the change
+
+- **WHEN** an entry was stored before entries carried a time of day, and the provider no longer
+  returns it
+- **THEN** it reads as unknown, and no time of day is supplied in its place
+
+#### Scenario: A revised time overwrites in place
+
+- **WHEN** a refresh returns a different time of day for an entry already stored
+- **THEN** the stored entry carries the new time of day and is not duplicated
+
+### Requirement: A full sweep records which followed names were held and which watched
+
+A completed full sweep SHALL record, beside the symbols it swept, the instruments that were held
+and the instruments that were watched in the portfolio read it already made. It SHALL make no
+additional broker call to do so. A sweep that does not complete SHALL leave the previous record
+in place. A record written before this field existed SHALL read as not knowing the split, rather
+than as holding and watching nothing.
+
+#### Scenario: A sweep records the split
+
+- **WHEN** a full sweep runs with two held instruments and three watched ones
+- **THEN** the sweep record names the two as held and the three as watched, and the broker calls
+  made are those of the one portfolio read the sweep already makes
+
+#### Scenario: A failed sweep keeps the last split
+
+- **WHEN** a sweep fails at the portfolio read because the session has expired
+- **THEN** the held and watched record from the previous completed sweep is unchanged
+
+#### Scenario: An old record does not claim an empty portfolio
+
+- **WHEN** the sweep record was written before held and watched were recorded
+- **THEN** reading it reports the split as unknown, not as no held and no watched instruments

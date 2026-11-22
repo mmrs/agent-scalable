@@ -558,7 +558,8 @@ agent:
 
   reports:
     # Relative to the working directory, so the server must be started from the
-    # repository root — launched from server/ it writes to server/output/ instead,
-    # beside the real archive rather than into it, and report_list finds nothing.
-    output-dir: "output"
-    logo-cache-dir: "data/logos"
+    # repository root — launched elsewhere it writes beside the real archive rather
+    # than into it, and report_list finds nothing. Everything generated lives under
+    # output/: reports here, logs, the logo cache and the published jars beside them.
+    output-dir: "output/reports"
+    logo-cache-dir: "output/logos"

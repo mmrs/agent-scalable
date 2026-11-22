@@ -65,7 +65,7 @@ written through the `instrument_override` tool.
 
 ## Adding value beyond the numbers
 
-Once the figures are on the table, read `config/instructions.md` and honour any standing
+Once the figures are on the table, read `ai-instructions/instructions.md` (absent means none yet) and honour any standing
 preferences about framing. If the question turns to *why* a holding moved, its recent
 news, or when it next reports, that is the `research` skill's job — hand off to it rather
 than half-answering from memory; every such claim needs a cited source.

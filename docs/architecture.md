@@ -8,6 +8,7 @@ src/main/java/capital/scalable/agent/
   engine/     pure rule engine: verdicts, re-alert gate, watch bands, FIFO ledger
   portfolio/  the snapshot, the daily price bar and the windows read off it
   income/     distributions, interest and the tax bookings beside them
+  cash/       deposits and withdrawals, the cash-flow history and the projection maths
   market/     the market-data client, the logo cache, the earnings calendar store
   reminders/  what the user asked to be told, and when it comes due
   chat/       Telegram in both directions, and the text each audience gets

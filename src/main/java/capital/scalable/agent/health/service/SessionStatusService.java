@@ -20,9 +20,12 @@ import capital.scalable.agent.config.SessionExpiryProperties;
  */
 public class SessionStatusService {
 
-	/** The newest sign-in seen, its estimated end and its reminder; ended once past its end. */
+	/**
+	 * The newest sign-in seen, its estimated end and its reminder; ended once past its end or once
+	 * the session file no longer holds it. The mode is as the file declared it, null before it was read.
+	 */
 	public record Status(Instant signedInAt, Instant endsAt, Instant reminderAt, Instant remindedAt,
-			boolean ended) {
+			boolean ended, Instant endedAt, String mode, Boolean readOnly) {
 	}
 
 	private final MongoTemplate mongo;
@@ -49,7 +52,9 @@ public class SessionStatusService {
 		SessionExpiryProperties properties = this.expiry.get();
 		Instant ends = signedIn.plus(properties.lifetime());
 		Instant reminded = newest.get("remindedAt") instanceof java.util.Date at ? at.toInstant() : null;
+		Instant endedAt = newest.get("endedAt") instanceof java.util.Date at ? at.toInstant() : null;
 		return Optional.of(new Status(signedIn, ends, ends.minus(properties.remindBefore()), reminded,
-				!this.clock.instant().isBefore(ends)));
+				Objects.nonNull(endedAt) || !this.clock.instant().isBefore(ends), endedAt,
+				newest.getString("mode"), newest.getBoolean("readOnly")));
 	}
 }

@@ -108,7 +108,7 @@ done
 # used to, and every start rebuilt the tree it ran — which made the working directory a
 # deploy path, and starts are not all deliberate (the host power-cycles and this unit
 # comes back by itself around 07:25). Traded on 17.09.2026 for the opposite property.
-# bin/deploy.sh publishes into deploy/; nothing else writes there.
+# bin/deploy.sh publishes into output/deploy/; nothing else writes there.
 DEPLOYED="$DEPLOY_POINTER"
 
 # The fallback must stay: a start finding no published jar has to bring the account up
@@ -123,7 +123,7 @@ else
 fi
 
 [ -n "${JAR:-}" ] && [ -f "$JAR" ] \
-	|| { echo "bin/run-prod.sh: no jar to run, in deploy/ or target/. Run bin/deploy.sh." >&2; exit 1; }
+	|| { echo "bin/run-prod.sh: no jar to run, in output/deploy/ or target/. Run bin/deploy.sh." >&2; exit 1; }
 
 echo "bin/run-prod.sh: running $JAR on $(java -version 2>&1 | head -1)" >&2
 # Capped where the workload demonstrably fits (~456 MB RSS over a 7h run); left

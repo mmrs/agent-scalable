@@ -29,7 +29,7 @@ credential file behind it.
 | Cycle clock | MongoDB | **Yes**, same |
 | Usage tallies | MongoDB | **Yes**, same |
 | Telegram queue position | MongoDB | **Yes**, same — a single integer |
-| Generated HTML reports | `output/` (git-ignored) | No |
+| Generated HTML reports | `output/reports/` (git-ignored) | No |
 | Alert journal — full readings | MongoDB (`alert_journal`) | **Yes**, when the database is hosted — kept 365 days, then deleted by TTL |
 | Chat's database access | the chat child's environment, per answer | **Yes** — a read-only Atlas user of chat's own (`MONGO_CHAT_URI`); the agent's writer is withheld from every chat child |
 | Chat transcript — full Q&A, and each scheduled report's model run | MongoDB (`chat_audit`) | **Yes**, when the database is hosted — kept 90 days, then deleted by TTL |
@@ -39,16 +39,16 @@ credential file behind it.
 | Reminders — your own note, verbatim | MongoDB (`reminders`) | **Yes**, when the database is hosted — no TTL; it is deleted when you stop it |
 | Instrument table — mutes, per-name lines, market-data symbols | MongoDB (`instruments`) | **Yes**, when the database is hosted — settings, not readings |
 | Settings — every unprotected tunable, and each change's old and new value | MongoDB (`settings`, `settings_audit`) | **Yes**, when the database is hosted — no TTL; secrets and protected keys are never stored there |
-| Settings copy — every value, one file rewritten when a sync changes something | `output/Settings/Settings.txt` | No |
+| Settings copy — every value, one file rewritten when a sync changes something | `output/reports/Settings/Settings.txt` | No |
 | Console sign-ins — the address, a device name from the browser, start and last use, a hashed token | MongoDB (`console_sign_ins`) | **Yes**, when the database is hosted — deleted at the sign-in's end by TTL |
 | Console activity — sign-ins and sign-outs by device name, a replayed token, codes running out, instrument overrides with the sentence that asked for them, reminders set or stopped with their text, production starts and stops; never the address or a code | MongoDB (`activity_events`) | **Yes**, when the database is hosted — no TTL |
 | Browser subscriptions — each browser's push address, its message keys, a device name from the browser, when it subscribed and was last reached | MongoDB (`push_subscriptions`) | **Yes**, when the database is hosted — removed when you remove the browser or its push service reports it gone |
 | Job runs — each scheduled job's start, length and outcome, with the warnings and errors it logged (their messages, which can name an instrument or a broker error) | MongoDB (`job_runs`) | **Yes**, when the database is hosted — deleted after `agent.jobs.keep-runs-for` by TTL |
 | Console codes — sign-in and settings codes, as salted hashes only | MongoDB (`console_login_codes`, `console_setting_changes`) | **Yes**, when the database is hosted — deleted after five minutes by TTL, or once used |
-| Logo cache | `data/logos/` (git-ignored) | Images stay local; the **ISIN** goes out once per instrument to fetch them — see §4 |
+| Logo cache | `output/logos/` (git-ignored) | Images stay local; the **ISIN** goes out once per instrument to fetch them — see §4 |
 | Credentials | `secret/{dev,prod}.yaml` (git-ignored) | No |
 
-Nothing in `data/`, `output/` or `secret/` is committed. `.gitignore` enforces it, and a
+Nothing in `output/` or `secret/` is committed. `.gitignore` enforces it, and a
 build-failing test keeps credential shapes out of every tracked configuration file.
 
 ### Why most of those rows leave the machine
@@ -169,7 +169,7 @@ the other report settings.
 
 **The ISIN is what is sent**, one request per instrument the first time it appears in a
 report. An ISIN identifies a specific security, so each request tells that CDN one thing
-you hold. Logos are cached in `data/logos/` afterwards and not re-fetched until the cache
+you hold. Logos are cached in `output/logos/` afterwards and not re-fetched until the cache
 is cleared, which means the disclosure happens once per instrument rather than per report
 — but it does happen. The earnings reaction report draws on the same cache. Its rows are names
 the calendar has followed, held or watched, so nearly all of them were already fetched for a brief.
@@ -188,7 +188,7 @@ own terms of service and privacy policy.
 ## What never leaves your machine
 
 - Your broker credentials (held by `sc` in `~/.config/scalable-cli/`, mode 0600)
-- Generated HTML reports (`output/`) — local only
+- Generated HTML reports (`output/reports/`) — local only
 - Holdings snapshots — local only
 
 Position sizes, cost basis and P/L amounts are the exception worth naming rather than

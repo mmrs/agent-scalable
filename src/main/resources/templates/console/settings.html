@@ -276,6 +276,56 @@
 		if (input.min !== '' && next < parseFloat(input.min)) { next = parseFloat(input.min); }
 		input.value = next.toFixed(places);
 	}
+	// A setting's forms post in the background and only what they change is swapped in, so the
+	// sections left open stay open. Anything unexpected falls back to the ordinary post.
+	document.addEventListener('submit', function (event) {
+		var form = event.target;
+		var row = form.closest('.setting');
+		if (event.defaultPrevented || !row) { return; }
+		event.preventDefault();
+		fetch(form.action, { method: 'POST', credentials: 'same-origin',
+				body: new URLSearchParams(new FormData(form)) })
+			.then(function (response) {
+				if (!response.ok || new URL(response.url).pathname !== location.pathname) {
+					throw new Error('answered elsewhere');
+				}
+				return response.text();
+			})
+			.then(function (html) {
+				swapIn(new DOMParser().parseFromString(html, 'text/html'), row.id);
+				document.documentElement.classList.remove('loading');
+				delete form.dataset.sent;
+				form.classList.remove('busy');
+			})
+			.catch(function () { form.submit(); });
+	});
+	function swapIn(next, rowId) {
+		var main = document.querySelector('main');
+		['.stats', '#restart', '#history'].forEach(function (selector) {
+			var mine = main.querySelector(selector), theirs = next.querySelector('main ' + selector);
+			if (mine && theirs) { mine.replaceWith(theirs); }
+		});
+		main.querySelectorAll(':scope > .notice').forEach(function (notice) { notice.remove(); });
+		var search = main.querySelector('.search');
+		next.querySelectorAll('main > .notice').forEach(function (notice) { main.insertBefore(notice, search); });
+		document.querySelectorAll('details.section').forEach(function (section) {
+			var theirs = next.getElementById(section.id);
+			if (theirs) { section.querySelector('summary').innerHTML = theirs.querySelector('summary').innerHTML; }
+		});
+		document.querySelectorAll('.setting.focus').forEach(function (other) { other.classList.remove('focus'); });
+		// One change waits for a code at a time: a row still asking for an older one is refreshed too.
+		document.querySelectorAll('.setting .confirm-inline').forEach(function (asking) {
+			var other = asking.closest('.setting'), fresh = next.getElementById(other.id);
+			if (fresh && other.id !== rowId) { other.replaceWith(fresh); }
+		});
+		var mine = document.getElementById(rowId), theirs = next.getElementById(rowId);
+		if (mine && theirs) {
+			mine.replaceWith(theirs);
+			var code = theirs.querySelector('input.code');
+			if (code) { code.focus(); }
+			theirs.scrollIntoView({ block: 'nearest' });
+		}
+	}
 	function filterSettings(text) {
 		var query = text.trim().toLowerCase();
 		document.querySelectorAll('details.section').forEach(function (section) {

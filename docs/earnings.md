@@ -1,6 +1,6 @@
 # Earnings digest (who reports today/tomorrow, and how it moved)
 
-One of the server's eight in-process schedules, alongside the
+One of the server's in-process schedules, alongside the
 [monitor](scheduling.md). No model, no tokens — like the monitor, it is a handful of
 read-only calls and a rule, not a conversation. Three times a day it checks your
 held and watched tickers for two things Scalable's own alerts don't cover:
@@ -24,7 +24,7 @@ EarningsScheduleService → EarningsDigestService → AlertDeliveryService → d
 The first slot of the day (07:30 as shipped) also sends one short block ahead of the cards: each
 held or watched name whose 1- or 5-day reaction window closed at the last session, holdings first,
 with the change since the close before its report. The figures come from the same measurement as
-the earnings reaction report (`output/Earnings Reaction/`), which holds 10, 20, 30 and 90 days as
+the earnings reaction report (`output/reports/Earnings Reaction/`), which holds 10, 20, 30 and 90 days as
 well. A morning with nothing closed sends no block, and later slots never repeat it.
 
 The calendar now stores when in the day each report lands (`bmo`, `dmh`, `amc` from the

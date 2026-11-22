@@ -107,13 +107,16 @@ public class SessionModeDetectorService {
 	 * badge on every artifact rather than an honest "not known".
 	 */
 	private Status fromSessionFile(Status reported) {
-		String declared = this.sessionFile.declaredMode();
-		boolean readOnly = declared.contains("read")
-				&& (declared.contains("only") || declared.endsWith("ro"))
-				&& WRITE_SCOPE_HINTS.stream().noneMatch(declared::contains);
-		return readOnly
+		return declaresReadOnly(this.sessionFile.declaredMode())
 				? new Status(SessionMode.READ_ONLY, reported.subject(), DECLARED_READ_ONLY)
 				: reported;
+	}
+
+	/** Whether a mode the session file declares is the read-only one; never true for a write word. */
+	public static boolean declaresReadOnly(String declared) {
+		return declared.contains("read")
+				&& (declared.contains("only") || declared.endsWith("ro"))
+				&& WRITE_SCOPE_HINTS.stream().noneMatch(declared::contains);
 	}
 
 	Status fromWhoami(JsonNode payload) {

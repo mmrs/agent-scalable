@@ -105,6 +105,14 @@ public class SessionExpiryService {
 				+ "reply /login, or run <code>" + SIGN_IN_COMMAND + "</code>.";
 	}
 
+	/** Sent once when a sign-in is found not read-only, as one from a terminal without the flag is. */
+	public static String notReadOnlyMessage() {
+		return "⚠️ The Scalable session on this machine is <b>not read-only</b>: it was signed in without "
+				+ "<code>--local-read-only</code>. The agent still places no orders and reads as usual, but "
+				+ "the CLI could trade with it. Reply /login for a read-only sign-in, or run <code>"
+				+ SIGN_IN_COMMAND + "</code>.";
+	}
+
 	/** When a sign-in made at {@code signedInAt} is expected to need renewing, in local time. */
 	public String nextDue(Instant signedInAt) {
 		return WHEN.format(signedInAt.plus(this.lifetime.get()).atZone(this.zone));

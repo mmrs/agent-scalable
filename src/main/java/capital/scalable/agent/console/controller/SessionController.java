@@ -57,7 +57,8 @@ public class SessionController {
 	String session(Authentication user, Model model) {
 		model.addAttribute("current", this.status.current()
 				.map(now -> new Shown(stamp(now.signedInAt()), stamp(now.endsAt()), stamp(now.reminderAt()),
-						Objects.isNull(now.remindedAt()) ? null : stamp(now.remindedAt()), now.ended()))
+						Objects.isNull(now.remindedAt()) ? null : stamp(now.remindedAt()), now.ended(),
+						Objects.isNull(now.endedAt()) ? null : stamp(now.endedAt()), now.mode(), now.readOnly()))
 				.orElse(null));
 		model.addAttribute("attempt", this.events.findByKindInOrderByAtDesc(
 				List.of(Kind.BROKER_SIGN_IN, Kind.BROKER_SIGN_IN_ENDED), PageRequest.of(0, 1)).stream()
@@ -75,8 +76,9 @@ public class SessionController {
 	record Attempt(String id, String at, String summary, boolean waiting) {
 	}
 
-	/** The session's dates as the page shows them. */
-	record Shown(String signedInAt, String endsAt, String reminderAt, String remindedAt, boolean ended) {
+	/** The session's dates and declared mode as the page shows them. */
+	record Shown(String signedInAt, String endsAt, String reminderAt, String remindedAt, boolean ended,
+			String endedAt, String mode, Boolean readOnly) {
 	}
 
 	@PostMapping("/console/session/sign-in")

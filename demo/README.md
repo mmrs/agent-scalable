@@ -1,5 +1,7 @@
 # Demo
 
+![The agent in use](showcase.gif)
+
 What the agent looks like in use. **No image shows a real account.** The reports come from
 `demo/fixtures/`, a simulated account; the mockups from the shipped fixture data
 (`tests/fixtures/`) and the frozen parity baselines (`tests/baselines/`).
@@ -75,23 +77,28 @@ what a phone shows is what Telegram's viewer and a mail attachment show too.
 | ![Archive](reports/report-archive-index.png) | **Report archive** (`report-archive-index.png`). Every report written so far, browsable; the same list `report_list` answers as data. The newest of each kind on top — P&L, market, brief, projection, cash flow, volume, alert journal — then a filter, the kind chips and the list. Each kind lives in its own folder under `output/`; the index sits at the root. |
 
 All of them carry one colour theme and, since 17.10.2026, the agent's logo in place of the old
-"PA" mark (drawn as SVG from `assets/logo.jpg`, so each report stays a single file). The alert
+"PA" mark (drawn as SVG from `demo/assets/logo.jpg`, so each report stays a single file). The alert
 journal has no capture here. It is written on a schedule rather than by a tool, and a fixture
 run would need a monitor cycle to give it anything to show.
 
-## Report browser
+## Console
 
-![Sign in](reports/report-browser-login.png)
+The browser side of the agent: a small signed-in web app on its own port, installable on a
+phone's home screen. Each image shows the desktop page at 1280 px beside the same page on a
+390 px phone, captured from a fixture run of the real server (`demo/tools/`, recipe below).
 
-**Sign in** (`report-browser-login.png`), on a desktop and a phone. `bin/report-server.py` puts
-`output/` behind a password on port 7000, on the LAN and the tailnet. The form sets a signed
-cookie for a week and returns to the page that was asked for. The **Sign out** button is
-injected into every page the server sends, and signing out ends every session at once; the
-full-length captures above leave it out, since it is pinned to the bottom of the window.
-
-Every screen — on a phone, on a desktop and in dark mode — is also laid out on the
-**"Report Browser"** design canvas, from this same fixture run: the phone's first screen, each
-desktop page full length, and a 1280×900 dark view of every report.
+| | |
+| --- | --- |
+| ![Sign in](console/console-login.png) | **Sign in** (`console-login.png`). No password: a six-digit code goes to Telegram, or by email when a sender is configured, for the one address allowed. |
+| ![Reports](console/console-reports.png) | **Reports** (`console-reports.png`). The archive above, in the console's frame. A report opens over the index, so going back returns to the list where it was. |
+| ![Transactions](console/console-transactions.png) | **Transactions** (`console-transactions.png`). Every stored deposit, withdrawal, dividend, interest and tax row, filtered by type, direction, name or ISIN, and dates. Stored figures only — the page never asks the broker. |
+| ![Settings](console/console-settings.png) | **Settings** (`console-settings.png`). Every tunable, grouped. ⚡ live keys apply at once, the rest at the next start; each change waits for a code sent to Telegram, and **Restart the agent** applies the waiting ones. |
+| ![Settings, dark](console/console-settings-dark.png) | **Dark mode** (`console-settings-dark.png`). Every page follows the system theme. |
+| ![Health](console/console-health.png) | **Health** (`console-health.png`). Setup first — each optional part on or off and the secret that turns it on, never its value — then the process, host, database, settings sync, jobs and power, refreshed every second. |
+| ![Session](console/console-session.png) | **Session** (`console-session.png`). The broker sign-in as last recorded: whether it declared read-only, its estimated end and reminder, and the read-only sign-in of `/login`, behind a Telegram code. A sign-in that is not read-only shows ⚠️ and is reported to Telegram once. |
+| ![Jobs](console/console-jobs.png) | **Jobs** (`console-jobs.png`). Every scheduled job and scheduled report: its schedule, last runs with their warnings, and the next run. |
+| ![Activity](console/console-activity.png) | **Activity** (`console-activity.png`). Sign-ins by device, settings changes, security events, the agent's own changes, and each start and stop. The events in this capture were seeded for the demo. |
+| ![Profile](console/console-profile.png) | **Profile** (`console-profile.png`). Signed-in devices and signing out of one or all, and browser notifications turned on for this browser — alerts that arrive with the console closed. |
 
 ## Editing the mockups
 
@@ -148,9 +155,9 @@ The screenshots themselves are headless-browser captures at 2x:
 
 ```bash
 google-chrome --headless=new --hide-scrollbars --force-device-scale-factor=2 \
-  --window-size=1280,<page-height> --screenshot=desktop.png "file://$PWD/output.offline/<Kind>/<report>.html"
+  --window-size=1280,<page-height> --screenshot=desktop.png "file://$PWD/output/reports.offline/<Kind>/<report>.html"
 google-chrome --headless=new --hide-scrollbars --force-device-scale-factor=2 \
-  --window-size=390,<page-height> --screenshot=phone.png "file://$PWD/output.offline/<Kind>/<report>.html"
+  --window-size=390,<page-height> --screenshot=phone.png "file://$PWD/output/reports.offline/<Kind>/<report>.html"
 ```
 
 Each pair is then laid side by side on a plain page — desktop left, phone right, both at their
@@ -195,15 +202,29 @@ store, as the schedule would.
 With fixtures set, no `sc` process is ever created and reports land in an `.offline`
 directory beside the configured output, so a demo run can never touch the live archive.
 
-To capture the report browser, run a **copy** of `bin/report-server.py` from a scratch
-directory with its own `REPORTS_USER` and `REPORTS_PASSWORD` exported. The script keeps its
-session key beside `secret/`, relative to itself. Run in place, it would share the real
-key, so the demo's Sign out would sign the real browser out too.
+## Reproducing the console screenshots and the GIF
+
+`demo/tools/` holds what made them. Start the fixture run above with a console address, which
+the dev profile serves on port 7180:
 
 ```bash
-mkdir -p /tmp/rs/bin /tmp/rs/secret && cp bin/report-server.py /tmp/rs/bin/
-REPORTS_USER=demo REPORTS_PASSWORD=demo python3 /tmp/rs/bin/report-server.py 7099 output.offline 127.0.0.1
+java -jar target/agent-server-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev \
+  --agent.broker.fixtures=demo/fixtures --agent.monitor.enabled=false --agent.chat.enabled=false \
+  --TELEGRAM_BOT_TOKEN= --TELEGRAM_CHAT_ID= --CONSOLE_EMAIL=demo@example.com \
+  --agent.security.token=any-32-character-demo-token-here-x --server.port=8899
 ```
 
-The fixed Sign out button sits at the bottom of the window. A full-page capture taller than
-the window draws it halfway down the page, so the full-page captures above leave it out.
+Call `portfolio_backfill_cash` and `portfolio_backfill_income` so Transactions has rows. A demo
+run sends no code anywhere, so `capture.sh` seeds a remembered sign-in for `demo@example.com`
+straight into the fixtures database (`agent-scalable-fixtures`, never the real one) and drives
+headless Chrome through the pages in one browser session — a second session would present the
+rotated token and, correctly, sign every device out:
+
+```bash
+demo/tools/capture.sh /tmp/shots 0 "settings-d|/console/settings|1280|900" "settings-m|/console/settings|390|844"
+demo/tools/capture.sh /tmp/shots-dark 1 "settings-d|/console/settings|1280|900"
+```
+
+Each desktop and phone pair is then laid side by side on a plain page and captured once more,
+and `make_gif.py` (Pillow) turns the demo images into `showcase.gif`, one captioned frame each;
+`gifsicle -O3 --lossy=40` shrinks it.

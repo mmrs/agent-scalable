@@ -20,7 +20,7 @@ Three things, from three places, and they are easy to confuse:
 
 | | decides | lives in |
 |---|---|---|
-| **registration** | which MCP servers exist for the child | `.mcp.json`, `mcp/chat/database.json`, `mcp/chat/antigravity.json` |
+| **registration** | which MCP servers exist for the child | `mcp/chat/claude.json`, `mcp/chat/antigravity.json` |
 | **allow-list** | which of their tools it may call | `agent.chat.providers.<name>` |
 | **PATH** | which executables it may run | `agent.chat.providers.<name>.executables` |
 
@@ -30,15 +30,17 @@ third, not the first two — `sc` is on no child's PATH, wherever it is installe
 
 ## The registration files
 
-Three. `.mcp.json` sits at the root because that is the name Claude Code discovers by
-convention, and it is the one file your own sessions read. Everything under `mcp/chat/`
-belongs to the chat bridge — the directory says so, so the filenames do not have to.
+One per CLI, under `mcp/chat/`, each in that CLI's own shape: `mcp/chat/claude.json` for Claude
+Code and `mcp/chat/antigravity.json` for agy. Each declares the same two servers: this agent's
+own, and the database server, pinned to one version and started `--readOnly`. The two files are
+kept in step by hand and by `McpRegistrationServiceTest`.
 
-`.mcp.json` declares this agent's own server. It is the repository's file and your
-interactive sessions read it too. `mcp/chat/database.json` declares the database server,
-pinned to one version and started `--readOnly`, and is read **only when
-`agent.chat.database.uri` holds a credential** — empty means chat has no database at all,
-which is the switch for "chat may answer, but not read raw collections".
+The root `.mcp.json` is not among them. It belongs to your interactive sessions, and no chat
+child reads it.
+
+The database server connects **only when `agent.chat.database.uri` holds a credential**. Empty
+leaves it registered but unable to connect, which is the switch for "chat may answer, but not
+read raw collections".
 
 Neither file holds the credential. It rides in the child's environment as
 `MDB_MCP_CONNECTION_STRING`, and it is chat's own read-only user, never the agent's writer.

@@ -26,8 +26,10 @@ applies at the next monitor cycle, no restart. The agent cannot make it — no t
 writes settings, by design — and must never edit `application.yaml` for it: a key there wins
 over the database and locks the console's row.
 
-**Emphasis or framing → `config/instructions.md`.** What to highlight, what context to
-research, how to phrase things, what to remind them about.
+**Emphasis or framing → `ai-instructions/instructions.md`.** What to highlight, what context to
+research, how to phrase things, what to remind them about. The file is the user's own and stays
+out of git; if it does not exist yet, start it from `ai-instructions/instructions.example.md`. Add a
+dated line for every change to `ai-instructions/instructions.log.md`.
 
 If an instruction has both a global and a per-name part, split it and say so.
 

@@ -158,18 +158,63 @@
 <!-- What "Add to Home Screen" reads: a name, an icon and a full-screen window, on every console page. -->
 <th:block th:fragment="pwa">
 	<link rel="manifest" th:href="@{/console/manifest.webmanifest}"/>
+	<link rel="icon" type="image/png" sizes="192x192" th:href="@{/console/icon-192.png}"/>
 	<link rel="apple-touch-icon" th:href="@{/console/icon-180.png}"/>
 	<meta name="apple-mobile-web-app-title" content="Portfolio"/>
 	<meta name="theme-color" content="#0b0d12"/>
 	<script>
 		// One post per form, and a sign it is under way: a second tap while a slow save runs would
 		// spend a code twice, and a phone shows nothing while it waits for the answer.
+		// A page marked data-soft has filters and pages of its own: those swap its main in place.
+		function softGo(url, push) {
+			document.documentElement.classList.add('loading');
+			fetch(url, { credentials: 'same-origin' })
+				.then(function (response) {
+					if (!response.ok || new URL(response.url).pathname !== new URL(url, location.href).pathname) {
+						throw new Error('answered elsewhere');
+					}
+					return response.text();
+				})
+				.then(function (html) {
+					const next = new DOMParser().parseFromString(html, 'text/html');
+					const mine = document.querySelector('main[data-soft]'), theirs = next.querySelector('main[data-soft]');
+					if (!mine || !theirs) { throw new Error('no main'); }
+					mine.replaceWith(theirs);
+					document.title = next.title;
+					if (push) { history.pushState({ soft: true }, '', url); }
+					document.documentElement.classList.remove('loading');
+				})
+				.catch(function () { location.href = url; });
+		}
+		function soft(url) {
+			return !!document.querySelector('main[data-soft]') && url.origin === location.origin
+					&& url.pathname === location.pathname && !url.hash;
+		}
+		window.addEventListener('popstate', function () {
+			if (document.querySelector('main[data-soft]')) { softGo(location.href, false); }
+		});
 		document.addEventListener('submit', function (event) {
 			const form = event.target;
+			if (form.method.toLowerCase() === 'get') {
+				const url = new URL(form.action, location.href);
+				url.search = new URLSearchParams(new FormData(form)).toString();
+				if (soft(url)) { event.preventDefault(); softGo(url.href, true); }
+				return;
+			}
 			if (form.method.toLowerCase() !== 'post') { return; }
 			if (form.dataset.sent) { event.preventDefault(); return; }
 			form.dataset.sent = '1';
 			form.classList.add('busy');
+			document.documentElement.classList.add('loading');
+		});
+		// A link to another page shows the same bar: on a phone the old page otherwise sits there.
+		document.addEventListener('click', function (event) {
+			const link = event.target.closest && event.target.closest('a[href]');
+			if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey
+					|| link.target || link.hasAttribute('download')) { return; }
+			const url = new URL(link.href, location.href);
+			if (url.origin !== location.origin || (url.pathname === location.pathname && url.hash)) { return; }
+			if (soft(url)) { event.preventDefault(); softGo(url.href, true); return; }
 			document.documentElement.classList.add('loading');
 		});
 		// A page restored from the back/forward cache may post again.

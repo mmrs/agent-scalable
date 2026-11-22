@@ -4,7 +4,7 @@
 #
 # Expects a MongoDB already listening on localhost:27017 — the local container is
 # started by hand. Without one, Mongock waits out the driver's server-selection
-# timeout (~30s) before the context dies. For no database at all, see the README.
+# timeout (~30s) before the context dies. There is no database-less mode; docs/getting-started.md starts the container.
 #
 # Carries the two settings that are not credentials: a localhost URI, which has no
 # password, and the port. Everything that is a credential — the MCP bearer token,

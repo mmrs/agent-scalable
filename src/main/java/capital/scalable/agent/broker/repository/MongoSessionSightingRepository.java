@@ -22,6 +22,11 @@ public class MongoSessionSightingRepository implements SessionSightingRepository
 	}
 
 	@Override
+	public Optional<SessionSightingEntity> newest() {
+		return this.documents.findFirstByOrderByFirstSeenAtDesc();
+	}
+
+	@Override
 	public void save(SessionSightingEntity sighting) {
 		this.documents.save(sighting);
 	}

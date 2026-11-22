@@ -83,6 +83,35 @@ class ConsoleSystemPagesTest extends ConsoleIT {
 	}
 
 	@Test
+	@DisplayName("Session says a sign-in is read-only only when it declared so, and warns when it did not")
+	void sessionShowsTheAccess() throws Exception {
+		this.mongo.dropCollection(SessionSightingEntity.COLLECTION);
+		this.mongo.insert(new Document("_id", "ro").append("firstSeenAt", Date.from(Instant.parse("2026-11-20T08:12:00Z")))
+				.append("mode", "local_read_only").append("readOnly", true), SessionSightingEntity.COLLECTION);
+
+		assertThat(get(CONSOLE_PORT, "/console/session", false).body()).contains("🔐 Read-only")
+				.doesNotContain("This sign-in is not read-only");
+
+		this.mongo.insert(new Document("_id", "full").append("firstSeenAt", Date.from(Instant.parse("2026-11-21T08:12:00Z")))
+				.append("mode", "").append("readOnly", false), SessionSightingEntity.COLLECTION);
+
+		assertThat(get(CONSOLE_PORT, "/console/session", false).body())
+				.contains("⚠️ Not read-only · no mode declared", "This sign-in is not read-only");
+	}
+
+	@Test
+	@DisplayName("Session shows a sign-in the session file no longer holds as signed out")
+	void sessionShowsTheSignOut() throws Exception {
+		this.mongo.dropCollection(SessionSightingEntity.COLLECTION);
+		this.mongo.insert(new Document("_id", "gone").append("firstSeenAt", Date.from(Instant.parse("2026-11-20T08:12:00Z")))
+				.append("mode", "").append("readOnly", false)
+				.append("endedAt", Date.from(Instant.parse("2026-11-21T07:00:00Z"))), SessionSightingEntity.COLLECTION);
+
+		assertThat(get(CONSOLE_PORT, "/console/session", false).body())
+				.contains("Signed out", "noticed 21.11.2026 08:00").doesNotContain("This sign-in is not read-only");
+	}
+
+	@Test
 	@DisplayName("Session shows how the last sign-in ended, a failure included")
 	void sessionShowsTheLastAttempt() throws Exception {
 		this.activity.record(Kind.BROKER_SIGN_IN, "Started a read-only broker sign-in from the console", "you");

@@ -137,6 +137,16 @@ public class SignInService implements PersistentTokenRepository {
 				.map(SignInEntity::username);
 	}
 
+	/**
+	 * How long ago a presented token was replaced, when it is the one replaced last; empty for an
+	 * older one or an unknown sign-in. For the log only: it tells a crossed request from a lost cookie.
+	 */
+	public Optional<Duration> replacedAgo(String series, String presentedHash) {
+		return this.signIns.findById(series)
+				.filter(signIn -> presentedHash.equals(signIn.previousTokenHash()))
+				.map(signIn -> Duration.between(signIn.lastUsedAt(), this.clock.instant()));
+	}
+
 	public List<SignInEntity> list(String username) {
 		return this.signIns.findByUsernameOrderByStartedAtDesc(username).stream()
 				.filter(signIn -> this.clock.instant().isBefore(signIn.expiresAt()))

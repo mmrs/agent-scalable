@@ -1,5 +1,7 @@
 package capital.scalable.agent.broker.repository;
 
+import java.util.Optional;
+
 import capital.scalable.agent.broker.entity.SessionSightingEntity;
 
 import org.springframework.data.mongodb.repository.MongoRepository;
@@ -12,4 +14,6 @@ import org.springframework.data.mongodb.repository.MongoRepository;
  */
 public interface SessionSightingDocumentRepository
 		extends MongoRepository<SessionSightingEntity, String> {
+
+	Optional<SessionSightingEntity> findFirstByOrderByFirstSeenAtDesc();
 }

@@ -18,7 +18,7 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "agent.security")
 public record BearerTokenProperties(
-		@NotBlank(message = "agent.security.token must be set — supply it via AGENT_SECURITY_TOKEN")
+		@NotBlank(message = "agent.security.token must be set — supply it via AGENT_TOKEN in secret/*.yaml")
 		@Size(min = 32, message = "agent.security.token must be at least 32 characters")
 		String token) {
 }

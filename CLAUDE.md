@@ -213,7 +213,7 @@ The real account runs as a systemd **user** unit, never from a terminal. Deployi
 **one command**, and it is the only thing that publishes a jar:
 
 ```bash
-bin/deploy.sh          # test, package, publish to deploy/, restart, check the unit
+bin/deploy.sh          # test, package, publish to output/deploy/, restart, check the unit
 bin/deploy.sh --no-test    # re-deploy code already proven
 ```
 
@@ -235,10 +235,10 @@ Never start production any other way:
   `enable` then fails with *"is transient or generated"*. Clear it with `stop`, then
   `reset-failed`.
 
-**What the account runs is `deploy/agent-scalable-do-not-delete.jar`**, not the build
-tree. `bin/deploy.sh` packages, copies the jar into `deploy/` under a timestamped name
+**What the account runs is `output/deploy/agent-scalable-do-not-delete.jar`**, not the build
+tree. `bin/deploy.sh` packages, copies the jar into `output/deploy/` under a timestamped name
 and repoints that pointer symlink by atomic rename — so a reader never finds a truncated
-jar or a missing link. It keeps the last three. `deploy/` is gitignored, and only
+jar or a missing link. It keeps the last three. `output/` is gitignored, and only
 `deploy.sh` and `rollback.sh` write the pointer — `run-prod.sh` never does, so starting the
 server cannot change which jar is current.
 
@@ -275,7 +275,7 @@ Two consequences, both the point of the arrangement:
   it just no longer lives in `target/`.
 - **An unattended start runs the last confirmed jar.** Starts are not all deliberate — the
   host power-cycles on a smart-socket routine and the unit comes back by itself around
-  07:25. Before the deploy/ arrangement that rebuilt whatever was checked out at the time.
+  07:25. Before the published-jar arrangement that rebuilt whatever was checked out at the time.
 
 **Every host customisation lives in `systemd/host/`** — root scripts, `/etc` drop-ins, the
 GNOME power keys — and reaches the machine through `bin/install-host.sh`; `--check` names

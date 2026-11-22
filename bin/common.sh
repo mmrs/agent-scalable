@@ -17,7 +17,7 @@ else
 	JAVA_HOME_PINNED=0
 fi
 
-DEPLOY_DIR="$ROOT/deploy"
+DEPLOY_DIR="$ROOT/output/deploy"
 
 # A symlink naming which timestamped jar is current, written only by deploy.sh and
 # rollback.sh. The alarming name is aimed at humans tidying a directory of 52 MB files:
@@ -33,7 +33,7 @@ DEPLOY_KEEP=3
 #
 # Staged under a temp name and renamed, never `ln -sfn` onto the live name: that
 # unlinks before it creates, and an unattended 07:25 start could land in the gap.
-# Relative target, so deploy/ stays movable and both writers agree on the shape.
+# Relative target, so output/deploy/ stays movable and both writers agree on the shape.
 publish_pointer_and_restart() {
 	local name="$1" tmp="$DEPLOY_DIR/.pointer.$$.new"
 	ln -sfn "$name" "$tmp"

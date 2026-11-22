@@ -1,51 +1,84 @@
 # Scalable Portfolio Monitoring Agent
 
-A read-only monitor for [Scalable Capital](https://de.scalable.capital) accounts.
-Gives each holding a single verdict — **SELL / BUY / HOLD** — from the blended average
-cost the broker reports, watches your watchlist for price moves against a rolling
-anchor — the last level it told you about, so each alert reports the move since the
-previous one — and pushes alerts to Telegram, your browser or phone, and/or the desktop.
+A read-only monitor for a [Scalable Capital](https://de.scalable.capital) account. It gives each
+holding a single verdict — **SELL / BUY / HOLD** — against what *you* paid, watches your
+watchlist for moves, and tells you on Telegram, in your browser or on your phone.
 
-It never places or cancels an order. It never logs in on your behalf. It monitors and tells you.
+It never places, cancels or modifies an order, and it never signs in on its own. It watches and
+it tells you.
 
-## What it does
+## What it looks like
 
-- **Position-aware verdicts.** Every holding gets SELL / BUY / HOLD against *your* entry
-  price — thresholds are global or per name, and a muted name reports as muted, never as calm.
-- **Intraday monitoring** on a one-minute clock during market hours, with laddered re-alerts:
-  a name that keeps moving speaks again only past progressively tighter gates.
-- **Alerts where you are** — Telegram and browser notifications (a phone included), both
-  redacted by design (percentages and prices, never share counts or amounts); desktop banners on
-  macOS or Linux with full figures, the offline option that never leaves the machine.
-- **Two-way Telegram chat**, answered by Claude running against the agent's own tools — every
-  figure from the server, never from the model's memory.
-- **Reports**: the daily portfolio brief with price-window changes, a market brief, and realized
-  P&L from a FIFO ledger — with per-sale withheld tax and, since 08.2026, dividend and interest
-  income with the broker's own gross/withheld figures. Each writes itself on its own weekday
-  schedule — brief and market brief at 16:30 and 22:15, P&L every quarter hour — and each
-  can be switched off; the researched brief and the market brief spend model tokens.
-- **An earnings digest** for the names that report, on your calendar.
-- **Reminders in your own words** — "wanted to buy near the earnings date" comes back as a
-  card the trading day before the report (or an hour before the US close), with your note
-  verbatim and a price snapshot. Created and stopped from chat; a moved reporting date or a
-  late card says so on the card itself.
-- **A web console** for the phone, installable on the Home Screen: reports, every transaction
-  with filters, the settings (each change, and a restart for those that need one, confirmed with
-  a Telegram code), the broker session and its read-only sign-in, live health with a setup
-  checklist, jobs, browser notifications and an activity history. Passwordless sign-in by code,
-  and walled off in code from the broker but for that one sign-in. See [the console](docs/console.md).
-- **Everything asks the broker read-only** through the official `sc` CLI, and the trade history,
-  prices and income it has seen are cached in MongoDB — which also makes the database itself
-  queryable: ad-hoc questions ("what did I pay in tax in 2026?") need no report to exist.
+![The agent in use: console, Telegram alerts and chat, reports](demo/showcase.gif)
+
+Telegram alerts and chat, the rendered reports and the console, all built from a simulated
+account — no real figures. Every screen, desktop and phone, is in [`demo/`](demo/README.md).
+
+## Features
+
+**Monitoring**
+
+- **Position-aware verdicts.** Every holding is judged against your own average cost, with
+  global or per-holding sell and buy lines. A muted holding reports as muted, never as calm.
+- **Intraday monitoring** every minute during market hours, with laddered re-alerts: a holding
+  that keeps moving speaks again only past progressively tighter gates.
+- **Watchlist moves** against a rolling anchor, so each alert reports the move since the last.
+- **Earnings digest** for the names you hold or watch: who reports today, and how the last report
+  moved the price.
+- **Reminders in your own words** — "wanted to buy near the earnings date" comes back as a card
+  before the report, with your note verbatim and a price snapshot.
+
+**Where you hear about it**
+
+- **Telegram** alerts and two-way chat, answered by Claude against the agent's own tools: every
+  figure comes from the server, never from the model's memory. `/login` starts the read-only
+  broker sign-in when the session runs out.
+- **Browser notifications** (Web Push) in every browser you turn them on in, an iPhone included
+  once the console is added to the Home Screen.
+- **Desktop banners**, the legacy offline channel: raised on the machine itself, never leaving it.
+- Telegram and browser messages are redacted by design — percentages and prices, never share
+  counts or amounts.
+
+**Reports**
+
+- The portfolio brief, a market brief, realized P&L from a FIFO ledger with withheld tax and
+  income, trading volume, cash flow, a projection, the alert journal and the earnings reaction.
+- Each writes itself on its own weekday schedule, can be switched off, and lands in
+  `output/reports/`, one folder per kind, with an index.
+
+**The console**
+
+A web app for the phone and the desktop, installable on the Home Screen, with passwordless sign-in
+by a code sent to email or Telegram:
+
+- **Reports** and **Transactions** (every stored trade, deposit, dividend, interest and tax row,
+  with filters).
+- **Settings**, grouped, each saved in place after a Telegram code; live settings apply at once,
+  the rest after **Restart the agent**, itself behind a code.
+- **Session**: the broker sign-in, whether it is read-only, and a button that starts the
+  read-only sign-in. A sign-in that is not read-only is flagged here and in Telegram.
+- **Health**, **Jobs**, **Activity** and **Profile** (signed-in devices, browser notifications).
+
+See [the console](docs/console.md).
+
+**Read-only by construction**
+
+- Every broker read goes through the official `sc` CLI. There is no trading tool to call, a test
+  fails the build if one appears, and a command guard and a hook refuse trading and sign-in verbs
+  before any process starts. See [the safety model](docs/safety.md).
+- Trade history, prices and income are cached in MongoDB, so ad-hoc questions ("what did I pay
+  in tax in 2026?") need no report to exist.
 
 ## Quick start
 
 ```bash
 git clone https://github.com/mmrs/agent-scalable.git
-cd agent-scalable && ./mvnw package
+cd agent-scalable
+. bin/common.sh            # JAVA_HOME for the pinned JDK (sdk install java 26.0.2-amzn), or export your own 25+
+./mvnw package             # tests need Docker; -DskipTests builds the jar alone
 
-# No broker needed — try it against fixture data first. A MongoDB has to be
-# running; fixture runs write to <database>-fixtures, never to live state.
+# No broker needed: try it on fixture data first. MongoDB must be running;
+# fixture runs write to <database>-fixtures, never to live state.
 docker run -d --rm -p 27017:27017 --name agent-mongo mongo:7.0.28
 
 java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
@@ -53,32 +86,39 @@ java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
   --agent.broker.fixtures=tests/fixtures \
   --agent.monitor.enabled=false \
   --agent.security.token=any-token-of-at-least-32-characters
-
-# Against your real account (after sc login --local-read-only). The profile is
-# required, and dev expects a MongoDB already running on localhost:27017.
-./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-The agent is a Spring Boot MCP server — you talk to it through its tools, from Claude
-or over Telegram, not through a command line. Java 25 and the
-[`sc` CLI](https://github.com/ScalableCapital/scalable-cli) are the only hard requirements;
-MongoDB is required — the agent keeps no state of its own, so a launch without one stops at
-startup rather than running stateless. See
-[Getting started](docs/getting-started.md).
-
-## What it looks like
-
-Alerts on the phone, watch and desktop, the two-way Telegram chat, the earnings
-digest, reminder cards, the rendered reports and the password-protected report browser — all shown in
-[`demo/`](demo/README.md), built entirely from fixture data.
+Requirements: Java 25 or newer, Docker (tests and the local MongoDB), MongoDB, and the
+[`sc` CLI](https://github.com/ScalableCapital/scalable-cli) for a real account. Before any profile
+of your own: `cp secret/dev.yaml.example secret/dev.yaml` and fill in `MONGO_URI` and `AGENT_TOKEN`. Telegram, browser
+notifications and the console are optional and switched on by their secrets. Connecting your
+account, the console and running it as a service are in [Getting started](docs/getting-started.md).
 
 ## Documentation
 
-Full documentation in [`docs/`](docs/index.md).
+| | |
+|---|---|
+| [Getting started](docs/getting-started.md) | Build, first run, connect your account, the console, alerts |
+| [The console](docs/console.md) | Sign-in, every page, and what it can never do |
+| [Alerts](docs/alerts.md) | Telegram, browser notifications, desktop banners |
+| [Configuration](docs/configuration.md) | Every setting, profiles and secrets |
+| [Safety model](docs/safety.md) | How trading and signing in are blocked |
+| [Privacy](docs/privacy.md) | Where data lives and what leaves the machine |
+| [All documentation](docs/index.md) | The full index |
+
+## Where things live
+
+| Folder | What it holds |
+|---|---|
+| `output/` | Everything the agent generates, git-ignored: `reports/`, `logs/`, `logos/`, `deploy/` |
+| `secret/` | Your secrets, git-ignored; `*.yaml.example` shows each one |
+| `ai-instructions/` | How you want briefs written; copy the example, your copy stays out of git |
+| `playbooks/` | How the AI answers each kind of question |
 
 ---
 
-Not affiliated with or endorsed by Scalable Capital GmbH.
-These are mechanical threshold verdicts, not investment advice. See [Legal & Disclaimer](docs/legal.md).
-Licensed under a [Personal Use License](LICENSE) — use and change it for yourself, personal and
+Not affiliated with or endorsed by Scalable Capital GmbH. These are mechanical threshold verdicts,
+not investment advice. See [Legal & Disclaimer](docs/legal.md).
+
+Licensed under a [Personal Use License](LICENSE): use and change it for yourself, personal and
 non-commercial only; no redistribution and no commercial use. Forks and pull requests here are fine.
