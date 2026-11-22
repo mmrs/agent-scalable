@@ -410,17 +410,28 @@ class AlertDeliveryServiceTest {
 		}
 
 		@Test
-		@DisplayName("on-request messages bypass the routing entirely")
+		@DisplayName("on-request messages bypass the kind filter; a desktop with no kinds is off")
 		void onRequestBypassesRouting() {
 			RecordingTelegram telegram = new RecordingTelegram(false);
 			RecordingNotifier desktop = new RecordingNotifier();
 
-			AlertDeliveryService.Result result = routed(telegram, desktop, Set.of(), Set.of())
+			AlertDeliveryService.Result result = routed(telegram, desktop, Set.of(AlertKind.WATCH), Set.of())
 					.deliverSample(verdict(), null, false, false);
 
 			assertThat(result.sent()).as("a sample was asked for; empty kinds must not mute it")
 					.isEqualTo(1);
-			assertThat(desktop.banners).hasSize(1);
+			assertThat(desktop.banners).as("a SELL sample on a desktop routed only WATCH").hasSize(1);
+		}
+
+		@Test
+		@DisplayName("a desktop with no kinds raises no banner, a sample included: its kinds are its switch")
+		void emptyDesktopIsOff() {
+			RecordingNotifier desktop = new RecordingNotifier();
+
+			routed(new RecordingTelegram(false), desktop, Set.of(), Set.of()).deliverSample(verdict(), null, false,
+					false);
+
+			assertThat(desktop.banners).isEmpty();
 		}
 	}
 

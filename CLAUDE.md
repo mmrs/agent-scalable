@@ -16,7 +16,7 @@ or login verb, however it is composed. Never work around a layer, and never sugg
 workaround when one fires.
 
 **2. Never log in or out on your own.** Do not run `sc login` or `sc installation-code` —
-not to fix an expired session, not as a setup step. There are two exceptions, and both are
+not to fix an expired session, not as a setup step. There are three exceptions, and all are
 the same read-only sign-in, started only because the user asked for it:
 
 - The `broker_sign_in_read_only` tool, when the user asks for it in a Claude Code session.
@@ -24,8 +24,12 @@ the same read-only sign-in, started only because the user asked for it:
   own command handler starts it, as it handles `/use`; the chat model never does, and no
   chat tool grant names the sign-in. The session-expiry reminder may invite the user to
   send `/login`, but it never starts a sign-in or sends a link by itself.
+- The console's Session page, pressed by the user while signed in to the console and confirmed
+  with a code sent to the authorised Telegram chat. `ConsoleSignInService` is the console's one
+  door to it and calls only what `/login` calls; `ConsoleIsWalledOffTest` pins both, and no MCP
+  tool, chat path or schedule reaches it.
 
-Either way it starts `sc login --local-read-only` and returns the link and code the CLI
+Every way, it starts `sc login --local-read-only` and returns the link and code the CLI
 prints, and the user finishes the sign-in in their own browser with their own credentials
 and MFA. Never start it unprompted or to retry a failed read, and never open or fill the
 sign-in page. Afterwards the session must read READ-ONLY: the bot confirms it in the chat,
@@ -146,10 +150,11 @@ scheduled reports and the Telegram chat bridge running in-process.
   can share the host (`systemd/host/console-funnel.conf`, applied by `bin/install-host.sh`).
   Sign-in has no password: a six-digit code goes by email through a dedicated Gmail sender, or
   to the authorised Telegram chat, for the one address in `CONSOLE_EMAIL`. Remembered sign-ins
-  live in `console_sign_ins` and survive a deploy. `ConsoleIsWalledOffTest` fails the build if
-  `console` reaches `broker` or `mcp`, if `transactions`, `jobs`, `health` or `push` (what the
-  Transactions, Jobs, Health and Profile pages read) reach the broker client or services, or if a page
-  appears that its list does not name.
+  live in `console_sign_ins` and survive a deploy. The Session page shows the broker sign-in as
+  recorded and starts the read-only sign-in of rule 2. `ConsoleIsWalledOffTest` fails the build if
+  `console` reaches `broker` or `mcp`, or the sign-in other than through `ConsoleSignInService`,
+  if `transactions`, `jobs`, `health` or `push` (what the Transactions, Jobs, Health and Profile
+  pages read) reach the broker client or services, or if a page appears that its list does not name.
   `/console/settings` is the only writer of `settings` besides mongosh: a change waits for a code
   sent to Telegram, and `OnlyTheConsoleWritesSettingsTest` keeps MCP and chat away from it.
 - **MongoDB is required.** No in-memory fallbacks; a missing collection ends the launch
@@ -214,7 +219,9 @@ bin/deploy.sh --no-test    # re-deploy code already proven
 
 `systemctl --user restart agent-scalable` restarts the server on the jar already
 published — it no longer builds anything, so it is the right command for a config
-reload or a hung process, and the wrong one for shipping code.
+reload or a hung process, and the wrong one for shipping code. The Settings page's **Restart the
+agent** button runs the same command behind a Telegram code, so the settings waiting for a start
+can be applied from a phone.
 
 `agent-scalable.service` wraps `bin/run-prod.sh`, the authority on PATH and secrets.
 `Linger=yes`, so it starts at boot with no login — and the start limit is generous

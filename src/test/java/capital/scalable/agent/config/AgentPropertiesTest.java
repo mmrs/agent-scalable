@@ -29,7 +29,7 @@ class AgentPropertiesTest {
 			"agent.verdict.realert.buy.up[0]=1.5",
 			"agent.verdict.realert.buy.down[0]=3.0",
 			"agent.verdict.realert.run-reset-retrace-pct=40",
-			"agent.monitor.interval=1m",
+			"agent.monitor.cron=0 * * * * *",
 			"agent.monitor.rate-limit-cool-off=15m",
 			"agent.usage.retention=90d",
 			"agent.reports.max-news-per-instrument=2",
@@ -43,7 +43,6 @@ class AgentPropertiesTest {
 			"agent.market-hours.open=07:30",
 			"agent.market-hours.close=23:00",
 			"agent.market-hours.days=MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY",
-			"agent.schedule.zone=Europe/Berlin",
 			"agent.schedule.lock-at-most-for=15m",
 			"agent.reports.output-dir=output",
 			"agent.reports.portfolio-filename=yyyyMMdd',- Brief.html'",
@@ -102,19 +101,6 @@ class AgentPropertiesTest {
 					.as("removing %s should have failed startup", property)
 					.hasFailed());
 		}
-	}
-
-	@Test
-	@DisplayName("a schedule zone disagreeing with the civil zone fails startup, naming both keys")
-	void scheduleZoneMustMatchTheCivilZone() {
-		this.runner.withPropertyValues(without("agent.schedule.zone"))
-				.withPropertyValues("agent.schedule.zone=UTC")
-				.run(context -> {
-					assertThat(context).hasFailed();
-					assertThat(context.getStartupFailure())
-							.hasStackTraceContaining("agent.schedule.zone")
-							.hasStackTraceContaining("agent.market-hours.zone");
-				});
 	}
 
 	@Test

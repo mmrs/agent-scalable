@@ -28,6 +28,8 @@ import capital.scalable.agent.config.SettingsStore;
 import capital.scalable.agent.config.repository.SettingAuditRepository;
 import capital.scalable.agent.config.service.SettingsService;
 import capital.scalable.agent.config.service.SettingsService.RefusedChangeException;
+import capital.scalable.agent.console.service.RestartRequestService;
+import capital.scalable.agent.console.service.TelegramCodeHold.RefusedException;
 import capital.scalable.agent.console.service.SettingChangeService;
 import org.springframework.data.domain.PageRequest;
 import java.util.stream.Collectors;
@@ -55,8 +57,8 @@ public class SettingsController {
 
 	/** One setting as the page shows it, with the control that edits it. */
 	public record Row(String key, String name, String label, String description, String value,
-			String fallback, boolean changed, boolean live, boolean pending, String heldBy,
-			Widget widget) {
+			String fallback, boolean changed, boolean live, boolean pending, String running,
+			String heldBy, Widget widget) {
 
 		/** The first sentence, shown before the rest is opened. */
 		public String summary() {
@@ -86,23 +88,29 @@ public class SettingsController {
 
 	/** Which group each section belongs to; anything unnamed goes to System. */
 	private static final List<Map.Entry<String, List<String>>> GROUPS = List.of(
-			Map.entry("🔔 Alerts", List.of("alerts", "verdict", "watch", "pnl-notice", "power",
-					"notifications")),
+			Map.entry("🔔 Alerts", List.of("alerts", "notifications", "verdict", "watch", "pnl-notice",
+					"power")),
 			Map.entry("📅 Earnings & reminders", List.of("earnings", "reminders")),
 			Map.entry("📊 Reports & data", List.of("reports", "scheduled-reports", "prices",
 					"projection")));
 
 	/** A friendlier name where the key's own reads like code. */
 	private static final Map<String, String> TITLES = Map.ofEntries(
-			Map.entry("alerts", "Where alerts go"), Map.entry("verdict", "Sell & buy lines"),
+			Map.entry("alerts", "Notification channels"), Map.entry("verdict", "Sell & buy lines"),
 			Map.entry("watch", "Watchlist moves"), Map.entry("pnl-notice", "Daily P/L notice"),
-			Map.entry("power", "Power warning"), Map.entry("notifications", "Desktop banners"),
+			Map.entry("power", "Power warning"), Map.entry("notifications", "Desktop banner switch"),
 			Map.entry("scheduled-reports", "Scheduled reports"),
 			Map.entry("market-hours", "Market hours"), Map.entry("instrument-table", "Instrument table"));
 
+	/** A row's name where the key's leaf would read like code. */
+	private static final Map<String, String> LABELS = Map.of(
+			"agent.alerts.telegram-kinds", "Telegram",
+			"agent.alerts.browser-kinds", "Browser notifications",
+			"agent.alerts.desktop-kinds", "Desktop banners");
+
 	/** A face for each section; anything unnamed gets the gear. */
 	private static final Map<String, String> ICONS = Map.ofEntries(
-			Map.entry("alerts", "🔔"), Map.entry("watch", "👀"), Map.entry("verdict", "⚖️"),
+			Map.entry("alerts", "📣"), Map.entry("watch", "👀"), Map.entry("verdict", "⚖️"),
 			Map.entry("monitor", "📡"), Map.entry("earnings", "📅"), Map.entry("prices", "💶"),
 			Map.entry("projection", "📈"), Map.entry("reports", "📄"),
 			Map.entry("scheduled-reports", "🗓️"), Map.entry("reminders", "⏰"),
@@ -278,14 +286,18 @@ public class SettingsController {
 
 	private final SettingChangeService changes;
 
+	private final RestartRequestService restarts;
+
 	private final SettingAuditRepository audit;
 
 	private final ZoneId zone;
 
 	public SettingsController(SettingsService settings, SettingChangeService changes,
+			RestartRequestService restarts,
 			SettingAuditRepository audit, ZoneId localZone) {
 		this.settings = settings;
 		this.changes = changes;
+		this.restarts = restarts;
 		this.audit = audit;
 		this.zone = localZone;
 	}
@@ -305,10 +317,12 @@ public class SettingsController {
 			String leaf = name.equals(section) ? name : name.substring(section.length() + 1);
 			Object fallback = this.settings.defaultOf(key);
 			grouped.computeIfAbsent(section, ignored -> new ArrayList<>()).add(new Row(key,
-					name, title(leaf), descriptions.get(key), SettingsService.display(value),
+					name, LABELS.getOrDefault(key, title(leaf)), descriptions.get(key), SettingsService.display(value),
 					SettingsService.display(fallback),
 					Objects.nonNull(fallback) && !Objects.equals(fallback, value),
 					SettingsCatalogue.isLive(key), pending.contains(key),
+					pending.contains(key) ? this.settings.startedValue(key).map(SettingsService::display)
+							.orElse("(not set)") : null,
 					this.settings.heldAbove(key).orElse(null),
 					widget(this.settings.typeOf(key), value)));
 		});
@@ -339,6 +353,9 @@ public class SettingsController {
 						row.source()))
 				.toList());
 		model.addAttribute("historyTotal", history.getTotalElements());
+		model.addAttribute("restartable", this.restarts.available());
+		model.addAttribute("restartHeld", this.restarts.pending(user.getName())
+				.map(until -> STAMP.format(until.atZone(this.zone))).orElse(null));
 		model.addAttribute("zone", this.zone.getId());
 		return "console/settings";
 	}
@@ -406,9 +423,21 @@ public class SettingsController {
 			return PAGE;
 		}
 		try {
-			this.changes.confirm(user.getName(), code).ifPresentOrElse(applied -> confirmed(applied, flash),
-					() -> flash.addFlashAttribute("error", "That code did not work. It may have "
-							+ "expired or been used up; nothing was changed. Save again for a new code."));
+			Optional<SettingChangeService.Applied> applied = this.changes.confirm(user.getName(), code);
+			Optional<SettingChangeService.Applied> earlier = applied.isEmpty() && key.isEmpty()
+					? this.changes.justApplied(user.getName()) : Optional.empty();
+			if (applied.isPresent()) {
+				confirmed(applied.get(), flash);
+			}
+			else if (earlier.isPresent()) {
+				// A second post of a code already used, the first having found the change held.
+				confirmed(earlier.get(), flash);
+				key = earlier.get().key();
+			}
+			else {
+				flash.addFlashAttribute("error", "That code did not work. It may have "
+						+ "expired or been used up; nothing was changed. Save again for a new code.");
+			}
 		}
 		catch (RefusedChangeException ex) {
 			flash.addFlashAttribute("error", ex.getMessage());
@@ -472,5 +501,53 @@ public class SettingsController {
 			failed("cancel", ex, flash);
 		}
 		return back(key, flash);
+	}
+
+	/** Sends the code for a restart; the settings waiting for a start apply once it is entered. */
+	@PostMapping("/console/settings/restart")
+	String restart(Authentication user, RedirectAttributes flash) {
+		try {
+			this.restarts.propose(user.getName());
+		}
+		catch (RefusedException ex) {
+			flash.addFlashAttribute("restartError", ex.getMessage());
+		}
+		catch (RuntimeException ex) {
+			log.warn("Restart request failed: {}", ex.getClass().getSimpleName());
+			log.debug("Restart request failure", ex);
+			flash.addFlashAttribute("restartError", "That could not be done just now. Nothing was "
+					+ "restarted; try again.");
+		}
+		return PAGE + "#restart";
+	}
+
+	@PostMapping("/console/settings/restart/confirm")
+	String confirmRestart(Authentication user, @RequestParam String code, RedirectAttributes flash) {
+		try {
+			if (this.restarts.confirm(user.getName(), code)) {
+				flash.addFlashAttribute("restarting", true);
+			}
+			else {
+				flash.addFlashAttribute("restartError", "That code did not work. It may have expired or "
+						+ "been used up; nothing was restarted. Ask again for a new code.");
+			}
+		}
+		catch (RefusedException ex) {
+			flash.addFlashAttribute("restartError", ex.getMessage());
+		}
+		catch (RuntimeException ex) {
+			log.warn("Restart confirm failed: {}", ex.getClass().getSimpleName());
+			log.debug("Restart confirm failure", ex);
+			flash.addFlashAttribute("restartError", "That could not be checked just now. Nothing is "
+					+ "known to have restarted; reload the page in a minute and look.");
+		}
+		return PAGE + "#restart";
+	}
+
+	@PostMapping("/console/settings/restart/cancel")
+	String cancelRestart(Authentication user, RedirectAttributes flash) {
+		this.restarts.cancel(user.getName());
+		flash.addFlashAttribute("restartCancelled", true);
+		return PAGE + "#restart";
 	}
 }

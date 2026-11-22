@@ -40,7 +40,7 @@ class AlertJournalReportServiceTest {
 	private static ReportArchiveService archiveAt(Path root) {
 		AgentProperties properties = new AgentProperties(
 				new VerdictProperties(null, null, null, null),
-				new AgentProperties.MonitorProperties(Duration.ofMinutes(1), Duration.ofMinutes(15)),
+				new AgentProperties.MonitorProperties("0 * * * * *", Duration.ofMinutes(15)),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
 						LocalTime.of(6, 0), LocalTime.of(23, 0), List.of()), null,
 				new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")),

@@ -24,6 +24,7 @@ import capital.scalable.agent.chat.service.ChatAuthorisationService;
 import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.CronCadence;
 import capital.scalable.agent.config.service.SettingsService;
 import capital.scalable.agent.config.SessionExpiryProperties;
 import capital.scalable.agent.config.AlertsProperties;
@@ -212,14 +213,14 @@ public class ScheduleConfiguration {
 	 *
 	 * <p>A {@code CronTrigger} built without an explicit zone evaluates in the scheduler
 	 * clock's, so setting that clock here makes every bare {@code cron} annotation
-	 * schedule-zone time — no per-annotation zone to forget.
+	 * market-hours-zone time — the agent's one civil zone, with no per-annotation zone to forget.
 	 *
 	 * <p>Derived from the UTC clock bean, the same way the monitor's journal clock is.
 	 */
 	@Bean
 	ThreadPoolTaskSchedulerCustomizer schedulerZone(Clock clock, AgentProperties properties) {
 		return scheduler -> scheduler.setClock(
-				clock.withZone(ZoneId.of(properties.schedule().zone())));
+				clock.withZone(ZoneId.of(properties.marketHours().zone())));
 	}
 
 	@Bean
@@ -500,7 +501,7 @@ public class ScheduleConfiguration {
 			ReportArchiveService reports,
 			@Value("${agent.monitor.enabled:true}") boolean monitorEnabled,
 			TradeNormaliserService trades,
-			@Value("${agent.broker.history-sync-interval}") Duration historySyncInterval,
+			@Value("${agent.broker.history-sync-cron}") String historySyncCron,
 			EarningsCalendarRepository calendar,
 			// Optional providers: the status read must degrade to "cannot tell", never fail.
 			ObjectProvider<SessionModeDetectorService> modes, ObjectProvider<ScClient> scClient,
@@ -511,12 +512,11 @@ public class ScheduleConfiguration {
 			AgentProperties agent, ObjectProvider<SettingsService> settings) {
 		BackgroundStatusService status = new BackgroundStatusService(supervisor, chatPoller,
 				telegram, finance, earningsSchedule, reports.root(), monitorEnabled, trades,
-				calendar, historySyncInterval, modes, scClient, reminderSchedule, reminders,
+				calendar, CronCadence.of(historySyncCron), modes, scClient, reminderSchedule, reminders,
 				powerSchedule, powerSource);
 		status.setReportSchedule(reportSchedule,
 				clock.withZone(ZoneId.of(agent.marketHours().zone())));
 		status.setSettings(settings);
 		return status;
 	}
-
 }

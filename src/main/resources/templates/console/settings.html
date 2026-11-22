@@ -20,8 +20,9 @@
 		<div class="hero-icon">⚙️</div>
 		<div>
 			<h1>Settings</h1>
-			<p>⚡ Live settings apply at once. 🔁 The rest apply at the next start. Every change is confirmed
-				with a code sent to Telegram.</p>
+			<p>⚡ Live settings apply at once. 🔁 The rest apply at the next start, and wait marked ⏳ until then.
+				Which is which is fixed in the code, not stored. Every change is confirmed with a code sent to
+				Telegram.</p>
 		</div>
 	</header>
 
@@ -32,6 +33,61 @@
 			<span class="num" th:text="${#sets.size(pendingRestart)}">0</span><span>⏳ waiting for a start</span></div>
 		<div class="stat"><span class="num small" th:text="${lastSync} ?: '—'">10:00</span><span>🔄 last synced</span></div>
 	</div>
+
+	<section class="panel restart" id="restart" th:if="${restartable}">
+		<div class="notice ok" th:if="${restarting}" id="restarting"><span>🔁</span>
+			<p>Restarting. This page reloads by itself once the agent is back, usually within a minute.</p></div>
+		<div class="notice bad" th:if="${restartError}"><span>⚠️</span><p th:text="${restartError}">error</p></div>
+		<div class="notice" th:if="${restartCancelled}"><span>↩︎</span><p>Cancelled. Nothing was restarted.</p></div>
+		<div class="confirm-inline" th:if="${restartHeld != null}">
+			<p>🔐 Restart the agent? Enter the code from Telegram (until <span th:text="${restartHeld}">10:05</span>).</p>
+			<div class="row">
+				<form method="post" th:action="@{/console/settings/restart/confirm}" class="row">
+					<input class="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"
+							maxlength="6" placeholder="••••••" aria-label="Code" required autofocus/>
+					<button type="submit" class="btn primary">Restart</button>
+				</form>
+				<form method="post" th:action="@{/console/settings/restart/cancel}">
+					<button type="submit" class="btn ghost">Cancel</button>
+				</form>
+			</div>
+		</div>
+		<form method="post" th:action="@{/console/settings/restart}" class="row" th:if="${restartHeld == null and restarting == null}">
+			<p class="muted" th:if="${#sets.isEmpty(pendingRestart)}">🔁 Nothing waits for a start. A restart stops and
+				starts the agent on the jar it runs now; alerts pause for about a minute.</p>
+			<p class="muted" th:unless="${#sets.isEmpty(pendingRestart)}"
+					th:text="'⏳ ' + ${#sets.size(pendingRestart)} + ' saved change(s) apply at the next start: '
+						+ ${#strings.setJoin(pendingRestart, ', ')} + '. A restart applies them; alerts pause for about a minute.'">pending</p>
+			<button type="button" class="btn" th:classappend="${#sets.isEmpty(pendingRestart)} ? 'ghost' : 'primary'"
+					onclick="document.getElementById('restart-dialog').showModal()">🔁 Restart the agent</button>
+
+			<dialog id="restart-dialog" class="confirm-dialog" aria-labelledby="restart-title">
+				<h2 id="restart-title">🔁 Restart the agent?</h2>
+				<p>A code goes to Telegram first. Then, for about a minute:</p>
+				<ul>
+					<li th:unless="${#sets.isEmpty(pendingRestart)}">The waiting settings take effect.</li>
+					<li>Nothing runs: no alerts, reports or chat. A report due then is skipped.</li>
+					<li>A broker sign-in still in progress is ended.</li>
+				</ul>
+				<p class="muted small">Stays: the same jar, the broker session, your sign-ins and all stored data.</p>
+				<div class="row">
+					<button type="submit" class="btn primary">Send the code</button>
+					<button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Cancel</button>
+				</div>
+			</dialog>
+		</form>
+	</section>
+	<script th:if="${restarting}">
+		// Down, then back: reload only after the old process has gone, or the page reloads into it.
+		(function () {
+			const probe = document.querySelector('link[rel=manifest]').href;
+			let down = false;
+			const tick = () => fetch(probe, { cache: 'no-store' })
+				.then(r => { if (r.ok && down) { location.replace(location.pathname); } else { if (!r.ok) down = true; setTimeout(tick, 2000); } })
+				.catch(() => { down = true; setTimeout(tick, 2000); });
+			setTimeout(tick, 2000);
+		})();
+	</script>
 
 	<div class="notice" th:if="${param.expired}"><span>⏱️</span><p>That page had expired, probably across a restart, so nothing was changed. Please try again.</p></div>
 	<div class="notice ok" th:if="${applied != null and focus == null}"><span>✅</span><p th:text="${applied}">applied</p></div>
@@ -71,6 +127,7 @@
 					<code class="key" th:text="${row.key}">agent.alerts.desktop-kinds</code>
 				</div>
 				<div class="tags">
+					<span class="tag warn" th:if="${row.widget.kind == 'choices' and row.widget.selected.isEmpty() and #strings.startsWith(row.key, 'agent.alerts.')}">Off</span>
 					<span class="tag live" th:if="${row.live}">⚡ live</span>
 					<span class="tag" th:unless="${row.live}">🔁 restart</span>
 					<span class="tag warn" th:if="${row.pending}">⏳ pending</span>
@@ -81,6 +138,9 @@
 				<summary>ℹ️ <span th:text="${row.summary}">What it does.</span></summary>
 				<p th:each="paragraph : ${row.description.split('\n\n')}" th:text="${paragraph}">More.</p>
 			</details>
+
+			<p class="muted small waiting" th:if="${row.pending}">⏳ Saved as <strong th:text="${row.value}">true</strong>;
+				the agent still runs <strong th:text="${row.running}">false</strong> until it next starts.</p>
 
 			<p class="muted held" th:if="${row.heldBy}">🔒 <span th:text="'Locked by ' + ${row.heldBy} + ', which wins over the database. The database holds ' + ${row.value} + ', but the app does not use it.'">held</span></p>
 

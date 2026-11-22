@@ -6,8 +6,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 import capital.scalable.agent.config.ConsoleProperties;
 import capital.scalable.agent.config.SettingsCatalogue;
@@ -52,6 +54,9 @@ public class SettingChangeService {
 	private final Clock clock;
 
 	private final LoginRateLimitService limiter;
+
+	/** Each user's last applied change and when, so a second post of the same code reads as done. */
+	private final Map<String, Map.Entry<Applied, Instant>> applied = new ConcurrentHashMap<>();
 
 	public SettingChangeService(SettingsService settings, SettingChangeRepository changes,
 			LoginCodeDeliveryService delivery, ConsoleProperties.Login limits,
@@ -196,8 +201,20 @@ public class SettingChangeService {
 		catch (RuntimeException ex) {
 			throw new CodeSpentException(ex);
 		}
-		return Optional.of(new Applied(change.key(), change.value(),
-				SettingsCatalogue.isLive(change.key()), saved));
+		Applied done = new Applied(change.key(), change.value(), SettingsCatalogue.isLive(change.key()), saved);
+		this.applied.put(user, Map.entry(done, this.clock.instant()));
+		return Optional.of(done);
+	}
+
+	/**
+	 * The change this user's code applied, while that code would still have been in time: a
+	 * second post of it (a double tap during a slow save) finds nothing held, and is answered
+	 * with what the first did rather than with "did not work".
+	 */
+	public Optional<Applied> justApplied(String user) {
+		return Optional.ofNullable(this.applied.get(user))
+				.filter(entry -> this.clock.instant().isBefore(entry.getValue().plus(this.limits.codeTtl())))
+				.map(Map.Entry::getKey);
 	}
 
 	/** The confirmation as Telegram shows it: what will change, so a code is never confirmed blind. */

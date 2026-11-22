@@ -10,6 +10,7 @@ import capital.scalable.agent.config.SettingsStore;
 import capital.scalable.agent.config.repository.SettingAuditRepository;
 import capital.scalable.agent.config.service.SettingsService;
 import capital.scalable.agent.console.service.SettingChangeService;
+import capital.scalable.agent.platform.service.ServiceRestartService;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
@@ -41,6 +42,17 @@ class OnlyTheConsoleWritesSettingsTest {
 				.should().callMethod(SettingsService.class, "apply", String.class, Object.class, String.class)
 				.orShould().callMethod(SettingsService.class, "save", String.class, Object.class, String.class)
 				.because("a confirmed console change is the one path that writes settings")
+				.check(PRODUCTION);
+	}
+
+	@Test
+	@DisplayName("only the console reaches the restart, behind its Telegram code")
+	void onlyTheConsoleRestarts() {
+		noClasses().that().resideOutsideOfPackage("..agent.console..")
+				.and().doNotBelongToAnyOf(ServiceRestartService.class)
+				.should().dependOnClassesThat().belongToAnyOf(ServiceRestartService.class)
+				.because("a restart applies the settings waiting for a start, so it is the console's "
+						+ "alone, as writing them is; no tool and no chat path may stop the agent")
 				.check(PRODUCTION);
 	}
 }

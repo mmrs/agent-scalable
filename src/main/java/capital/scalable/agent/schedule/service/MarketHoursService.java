@@ -137,8 +137,8 @@ public class MarketHoursService {
 			return 0;   // nothing was ever promised, so nothing was missed
 		}
 		Instant previous = lastRun.get();
-		if (!previous.isBefore(now)) {
-			// A future timestamp means a clock change, not a missed cycle.
+		if (this.interval.isZero() || !previous.isBefore(now)) {
+			// A switched-off cron promises no cycles; a future timestamp means a clock change.
 			return 0;
 		}
 

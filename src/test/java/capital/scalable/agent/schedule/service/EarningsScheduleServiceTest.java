@@ -183,10 +183,10 @@ class EarningsScheduleServiceTest {
 	private static EarningsProperties settings(boolean enabled, List<LocalTime> times,
 			List<DayOfWeek> days) {
 		return new EarningsProperties(enabled, times, days, LocalTime.of(23, 45),
-				Duration.ofMinutes(1), BigDecimal.ZERO, true, true,
+				BigDecimal.ZERO, true, true,
 				new EarningsProperties.CalendarProperties(Duration.ofDays(90),
 						Duration.ofDays(1825), Duration.ofDays(7), Duration.ofHours(24),
-						Duration.ofHours(1), Duration.ofHours(36), Duration.ofDays(45),
+						Duration.ofHours(36), Duration.ofDays(45),
 						Duration.ofDays(75), Duration.ofDays(120)));
 	}
 
@@ -463,11 +463,11 @@ class EarningsScheduleServiceTest {
 
 		RecordingDigest() {
 			super(null, null, null, new EarningsProperties(true, List.of(LocalTime.of(7, 30)),
-					List.of(DayOfWeek.MONDAY), LocalTime.of(23, 45), Duration.ofMinutes(1),
+					List.of(DayOfWeek.MONDAY), LocalTime.of(23, 45),
 					BigDecimal.ZERO, true, true,
 					new EarningsProperties.CalendarProperties(Duration.ofDays(90),
 						Duration.ofDays(1825), Duration.ofDays(7), Duration.ofHours(24),
-						Duration.ofHours(1), Duration.ofHours(36), Duration.ofDays(45),
+						Duration.ofHours(36), Duration.ofDays(45),
 						Duration.ofDays(75), Duration.ofDays(120))), null);
 		}
 

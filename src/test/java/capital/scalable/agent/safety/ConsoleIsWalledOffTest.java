@@ -6,11 +6,16 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.chat.service.ChatSignInService;
+import capital.scalable.agent.console.config.ConsoleSettingsConfiguration;
+import capital.scalable.agent.console.service.ConsoleSignInService;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +29,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The console answers the internet; nothing it runs may reach the broker or an MCP tool, and every
  * page it serves is a named decision.
+ *
+ * <p>One exception, which rule 2 names: the Session page starts the read-only sign-in /login
+ * starts, behind a Telegram code, through {@link ConsoleSignInService} and its start() alone.
  */
 class ConsoleIsWalledOffTest {
 
@@ -52,6 +60,13 @@ class ConsoleIsWalledOffTest {
 			"POST /console/settings/reset",
 			"POST /console/settings/confirm",
 			"POST /console/settings/cancel",
+			"POST /console/settings/restart",
+			"POST /console/settings/restart/confirm",
+			"POST /console/settings/restart/cancel",
+			"GET /console/session",
+			"POST /console/session/sign-in",
+			"POST /console/session/sign-in/confirm",
+			"POST /console/session/sign-in/cancel",
 			"GET /console/sw.js",
 			"GET /console/manifest.webmanifest",
 			"GET /console/icon-180.png",
@@ -68,6 +83,27 @@ class ConsoleIsWalledOffTest {
 		noClasses().that().resideInAPackage("..agent.console..")
 				.should().dependOnClassesThat().resideInAnyPackage("..agent.broker..", "..agent.mcp..")
 				.because("the console is internet-facing and must never cause a broker call")
+				.check(PRODUCTION);
+	}
+
+	@Test
+	@DisplayName("the console reaches the read-only sign-in through one class, and its wiring")
+	void signInHasOneDoor() {
+		noClasses().that().resideInAPackage("..agent.console..")
+				.and().doNotBelongToAnyOf(ConsoleSignInService.class, ConsoleSettingsConfiguration.class)
+				.should().dependOnClassesThat().belongToAnyOf(ChatSignInService.class)
+				.because("the Session page's sign-in is the console's one way to the broker, behind its "
+						+ "Telegram code; any other page reaching it would be a second door")
+				.check(PRODUCTION);
+	}
+
+	@Test
+	@DisplayName("that class only starts the sign-in, the same one /login starts")
+	void signInOnlyStarts() {
+		noClasses().that().belongToAnyOf(ConsoleSignInService.class)
+				.should().callMethodWhere(DescribedPredicate.describe("a ChatSignInService method other than start()",
+						call -> call.getTargetOwner().isEquivalentTo(ChatSignInService.class)
+								&& !call.getName().equals("start")))
 				.check(PRODUCTION);
 	}
 

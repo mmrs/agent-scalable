@@ -100,7 +100,7 @@ agent:
     times: ["07:30", "15:15", "22:45"]   # Berlin local — heads-up, pre-US-open, post-US-close
     days: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
     tomorrow-from: "23:45"   # at/after this a run checks TOMORROW. See "Horizon" below.
-    tick: "1m"               # how often the schedule looks for a due slot
+    cron: "0 * * * * *"      # when the schedule looks for a due slot: every minute
     move-alert-pct: 0.0      # only card a move whose |%| reaches this (0 = every reporter)
     watchlist: true          # include watchlist names, not just held ones
     include-portfolio-pnl: true   # append the holding's unrealized %; held names only

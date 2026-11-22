@@ -77,7 +77,7 @@ The external communication is:
 
 ## License
 
-This software is released under a [Personal Use License](../LICENSE). You may use,
-view, and modify it for personal, non-commercial purposes only. Redistribution in
-any form and any commercial use are prohibited without the copyright holder's
-prior written permission.
+This software is released under a [Personal Use License](../LICENSE). You may use, view
+and modify it for personal, non-commercial purposes only. Redistribution in any form and any
+commercial use are prohibited without the copyright holder's prior written permission; forking
+it on GitHub and proposing changes back as a pull request are the two exceptions.

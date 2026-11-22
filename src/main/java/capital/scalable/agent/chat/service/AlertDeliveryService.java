@@ -245,7 +245,10 @@ public class AlertDeliveryService {
 				previousPercent);
 		LocalAlertTextService.Banner marked = new LocalAlertTextService.Banner(
 				TEST_MARKER + " · " + banner.title(), banner.body(), banner.group() + ".test");
-		notifyDesktop(marked);
+		// Not filtered by kind, but the desktop has no switch besides its kinds: none is off.
+		if (!routing().desktop().isEmpty()) {
+			notifyDesktop(marked);
+		}
 		notifyBrowser(marked);
 
 		if (this.offline || !this.telegram.isConfigured()

@@ -3,9 +3,8 @@
 ## There is nothing to schedule
 
 The monitor runs **inside the server**, on a clock-aligned cron (`agent.monitor.cron`,
-every minute on the :00 second in the schedule zone) with `agent.monitor.interval` beside
-it as the duration the market-hours math reads — a test fails the build if the two ever
-disagree. Start the server and monitoring starts; stop it and monitoring stops.
+every minute on the :00 second in `agent.market-hours.zone`); the market-hours math reads the
+gap between two firings from that same cron, so no second setting can disagree with it. Start the server and monitoring starts; stop it and monitoring stops.
 
 That retires a whole apparatus: a crontab entry, a pidfile, a lockfile, and the four
 hundred lines that managed them. It also retires a class of failure that has no
@@ -22,8 +21,8 @@ readings the other had just taken.
 **The earnings digest is one of the other eight**, and the same guarantee does not cover
 it: a lock serialises a task against *itself*, and says nothing about two
 different schedules. They share nothing that needs protecting — the digest keeps no
-state and writes none — which is why it needs none. It ticks every
-`agent.earnings.tick` and fires on the minute matching a configured slot — or late,
+state and writes none — which is why it needs none. It ticks on
+`agent.earnings.cron` and fires on the minute matching a configured slot — or late,
 when the shared scheduler thread was busy past the slot minute: a slot that fell
 between two ticks fires on the next tick rather than never, though never across
 midnight and never for slots from before the process started. A once-per-slot guard
@@ -33,8 +32,8 @@ keeps sixty ticks inside a minute from becoming sixty cards. See
 ### Trade history sync
 
 **The smallest of the eight**: `TradeHistorySyncScheduleService` fires on
-`agent.broker.history-sync-cron` (every ten minutes, clock-aligned, with
-`history-sync-interval` as the duration status wording reads) and does one thing — call the same
+`agent.broker.history-sync-cron` (every ten minutes, clock-aligned; status wording reads the
+gap between two firings from it) and does one thing — call the same
 cache-aware fetch a report used to call itself, so the trade history cache stays warm
 whether or not anyone has asked for a P&L report lately.
 

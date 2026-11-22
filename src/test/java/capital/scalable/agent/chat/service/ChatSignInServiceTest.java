@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -56,6 +57,23 @@ class ChatSignInServiceTest {
 
 		// 17.10 10:05 UTC is 12:05 in Berlin.
 		assertThat(outcome).contains("✅", "READ-ONLY", "Sat 17.10 12:05");
+	}
+
+	@Test
+	@DisplayName("every ending is handed on with the message the chat was sent, a failure included")
+	void everyEndingIsHandedOn() {
+		ChatSignInService service = service(offline(), SessionMode.READ_ONLY);
+		List<String> told = new ArrayList<>();
+		service.afterSignIn((end, message) -> told.add(message));
+
+		service.finished(new ScClient.SignInEnd(true, null));
+		service.finished(new ScClient.SignInEnd(false, 1));
+		service.finished(new ScClient.SignInEnd(false, 0));
+
+		assertThat(told).hasSize(3);
+		assertThat(told.get(0)).contains("timed out");
+		assertThat(told.get(1)).contains("exit code 1");
+		assertThat(told.get(2)).contains("READ-ONLY");
 	}
 
 	@Test

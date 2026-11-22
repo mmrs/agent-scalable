@@ -33,8 +33,7 @@ class ProjectionReportRendererTest extends BaseIT {
 
 	private static final ProjectionCalculatorService CALCULATOR = new ProjectionCalculatorService(
 			new ProjectionProperties(List.of(3, 12, 60), List.of(new BigDecimal("0.05")),
-					List.of("Dividend * (Transfer *)"),
-					new ProjectionProperties.Solver(-0.99, 10.0, 1.0e-9, 200)));
+					List.of("Dividend * (Transfer *)")));
 
 	private static ObservedCashFlow deposit(LocalDate on, String amount, String description) {
 		return new ObservedCashFlow("tx-" + amount, on.atTime(9, 0), CashFlowKind.DEPOSIT,

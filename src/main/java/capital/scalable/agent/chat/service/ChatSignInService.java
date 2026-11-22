@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +39,13 @@ public class ChatSignInService {
 
 	private final Duration timeout;
 
+	/** Told how each sign-in ended and what the chat was sent, so others can record it at once. */
+	private BiConsumer<ScClient.SignInEnd, String> afterSignIn = (end, message) -> { };
+
+	public void afterSignIn(BiConsumer<ScClient.SignInEnd, String> action) {
+		this.afterSignIn = action;
+	}
+
 	/**
 	 * Starts the sign-in and returns the reply for the chat: the link and code, or why it could
 	 * not start. The outcome follows as a separate message when the user has finished.
@@ -67,7 +75,14 @@ public class ChatSignInService {
 
 	/** Told once, from the sign-in's own thread, when it exits or is stopped. */
 	void finished(ScClient.SignInEnd end) {
-		this.delivery.notifyOperationalHtml(outcome(end));
+		String message = outcome(end);
+		this.delivery.notifyOperationalHtml(message);
+		try {
+			this.afterSignIn.accept(end, message);
+		}
+		catch (RuntimeException ex) {
+			log.warn("Recording how the sign-in ended failed: {}", ex.getClass().getSimpleName());
+		}
 	}
 
 	/** The message for how the sign-in ended. Public so the pushed-message inventory can send it. */

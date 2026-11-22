@@ -21,8 +21,9 @@ device or all of them.
 |---|---|
 | Reports | Every report the agent has written, newest first, rendered in place |
 | Transactions | Every stored trade, deposit, withdrawal, dividend, interest and tax row, with filters by type, money in or out, name or ISIN, and dates. Stored figures only |
-| Settings | Every tunable in the `settings` collection, grouped, each with a control that fits it. A change waits for a code sent to Telegram, then applies at once (live keys) or at the next start |
-| Health | This process, its host, its database, the settings sync, the jobs and the power source; refreshes every second |
+| Settings | Every tunable in the `settings` collection, grouped, each with a control that fits it. A change waits for a code sent to Telegram, then applies at once (live keys) or at the next start. **Restart the agent**, behind its own Telegram code, applies the ones waiting for a start; it is shown only when the server runs as the `agent-scalable` user unit |
+| Health | Setup first: each optional part on or off, with the secret that turns it on (never a value). Then this process, its host, its database, the settings sync, the jobs and the power source; refreshes every second |
+| Session | The broker sign-in as the agent last recorded it: first seen, estimated end, the reminder. Viewing it asks the broker nothing. **Start a read-only sign-in**, behind a Telegram code, starts the same sign-in as `/login`; the outcome, mode checked, arrives in Telegram |
 | Jobs | Every scheduled job and each scheduled report as a job of its own: schedule, next run, last runs with their warnings, and the last day's counts; refreshes every second |
 | Activity | Settings changes, sign-ins and sign-outs by device, security events, the agent's own changes and each start and stop, newest first |
 | Profile | The signed-in devices, and signing out of one or all; browser notifications turned on or off for this browser, the list of subscribed browsers, and a test. Every page also carries a web app manifest, so *Add to Home Screen* installs the console with its own icon |
@@ -39,5 +40,8 @@ not by convention:
 - It serves exactly the pages that test names; a new page fails the build until it is listed.
 - It is the only writer of `settings` besides `mongosh`, and every write needs a Telegram code.
   MCP and chat cannot write settings at all (`OnlyTheConsoleWritesSettingsTest`).
+- It is the only path that restarts the agent, again behind a Telegram code; the restart is
+  `systemctl --user restart` of its own unit, on the jar already published, and nothing outside
+  `console` may reach it (`OnlyTheConsoleWritesSettingsTest`).
 - It never shows an address or a code in its history, and a failed history write never stops the
   action it describes.

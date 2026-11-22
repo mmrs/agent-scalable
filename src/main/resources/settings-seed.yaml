@@ -31,11 +31,6 @@ agent:
 
   # ── Scheduler-wide settings ─────────────────────────────────────────────────
   schedule:
-    # The zone every cron expression in this file is read in, applied once to the
-    # scheduler's clock rather than per annotation — a fifth ticker cannot forget it.
-    # Must equal agent.market-hours.zone: the agent has one civil zone, and startup
-    # refuses a mismatch naming both keys.
-    zone: "Europe/Berlin"
     # ShedLock ceiling: how long a tick's lock can outlive a crashed holder before
     # the schedule frees itself. Above the slowest cycle, below two sync boundaries.
     # Per-ticker overrides are the optional keys named on each @SchedulerLock.
@@ -102,10 +97,8 @@ agent:
     # How often the sync alone talks to the broker — see TradeHistorySyncScheduleService. The
     # report never does; it only reads what the last sync wrote. This is therefore the entire
     # answer to "how soon does a report reflect a trade I just made" — tighten it for that,
-    # not by touching the report path.
-    history-sync-interval: "10m"
-    # The sync's firing times, clock-aligned in the schedule zone: :00, :10, :20 …
-    # Change together with history-sync-interval above, which status wording still reads.
+    # not by touching the report path. Firing times, clock-aligned in agent.market-hours.zone:
+    # :00, :10, :20 …; the status wording reads the gap between two firings from it.
     history-sync-cron: "0 */10 * * * *"
     # How many detail reads a sync tick may spend attaching tax/fee breakdowns to
     # settled sales AND to income records. One ceiling across both, not one each:
@@ -151,21 +144,22 @@ agent:
 
   # Which rule-driven alert kinds reach which channel, named per channel.
   # A kind reaches a channel only if named here;
-  # an empty list is a deliberately silent channel. On-request messages
-  # (samples, reports, health notices) are not routed by this: something the
-  # user asked for is not something to filter.
+  # an empty list is a deliberately silent channel, which is how a channel is turned
+  # off. On-request messages (samples, reports, health notices) are not filtered by
+  # kind: something the user asked for is not something to filter. The desktop, whose
+  # only switch is its kinds, gets none while they are empty.
   alerts:
-    desktop-kinds: [BUY, SELL]
+    # Off, at the user's request: Telegram already carries the same kinds, so the
+    # desktop banner is an interruption that adds nothing. Name kinds to turn it on.
+    desktop-kinds: []
     telegram-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]
     # The browsers that turned notifications on from the console's Profile page. Title
     # only — the kind and the holding, never an amount — since it shows on a lock screen.
     browser-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]
 
   notifications:
-    # Off, at the user's request: Telegram already carries the same kinds, so the
-    # desktop banner is an interruption that adds nothing. Which kinds would reach it
-    # is `alerts.desktop-kinds` above, not here — this switch is the whole channel.
-    enabled: false
+    # How the desktop banner is raised. Whether it is, and for which kinds, is
+    # `alerts.desktop-kinds` above.
     timeout: "5s"
     # terminal-notifier over osascript when it is installed. This is not cosmetic:
     # an osascript banner is attributed to Script Editor, so it carries that icon
@@ -219,9 +213,8 @@ agent:
     # of pending rows, and nothing else unless something is due. The same tick-and-
     # decide shape the digest and the calendar sweep use, and for the same reason —
     # a timer restarts with the process and either re-fires or drifts.
-    tick: "1m"
-    # The tick's firing times: every minute on the :00 second, in the schedule zone.
-    # Change together with `tick` above, which the interval check still reads.
+    # Firing times: every minute on the :00 second, in agent.market-hours.zone. The gap
+    # between two firings is the tick a due reminder may be late by before it is missed.
     cron: "0 * * * * *"
     # The two leads a reminder can be given, counted in TRADING days back from the
     # reporting date. One day before a Monday report is the preceding Friday, not
@@ -245,7 +238,7 @@ agent:
     enabled: true
     # Berlin local, after the 23:10 trade sync — the first one guaranteed to carry every
     # fill through the 23:00 close, since `filled` counts and `pending` never does. The
-    # wait is therefore broker.history-sync-interval, not settlement.
+    # wait is therefore broker.history-sync-cron, not settlement.
     #
     # The smart socket cuts mains at this same minute on weeknights, which is survivable
     # and was chosen deliberately: the host drops to battery and ac-loss-shutdown powers
@@ -316,13 +309,6 @@ agent:
     # A dividend transferred in from another bank is not, and stays excluded.
     excluded-descriptions:
       - "Dividend * (Transfer *)"
-    # The bisection for the annual rate. A root outside [lower, upper] is reported
-    # as undetermined, never as the nearer bound. lower must stay above -1.
-    solver:
-      lower: -0.99
-      upper: 10.0
-      tolerance: 1.0e-9
-      max-iterations: 200
 
   # Reports that write themselves. Each kind has its own switch and cron, read as Berlin
   # wall time like every cron here. Files land in output/ and on its index.html — nothing
@@ -341,7 +327,7 @@ agent:
       enabled: true
       # Realized P/L moves whenever a sale settles, which is any time the market is open —
       # so this is generated through the day rather than once at the end of it. The trade
-      # cache it reads is refreshed every `agent.broker.history-sync-interval`, and a
+      # cache it reads is refreshed every `agent.broker.history-sync-cron`, and a
       # quarter hour is that cadence with slack rather than a race against it.
       #
       # Costs nothing at the broker: the ledger is read from the store the sync keeps warm
@@ -357,7 +343,7 @@ agent:
     volume:
       enabled: true
       # Every quarter hour through the weekday, on the P&L's cadence: it reads the same trade
-      # cache, which the sync refreshes every `agent.broker.history-sync-interval`, so firing
+      # cache, which the sync refreshes every `agent.broker.history-sync-cron`, so firing
       # more often would only re-render unchanged figures. The day's file is overwritten, not
       # added to. Token-free and no broker call.
       #
@@ -461,10 +447,8 @@ agent:
     tomorrow-from: "23:45"
     # How often the schedule looks for a due slot. A list of times is not
     # expressible as a single schedule expression; anything coarser than a
-    # minute would step over them.
-    tick: "1m"
-    # The tick's firing times: every minute on the :00 second, in the schedule zone.
-    # Change together with `tick` above, which validation still reads.
+    # minute would step over them. Firing times: every minute on the :00 second,
+    # in agent.market-hours.zone.
     cron: "0 * * * * *"
     # Only card a last-day move whose magnitude reaches this. 0 cards every
     # reporter. A move that is simply unknown is carded either way — "we do not
@@ -540,12 +524,9 @@ agent:
       # dated inside settle-back — two or three names, not ninety. Without it a
       # company that reported at midday would still card ⏳ pending at 22:45.
       sweep: "24h"
-      # How often the schedule asks whether a sweep is owed. Cheap: a marker read,
-      # and nothing else unless the interval above has elapsed. Anything coarser
-      # than the interval would round the sweep's timing up to this.
-      tick: "1h"
-      # The tick's firing times: the top of every hour, in the schedule zone. Change
-      # together with `tick` above, which the sweep validation still reads.
+      # When the schedule asks whether a sweep is owed: the top of every hour, in
+      # agent.market-hours.zone. Cheap: a marker read, and nothing else unless the
+      # interval above has elapsed. Anything coarser than it would round the sweep up.
       cron: "0 0 * * * *"
       # Past this, answers are marked stale rather than presented as current.
       #
@@ -661,10 +642,8 @@ agent:
     # the large majority of everything the agent does. See `usage_today`.
     # Separate knob, easily confused with this one: how FAR something must move
     # before it speaks is [verdict] for holdings and [monitor.watch] for watchlist
-    # names. This setting is only how OFTEN the agent looks.
-    interval: "1m"
-    # The cycle's firing times: every minute on the :00 second, in the schedule zone.
-    # Change together with `interval` above, which market-hours math still reads.
+    # names. This setting is only how OFTEN the agent looks: every minute on the :00
+    # second, in agent.market-hours.zone; the market-hours math reads the gap from it.
     cron: "0 * * * * *"
     # Once the broker refuses for rate limiting, stop cycling for this long. Nothing
     # else spans cycles: RetryPolicy backs off inside a call, so without this a refused

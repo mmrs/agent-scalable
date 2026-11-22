@@ -58,14 +58,14 @@ class SettingsStoreTest {
 	void seedingNeverOverwrites() {
 		Map<String, Object> seed = SettingsStore.seed();
 		SettingsStore.seedMissing(this.settings, seed, NOW);
-		this.settings.updateOne(Filters.eq("_id", "agent.monitor.interval"),
-				Updates.set("value", "5m"));
+		this.settings.updateOne(Filters.eq("_id", "agent.monitor.cron"),
+				Updates.set("value", "0 */5 * * * *"));
 		this.settings.deleteOne(Filters.eq("_id", "agent.currency"));
 
 		assertThat(SettingsStore.seedMissing(this.settings, seed, NOW))
 				.containsExactly("agent.currency");
 		assertThat(SettingsStore.read(this.settings))
-				.containsEntry("agent.monitor.interval", "5m")
+				.containsEntry("agent.monitor.cron", "0 */5 * * * *")
 				.containsEntry("agent.currency", "EUR");
 	}
 

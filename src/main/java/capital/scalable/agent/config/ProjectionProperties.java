@@ -33,10 +33,7 @@ public record ProjectionProperties(
 		 * <p>Matched movements leave both net contribution and the rate, and are listed by name.
 		 */
 		@NotNull(message = "agent.projection.excluded-descriptions is required (empty for none)")
-		List<String> excludedDescriptions,
-
-		@Valid @NotNull(message = "agent.projection.solver is required")
-		Solver solver) {
+		List<String> excludedDescriptions) {
 
 	public ProjectionProperties {
 		if (Objects.nonNull(horizonsMonths)) {
@@ -68,7 +65,8 @@ public record ProjectionProperties(
 	}
 
 	/**
-	 * Where the bisection looks for the annual rate, and when it stops.
+	 * Where the bisection looks for the annual rate, and when it stops. Numerics rather than a
+	 * preference, so fixed in code; a test passes its own to check the bounds.
 	 *
 	 * <p>A root outside {@code [lower, upper]} is reported as undetermined, never as the nearer bound.
 	 */
@@ -85,6 +83,9 @@ public record ProjectionProperties(
 
 			@NotNull(message = "agent.projection.solver.max-iterations is required")
 			Integer maxIterations) {
+
+		/** -99% to +1000% a year, to a billionth, in at most 200 halvings. */
+		public static final Solver DEFAULT = new Solver(-0.99, 10.0, 1.0e-9, 200);
 
 		public Solver {
 			if (Objects.nonNull(lower) && lower <= -1.0) {

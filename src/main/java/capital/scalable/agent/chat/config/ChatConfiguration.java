@@ -10,6 +10,8 @@ import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 
+import capital.scalable.agent.activity.entity.ActivityEventEntity;
+import capital.scalable.agent.activity.service.ActivityService;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.SessionFileModeService;
@@ -40,6 +42,7 @@ import capital.scalable.agent.chat.service.ReplyExpiryService;
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.config.ChatProperties.ProviderProperties;
 import capital.scalable.agent.config.FixtureRun;
+import capital.scalable.agent.schedule.service.SessionExpiryScheduleService;
 import capital.scalable.agent.schedule.service.SessionExpiryService;
 import capital.scalable.agent.usage.service.UsageRecorderService;
 
@@ -190,29 +193,54 @@ public class ChatConfiguration {
 			ChatConversationRepository conversations, ChatProviderRepository selections,
 			ChatAuditService audit, Clock clock, ObjectProvider<ScClient> client,
 			ObjectProvider<SessionModeDetectorService> modes,
-			ObjectProvider<SessionFileModeService> sessionFile,
-			ObjectProvider<AlertDeliveryService> delivery,
-			ObjectProvider<SessionExpiryService> expiry,
-			@Value("${agent.broker.sign-in.timeout}") Duration signInTimeout,
+			ObjectProvider<ChatSignInService> signIn,
 			@Value("${agent.broker.fixtures:}") String fixtures) {
 		ChatPollerService poller = new ChatPollerService(properties, telegram,
 				new ChatAuthorisationService(properties.id()),
 				providers, offsets, conversations, selections, audit,
 				new ReplyExpiryService(telegram, properties.expireRepliesAfter(), clock),
 				() -> detect(client, modes), FixtureRun.isFixtureRun(fixtures), clock);
-		// /login, wired only where every part exists. The mode check after a sign-in reads the
-		// session file afresh rather than through the badge's cache, which could still hold the
-		// session this sign-in replaced.
+		// /login, wired only where every part of the sign-in exists.
+		ChatSignInService readOnly = signIn.getIfAvailable();
+		if (Objects.nonNull(readOnly)) {
+			poller.signInWith(readOnly);
+		}
+		return poller;
+	}
+
+	/**
+	 * The one read-only sign-in, shared by /login and the console's Session page; absent unless
+	 * every part exists. The mode check after a sign-in reads the session file afresh rather than
+	 * through the badge's cache, which could still hold the session this sign-in replaced.
+	 */
+	@Bean
+	ChatSignInService readOnlySignIn(ObjectProvider<ScClient> client,
+			ObjectProvider<SessionFileModeService> sessionFile,
+			ObjectProvider<AlertDeliveryService> delivery,
+			ObjectProvider<SessionExpiryService> expiry, Clock clock,
+			ObjectProvider<SessionExpiryScheduleService> expirySchedule,
+			ObjectProvider<ActivityService> activity,
+			@Value("${agent.broker.sign-in.timeout}") Duration signInTimeout) {
 		ScClient broker = client.getIfAvailable();
 		SessionFileModeService reader = sessionFile.getIfAvailable();
 		AlertDeliveryService alerts = delivery.getIfAvailable();
 		SessionExpiryService ends = expiry.getIfAvailable();
-		if (Objects.nonNull(broker) && Objects.nonNull(reader) && Objects.nonNull(alerts)
-				&& Objects.nonNull(ends)) {
-			poller.signInWith(new ChatSignInService(broker, new SessionModeDetectorService(reader),
-					alerts, ends, clock, signInTimeout));
+		if (Objects.isNull(broker) || Objects.isNull(reader) || Objects.isNull(alerts)
+				|| Objects.isNull(ends)) {
+			return null;
 		}
-		return poller;
+		ChatSignInService signIn = new ChatSignInService(broker, new SessionModeDetectorService(reader),
+				alerts, ends, clock, signInTimeout);
+		// The Session page shows how it ended, and it and the expiry reminder read the sighting:
+		// both are taken at once rather than at the next tick.
+		signIn.afterSignIn((end, message) -> {
+			activity.ifAvailable(events -> events.record(ActivityEventEntity.Kind.BROKER_SIGN_IN_ENDED,
+					message.replaceAll("<[^>]+>", ""), "agent"));
+			if (!end.timedOut() && Objects.equals(end.exitCode(), 0)) {
+				expirySchedule.ifAvailable(SessionExpiryScheduleService::tick);
+			}
+		});
+		return signIn;
 	}
 
 	private static SessionMode detect(ObjectProvider<ScClient> client,

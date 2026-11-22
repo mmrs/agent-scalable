@@ -2,6 +2,7 @@ package capital.scalable.agent.config;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -65,22 +66,11 @@ public record AgentProperties(
 	}
 
 
-	/**
-	 * The agent has one civil zone. The schedule zone exists as its own key so scheduler
-	 * settings live in one section, not so a second zone can disagree with the first.
-	 */
-	@AssertTrue(message = "agent.schedule.zone must equal agent.market-hours.zone — the agent "
-			+ "has one civil zone, and two that could disagree is a bug waiting to happen")
-	public boolean isScheduleZoneTheCivilZone() {
-		return Objects.isNull(this.schedule) || Objects.isNull(this.marketHours)
-				|| Objects.equals(this.schedule.zone(), this.marketHours.zone());
-	}
-
-	/** How often the monitor runs. */
+	/** When the monitor runs: its cron, and the cadence the market-hours math reads from it. */
 	public record MonitorProperties(
 
-			@NotNull(message = "agent.monitor.interval is required")
-			Duration interval,
+			@NotBlank(message = "agent.monitor.cron is required")
+			String cron,
 
 			/**
 			 * How long to stop cycling once the broker has refused for rate limiting.
@@ -90,6 +80,11 @@ public record AgentProperties(
 			 */
 			@NotNull(message = "agent.monitor.rate-limit-cool-off is required")
 			Duration rateLimitCoolOff) {
+
+		/** The gap between two cycles; zero when the cron is switched off. */
+		public Duration interval() {
+			return CronCadence.of(this.cron);
+		}
 	}
 
 	/**
@@ -314,26 +309,18 @@ public record AgentProperties(
 		}
 	}
 
-	/**
-	 * When the monitor is allowed to run. Times are local to the exchange's zone, which is
-	 * carried explicitly rather than inherited from the host — a laptop that travels would
-	 * otherwise silently change when the agent considers the market open.
-	 */
-	/**
-	 * Scheduler-wide settings: the zone every cron expression is read in, and the lock ceiling.
-	 *
-	 * <p>The zone is set once on the scheduler's clock rather than per annotation, so a fifth
-	 * ticker cannot forget it. It must equal the market-hours zone — see the class-level check.
-	 */
+	/** Scheduler-wide settings: the lock ceiling. Crons are read in the market-hours zone. */
 	public record ScheduleProperties(
-
-			@NotNull(message = "agent.schedule.zone is required")
-			String zone,
 
 			@NotNull(message = "agent.schedule.lock-at-most-for is required")
 			Duration lockAtMostFor) {
 	}
 
+	/**
+	 * When the monitor is allowed to run, and the agent's one civil zone: every cron is read in
+	 * it too, set once on the scheduler's clock. Carried explicitly rather than inherited from the
+	 * host — a laptop that travels would otherwise silently change when the market is open.
+	 */
 	public record MarketHoursProperties(
 
 			@NotNull(message = "agent.market-hours.zone is required")

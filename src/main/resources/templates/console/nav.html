@@ -76,6 +76,8 @@
 	<div class="label">System</div>
 	<a th:href="@{/console/health}" th:classappend="${active == 'Health'} ? 'on'"
 			th:attr="aria-current=${active == 'Health'} ? 'page'"><span class="ico">🩺</span>Health</a>
+	<a th:href="@{/console/session}" th:classappend="${active == 'Session'} ? 'on'"
+			th:attr="aria-current=${active == 'Session'} ? 'page'"><span class="ico">🔑</span>Session</a>
 	<a th:href="@{/console/jobs}" th:classappend="${active == 'Jobs'} ? 'on'"
 			th:attr="aria-current=${active == 'Jobs'} ? 'page'"><span class="ico">⏱️</span>Jobs</a>
 	<a th:href="@{/console/activity}" th:classappend="${active == 'Activity'} ? 'on'"

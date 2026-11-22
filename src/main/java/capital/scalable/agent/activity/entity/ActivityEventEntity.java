@@ -41,10 +41,13 @@ public record ActivityEventEntity(
 		NOTIFICATIONS_OFF("🔇", "sign-ins"),
 		REPLAYED_TOKEN("🚨", "security"),
 		CODES_SPENT("🚫", "security"),
+		BROKER_SIGN_IN("🔑", "security"),
+		BROKER_SIGN_IN_ENDED("🏁", "security"),
 		OVERRIDE_CHANGED("🎯", "agent"),
 		REMINDER_SET("⏰", "agent"),
 		REMINDER_STOPPED("🔕", "agent"),
 		STARTED("🚀", "system"),
+		RESTARTED("🔁", "system"),
 		STOPPED("🛑", "system");
 
 		private final String icon;

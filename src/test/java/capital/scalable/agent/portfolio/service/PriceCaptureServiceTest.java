@@ -98,7 +98,7 @@ class PriceCaptureServiceTest {
 		return new MarketHoursService(new AgentProperties(
 				new VerdictProperties(new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 						TestGates.realert("0.7", "0.5", "1.5", "3.0")),
-				new AgentProperties.MonitorProperties(Duration.ofMinutes(1), Duration.ofMinutes(15)),
+				new AgentProperties.MonitorProperties("0 * * * * *", Duration.ofMinutes(15)),
 				new AgentProperties.MarketHoursProperties(zone, open, close,
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 								DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),

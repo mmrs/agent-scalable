@@ -67,15 +67,15 @@ browser that is closed for longer than `push.ttl`.
 ## macOS banners
 
 **Off in the shipped configuration** — silenced at the user's request, since Telegram
-already carries the same two kinds. Turn the channel back on with
-`agent.notifications.enabled`; nothing else is needed.
+already carries the same kinds. Like every channel, it is off while its kinds are empty:
+name kinds in `agent.alerts.desktop-kinds` (Settings → Notification channels) to turn it
+on; nothing else is needed.
 
 ```yaml
 alerts:
-  desktop-kinds: [BUY, SELL]
+  desktop-kinds: []           # e.g. [BUY, SELL] turns banners on for those kinds
 
 notifications:
-  enabled: false              # true turns the whole banner channel on
   timeout: "5s"
   prefer-terminal-notifier: true
   sender: "com.apple.Terminal"
@@ -104,9 +104,8 @@ Delivered via `notify-send` (libnotify). The platform is read from the JVM's
 included — gets no banner and no error, because an agent that cannot pop a
 banner must still monitor.
 
-The desktop notifier's switches are shared across platforms: `enabled = false`
-turns every banner into a no-op, and each delivery attempt is bounded by the
-notifier's timeout — a hung `notify-send` is force-killed and that banner is
+The desktop channel's routing is shared across platforms: empty `desktop-kinds` raises
+no banner, and each delivery attempt is bounded by the notifier's timeout — a hung `notify-send` is force-killed and that banner is
 dropped, not retried.
 
 The invocation is a plain `notify-send -- <title> <body>`, with the title and
@@ -222,7 +221,7 @@ Each channel independently controls which alert kinds it receives, under
 
 ```yaml
 alerts:
-  desktop-kinds: [BUY, SELL]                    # banners: both decision kinds
+  desktop-kinds: []                             # banners: off as shipped; [BUY, SELL] for both decisions
   telegram-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]   # the phone gets everything
   browser-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]    # subscribed browsers, titles only
 ```

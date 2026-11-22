@@ -49,18 +49,27 @@ public class ProjectionCalculatorService {
 
 	private final Recomputed<ProjectionProperties, List<Glob>> globs;
 
+	private final ProjectionProperties.Solver solver;
+
 	@Autowired
 	public ProjectionCalculatorService(LiveSettings settings) {
-		this(() -> settings.get(ProjectionProperties.class));
+		this(() -> settings.get(ProjectionProperties.class), ProjectionProperties.Solver.DEFAULT);
 	}
 
 	/** Fixed values, for a test. */
 	public ProjectionCalculatorService(ProjectionProperties properties) {
-		this(() -> properties);
+		this(properties, ProjectionProperties.Solver.DEFAULT);
 	}
 
-	private ProjectionCalculatorService(Supplier<ProjectionProperties> properties) {
+	/** Fixed values and the test's own bisection bounds. */
+	public ProjectionCalculatorService(ProjectionProperties properties, ProjectionProperties.Solver solver) {
+		this(() -> properties, solver);
+	}
+
+	private ProjectionCalculatorService(Supplier<ProjectionProperties> properties,
+			ProjectionProperties.Solver solver) {
 		this.properties = properties;
+		this.solver = solver;
 		this.globs = new Recomputed<>(properties,
 				current -> current.excludedDescriptions().stream().map(Glob::of).toList());
 	}
@@ -336,7 +345,7 @@ public class ProjectionCalculatorService {
 		amounts[flows.size()] = total.doubleValue();
 		years[flows.size()] = ChronoUnit.DAYS.between(first, today) / DAYS_PER_YEAR;
 
-		ProjectionProperties.Solver solver = this.properties.get().solver();
+		ProjectionProperties.Solver solver = this.solver;
 		double lower = solver.lower();
 		double upper = solver.upper();
 		double atLower = presentValue(amounts, years, lower);

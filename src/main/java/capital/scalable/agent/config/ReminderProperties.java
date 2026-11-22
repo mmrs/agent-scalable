@@ -35,10 +35,7 @@ public record ReminderProperties(
 		@NotNull(message = "agent.reminders.grace is required")
 		Duration grace,
 
-		@NotNull(message = "agent.reminders.tick is required")
-		Duration tick,
-
-		/** Change together with {@code tick} above, which the interval check still reads. */
+		/** When the reminders are checked; {@link #tick()} is the gap between two checks. */
 		@NotBlank(message = "agent.reminders.cron is required")
 		String cron,
 
@@ -56,6 +53,11 @@ public record ReminderProperties(
 	@Override
 	public ReminderProperties get() {
 		return this;
+	}
+
+	/** The gap between two checks, read from the cron; past it a due reminder counts as missed. */
+	public Duration tick() {
+		return CronCadence.of(this.cron);
 	}
 
 

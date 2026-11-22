@@ -108,7 +108,7 @@ class RateLimitPausesCyclesTest {
 	private static final AgentProperties PROPERTIES = new AgentProperties(
 			new VerdictProperties(new BigDecimal("7.0"),
 					new BigDecimal("-10.0"), null, TestGates.realert("0.7", "0.5", "1.5", "3.0")),
-			new AgentProperties.MonitorProperties(Duration.ofMinutes(1), COOL_OFF),
+			new AgentProperties.MonitorProperties("0 * * * * *", COOL_OFF),
 			new AgentProperties.MarketHoursProperties("Europe/Berlin", LocalTime.of(7, 30),
 					LocalTime.of(23, 0),
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,

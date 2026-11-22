@@ -16,11 +16,14 @@ following conditions:
 2. No redistribution. The Software, in whole or in part, in original or
    modified form, may not be redistributed, published, sublicensed, sold,
    rented, leased, or otherwise made available to any third party, in source
-   or binary form, by any means.
+   or binary form, by any means. Two exceptions, both on the platform where the
+   copyright holder publishes the Software: forking it there, as the platform's
+   own terms allow, and proposing changes back to the copyright holder there
+   (a pull request). Neither permits any other use of the fork.
 
 3. Modifications. You may modify the Software for your own personal use, but
    modified versions remain subject to this license and may not be
-   redistributed.
+   redistributed, except as a change proposed back under condition 2.
 
 4. Retention of notice. This copyright notice and license must be retained in
    all copies of the Software that you make for personal use.

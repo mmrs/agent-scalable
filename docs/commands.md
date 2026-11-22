@@ -186,7 +186,7 @@ included, less net contribution. When a trade predates the first cash movement h
 history is incomplete and neither lifetime P/L nor the rate is stated.
 
 The **rate** is the money-weighted annual return (XIRR) the dated, settled flows and today's
-total imply, solved by bisection inside `agent.projection.solver`'s bounds; a root outside them
+total imply, solved by bisection between −99% and +1000% a year; a root outside that
 is reported as undetermined, never as the nearer bound. Each horizon in
 `agent.projection.horizons-months` is then projected at the measured rate, at zero and at every
 configured rate, the annual rate compounded into a monthly one rather than divided by twelve. A

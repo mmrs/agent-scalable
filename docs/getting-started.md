@@ -4,7 +4,7 @@
 
 | Dependency | Required for | How to get it |
 |---|---|---|
-| **Java 25** | Everything | `brew install openjdk@25`, or any JDK 25 build. Maven comes with the wrapper. |
+| **Java 25 or newer** | Everything | `brew install openjdk@25`, or any JDK 25+ build (this host runs 26). Maven comes with the wrapper. |
 | **Scalable Capital CLI (`sc`)** | All broker reads | [github.com/ScalableCapital/scalable-cli](https://github.com/ScalableCapital/scalable-cli) |
 | **MongoDB** | All agent state | Local for development; a hosted cluster for real use. Required — the agent has no in-memory mode, so it will not start without one. |
 | **Claude CLI (`claude`)** | Telegram answers | [claude.ai/code](https://claude.ai/code) — requires a Claude subscription |
@@ -86,7 +86,7 @@ agent:
     min-abs-gain: 25.0        # ignore a SELL worth less than this (€)
 ```
 
-Change a value in the database, not in the seed — see
+Change a value on the console's **Settings** page (below), not in the seed — see
 [Settings in the database](configuration.md#settings-in-the-database). Credentials do **not**
 go there. Every secret is declared in `application.yaml` as a
 bare `${VARIABLE}` and supplied by `secret/dev.yaml` or `secret/prod.yaml`, which are
@@ -122,9 +122,38 @@ The monitor then runs itself on the configured interval during market hours. The
 scheduler to install: the JVM keeps its own time. The supervisor above only starts the
 process and restarts it if it dies — supervision rather than timing.
 
+## Open the console
+
+The console is the agent's browser side: reports, transactions, settings, health, jobs, the
+broker session and browser notifications. It listens on `127.0.0.1:7100` (7180 on the dev
+profile) and has no password: a six-digit code goes by email or to the Telegram chat.
+
+1. Set `CONSOLE_EMAIL` in `secret/prod.yaml` to the one address that may sign in.
+2. For codes by email, add a **dedicated** Gmail sender: `CONSOLE_MAIL_USER` and an App
+   password in `CONSOLE_MAIL_PASSWORD`. Without it, codes go to Telegram only.
+3. To reach it from a phone, publish port 7100 (this host uses Tailscale Funnel, see
+   [Installation](installation.md)) and set `CONSOLE_PUBLIC_URL` to that address.
+
+Changing a setting or restarting the agent from the console asks for a code sent to
+Telegram, so the Telegram bot is what makes the console more than read-only.
+
+Once signed in, **Health → Setup** lists every optional part, on or off, and the secret that
+turns each one on. Start there when something seems missing.
+
 ## Set up alerts (optional)
 
 Desktop banners need no setup beyond turning the channel on — it ships off
-(`agent.notifications.enabled: false`), since Telegram carries the same kinds. For
+(`agent.alerts.desktop-kinds: []`), since Telegram carries the same kinds. For
 Telegram push notifications and two-way questions, follow [Alerts](alerts.md) and
 [Telegram bot](bot.md).
+
+For notifications in the browser, on a computer or a phone, generate a key pair once and paste
+the lines it prints into `secret/prod.yaml`:
+
+```bash
+bin/vapid-keys.sh
+```
+
+Restart, then turn notifications on from the console's **Profile** page in each browser that
+should receive them. On an iPhone, add the console to the Home Screen first. See
+[Alerts → Browser notifications](alerts.md).

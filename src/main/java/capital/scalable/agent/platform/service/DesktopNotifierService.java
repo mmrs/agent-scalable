@@ -52,17 +52,21 @@ public class DesktopNotifierService {
 	}
 
 	/**
-	 * @param enabled false makes every notify a no-op — the off switch the test profile needs.
-	 *     The Telegram channel is silenced in tests by a blank token; this channel had no
-	 *     equivalent, so the suite popped a real banner on the developer's own screen every run.
+	 * Always on: whether a banner is raised is the routing's call ({@code agent.alerts.desktop-kinds},
+	 * empty for none), as it is for every other channel.
 	 */
 	@Autowired
 	public DesktopNotifierService(Platform platform,
 			@Value("${agent.notifications.timeout}") Duration timeout,
-			@Value("${agent.notifications.enabled}") boolean enabled,
 			@Value("${agent.notifications.prefer-terminal-notifier}") boolean preferTerminalNotifier,
 			@Value("${agent.notifications.sender}") String sender,
 			@Value("${agent.notifications.sound}") String sound) {
+		this(platform, timeout, true, preferTerminalNotifier, sender, sound);
+	}
+
+	/** @param enabled false makes every notify a no-op, for a test that wants the channel inert. */
+	public DesktopNotifierService(Platform platform, Duration timeout, boolean enabled,
+			boolean preferTerminalNotifier, String sender, String sound) {
 		this.platform = platform;
 		this.timeout = timeout;
 		this.enabled = enabled;

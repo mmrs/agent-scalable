@@ -45,7 +45,7 @@ Telegram alerts to a real phone.
   **dev profile never activates** during a test — and with it, the `spring.config.import`
   of `secret/dev.yaml` is never read, at any path.
 - `src/test/resources/application-test.yaml` supplies blank credentials, a local database
-  and a 24-hour monitor interval. The interval is deliberate: several contexts enable the
+  and a once-a-year monitor cron. The cron is deliberate: several contexts enable the
   monitor because `monitor_run_cycle` is conditional on it, and none of them wants a
   one-minute timer running over fixtures for the length of the suite.
 - `TestsDoNotReadRealSecretsTest` fails the build if a bot token, market key or hosted

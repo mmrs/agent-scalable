@@ -54,7 +54,7 @@ class ReminderEvaluationServiceTest {
 			.atTime(8, 0).atZone(BERLIN).toInstant();
 
 	private static ReminderProperties settings() {
-		return new ReminderProperties(true, Duration.ofHours(8), Duration.ofMinutes(1),
+		return new ReminderProperties(true, Duration.ofHours(8),
 				"0 * * * * *",
 				new ReminderProperties.Lead(1, LocalTime.of(8, 0)),
 				new ReminderProperties.Lead(0, LocalTime.of(21, 0)));
@@ -64,7 +64,7 @@ class ReminderEvaluationServiceTest {
 		return new MarketHoursService(new AgentProperties(
 				new VerdictProperties(new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 						TestGates.realert("0.7", "0.5", "1.5", "3.0")),
-				new AgentProperties.MonitorProperties(Duration.ofMinutes(1), Duration.ofMinutes(15)),
+				new AgentProperties.MonitorProperties("0 * * * * *", Duration.ofMinutes(15)),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin", LocalTime.of(7, 30),
 						LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,

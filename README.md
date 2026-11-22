@@ -4,7 +4,7 @@ A read-only monitor for [Scalable Capital](https://de.scalable.capital) accounts
 Gives each holding a single verdict — **SELL / BUY / HOLD** — from the blended average
 cost the broker reports, watches your watchlist for price moves against a rolling
 anchor — the last level it told you about, so each alert reports the move since the
-previous one — and pushes alerts to your Mac and/or Telegram.
+previous one — and pushes alerts to Telegram, your browser or phone, and/or the desktop.
 
 It never places or cancels an order. It never logs in on your behalf. It monitors and tells you.
 
@@ -14,8 +14,9 @@ It never places or cancels an order. It never logs in on your behalf. It monitor
   price — thresholds are global or per name, and a muted name reports as muted, never as calm.
 - **Intraday monitoring** on a one-minute clock during market hours, with laddered re-alerts:
   a name that keeps moving speaks again only past progressively tighter gates.
-- **Alerts where you are** — macOS banners with full figures; Telegram redacted by design
-  (percentages and prices, never share counts or amounts).
+- **Alerts where you are** — Telegram and browser notifications (a phone included), both
+  redacted by design (percentages and prices, never share counts or amounts); desktop banners on
+  macOS or Linux with full figures, the offline option that never leaves the machine.
 - **Two-way Telegram chat**, answered by Claude running against the agent's own tools — every
   figure from the server, never from the model's memory.
 - **Reports**: the daily portfolio brief with price-window changes, a market brief, and realized
@@ -28,9 +29,11 @@ It never places or cancels an order. It never logs in on your behalf. It monitor
   card the trading day before the report (or an hour before the US close), with your note
   verbatim and a price snapshot. Created and stopped from chat; a moved reporting date or a
   late card says so on the card itself.
-- **A web console** for the phone: reports, every transaction with filters, the settings (each
-  change confirmed with a Telegram code), live health and job pages, and an activity history.
-  Passwordless sign-in by code, and walled off in code from the broker. See [the console](docs/console.md).
+- **A web console** for the phone, installable on the Home Screen: reports, every transaction
+  with filters, the settings (each change, and a restart for those that need one, confirmed with
+  a Telegram code), the broker session and its read-only sign-in, live health with a setup
+  checklist, jobs, browser notifications and an activity history. Passwordless sign-in by code,
+  and walled off in code from the broker but for that one sign-in. See [the console](docs/console.md).
 - **Everything asks the broker read-only** through the official `sc` CLI, and the trade history,
   prices and income it has seen are cached in MongoDB — which also makes the database itself
   queryable: ad-hoc questions ("what did I pay in tax in 2026?") need no report to exist.
@@ -77,4 +80,5 @@ Full documentation in [`docs/`](docs/index.md).
 
 Not affiliated with or endorsed by Scalable Capital GmbH.
 These are mechanical threshold verdicts, not investment advice. See [Legal & Disclaimer](docs/legal.md).
-Licensed under a [Personal Use License](LICENSE) — personal, non-commercial use only; no redistribution.
+Licensed under a [Personal Use License](LICENSE) — use and change it for yourself, personal and
+non-commercial only; no redistribution and no commercial use. Forks and pull requests here are fine.

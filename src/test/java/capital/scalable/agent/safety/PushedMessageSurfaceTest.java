@@ -21,6 +21,8 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.console.service.LoginCodeDeliveryService;
+import capital.scalable.agent.console.service.ConsoleSignInService;
+import capital.scalable.agent.console.service.RestartRequestService;
 import capital.scalable.agent.console.service.SettingChangeService;
 import capital.scalable.agent.schedule.service.SessionExpiryService;
 import capital.scalable.agent.chat.service.ChatSignInService;
@@ -194,6 +196,14 @@ class PushedMessageSurfaceTest {
 		PUSHED.put("console settings code — confirms one change from the console",
 				delivery -> delivery.notifyOperational(SettingChangeService.telegramText(
 						"agent.watch.enabled", "true", "482913", Duration.ofMinutes(5))));
+		// The restart button's second factor, sent by the application when a restart is asked for.
+		// The Session page's second factor, sent by the application before a sign-in starts.
+		PUSHED.put("console sign-in code — confirms one read-only broker sign-in from the console",
+				delivery -> delivery.notifyOperational(ConsoleSignInService.telegramText("482913",
+						Duration.ofMinutes(5))));
+		PUSHED.put("console restart code — confirms one restart from the console",
+				delivery -> delivery.notifyOperational(RestartRequestService.telegramText("482913",
+						Duration.ofMinutes(5))));
 	}
 
 	private static SessionExpiryService sessionExpiry() {

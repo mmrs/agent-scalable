@@ -49,12 +49,13 @@ class CoverageParityTest {
 		return LocalDateTime.parse(when).atZone(BERLIN).toInstant();
 	}
 
-	private static MarketHoursService marketHoursWith(Duration interval) {
+	/** The monitor's cadence as its cron: every {@code minutes} minutes, on the minute. */
+	private static MarketHoursService marketHoursWith(long minutes) {
 		return new MarketHoursService(new AgentProperties(
 				new VerdictProperties(
 						new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 						TestGates.realert("0.7", "0.5", "1.5", "3.0")),
-				new AgentProperties.MonitorProperties(interval, Duration.ofMinutes(15)),
+				new AgentProperties.MonitorProperties("0 */" + minutes + " * * * *", Duration.ofMinutes(15)),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
 						LocalTime.of(7, 30), LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
@@ -72,8 +73,7 @@ class CoverageParityTest {
 				.isRegularFile();
 
 		JsonNode baseline = new ObjectMapper().readTree(Files.readString(BASELINE));
-		MarketHoursService hours = marketHoursWith(
-				Duration.ofMinutes(baseline.get("interval_minutes").asLong()));
+		MarketHoursService hours = marketHoursWith(baseline.get("interval_minutes").asLong());
 
 		JsonNode cases = baseline.get("cases");
 		assertThat(cases.size()).as("a baseline with no cases would pass vacuously").isPositive();

@@ -33,8 +33,7 @@ class CashFlowReportRendererTest extends BaseIT {
 
 	/** A rule of its own: the shipped configuration excludes nothing. */
 	private final ProjectionCalculatorService projection = new ProjectionCalculatorService(
-			new ProjectionProperties(List.of(3), List.of(), List.of("Scalable Broker PRIME*"),
-					new ProjectionProperties.Solver(-0.99, 10.0, 1.0e-9, 200)));
+			new ProjectionProperties(List.of(3), List.of(), List.of("Scalable Broker PRIME*")));
 
 	private static ObservedCashFlow movement(String id, CashFlowKind kind, String amount,
 			String day, String status, String description, String currency) {

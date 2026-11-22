@@ -181,11 +181,11 @@ class SettingsServiceTest extends BaseIT {
 	@Test
 	@DisplayName("alert routing follows a desktop-kinds change on the next alert, no restart")
 	void alertRoutingIsLive() {
-		store("agent.alerts.desktop-kinds", List.of("SELL"));
+		store("agent.alerts.browser-kinds", List.of("SELL"));
 
 		this.settings.syncNow();
 
-		assertThat(this.delivery.routing().desktop()).containsExactly(AlertKind.SELL);
+		assertThat(this.delivery.routing().browser()).containsExactly(AlertKind.SELL);
 		assertThat(this.settings.pendingRestart()).isEmpty();
 	}
 
@@ -216,13 +216,13 @@ class SettingsServiceTest extends BaseIT {
 	@Test
 	@DisplayName("a restart key is stored and synced, but listed as waiting for the next start")
 	void restartKeyIsPending() {
-		store("agent.monitor.interval", "7m");
+		store("agent.monitor.cron", "0 */7 * * * *");
 
 		this.settings.syncNow();
 
-		assertThat(this.settings.pendingRestart()).containsExactly("agent.monitor.interval");
+		assertThat(this.settings.pendingRestart()).containsExactly("agent.monitor.cron");
 		assertThat(settingsLine().configured()).isTrue();
-		assertThat(settingsLine().detail()).contains("agent.monitor.interval");
+		assertThat(settingsLine().detail()).contains("agent.monitor.cron");
 	}
 
 	@Test
@@ -262,7 +262,7 @@ class SettingsServiceTest extends BaseIT {
 		assertThat(SettingsService.readable("Config resource 'class path resource "
 				+ "[application-test.yaml]' via location 'optional:classpath:/'"))
 				.isEqualTo("application-test.yaml");
-		assertThat(this.settings.heldAbove("agent.monitor.interval")).hasValue("application-test.yaml");
+		assertThat(this.settings.heldAbove("agent.monitor.cron")).hasValue("application-test.yaml");
 	}
 
 	@Test

@@ -39,14 +39,14 @@ class ProjectionCalculatorServiceTest {
 
 	private static final LocalDate YEAR_2 = LocalDate.parse("2027-01-01");
 
-	private static ProjectionProperties properties(List<BigDecimal> rates, double lower,
+	private static ProjectionCalculatorService calculatorWith(List<BigDecimal> rates, double lower,
 			double upper) {
-		return new ProjectionProperties(List.of(3, 6, 12, 24, 60), rates, PATTERNS,
-				new ProjectionProperties.Solver(lower, upper, 1.0e-9, 200));
+		return new ProjectionCalculatorService(new ProjectionProperties(List.of(3, 6, 12, 24, 60), rates,
+				PATTERNS), new ProjectionProperties.Solver(lower, upper, 1.0e-9, 200));
 	}
 
 	private static ProjectionCalculatorService calculator() {
-		return new ProjectionCalculatorService(properties(List.of(), -0.99, 10.0));
+		return calculatorWith(List.of(), -0.99, 10.0);
 	}
 
 	private static ObservedCashFlow deposit(LocalDate on, String amount, String description) {
@@ -175,7 +175,7 @@ class ProjectionCalculatorServiceTest {
 		@DisplayName("a root outside the configured bounds is undetermined, not the nearer bound")
 		void unbracketedIsUndetermined() {
 			ProjectionCalculatorService narrow =
-					new ProjectionCalculatorService(properties(List.of(), 0.5, 1.0));
+					calculatorWith(List.of(), 0.5, 1.0);
 
 			Projection projection = project(narrow, YEAR_1,
 					List.of(deposit(YEAR_0, "1000", "Sent from Revolut")), "1100", null);
@@ -230,8 +230,7 @@ class ProjectionCalculatorServiceTest {
 		@Test
 		@DisplayName("an annual rate is compounded into a monthly one, not divided by twelve")
 		void compoundedNotDivided() {
-			ProjectionCalculatorService twelve = new ProjectionCalculatorService(
-					properties(List.of(new BigDecimal("0.12")), -0.99, 10.0));
+			ProjectionCalculatorService twelve = calculatorWith(List.of(new BigDecimal("0.12")), -0.99, 10.0);
 
 			Scenario configured = project(twelve, YEAR_1, List.of(), "1000", null)
 					.scenario(Basis.CONFIGURED).orElseThrow();
@@ -306,8 +305,7 @@ class ProjectionCalculatorServiceTest {
 		@Test
 		@DisplayName("a missing measured rate drops only that scenario")
 		void missingRateDropsOnlyMeasured() {
-			ProjectionCalculatorService withConfigured = new ProjectionCalculatorService(
-					properties(List.of(new BigDecimal("0.05")), -0.99, 10.0));
+			ProjectionCalculatorService withConfigured = calculatorWith(List.of(new BigDecimal("0.05")), -0.99, 10.0);
 
 			Projection projection = project(withConfigured, YEAR_1, List.of(), "1000", null);
 

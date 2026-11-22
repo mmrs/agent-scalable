@@ -23,7 +23,7 @@
 # holdings for the length of the suite, which is what they were getting, and what
 # delivered seven alerts on 2026-08-09.
 #
-# A day-long interval keeps the bean and removes the timer: nothing fires inside a test
+# A once-a-year cron keeps the bean and removes the timer: nothing fires inside a test
 # run. A test that wants a cycle calls runOnce() explicitly, which ignores this entirely.
 agent:
   # No grace for a rotated token, so the suite sees replay detection at its strictest; the grace
@@ -46,20 +46,20 @@ agent:
     session-expiry:
       cron: "-"
 
-  # The desktop channel's off switch. Telegram is silenced below by a blank token; this
-  # channel had no equivalent, so every integration test that delivered an alert popped a
-  # real banner on the developer's screen — fixture SELLs included.
-  notifications:
-    enabled: false
+  # The desktop channel off. Telegram is silenced below by a blank token; this channel
+  # had no equivalent, so every integration test that delivered an alert popped a real
+  # banner on the developer's screen — fixture SELLs included.
+  alerts:
+    desktop-kinds: []
 
   monitor:
-    interval: "24h"
+    cron: "0 0 0 1 1 *"
 
   # Same reasoning, same remedy: the digest's slot check keeps its bean and loses its timer,
   # so no context can push an earnings card while a suite runs. A test that wants a pass
   # calls runIfDue() with an explicit time.
   earnings:
-    tick: "24h"
+    cron: "0 0 0 1 1 *"
 
   # Third of the same. The reminder evaluator keeps its bean and loses its timer.
   #

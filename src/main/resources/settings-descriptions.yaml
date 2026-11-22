@@ -4,17 +4,17 @@
 # Describe behaviour only, never a current value; the page shows the value beside it.
 
 # ── Sections ─────────────────────────────────────────────────────────────────
-agent.alerts: "Where each kind of alert is delivered: your Telegram chat, your browsers, desktop banners, any of them or none."
+agent.alerts: "Where each kind of alert is delivered: your Telegram chat, your browsers, desktop banners, any of them or none. Clear every kind of a channel to turn it off; the next alert follows it."
 agent.verdict: "The rules that turn a holding into a SELL or BUY suggestion, and how far it must move before it speaks again."
 agent.watch: "Alerts for names on your watchlist that you do not hold, which have no purchase price, so they alert on price moves instead."
 agent.pnl-notice: "The Telegram message after the close with the day's realized profit or loss."
 agent.power: "A Telegram warning when this computer runs on battery, and an all-clear when power is back."
-agent.notifications: "Banners on this computer's desktop. Telegram is the main channel; these are optional."
+agent.notifications: "How a desktop banner is raised. Whether it is, and for which kinds, is under Notification channels."
 
-# ── Where alerts go ──────────────────────────────────────────────────────────
+# ── Notification channels ──────────────────────────────────────────────────────────
 agent.alerts.telegram-kinds: "Which alerts are sent to your Telegram chat: SELL and BUY suggestions, WATCH moves on watchlist names, the EARNINGS digest, and your own REMINDERs. A kind left out is still worked out, just not sent there."
 agent.alerts.browser-kinds: "Which alerts also arrive as a notification in the browsers you turned them on for (Profile page). It shows the kind and the holding only, never an amount; tap it to open the console. None selected keeps browsers quiet."
-agent.alerts.desktop-kinds: "Which alerts also show as a banner on this computer. Banners appear only while desktop banners are switched on; none selected keeps the desktop quiet."
+agent.alerts.desktop-kinds: "Which alerts also show as a banner on this computer: the offline channel, which never leaves the machine. None selected turns desktop banners off, which is how they ship."
 
 # ── Sell and buy lines ──────────────────────────────────────────────────────
 agent.verdict.sell-profit-pct: "A holding becomes a SELL suggestion once its gain reaches this percent of what you paid for it, and the gain in euros is at least the minimum gain."
@@ -55,7 +55,6 @@ agent.power.poll: "How often the power source is checked. Applies at the next st
 agent.power.read-timeout: "How long one power check may take before it is given up. Matters on macOS only."
 
 # ── Desktop banners ─────────────────────────────────────────────────────────
-agent.notifications.enabled: "Desktop banners on this computer. Off by default, because Telegram already carries the same alerts. Which kinds appear is chosen under Where alerts go."
 agent.notifications.timeout: "How long one banner may take to show before it is given up."
 agent.notifications.sound: "macOS only: the banner's sound, such as Ping, Glass or Hero. Empty is silent."
 agent.notifications.sender: "macOS only: the app a banner is shown as coming from."

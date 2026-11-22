@@ -189,11 +189,11 @@ class EarningsCalendarSweepServiceTest {
 	}
 
 	private static EarningsProperties settings() {
-		return new EarningsProperties(true, List.of(), List.of(), null, Duration.ofMinutes(1),
+		return new EarningsProperties(true, List.of(), List.of(), null,
 				BigDecimal.ZERO, true, true,
 				new EarningsProperties.CalendarProperties(Duration.ofDays(90),
 						Duration.ofDays(1825), Duration.ofDays(7), Duration.ofHours(24),
-						Duration.ofHours(1), Duration.ofHours(36), Duration.ofDays(45),
+						Duration.ofHours(36), Duration.ofDays(45),
 						Duration.ofDays(75), Duration.ofDays(120)));
 	}
 

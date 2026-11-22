@@ -14,6 +14,7 @@ import org.springframework.core.Ordered;
 import capital.scalable.agent.config.ConsoleProperties;
 import capital.scalable.agent.console.ConsolePaths;
 import capital.scalable.agent.console.ConsolePrefixFilter;
+import capital.scalable.agent.console.ConsoleTimingFilter;
 
 /**
  * The console's port: a second connector on the same Tomcat, so MCP and the console share one
@@ -40,6 +41,15 @@ public class ConsoleConnectorConfiguration {
 		FilterRegistrationBean<ConsolePrefixFilter> registration = new FilterRegistrationBean<>(
 				new ConsolePrefixFilter(properties.port(), ConsolePaths.prefixFor(name)));
 		registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+		return registration;
+	}
+
+	/** Right after it, so the time logged covers security and the page alike. */
+	@Bean
+	FilterRegistrationBean<ConsoleTimingFilter> consoleTiming(ConsoleProperties properties) {
+		FilterRegistrationBean<ConsoleTimingFilter> registration = new FilterRegistrationBean<>(
+				new ConsoleTimingFilter(properties.port()));
+		registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
 		return registration;
 	}
 }

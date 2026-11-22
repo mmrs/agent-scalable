@@ -108,7 +108,8 @@ class ConsoleSettingsTest extends ConsoleIT {
 	void pageListsSettings() throws Exception {
 		String page = page();
 
-		assertThat(page).contains("watch.enabled", "monitor.interval", "live", "restart");
+		assertThat(page).contains("watch.enabled", "monitor.cron", "live", "restart",
+				"Notification channels", "Browser notifications");
 		assertThat(page).doesNotContain("chat.enabled", "security.token", "console.login");
 	}
 
@@ -178,6 +179,33 @@ class ConsoleSettingsTest extends ConsoleIT {
 	}
 
 	@Test
+	@DisplayName("posting a used code again, a double tap during a slow save, shows the change made, not a failure")
+	void secondPostOfAUsedCodeReadsAsDone() throws Exception {
+		boolean before = this.live.watch().isEnabled();
+		save("agent.watch.enabled", String.valueOf(!before));
+		String code = lastCode();
+
+		confirm(code);
+		page();
+		confirm(code);
+
+		assertThat(page()).contains("agent.watch.enabled is now").doesNotContain("That code did not work");
+		assertThat(this.audit.findAll()).as("written once").hasSize(1);
+	}
+
+	@Test
+	@DisplayName("a channel with every kind cleared is marked Off, and stays a live change")
+	void clearedChannelReadsOff() throws Exception {
+		save("agent.alerts.browser-kinds", "");
+		confirm(lastCode());
+
+		assertThat(this.settings.values().get("agent.alerts.browser-kinds")).asInstanceOf(
+				org.assertj.core.api.InstanceOfAssertFactories.LIST).isEmpty();
+		assertThat(page()).contains("<span class=\"tag warn\">Off</span>");
+		assertThat(this.settings.pendingRestart()).doesNotContain("agent.alerts.browser-kinds");
+	}
+
+	@Test
 	@DisplayName("a restart change is saved and listed as pending, not applied")
 	void restartChangeIsPending() throws Exception {
 		save("agent.instrument-table.refresh", "45s");
@@ -185,7 +213,11 @@ class ConsoleSettingsTest extends ConsoleIT {
 
 		assertThat(this.settings.values()).containsEntry("agent.instrument-table.refresh", "45s");
 		assertThat(this.settings.pendingRestart()).containsExactly("agent.instrument-table.refresh");
-		assertThat(page()).contains("⏳ pending");
+		Object running = this.settings.startedValue("agent.instrument-table.refresh").orElseThrow();
+		assertThat(page()).contains("⏳ pending")
+				.as("the row says what is saved and what still runs")
+				.contains("Saved as <strong>45s</strong>")
+				.contains("still runs <strong>" + SettingsService.display(running) + "</strong>");
 	}
 
 	@Test
@@ -212,9 +244,9 @@ class ConsoleSettingsTest extends ConsoleIT {
 		assertThat(this.settings.values()).containsEntry("agent.instrument-table.refresh", "45s");
 
 		String csrf = csrf("/console/settings");
-		send("key=agent.alerts.desktop-kinds&value=SELL&value=WATCH&_csrf=" + csrf);
+		send("key=agent.alerts.telegram-kinds&value=SELL&value=WATCH&_csrf=" + csrf);
 		confirm(lastCode());
-		assertThat(this.settings.values()).containsEntry("agent.alerts.desktop-kinds", List.of("SELL", "WATCH"));
+		assertThat(this.settings.values()).containsEntry("agent.alerts.telegram-kinds", List.of("SELL", "WATCH"));
 	}
 
 	/** A form body with a repeated field, which a map cannot hold. */
@@ -261,7 +293,7 @@ class ConsoleSettingsTest extends ConsoleIT {
 		save("agent.chat.providers.claude.extra-args", "--dangerously-skip-permissions");
 		save("agent.no-such-key", "1");
 		// The test profile sets this one, and a profile file wins over the database.
-		save("agent.monitor.interval", "5m");
+		save("agent.monitor.cron", "0 */5 * * * *");
 
 		verify(this.delivery, never()).sendTelegram(anyString());
 		assertThat(this.changes.count()).isZero();

@@ -55,15 +55,6 @@ public record EarningsProperties(
 		@NotNull(message = "agent.earnings.tomorrow-from is required")
 		LocalTime tomorrowFrom,
 
-		/**
-		 * How often the schedule checks whether a slot is due.
-		 *
-		 * <p>A list of times is not expressible as a {@code @Scheduled} expression, so the times
-		 * above are matched by a tick. Anything coarser than a minute would miss them.
-		 */
-		@NotNull(message = "agent.earnings.tick is required")
-		Duration tick,
-
 		/** Only card a last-day move whose magnitude reaches this. Zero cards every reporter. */
 		@NotNull(message = "agent.earnings.move-alert-pct is required")
 		BigDecimal moveAlertPct,
@@ -134,10 +125,6 @@ public record EarningsProperties(
 			@NotNull(message = "agent.earnings.calendar.sweep is required")
 			Duration sweep,
 
-			/** How often the schedule asks whether a sweep is owed. */
-			@NotNull(message = "agent.earnings.calendar.tick is required")
-			Duration tick,
-
 			/** Past this since the last full sweep, answers are marked stale rather than current. */
 			@NotNull(message = "agent.earnings.calendar.stale-after is required")
 			Duration staleAfter,
@@ -161,20 +148,13 @@ public record EarningsProperties(
 			Duration backfillWithin) {
 
 		@AssertTrue(message = "agent.earnings.calendar.horizon, .retention, .settle-back, .sweep, "
-				+ ".tick, .stale-after, .moved-within, .report-lag and .backfill-within must all be "
+				+ ".stale-after, .moved-within, .report-lag and .backfill-within must all be "
 				+ "positive — a zero window is not a default")
 		public boolean isEveryWindowPositive() {
 			return positive(this.horizon) && positive(this.retention) && positive(this.settleBack)
-					&& positive(this.sweep) && positive(this.tick) && positive(this.staleAfter)
+					&& positive(this.sweep) && positive(this.staleAfter)
 					&& positive(this.movedWithin) && positive(this.reportLag)
 					&& positive(this.backfillWithin);
-		}
-
-		@AssertTrue(message = "agent.earnings.calendar.tick must not exceed .sweep — a coarser "
-				+ "tick rounds the sweep's timing up to itself")
-		public boolean isTickWithinSweep() {
-			return Objects.isNull(this.tick) || Objects.isNull(this.sweep)
-					|| this.tick.compareTo(this.sweep) <= 0;
 		}
 
 		@AssertTrue(message = "agent.earnings.calendar.settle-back must be shorter than "
@@ -224,7 +204,7 @@ public record EarningsProperties(
 		private boolean anyNull() {
 			return Objects.isNull(this.horizon) || Objects.isNull(this.retention)
 					|| Objects.isNull(this.settleBack) || Objects.isNull(this.sweep)
-					|| Objects.isNull(this.tick) || Objects.isNull(this.staleAfter);
+					|| Objects.isNull(this.staleAfter);
 		}
 
 		private static boolean positive(Duration value) {

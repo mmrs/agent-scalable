@@ -168,6 +168,8 @@ public class SettingsService implements LiveSettings {
 		this.agent = startup;
 		this.started = loaded(environment);
 		this.current = this.started;
+		// The start read the database: that is the first sync, not a wait for the next one.
+		this.lastSync = clock.instant();
 		this.records = validate((MapPropertySource) environment.getPropertySources()
 				.get(SettingsStore.PROPERTY_SOURCE));
 	}
@@ -385,6 +387,11 @@ public class SettingsService implements LiveSettings {
 	@Override
 	public VerdictProperties verdict() {
 		return this.agent.verdict();
+	}
+
+	/** The value this process started with, which a key waiting for a start still runs on. */
+	public Optional<Object> startedValue(String key) {
+		return Optional.ofNullable(this.started.get(key));
 	}
 
 	/** Keys whose stored value differs from the one this process started with and are not live. */

@@ -256,7 +256,7 @@ the second, then 0.5 forever: the last entry repeats, so a one-element list is e
 constant gate. The streak ends on a fire the other way, on losing standing (HOLD or
 mute), or when the reading gives back `run-reset-retrace-pct` percent of the streak's
 travel (start to furthest point since, sub-gate readings included) — checked every
-cycle, silently. Never by time. The ladders are tuned against `monitor.interval`:
+cycle, silently. Never by time. The ladders are tuned against the monitor's cadence (`monitor.cron`):
 retuning one means rethinking the other.
 
 `min-abs-gain` suppresses a small SELL and deliberately does **not** touch a small BUY: a
@@ -266,7 +266,7 @@ handful of euros of gain is noise, a dip worth averaging down into is not.
 
 ```yaml
 monitor:
-  interval: "1m"
+  cron: "0 * * * * *"
   rate-limit-cool-off: "15m"
 ```
 
@@ -279,7 +279,7 @@ looks.
 The cost is broker read volume, which is the large majority of everything the agent does.
 
 `rate-limit-cool-off` is how long the monitor stops entirely once the broker refuses a read,
-and it is not the interval's window: `interval` is how often to look when looking is allowed,
+and it is not the cron's window: `cron` is how often to look when looking is allowed,
 this is how long to stop when it is not. Without it, being refused makes the agent press
 harder — thousands of broker calls, with the monitor down.
 
@@ -302,7 +302,7 @@ in percent of the price; the retrace here measures price travel.
 
 ```yaml
 alerts:
-  desktop-kinds: [BUY, SELL]
+  desktop-kinds: []   # off; empty kinds is how any channel is turned off
   telegram-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]
   browser-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]
 ```
@@ -482,7 +482,7 @@ console's own page with the status and a way back, never exception text.
 reminders:
   enabled: true
   grace: "8h"
-  tick: "1m"
+  cron: "0 * * * * *"
   morning-before:
     days-before: 1
     at: "08:00"
@@ -828,7 +828,7 @@ broker:
   history-cache: "30d"
   reconcile-every: "24h"
   history-refetch-window: "36h"
-  history-sync-interval: "10m"
+  history-sync-cron: "0 */10 * * * *"
   retry-attempts: 3
   retry-backoff: "2s"
   retry-multiplier: 4
@@ -882,7 +882,7 @@ settings bound it:
   why it is hours wide rather than minutes — and a day and a half rather than half a
   day, because cash and income are stamped midnight UTC and can reach the feed late
   that same afternoon.
-- `history-sync-interval` is how often that tick runs, which is the entire answer to
+- `history-sync-cron` is when that tick runs, which is the entire answer to
   "how soon does a report reflect a trade I just made" — tighten this, not the report.
 - `history-cache` is the age at which the whole cache is rebuilt from scratch, for the
   one thing a sliding window cannot catch: an OLD trade cancelled or corrected long
@@ -944,17 +944,15 @@ vanish from the digest.
 
 ```yaml
 notifications:
-  enabled: false
   timeout: "5s"
   prefer-terminal-notifier: true
   sender: "com.apple.Terminal"
   sound: "default"
 ```
 
-`enabled` is the whole desktop-banner channel, and it ships **off** — silenced at the user's
-request, since Telegram already carries the same kinds. *Which*
-kinds would reach it is `alerts.desktop-kinds`, not here. The remaining keys are macOS
-only: the Linux notifier takes none of them. See [Alerts](alerts.md).
+How a desktop banner is raised. *Whether* it is, and for which kinds, is `alerts.desktop-kinds`,
+which ships empty — off, at the user's request, since Telegram already carries the same kinds.
+Every key here but `timeout` is macOS only: the Linux notifier takes none of them. See [Alerts](alerts.md).
 
 ```yaml
 reports:
@@ -1036,7 +1034,6 @@ projection:
   scenario-rates: []
   excluded-descriptions:
     - "Dividend * (Transfer *)"
-  solver: { lower: -0.99, upper: 10.0, tolerance: 1.0e-9, max-iterations: 200 }
 ```
 
 What `report_projection` states and how far ahead. `scenario-rates` are annual fractions
@@ -1046,8 +1043,8 @@ description; a match is not new money and leaves both net contribution and the r
 dividends transferred in from another bank ship; "Scalable Broker PRIME*" was dropped on
 17.10.2026, since those credits refund a fee paid from outside the account. "Migration
 Cash" is deliberately absent: only its withdrawal carries that text, so excluding it would leave
-the matching deposit counted alone. The solver's bounds are where the rate is looked for — a root
-outside them is undetermined, not clamped — and `lower` must stay above −1.
+the matching deposit counted alone. The rate is looked for between −99% and +1000% a year, fixed
+in code (`ProjectionProperties.Solver.DEFAULT`) — a root outside that is undetermined, not clamped.
 
 ## Scheduled reports
 

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryUsage;
 import java.lang.management.OperatingSystemMXBean;
+import java.io.File;
 import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,6 +16,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -89,7 +91,43 @@ public class HealthService {
 	}
 
 	public List<Section> sections() {
-		return List.of(application(), memory(), host(), database(), settingsSync(), scheduled(), power());
+		return List.of(setup(), application(), memory(), host(), database(), settingsSync(), scheduled(), power());
+	}
+
+	/**
+	 * Which optional parts are configured, for someone setting the agent up: on, or off with the
+	 * secret that turns it on. Never a value; the CLIs are looked for on the PATH, never run.
+	 */
+	private Section setup() {
+		List<Check> checks = List.of(
+				feature("Telegram alerts and chat", "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID",
+						"agent.chat.token", "agent.chat.id"),
+				feature("Market data and earnings", "FINNHUB_API_KEY", "agent.market.api-key"),
+				feature("Console sign-in", "CONSOLE_EMAIL", "agent.console.login.email"),
+				feature("Sign-in codes by email", "CONSOLE_MAIL_USER and CONSOLE_MAIL_PASSWORD",
+						"spring.mail.username", "spring.mail.password"),
+				feature("Sign-in link in the email", "CONSOLE_PUBLIC_URL", "agent.console.public-url"),
+				feature("Browser notifications", "PUSH_VAPID_* (bin/vapid-keys.sh)",
+						"agent.push.public-key", "agent.push.private-key"),
+				feature("Chat's database reads", "MONGO_CHAT_URI", "agent.chat.database.uri"),
+				onPath("Broker CLI (sc)", "sc"),
+				onPath("Claude CLI (claude)", "claude"));
+		return new Section("🧰", "Setup", "ok", checks);
+	}
+
+	private Check feature(String label, String secrets, String... properties) {
+		boolean set = Arrays.stream(properties)
+				.allMatch(name -> !Objects.toString(this.environment.getProperty(name), "").isBlank());
+		return set ? new Check(label, "on", "ok", null) : Check.info(label, "off · set " + secrets);
+	}
+
+	private static Check onPath(String label, String command) {
+		boolean found = Arrays.stream(Objects.toString(System.getenv("PATH"), "")
+						.split(File.pathSeparator))
+				.filter(dir -> !dir.isBlank())
+				.map(dir -> Path.of(dir, command))
+				.anyMatch(Files::isExecutable);
+		return found ? new Check(label, "found", "ok", null) : Check.info(label, "not on the PATH");
 	}
 
 	private Section application() {

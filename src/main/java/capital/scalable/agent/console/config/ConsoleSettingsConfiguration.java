@@ -2,17 +2,28 @@ package capital.scalable.agent.console.config;
 
 import java.time.Clock;
 
+import org.springframework.beans.factory.ObjectProvider;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import capital.scalable.agent.activity.service.ActivityService;
+import capital.scalable.agent.chat.service.ChatSignInService;
 import capital.scalable.agent.config.ConsoleProperties;
 import capital.scalable.agent.config.service.SettingsService;
 import capital.scalable.agent.console.repository.SettingChangeRepository;
+import capital.scalable.agent.console.service.ConsoleSignInService;
 import capital.scalable.agent.console.service.LoginCodeDeliveryService;
 import capital.scalable.agent.console.service.LoginRateLimitService;
+import capital.scalable.agent.console.service.RestartRequestService;
 import capital.scalable.agent.console.service.SettingChangeService;
+import capital.scalable.agent.console.service.TelegramCodeHold;
+import capital.scalable.agent.platform.service.ServiceRestartService;
 
-/** The settings page's write path: a change waits for a Telegram code, then goes to the database. */
+/**
+ * The settings page's write paths: a change waits for a Telegram code, then goes to the database;
+ * a restart, for the settings that need one, and the read-only broker sign-in each wait for their own.
+ */
 @Configuration
 public class ConsoleSettingsConfiguration {
 
@@ -22,5 +33,21 @@ public class ConsoleSettingsConfiguration {
 			ConsoleProperties properties, LoginRateLimitService limiter, Clock clock) {
 		return new SettingChangeService(settings, changes, delivery, properties.login(), limiter,
 				clock);
+	}
+
+	@Bean
+	RestartRequestService restartRequestService(ServiceRestartService restarter,
+			LoginCodeDeliveryService delivery, ConsoleProperties properties,
+			LoginRateLimitService limiter, ActivityService activity, Clock clock) {
+		return new RestartRequestService(restarter, new TelegramCodeHold(delivery, properties.login(),
+				limiter, clock, "Nothing was restarted."), activity);
+	}
+
+	@Bean
+	ConsoleSignInService consoleSignInService(ObjectProvider<ChatSignInService> signIn,
+			LoginCodeDeliveryService delivery, ConsoleProperties properties,
+			LoginRateLimitService limiter, ActivityService activity, Clock clock) {
+		return new ConsoleSignInService(signIn.getIfAvailable(), new TelegramCodeHold(delivery,
+				properties.login(), limiter, clock, "Nothing was started."), activity);
 	}
 }
