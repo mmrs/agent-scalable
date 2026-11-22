@@ -38,6 +38,12 @@ credential file behind it.
 | Price history — the observed daily bar per instrument | MongoDB (`price_history`) | **Yes**, when the database is hosted — no TTL; an unobserved day cannot be re-fetched |
 | Reminders — your own note, verbatim | MongoDB (`reminders`) | **Yes**, when the database is hosted — no TTL; it is deleted when you stop it |
 | Instrument table — mutes, per-name lines, market-data symbols | MongoDB (`instruments`) | **Yes**, when the database is hosted — settings, not readings |
+| Settings — every unprotected tunable, and each change's old and new value | MongoDB (`settings`, `settings_audit`) | **Yes**, when the database is hosted — no TTL; secrets and protected keys are never stored there |
+| Settings copy — every value, one file rewritten when a sync changes something | `output/Settings/Settings.txt` | No |
+| Console sign-ins — the address, a device name from the browser, start and last use, a hashed token | MongoDB (`console_sign_ins`) | **Yes**, when the database is hosted — deleted at the sign-in's end by TTL |
+| Console activity — sign-ins and sign-outs by device name, a replayed token, codes running out, instrument overrides with the sentence that asked for them, reminders set or stopped with their text, production starts and stops; never the address or a code | MongoDB (`activity_events`) | **Yes**, when the database is hosted — no TTL |
+| Job runs — each scheduled job's start, length and outcome, with the warnings and errors it logged (their messages, which can name an instrument or a broker error) | MongoDB (`job_runs`) | **Yes**, when the database is hosted — deleted after `agent.jobs.keep-runs-for` by TTL |
+| Console codes — sign-in and settings codes, as salted hashes only | MongoDB (`console_login_codes`, `console_setting_changes`) | **Yes**, when the database is hosted — deleted after five minutes by TTL, or once used |
 | Logo cache | `data/logos/` (git-ignored) | Images stay local; the **ISIN** goes out once per instrument to fetch them — see §4 |
 | Credentials | `secret/{dev,prod}.yaml` (git-ignored) | No |
 
@@ -144,8 +150,8 @@ stop that; the P&L and a research-free brief never reach a model.
 
 `LogoCache` fetches company logo images from the CDN named in
 `agent.reports.logo-url-template` — currently `https://assets.parqet.com/logos/isin/{isin}`.
-Both it and the `agent.reports.logos-enabled` switch live in `application.yaml` with the
-other report settings.
+Both it and the `agent.reports.logos-enabled` switch live in the `settings` collection with
+the other report settings.
 
 **The ISIN is what is sent**, one request per instrument the first time it appears in a
 report. An ISIN identifies a specific security, so each request tells that CDN one thing

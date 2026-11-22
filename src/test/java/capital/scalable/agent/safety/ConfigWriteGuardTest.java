@@ -55,6 +55,19 @@ class ConfigWriteGuardTest {
 
 		@ParameterizedTest
 		@ValueSource(strings = {
+				"agent.settings.reconcile", "agent.security.token", "agent.chat.enabled",
+				"agent.chat.providers.claude.extra-args", "agent.chat.providers.claude.extra-args[0]",
+				"agent.console.login.email", "agent.power.shutdown-after", "agent.market.api-key",
+				"agent.broker.executable", "agent.broker.sign-in.timeout", "agent.broker.fixtures",
+				"agent.reports.output-dir", "agent.reports.logo-cache-dir", "AGENT.CHAT.ENABLED" })
+		@DisplayName("every key application.yaml holds over the database, in its agent.* spelling")
+		void yamlHeldKeysAreClosed(String path) {
+			assertThatExceptionOfType(ProtectedSettingException.class)
+					.isThrownBy(() -> ConfigWriteGuardTest.this.guard.check(path));
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {
 				"SAFETY.ALLOW_TRADING", "Safety.Allow_Trading", "  safety.allow_trading  ",
 				"safety.allow-trading" })
 		@DisplayName("spelling and casing do not open it")
@@ -96,7 +109,9 @@ class ConfigWriteGuardTest {
 		@ValueSource(strings = {
 				"verdict.sell_profit_pct", "verdict.buy_dip_pct", "verdict.min_abs_gain",
 				"verdict.sell_realert_up_pct", "monitor.watch.up_pct",
-				"monitor.snapshot_retention_days", "report.watchlist_shown" })
+				"monitor.snapshot_retention_days", "report.watchlist_shown",
+				"agent.watch.enabled", "agent.verdict.realert.sell.up", "agent.power.alert-after",
+				"agent.chatter", "agent.monitor.interval" })
 		@DisplayName("thresholds and preferences stay writable")
 		void thresholdsAreWritable(String path) {
 			// Rule 4 protects the safety model, not the user's ability to tune their own agent.

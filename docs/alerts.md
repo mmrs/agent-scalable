@@ -154,9 +154,9 @@ TELEGRAM_CHAT_ID: "123456789"
 
 **4. Choose what reaches it**
 
-In `application.yaml`, `agent.alerts.telegram-kinds` names the kinds this channel
-receives (see below). Configuration is read at startup, so restart the server after
-changing it.
+In the `settings` collection, `agent.alerts.telegram-kinds` names the kinds this channel
+receives (see below; the shipped default is in `settings-seed.yaml`). It is live: change it
+on the console's settings page and the next alert follows it, with no restart.
 
 ---
 
@@ -192,7 +192,7 @@ you can see at a glance whether the situation is developing.
 ## Per-channel kinds
 
 Each channel independently controls which alert kinds it receives, under
-`agent.alerts` in `application.yaml`:
+`agent.alerts` in the `settings` collection (defaults in `settings-seed.yaml`):
 
 ```yaml
 alerts:

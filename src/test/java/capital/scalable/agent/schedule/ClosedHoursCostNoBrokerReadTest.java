@@ -21,6 +21,7 @@ import capital.scalable.agent.TestGates;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.config.LiveSettings;
 import capital.scalable.agent.config.VerdictProperties;
 import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.engine.service.RealertGateService;
@@ -141,7 +142,7 @@ class ClosedHoursCostNoBrokerReadTest {
 				new ExtremeTrackerService(),
 				new AlertJournalService(alertState),
 				cycleState, extremeState,
-				PROPERTIES, InstrumentSettings.of());
+				LiveSettings.of(PROPERTIES), InstrumentSettings.of());
 		Clock clock = Clock.fixed(now.toInstant(), BERLIN);
 		// An untripped breaker, so this test still measures only the market-hours check.
 		return new MonitorScheduleService(cycle, new UntouchablePortfolio(), new UntouchableDelivery(),

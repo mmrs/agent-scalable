@@ -14,6 +14,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.activity.entity.ActivityEventEntity.Kind;
+import capital.scalable.agent.activity.service.ActivityService;
 import capital.scalable.agent.config.entity.InstrumentEntity;
 import capital.scalable.agent.MongoTestSupport;
 import capital.scalable.agent.config.repository.InstrumentDocumentRepository;
@@ -22,6 +24,10 @@ import capital.scalable.agent.config.repository.InstrumentRepository;
 import capital.scalable.agent.config.service.InstrumentTableService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -68,7 +74,10 @@ class InstrumentToolsTest {
 	private final InstrumentTableService table =
 			new InstrumentTableService(this.instruments, CLOCK, Duration.ofMinutes(30));
 
-	private final InstrumentTools tools = new InstrumentTools(this.instruments, this.table, CLOCK);
+	private final ActivityService activity = mock(ActivityService.class);
+
+	private final InstrumentTools tools = new InstrumentTools(this.instruments, this.table, CLOCK,
+			this.activity);
 
 	@Test
 	@DisplayName("a mute is stored, with the sentence that asked for it")
@@ -84,6 +93,8 @@ class InstrumentToolsTest {
 			assertThat(stored.history()).singleElement()
 					.extracting(InstrumentEntity.Change::by).isEqualTo("instruct");
 		});
+		verify(this.activity).record(eq(Kind.OVERRIDE_CHANGED),
+				contains("muted – → true — “stop telling me to sell Apple”"), eq("agent · instruct"));
 	}
 
 	@Test

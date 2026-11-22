@@ -62,13 +62,13 @@ class CronPlanTest {
 	@DisplayName("every configured cron expression parses")
 	void configuredExpressionsParse() throws IOException {
 		YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
-		yaml.setResources(new ClassPathResource("application.yaml"));
+		yaml.setResources(new ClassPathResource("settings-seed.yaml"));
 		var properties = yaml.getObject();
 		assertThat(properties).isNotNull();
 
 		for (String key : PLAN.values()) {
 			String expression = properties.getProperty(key);
-			assertThat(expression).as("%s is declared in application.yaml", key).isNotBlank();
+			assertThat(expression).as("%s is declared in settings-seed.yaml", key).isNotBlank();
 			assertThat(CronExpression.isValidExpression(expression))
 					.as("%s = \"%s\" parses as cron", key, expression)
 					.isTrue();
@@ -79,7 +79,7 @@ class CronPlanTest {
 			assertThat(properties.getProperty(key)).as("%s is a list, not a bare string", key)
 					.isNull();
 			assertThat(properties.getProperty(key + "[0]"))
-					.as("%s is declared in application.yaml", key).isNotBlank();
+					.as("%s is declared in settings-seed.yaml", key).isNotBlank();
 			for (int i = 0; properties.containsKey(key + "[" + i + "]"); i++) {
 				String expression = properties.getProperty(key + "[" + i + "]");
 				assertThat(CronExpression.isValidExpression(expression))

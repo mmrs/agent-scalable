@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -83,7 +84,14 @@ public record EarningsProperties(
 		/** The locally held calendar both the digest and the tool read from. */
 		@NotNull(message = "agent.earnings.calendar is required")
 		@Valid
-		CalendarProperties calendar) {
+		CalendarProperties calendar) implements Supplier<EarningsProperties> {
+
+	/** A record is its own fixed supplier: a test passes one where a reader takes live settings. */
+	@Override
+	public EarningsProperties get() {
+		return this;
+	}
+
 
 	/**
 	 * The bounds of the stored calendar, and how often it is refreshed.

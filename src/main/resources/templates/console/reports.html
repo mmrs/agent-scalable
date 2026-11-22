@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<!--
+  The report archive inside the console's frame. The archive's own pages are files written for any
+  browser, so the drawer lives here and the archive is shown below it, untouched.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<meta name="robots" content="noindex"/>
+	<title>Console reports</title>
+	<th:block th:replace="~{fragments/theme :: head}"></th:block>
+	<style>
+		html, body { height:100%; margin:0; overflow:hidden; }
+		.cframe { position:fixed; top:52px; left:0; right:0; bottom:0; width:100%; height:calc(100% - 52px);
+		          border:0; background:var(--bg); }
+	</style>
+</head>
+<body>
+<th:block th:replace="~{console/nav :: drawer('Reports')}"></th:block>
+<iframe class="cframe" th:src="@{/console/report/}" title="Reports"></iframe>
+</body>
+</html>

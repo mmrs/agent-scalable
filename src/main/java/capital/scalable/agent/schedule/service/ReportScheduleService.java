@@ -111,7 +111,10 @@ public class ReportScheduleService {
 	/** The one kind that needs neither the report tools nor a model. */
 	private final AlertJournalReportService alerts;
 
-	private final ScheduledReportsProperties properties;
+	/** Crons parsed once at start; whether the brief is researched is read at each run. */
+	private final Supplier<ScheduledReportsProperties> properties;
+
+	private final boolean ticking;
 
 	private final ChatProviderRegistryService providers;
 
@@ -133,7 +136,8 @@ public class ReportScheduleService {
 
 	public ReportScheduleService(ReportTools reports, CashFlowReportService cashFlow,
 			EarningsReactionReportService reactions,
-			ReportArchiveService archive, AlertJournalReportService alerts, ScheduledReportsProperties properties,
+			ReportArchiveService archive, AlertJournalReportService alerts,
+			Supplier<ScheduledReportsProperties> properties,
 			ChatProviderRegistryService providers, ChatAuditService audit,
 			Supplier<SessionMode> sessionMode, Clock clock, ZoneId zone) {
 		this.reports = reports;
@@ -147,15 +151,16 @@ public class ReportScheduleService {
 		this.sessionMode = sessionMode;
 		this.clock = clock;
 		this.zone = zone;
-		parse(Kind.PNL, properties.pnl().cron());
-		parse(Kind.VOLUME, properties.volume().cron());
-		parse(Kind.PROJECTION, properties.projection().cron());
-		parse(Kind.CASH_FLOW, properties.cashFlow().cron());
-		parse(Kind.PORTFOLIO, properties.portfolio().cron());
-		parse(Kind.MARKET, properties.market().cron());
-		parse(Kind.ALERTS, properties.alerts().cron());
-		parse(Kind.EARNINGS_REACTION, properties.earningsReaction().cron());
+		parse(Kind.PNL, properties.get().pnl().cron());
+		parse(Kind.VOLUME, properties.get().volume().cron());
+		parse(Kind.PROJECTION, properties.get().projection().cron());
+		parse(Kind.CASH_FLOW, properties.get().cashFlow().cron());
+		parse(Kind.PORTFOLIO, properties.get().portfolio().cron());
+		parse(Kind.MARKET, properties.get().market().cron());
+		parse(Kind.ALERTS, properties.get().alerts().cron());
+		parse(Kind.EARNINGS_REACTION, properties.get().earningsReaction().cron());
 		this.lastChecked = ZonedDateTime.now(clock).withZoneSameInstant(zone);
+		this.ticking = !Scheduled.CRON_DISABLED.equals(properties.get().tick());
 	}
 
 	private void parse(Kind kind, List<String> crons) {
@@ -279,7 +284,7 @@ public class ReportScheduleService {
 	}
 
 	private void runPortfolio() {
-		if (!this.properties.portfolio().isResearched()) {
+		if (!this.properties.get().portfolio().isResearched()) {
 			this.reports.buildPortfolioReport(null);
 			record(Kind.PORTFOLIO, "generated");
 			return;
@@ -430,14 +435,14 @@ public class ReportScheduleService {
 
 	private boolean isEnabled(Kind kind) {
 		return switch (kind) {
-			case PNL -> this.properties.pnl().isEnabled();
-			case VOLUME -> this.properties.volume().isEnabled();
-			case PROJECTION -> this.properties.projection().isEnabled();
-			case CASH_FLOW -> this.properties.cashFlow().isEnabled();
-			case PORTFOLIO -> this.properties.portfolio().isEnabled();
-			case MARKET -> this.properties.market().isEnabled();
-			case ALERTS -> this.properties.alerts().isEnabled();
-			case EARNINGS_REACTION -> this.properties.earningsReaction().isEnabled();
+			case PNL -> this.properties.get().pnl().isEnabled();
+			case VOLUME -> this.properties.get().volume().isEnabled();
+			case PROJECTION -> this.properties.get().projection().isEnabled();
+			case CASH_FLOW -> this.properties.get().cashFlow().isEnabled();
+			case PORTFOLIO -> this.properties.get().portfolio().isEnabled();
+			case MARKET -> this.properties.get().market().isEnabled();
+			case ALERTS -> this.properties.get().alerts().isEnabled();
+			case EARNINGS_REACTION -> this.properties.get().earningsReaction().isEnabled();
 		};
 	}
 
@@ -447,7 +452,7 @@ public class ReportScheduleService {
 			case VOLUME -> false;
 			case PROJECTION -> false;
 			case CASH_FLOW -> false;
-			case PORTFOLIO -> this.properties.portfolio().isResearched();
+			case PORTFOLIO -> this.properties.get().portfolio().isResearched();
 			case MARKET -> true;
 			case ALERTS -> false;
 			case EARNINGS_REACTION -> false;
@@ -488,8 +493,11 @@ public class ReportScheduleService {
 		return Objects.nonNull(after) && after.isBefore(next.plusDays(1));
 	}
 
-	/** Whether the tick has a timer at all; {@code "-"} keeps the bean and registers none. */
+	/**
+	 * Whether the tick has a timer at all; {@code "-"} keeps the bean and registers none. The value
+	 * the timer was registered from, since a changed tick applies only at the next start.
+	 */
 	public boolean isTicking() {
-		return !Scheduled.CRON_DISABLED.equals(this.properties.tick());
+		return this.ticking;
 	}
 }

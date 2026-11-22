@@ -109,12 +109,14 @@ public abstract class BaseIT {
 	@Autowired
 	private MongoTemplate database;
 
-	// `instruments` and the mongock collections hold migration-seeded state resolved at startup.
+	// `instruments` and the mongock collections hold migration-seeded state resolved at startup,
+	// and `settings` is what the context was bound from: emptied, the next sync would be refused.
 	//
 	// `usage_events` is subtler: UsageRecorderService keeps an in-process counter beside the
 	// durable tally and prefers the durable one whenever it is non-empty, so emptying it makes
 	// the count fall mid-test.
-	private static final Set<String> KEPT_BETWEEN_TESTS = Set.of("instruments", "usage_events");
+	private static final Set<String> KEPT_BETWEEN_TESTS = Set.of("instruments", "usage_events",
+			"settings");
 
 	@BeforeEach
 	void startFromCleanState() {

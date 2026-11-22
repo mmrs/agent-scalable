@@ -19,6 +19,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.chat.client.TelegramClient;
+import capital.scalable.agent.console.service.LoginCodeDeliveryService;
+import capital.scalable.agent.console.service.SettingChangeService;
 import capital.scalable.agent.schedule.service.SessionExpiryService;
 import capital.scalable.agent.chat.service.ChatSignInService;
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
@@ -178,6 +180,18 @@ class PushedMessageSurfaceTest {
 		// browser sign-in finishes.
 		PUSHED.put("sign-in outcome — READ-ONLY confirmed after /login",
 				delivery -> delivery.notifyOperationalHtml(signInOutcome()));
+		// Out of band to the owner alone, since the sign-in page answers a spent hour like any other.
+		PUSHED.put("console sign-in — the hour's codes are spent",
+				delivery -> delivery.notifyOperational(LoginCodeDeliveryService.spentText()));
+		// Asked for on the console's sign-in page, but it arrives in the chat on its own. The
+		// application's own path sends it, never the chat model.
+		PUSHED.put("console sign-in code — the Telegram fallback for the console",
+				delivery -> delivery.notifyOperational(LoginCodeDeliveryService.telegramText("482913",
+						Duration.ofMinutes(5))));
+		// The settings page's second factor, sent by the application when a change is saved.
+		PUSHED.put("console settings code — confirms one change from the console",
+				delivery -> delivery.notifyOperational(SettingChangeService.telegramText(
+						"agent.watch.enabled", "true", "482913", Duration.ofMinutes(5))));
 	}
 
 	private static SessionExpiryService sessionExpiry() {

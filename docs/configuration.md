@@ -2,11 +2,13 @@
 
 ## The shape of it
 
-Three files, and which one a value belongs in is decided by a single question: *is it a
-credential?*
+Two questions decide where a value lives: *is it a credential?* and *may it come from a
+database?*
 
 ```
-src/main/resources/application.yaml        every tunable; secrets as ${VARIABLE}
+settings collection (MongoDB)              every unprotected agent.* tunable
+src/main/resources/settings-seed.yaml      its shipped defaults, inserted when missing
+src/main/resources/application.yaml        protected settings, host paths; secrets as ${VARIABLE}
 src/main/resources/application-dev.yaml    profile override: local database
 src/main/resources/application-prod.yaml   profile override: import the secrets
 secret/dev.yaml, secret/prod.yaml          the variable values — git-ignored
@@ -15,8 +17,8 @@ secret/dev.yaml, secret/prod.yaml          the variable values — git-ignored
 The instrument table is not a file: it lives in the `instruments` MongoDB collection,
 seeded by migration 002 and changed through the `instrument_override` tool.
 
-`application.yaml` declares **everything the application reads**, including each secret
-as a bare `${VARIABLE}` with no value. The profile files gate: dev points at a local
+`application.yaml` and the seed together declare **everything the application reads**,
+including each secret as a bare `${VARIABLE}` with no value; no key is in both. The profile files gate: dev points at a local
 database, prod imports the secrets file. `secret/*.yaml` contains nothing but variable
 assignments.
 
@@ -40,6 +42,118 @@ exactly how production state lands in the dev database.
 
 ---
 
+## Settings in the database
+
+Every `agent.*` tunable that is not protected lives in the `settings` collection, one
+document per key: `{_id: "agent.watch.enabled", value: false, changedAt, changedBy}`. A
+list is an array, a duration a string such as `"5m"` — the shapes the yaml used.
+
+```
+ settings (DB) ──every agent.settings.reconcile ("1m"), and once at start──▶ running config ──▶ services
+```
+
+- **At start**, before any bean binds, `SettingsPropertySourceInitializer` inserts every
+  key of `settings-seed.yaml` the collection lacks and adds the collection to Spring's
+  environment, below the yaml files. An existing key is never overwritten by the seed; a
+  default that must change for an existing database ships as a Mongock migration.
+- **Every minute** `SettingsService` re-reads the whole collection. A change is validated
+  by binding every record as startup does, then applied whole and written to
+  `settings_audit` with source `sync`, and `output/Settings/Settings.txt` is rewritten with
+  every value — one file, always the latest, as the copy outside the database (the history is
+  `settings_audit`'s). An invalid change is refused, the previous values stay in force,
+  and `background_status` says so under `settings`.
+- **Live or restart.** Most keys are read at the moment of use, so a change applies at
+  their next use: the watch band, the verdict lines and ladders, alert routing, prices,
+  projection, earnings, reminders, market hours, report names and sizes, and the P/L
+  notice's content, and each scheduled report's on/off switch. `SettingsCatalogue.LIVE`
+  lists them, each proven by a test that changes it and reads it back from its reader.
+  Crons, intervals, the other job switches, the zones and connection settings (broker and
+  market clients, notifier, power watch) apply at the next start; `background_status` and the console list such a change as pending until
+  then.
+- **Protected keys** stay in `application.yaml`, which beats the database: chat and its
+  allow-lists, `security`, `console`, `power.shutdown-after`, the read-only `broker.sign-in`,
+  the broker CLI and session paths, `broker.fixtures`, `market.api-key`,
+  `reports.output-dir` and `reports.logo-cache-dir`, and `settings.reconcile` itself. A
+  document for one of them is skipped and logged. `SettingsSeedTest` fails the build if
+  one reaches the seed. Profile files sit above the database too, so a key the dev or
+  test profile overrides keeps its profile value.
+
+**From the console**, `/console/settings` lists every stored key with its value, the seed's
+default, live or restart, and whether it waits for a restart. Saving checks the value against what
+is stored, as the next sync and the next start bind it (less any key already refused there), and
+only then sends a six-digit code to the authorised Telegram chat; the change is written when that code comes back, within `console.login.code-ttl`
+and `attempts-per-code`. The write goes to the database, then the sync runs at once, so a live key
+is in force before the page reloads. A value that would break a stored set that binds today is
+refused before any code. If the stored set is already refused over another key (a bad mongosh
+edit), the value is still saved, and the page says it is not in force yet and why: repair each bad
+key in turn, and the held change applies with the sync that binds, recorded as the console's. A
+value that adds a problem of its own is always refused. While the stored set is refused the next
+start fails too, since startup binds what is stored: the page and `background_status` say so, and
+the repair is due before the nightly power cycle. A key that is not stored, is protected, or is held by a profile
+file or an environment variable is refused before any code. "Reset to default" writes the seed's
+value through the same code. The page's history is `settings_audit`, where a console change has
+source `console`. No MCP tool and no chat path writes settings; `OnlyTheConsoleWritesSettingsTest`
+fails the build if one could.
+
+The page groups its sections under Alerts, Earnings & reminders, Reports & data and System, a
+section's on/off switch first, with a search across names and descriptions. Each value gets a
+control that fits it: on/off, chips for a list of kinds or days, a stepper for a number, an amount
+and a unit for a duration, a time picker, and one field per entry for a list, with ＋ and ✕. After
+saving, confirming or cancelling, the page returns to that setting with its section open, and the
+code is asked for right under it. The page shows the latest five changes; the whole history is on
+the Activity page.
+
+The console's **Activity** page (`/console/activity`, 📜 in the drawer) reads two collections
+together, newest first, twenty to a page and grouped by day: `settings_audit` for settings changes
+and `activity_events` for everything else. That is what happened to the account (a sign-in and the
+device it named, a sign-out, a device's sign-in ended from the profile, signing out everywhere, a
+replayed token, the hour's sign-in codes running out), what the agent changed on request (an
+instrument override with the sentence that asked for it, a reminder set or stopped), and each start
+and stop of the production agent with the jar it ran. Filters narrow it to settings, sign-ins,
+security, the agent or the system, each with its count. The page only reads; an event never holds
+the address or a code, and a failed write is logged and never stops the action it describes.
+
+The **Transactions** page (`/console/transactions`, 💳 in the drawer) lists every stored row of
+`broker_transactions` — buys, sells, deposits, withdrawals, dividends, interest, tax and tax refunds,
+and any kind the broker adds later — newest first, grouped by day, twenty-five to a page. It filters
+by type (the kinds actually stored), money in or out (the stored amount's sign), name or ISIN, and a
+date range. It shows the stored figures only: the amount, the units, and the tax, fees and gross
+amount where the detail record was read; nothing is computed. It reads the database through the
+`transactions` package and never asks the broker, so it shows what the syncs last wrote;
+`ConsoleIsWalledOffTest` keeps that package away from the broker client, its services, MCP and chat.
+
+The **Jobs** page (`/console/jobs`, ⏱️) lists every scheduled job from Spring's own registry: its
+schedule, its next run, and its last ten runs, each with its length and outcome, and how many of
+the last day's ran clean, warned or failed. Every run is stored in `job_runs` and removed
+`agent.jobs.keep-runs-for` after it started (a setting, default seven days: every job together writes about thirteen thousand rows a day), so the history
+survives a restart; the last day's runs are also held in memory, loaded once at start, so the page
+can refresh every second without a database read. Runs are recorded by a decorator on the
+scheduler, and the warnings and errors a run logs are kept with it: most jobs here catch their own
+failures to stay scheduled, so a logged warning is how a failed run shows. A job switched off in
+its settings is not scheduled and does not appear. The **Health** page, which like Jobs refreshes
+itself every second, (`/console/health`, 🩺) shows this process (profile, uptime, jar, Java), its
+memory, the host (load, CPU, memory, disk), the database (a ping every refresh, its size at most
+once a minute, its version once), the settings sync, the jobs and the power source. Neither looks
+at the broker or its session: the `jobs` and `health` packages are kept from the broker client, its
+services, MCP and chat by `ConsoleIsWalledOffTest`, like `transactions`.
+
+What a setting means comes from `settings-descriptions.yaml`, written for the person changing it,
+or else from the comment above the key in `settings-seed.yaml`. Every start writes the description
+into the key's document, and never its value. `SettingsStoreTest` fails the build if the
+descriptions file names a key that does not exist.
+
+To change a value by hand:
+
+```js
+use agent-scalable
+db.settings.updateOne({_id: "agent.watch.enabled"},
+                      {$set: {value: true, changedAt: new Date(), changedBy: "mongosh"}})
+```
+
+`changedAt` is for the reader; the sync compares values, so an edit that forgets it is
+still seen. Rolling back to a jar from before this change reads the yaml again and ignores
+the collection, which stays.
+
 ## Secrets
 
 ```bash
@@ -53,6 +167,9 @@ cp secret/prod.yaml.example secret/prod.yaml
 | `TELEGRAM_BOT_TOKEN` | The bot. Set it only on the machine that owns alert delivery. |
 | `TELEGRAM_CHAT_ID` | The one chat the agent answers. Exact match, not a prefix or a list. |
 | `FINNHUB_API_KEY` | Earnings and quotes. Empty is a working state: no market data rather than a startup failure. |
+| `CONSOLE_EMAIL` | The one address that may sign in to the console. Empty refuses every sign-in — never "anyone". |
+| `CONSOLE_MAIL_USER` | A **dedicated** Gmail account that sends sign-in codes; never your own. |
+| `CONSOLE_MAIL_PASSWORD` | That account's App password (2-Step Verification on). Empty leaves Telegram codes only. |
 
 **One poller per token.** Telegram permits exactly one `getUpdates` caller per bot token.
 If two machines both have it, the second gets a 409 and answers nothing — while every
@@ -96,7 +213,10 @@ database and every log line would still read as success.
 
 ## Reference
 
-Every value below lives under `agent:` in `application.yaml`.
+Every value below is a key under `agent:`. The tunables live in the `settings` collection, seeded
+from `settings-seed.yaml` and changed on the console's settings page; only the protected ones
+(chat, security, the console, secrets, host paths) stay in `application.yaml`, which wins over the
+database, so a tunable copied there is locked against the console.
 
 ### `verdict` — what turns a holding into a signal
 
@@ -220,6 +340,102 @@ naming no deadline beats naming a wrong one.
 > shipped script on every host, and the installed script with the shipped one where it
 > exists. Change one, change the other — see
 > [the power-loss shutdown](installation.md#the-power-loss-shutdown).
+
+### `console` — the browser-facing part
+
+```yaml
+console:
+  address: 127.0.0.1
+  port: 7100
+  public-url: "https://host.example.ts.net"
+  login:
+    email: "${CONSOLE_EMAIL:}"
+    code-ttl: "5m"
+    attempts-per-code: 5
+    codes-per-hour: 5
+    requests-per-window: 20
+    window: "10m"
+    remember-for: "14d"
+    rotation-grace: "10s"
+    sign-in-recheck: "1m"
+    tracked-clients: 10000
+```
+
+A second loopback port beside MCP's 8721. It answers `/console/**` only and MCP's port answers
+`/mcp` only; `LoopbackOnlyGuard` refuses a non-loopback `address`. Tailscale Funnel publishes it
+at the machine's ts.net name.
+
+`public-url` is where the link in a sign-in email points. It is configured rather than read from
+the request, whose `Host` header a caller controls: taken from the request, a forged host would
+put an attacker's address in a link carrying the user's code. Empty sends the code without a link.
+
+Sign-in has no password. `login.email` is the one address that may sign in; a code for it goes by
+email through the `spring.mail` sender or, on the page's second button, to the authorised
+Telegram chat. Any other address gets the same "check your email" page and nothing is sent.
+
+A code works once, for `code-ttl`, and `attempts-per-code` wrong tries kill it. `codes-per-hour`
+caps how many are issued, so a scanner cannot flood the inbox; `requests-per-window` per `window`
+caps sign-in posts per client. `codes-per-hour` counts the configured address alone; another
+address gets no code and leaves nothing behind, so no flood of them can reach that count. Every
+request is answered with the same page, whether a code went out, the address is not the one, or the
+window's codes are spent, and no database write or send happens before the answer for any of them;
+what differs is microseconds of in-memory work. A send that fails is logged, and the code page says
+to ask again, or wait, if nothing arrives. Anyone who knows the address can spend its codes, and
+keep doing so window after window: the cap protects the inbox and the code, not the owner's access.
+The owner is told on Telegram when the codes are spent, at most once an hour, and each attempt is
+logged; a notice that fails is tried again at the next refused request, one attempt at a time. A
+second lockout within the hour of a delivered notice is neither told nor logged. If that was not
+them, changing `CONSOLE_EMAIL` and restarting ends it. The limits
+live in memory, so a restart resets them — which costs nothing, since it takes a minute and codes
+expire in five.
+
+A device stays signed in for `remember-for`, across deploys, however often it is used: its
+remember-me token rotates on every use, is stored only as a hash in `console_sign_ins`, and a
+replayed old token ends every sign-in. The token from just before a rotation still counts for
+`rotation-grace`, so two requests in flight together are not mistaken for theft. Each request's
+sign-in check trusts what it last read for `sign-in-recheck`: an end made in the console applies at
+once, a row deleted by hand within that. While the database is out, a sign-in already known keeps
+its last answer until the database is back. The per-client limit and the settings code cap each
+track at most `tracked-clients` entries. The in-memory session behind it ends after
+`server.servlet.session.timeout` idle and is silently restored while the sign-in lasts. The
+profile page lists each device's sign-in, named from what its browser says it is ("iPhone ·
+Safari"), and ends one or all. Signing in again in the same browser replaces that browser's sign-in
+rather than adding a second. The settings page is described under
+[Settings in the database](#settings-in-the-database).
+
+With no mail sender configured, the sign-in page offers Telegram alone; email returns once
+`CONSOLE_MAIL_USER` and `CONSOLE_MAIL_PASSWORD` are set. A signed-in visitor sent to a sign-in page,
+by the back button or a bookmark, is passed on to the reports.
+
+The console is published under the app's own name, `spring.application.name` (`agent-scalable`):
+`https://<host>/agent-scalable/console/...`, so other apps can share the machine's ts.net name, each
+under its own. Funnel strips its mount path and does not say what it was, so the console takes it
+from that name: on its own port each request reads as if it arrived under `/agent-scalable`, and
+every link, form, redirect and the sign-in email's link carry it. `MOUNT` in
+`systemd/host/console-funnel.conf` must be `/` plus the same name; `ConsoleFunnelMatchesConfigTest`
+fails the build if they differ. An empty name gives the console the host's root.
+
+A name is not a wall. Every app under the same ts.net name shares one origin: its pages can call the
+console's with the user's cookies, and its server receives the console's `__Host-` cookies. Put
+only apps you trust under the same name; give anything less trusted its own Funnel port (443, 8443
+or 10000), which is a separate origin.
+
+`/console/reports` shows the report archive in a frame below the console's top bar and navigation
+drawer; the archive's own files stay untouched and are served under `/console/report/`.
+
+**Behind Funnel.** Funnel and Serve forward plain HTTP from loopback with `X-Forwarded-Proto` and
+`X-Forwarded-For`. `server.forward-headers-strategy: native` trusts those two from a loopback
+proxy only, so the visitor's address is the rightmost untrusted hop and a forged
+`X-Forwarded-For` cannot dodge the rate limit. `X-Forwarded-Host` and `-Port` are not trusted, and
+`server.tomcat.use-relative-redirects` keeps every redirect relative, so no header a request
+carries can choose where a redirect points.
+
+**Headers and failures.** Console pages carry a Content-Security-Policy (`form-action 'self'`,
+`frame-ancestors 'self'`, `object-src 'none'`; only Google Fonts loads from outside),
+`Referrer-Policy: same-origin`, `X-Frame-Options: SAMEORIGIN` and HSTS. A form from before a
+restart carries a token the server no longer knows: it is sent back to its page marked expired,
+not refused with a bare 403. A request with no token at all is still refused. Errors show the
+console's own page with the status and a way back, never exception text.
 
 ### `reminders` — what the user asked to be told
 
@@ -900,9 +1116,10 @@ instrument.
 ## After you change something
 
 Spring binding **silently ignores an unknown key** where the previous TOML loader refused
-it. So restart and verify rather than assuming:
+it, and a document whose `_id` is misspelt is exactly that. So verify rather than assuming:
 
-1. Restart the server and confirm it starts.
+1. For a restart key, restart the server and confirm it starts; for a live one, wait a
+   minute and check `background_status` shows `settings` in step and nothing refused.
 2. Call `threshold_list` and check the value is what you wrote.
 3. Call `portfolio_status` and check the verdict changed the way you expected.
 

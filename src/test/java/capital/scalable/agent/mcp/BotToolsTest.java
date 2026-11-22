@@ -30,7 +30,7 @@ class BotToolsTest extends BaseIT {
 				// invisible, and the reminder one did exactly that until someone read the status.
 				.containsExactlyInAnyOrder("monitor", "earnings", "earnings-coverage",
 						"reports", "chat", "market-data",
-						"trade-history", "reminders", "power");
+						"trade-history", "reminders", "power", "settings");
 	}
 
 	@Test

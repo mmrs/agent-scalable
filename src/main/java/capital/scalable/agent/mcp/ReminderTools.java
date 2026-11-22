@@ -7,6 +7,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import lombok.RequiredArgsConstructor;
 
@@ -49,7 +50,8 @@ public class ReminderTools {
 
 	private final InstrumentRepository instruments;
 
-	private final ReminderProperties settings;
+	/** Read at each use, so changed reminder leads apply without a restart. */
+	private final Supplier<ReminderProperties> settings;
 
 	private final ZoneId localZone;
 
@@ -179,10 +181,10 @@ public class ReminderTools {
 	 */
 	private ReminderProperties.Lead leadOf(String lead) {
 		if (!StringUtils.hasText(lead) || MORNING_BEFORE.equalsIgnoreCase(lead)) {
-			return this.settings.morningBefore();
+			return this.settings.get().morningBefore();
 		}
 		if (BEFORE_CLOSE.equalsIgnoreCase(lead)) {
-			return this.settings.beforeClose();
+			return this.settings.get().beforeClose();
 		}
 		throw new IllegalArgumentException(
 				"lead is '" + MORNING_BEFORE + "' or '" + BEFORE_CLOSE + "'; got '" + lead + "'");

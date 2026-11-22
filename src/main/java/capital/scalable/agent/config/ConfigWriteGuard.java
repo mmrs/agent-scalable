@@ -51,6 +51,10 @@ public class ConfigWriteGuard {
 			throw new ProtectedSettingException("No setting named. Nothing was changed.");
 		}
 
+		// The agent.* spellings: everything application.yaml holds and the database may not.
+		if (SettingsCatalogue.isProtected(normalised)) {
+			throw refusal(path);
+		}
 		for (String prefix : PROTECTED_PREFIXES) {
 			if (normalised.equals(prefix) || normalised.startsWith(prefix + ".")) {
 				throw refusal(path);

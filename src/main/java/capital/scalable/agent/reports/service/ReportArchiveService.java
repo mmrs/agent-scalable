@@ -13,8 +13,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
+import java.util.function.Supplier;
 
 import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.ReportFilenames;
 import capital.scalable.agent.config.FixtureRun;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,7 +50,8 @@ public class ReportArchiveService {
 		EARNINGS_REACTION
 	}
 
-	private final AgentProperties.ReportProperties properties;
+	/** Read at each use, so changed filenames or the news count apply to the next report. */
+	private final Supplier<AgentProperties> agent;
 
 	private final Path root;
 
@@ -63,14 +66,14 @@ public class ReportArchiveService {
 
 	/** How many news items a brief may carry per instrument, from configuration. */
 	public int maxNewsPerInstrument() {
-		return this.properties.maxNewsPerInstrument();
+		return this.agent.get().reports().maxNewsPerInstrument();
 	}
 
 	// Two constructors, so the injectable one must be named explicitly.
 	@Autowired
-	public ReportArchiveService(AgentProperties properties,
+	public ReportArchiveService(Supplier<AgentProperties> properties,
 			@Value("${agent.broker.fixtures:}") String fixtures, ZoneId localZone) {
-		this(properties, rootFor(properties.reports().outputDir(),
+		this(properties, rootFor(properties.get().reports().outputDir(),
 				FixtureRun.isFixtureRun(fixtures)), localZone);
 	}
 
@@ -92,8 +95,8 @@ public class ReportArchiveService {
 		return path.resolveSibling(path.getFileName().toString() + ".offline");
 	}
 
-	ReportArchiveService(AgentProperties properties, Path root, ZoneId zone) {
-		this.properties = properties.reports();
+	ReportArchiveService(Supplier<AgentProperties> properties, Path root, ZoneId zone) {
+		this.agent = properties;
 		this.root = root;
 		this.zone = zone;
 	}
@@ -107,7 +110,7 @@ public class ReportArchiveService {
 	 * "Realized P&L" files sit in {@code Realized P&L/}. The index stays at the root.
 	 */
 	public Path folderFor(Kind kind) {
-		return this.root.resolve(folderName(patternFor(kind)));
+		return this.root.resolve(ReportFilenames.folderName(patternFor(kind)));
 	}
 
 	/** Where a kind's report for a date is, or would be, written. */
@@ -115,12 +118,6 @@ public class ReportArchiveService {
 		return folderFor(kind).resolve(filenameFor(kind, date));
 	}
 
-	/** The pattern's literal without its leading separator and extension. */
-	static String folderName(String pattern) {
-		String name = literalOf(pattern).replaceFirst("^[-\\s]+", "");
-		int dot = name.lastIndexOf('.');
-		return (dot > 0 ? name.substring(0, dot) : name).strip();
-	}
 
 	public Path write(Kind kind, LocalDate date, String html) {
 		Path target = pathFor(kind, date);
@@ -147,7 +144,7 @@ public class ReportArchiveService {
 		// Matched by the literal parts of the pattern rather than by a date-shaped glob: the
 		// literal is what distinguishes a P/L report from a portfolio brief, and it cannot be
 		// confused with a date.
-		String marker = literalOf(patternFor(kind));
+		String marker = ReportFilenames.literalOf(patternFor(kind));
 		try (Stream<Path> files = Files.list(folder)) {
 			List<Stored> found = new ArrayList<>();
 			files.filter(Files::isRegularFile)
@@ -164,38 +161,15 @@ public class ReportArchiveService {
 	/** Package-private so the index can read a report's date back out of its filename. */
 	String patternFor(Kind kind) {
 		return switch (kind) {
-			case PORTFOLIO -> this.properties.portfolioFilename();
-			case PNL -> this.properties.pnlFilename();
-			case VOLUME -> this.properties.volumeFilename();
-			case PROJECTION -> this.properties.projectionFilename();
-			case CASH_FLOW -> this.properties.cashFlowFilename();
-			case MARKET -> this.properties.marketFilename();
-			case ALERTS -> this.properties.alertsFilename();
-			case EARNINGS_REACTION -> this.properties.earningsReactionFilename();
+			case PORTFOLIO -> this.agent.get().reports().portfolioFilename();
+			case PNL -> this.agent.get().reports().pnlFilename();
+			case VOLUME -> this.agent.get().reports().volumeFilename();
+			case PROJECTION -> this.agent.get().reports().projectionFilename();
+			case CASH_FLOW -> this.agent.get().reports().cashFlowFilename();
+			case MARKET -> this.agent.get().reports().marketFilename();
+			case ALERTS -> this.agent.get().reports().alertsFilename();
+			case EARNINGS_REACTION -> this.agent.get().reports().earningsReactionFilename();
 		};
-	}
-
-	/** The quoted literal inside a pattern, which is what names the report kind. */
-	static String literalOf(String pattern) {
-		StringBuilder literal = new StringBuilder();
-		boolean inside = false;
-		for (int i = 0; i < pattern.length(); i++) {
-			char character = pattern.charAt(i);
-			if (character == '\'') {
-				// Two quotes in a row are an escaped apostrophe, not a delimiter.
-				if (inside && i + 1 < pattern.length() && pattern.charAt(i + 1) == '\'') {
-					literal.append('\'');
-					i++;
-					continue;
-				}
-				inside = !inside;
-				continue;
-			}
-			if (inside) {
-				literal.append(character);
-			}
-		}
-		return literal.toString().strip();
 	}
 
 	private static Instant modifiedAt(Path path) {

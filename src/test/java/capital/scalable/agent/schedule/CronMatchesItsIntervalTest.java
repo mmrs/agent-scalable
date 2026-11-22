@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class CronMatchesItsIntervalTest {
 
-	private static final Path CONFIG = Path.of("src/main/resources/application.yaml");
+	private static final Path CONFIG = Path.of("src/main/resources/settings-seed.yaml");
 
 	/** One firing schedule and the duration declared beside it. */
 	private record Pair(String path, String cron, Duration declared) {

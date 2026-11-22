@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<!-- The account: who is signed in, from which devices, and the controls to end them. -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<meta name="robots" content="noindex"/>
+	<title>Console profile</title>
+	<th:block th:replace="~{fragments/theme :: head}"></th:block>
+	<style th:replace="~{console/app :: app}"></style>
+</head>
+<body class="app">
+<th:block th:replace="~{console/nav :: drawer('Profile')}"></th:block>
+<main class="page">
+	<header class="hero">
+		<div class="avatar" th:text="${#strings.toUpperCase(#strings.substring(address, 0, 1))}">M</div>
+		<div>
+			<h1>Profile</h1>
+			<p><span>✉️</span> <strong th:text="${address}">owner@example.com</strong></p>
+		</div>
+	</header>
+
+	<div class="notice" th:if="${param.expired}"><span>⏱️</span><p>That page had expired, probably across a restart, so nothing was changed. Please try again.</p></div>
+	<div class="stats">
+		<div class="stat"><span class="num" th:text="${#lists.size(signIns)}">2</span><span>📱 signed-in devices</span></div>
+		<div class="stat"><span class="num small">🔐</span><span>Passwordless: a code by email or Telegram</span></div>
+	</div>
+
+	<section class="panel">
+		<h2>📱 Signed-in devices</h2>
+		<p class="muted" th:if="${#lists.isEmpty(signIns)}">No remembered sign-ins.</p>
+		<ul class="devices" th:unless="${#lists.isEmpty(signIns)}">
+			<li th:each="row : ${signIns}" th:classappend="${row.current} ? 'current'">
+				<span class="dicon" th:text="${#strings.contains(row.device, 'iPhone') or #strings.contains(row.device, 'Android')} ? '📱' : '💻'">💻</span>
+				<div class="dbody">
+					<div class="dtitle">
+						<span th:text="${row.device}">iPhone · Safari</span>
+						<span class="tag live" th:if="${row.current}">● This device</span>
+					</div>
+					<div class="muted small">🟢 Started <span th:text="${row.startedAt}">20.11.2026 10:00</span></div>
+					<div class="muted small">🕘 Last used <span th:text="${row.lastUsedAt}">20.11.2026 10:05</span></div>
+				</div>
+				<form th:unless="${row.current}" method="post" th:action="@{/console/profile/end}">
+					<input type="hidden" name="series" th:value="${row.series}"/>
+					<button type="submit" class="btn ghost danger">End</button>
+				</form>
+			</li>
+		</ul>
+		<p class="muted small">Times are <span th:text="${zone}">Europe/Berlin</span>.</p>
+	</section>
+
+	<section class="panel">
+		<h2>🚪 Sign out</h2>
+		<p class="muted">Signing out everywhere ends every device above, this one included.</p>
+		<div class="row">
+			<form method="post" th:action="@{/console/logout}"><button type="submit" class="btn primary">Sign out</button></form>
+			<form method="post" th:action="@{/console/profile/end-all}"><button type="submit" class="btn ghost danger">Sign out everywhere</button></form>
+		</div>
+	</section>
+</main>
+<footer th:replace="~{console/nav :: footer}"></footer>
+</body>
+</html>

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import lombok.RequiredArgsConstructor;
 
@@ -42,7 +43,8 @@ public class FollowedSymbolsService {
 
 	private final InstrumentSettings instruments;
 
-	private final EarningsProperties earnings;
+	/** Read at each use, so a changed setting applies without a restart. */
+	private final Supplier<EarningsProperties> earnings;
 
 	/**
 	 * One followed instrument, as everything downstream needs to name it.
@@ -93,7 +95,7 @@ public class FollowedSymbolsService {
 		for (Holding holding : snapshot.holdings()) {
 			add(resolved, seen, neverReport, holding.isin(), holding.name(), holding.ticker(), true);
 		}
-		if (this.earnings.includesWatchlist()) {
+		if (this.earnings.get().includesWatchlist()) {
 			for (WatchItem item : snapshot.watchlist()) {
 				add(resolved, seen, neverReport, item.isin(), item.name(), item.ticker(), false);
 			}

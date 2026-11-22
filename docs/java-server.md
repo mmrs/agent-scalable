@@ -34,12 +34,16 @@ The hook is **retained**. MCP adds a clean path; it does not close the Bash one.
 ./mvnw spring-boot:run
 ```
 
-Configuration lives in one place. Nothing generates or overrides it at build time, so the
-file you read is the file that binds.
+Configuration lives in two places: the `settings` collection for every tunable, and
+`application.yaml` for what must not come from a database. The yaml wins for any key it
+holds; see [Settings in the database](configuration.md#settings-in-the-database).
 
 ```
-application.yaml   the agent section: 39 bound keys
+application.yaml   protected settings and host paths
                    + every secret declared as ${VARIABLE}, no values
+settings-seed.yaml defaults for every other agent.* key — the agent section's
+                   39 bound keys among them — seeded into the `settings`
+                   collection, which is what binds
 M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
                    and changed after that only through instrument_override
 ```

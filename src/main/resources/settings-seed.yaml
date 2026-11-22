@@ -1,0 +1,842 @@
+# ── Settings seed ────────────────────────────────────────────────────────────
+# The shipped defaults of every unprotected agent.* tunable. The source of truth is the
+# `settings` collection, one document per key; this file only fills keys the collection
+# does not have yet, at startup, and never overwrites one that exists. Change a running
+# value in the database (mongosh, or the console once it can), not here. A new default
+# for a key that already exists ships as a Mongock migration naming the old and new value.
+#
+# Protected settings, bootstrap and host paths stay in application.yaml, which wins over
+# the database for any key it holds. SettingsSeedTest fails the build if a key is in both.
+agent:
+
+  # ── Everything the application reads ────────────────────────────────────────
+  # These ten reached the code through @Value defaults written inline in Java —
+  # real settings that no configuration file mentioned, so the only way to learn
+  # one existed was to read the class that used it. Declared here so the full set
+  # is reviewable in one place, which is the same rule AgentProperties enforces
+  # for thresholds.
+
+  # The account's currency. Every figure the engine reports is in it.
+  currency: "EUR"
+
+  instrument-table:
+    # How long the instrument table is reused before it is re-read. The ceiling on
+    # how stale a mute set from the other machine can be, and the floor on how often
+    # every cycle hits the collection — the table is small and read once per holding
+    # per cycle, so this is cheap either way. It does not apply to an empty table,
+    # which is re-read on every lookup until it is not. The rows are seeded by
+    # migration M002SeedInstruments and changed after that only through
+    # instrument_override.
+    refresh: "30s"
+
+  # ── Scheduler-wide settings ─────────────────────────────────────────────────
+  schedule:
+    # The zone every cron expression in this file is read in, applied once to the
+    # scheduler's clock rather than per annotation — a fifth ticker cannot forget it.
+    # Must equal agent.market-hours.zone: the agent has one civil zone, and startup
+    # refuses a mismatch naming both keys.
+    zone: "Europe/Berlin"
+    # ShedLock ceiling: how long a tick's lock can outlive a crashed holder before
+    # the schedule frees itself. Above the slowest cycle, below two sync boundaries.
+    # Per-ticker overrides are the optional keys named on each @SchedulerLock.
+    lock-at-most-for: "15m"
+
+  broker:
+    timeout: "30s"
+    # How long a session-mode answer is reused before asking again.
+    #
+    # The monitor asks every minute, so this is what stops each cycle costing a second
+    # broker call for a question whose answer changes only when the user signs in or out.
+    #
+    # It bounds one thing: how stale the badge may be after a scope change made by hand in
+    # the app. Nothing inside the agent changes the session, and a failure — UNKNOWN or
+    # NOT LOGGED IN — is never cached, so a dead session is still noticed at once.
+    #
+    # Was 5m, inherited from the retired Python system's header_cache_seconds = 300 rather
+    # than decided here.
+    session-mode-ttl: "15m"
+    # The reminder before the session ends, and the notice when it has. Both invite the
+    # user to reply /login; neither signs in. The end is estimated from when a sign-in
+    # was first seen, because `sc` writes the refresh token's lifetime nowhere.
+    session-expiry:
+      # Observed: sign-ins on 25.09 and 02.10.2026 each ended seven days later.
+      lifetime: "7d"
+      # How long before the estimated end the reminder goes out.
+      remind-before: "24h"
+      # How often the session file is read. Costs no broker call. "-" turns it off.
+      cron: "0 */5 * * * *"
+    # Retry around a broker read. The multiplier makes the wait grow between attempts,
+    # so a rate-limited window is backed off rather than hammered.
+    retry-attempts: 3
+    retry-backoff: "2s"
+    retry-multiplier: 4
+    # Completed trade history is cached, so a warm sync tick asks only for the refetch
+    # window instead of re-paging four years of it. Zero switches caching off entirely.
+    #
+    # The DEEP WINDOW: how far back a reconciliation re-asks the broker. Everything older
+    # is permanent — enrichment included — and only an operator emptying the collection
+    # forces a full cold re-page. Bounds one thing: a trade inside the window cancelled or
+    # corrected after it was cached, which the refetch window alone would never notice.
+    history-cache: "30d"
+    # How much time must pass between deep reconciliations of that window. A stamp in the
+    # database, not a timer — a deploy neither re-runs a pass already done nor pushes the
+    # next one out. Zero switches the deep pass off entirely, the reading history-cache's
+    # zero gets.
+    reconcile-every: "24h"
+    # How far back stays the broker's on every sync. A trade settles after it executes and
+    # its status decides whether the ledger counts it, so it can still change after this
+    # window closes — a sliding cut from "now", not a calendar boundary, so what is asked
+    # for stays a constant size through the day instead of growing toward midnight.
+    #
+    # Re-asked on every sync, which the `fromTime` filter makes cheap: the broker returns
+    # the window rather than the agent paging back to find it.
+    #
+    # Wide on purpose. A record can reach the feed later than the event it is stamped with,
+    # and this window slides on that stamp, not on when the record appeared — so anything
+    # arriving more than a window late is never seen again by a warm tick — a backdated
+    # buy that surfaces hours after its stamp is lost exactly that way.
+    #
+    # 36h because cash and income carry a date, not a time: stamped 00:00Z, a deposit that
+    # reached the feed that afternoon slipped past 12h and waited a day for the deep pass.
+    history-refetch-window: "36h"
+    # How often the sync alone talks to the broker — see TradeHistorySyncScheduleService. The
+    # report never does; it only reads what the last sync wrote. This is therefore the entire
+    # answer to "how soon does a report reflect a trade I just made" — tighten it for that,
+    # not by touching the report path.
+    history-sync-interval: "10m"
+    # The sync's firing times, clock-aligned in the schedule zone: :00, :10, :20 …
+    # Change together with history-sync-interval above, which status wording still reads.
+    history-sync-cron: "0 */10 * * * *"
+    # How many detail reads a sync tick may spend attaching tax/fee breakdowns to
+    # settled sales AND to income records. One ceiling across both, not one each:
+    # trades take slots first and income takes what is left, so a tick's detail
+    # spend does not grow because income exists. Rate limits bite around 97 calls,
+    # and the first income drain is exactly when a doubled ceiling would hurt. The
+    # backfill of existing history takes as many ticks as this
+    # allows; a rate-limited broker ends the batch and the tick's cool-off owns it.
+    enrichment-batch: 5
+    # The cash records counted as income. Everything else the feed carries —
+    # DEPOSIT, WITHDRAWAL, FEE, SWAP_*, TRANSFER_* — is cash movement, not income,
+    # and is dropped exactly as it is today.
+    #
+    # These are also the `--type-filter` values the one-time record backfill asks
+    # for. The 10-minute sync does NOT filter: its call is unfiltered and already
+    # carries these rows, so income costs no extra call per tick.
+    #
+    # Deliberately absent beside this: an income refetch window and an income
+    # reconcile cadence. Income rides `history-refetch-window` and
+    # `reconcile-every` above, which is what makes the shared fetch work. Adding
+    # a second pair here would silently split one sync into two.
+    income-kinds: "DISTRIBUTION,INTEREST,TAX,TAX_RETURN"
+    # The cash records counted as money entering or leaving the account, as
+    # opposed to money it earned. A dividend is income; a deposit is a
+    # contribution, and a total that mixed them would answer "how much did I
+    # pay in" with a figure the bank never moved.
+    #
+    # FEE, the SWAP_* kinds and the REINVESTMENT_* subtypes are left out: each
+    # needs its own decision about what it means to a total, and admitting them
+    # here would make that decision silently.
+    #
+    # Like income-kinds, these are also the `--type-filter` values the one-time
+    # backfill asks for, and the sync still does not filter — cash rides the
+    # same unfiltered pages, at no extra call per tick.
+    cash-kinds: "DEPOSIT,WITHDRAWAL,CASH_TRANSFER_IN,CASH_TRANSFER_OUT"
+
+  market:
+    timeout: "10s"
+    # The floor between consecutive requests. A digest pass covers every configured
+    # symbol, most needing two calls — unpaced, the tail of the pass 429s on the
+    # free-tier per-minute cap and those reporters silently vanish from the digest.
+    min-request-interval: "1100ms"
+
+  # Which rule-driven alert kinds reach which channel, named per channel.
+  # A kind reaches a channel only if named here;
+  # an empty list is a deliberately silent channel. On-request messages
+  # (samples, reports, health notices) are not routed by this: something the
+  # user asked for is not something to filter.
+  alerts:
+    desktop-kinds: [BUY, SELL]
+    telegram-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]
+
+  notifications:
+    # Off, at the user's request: Telegram already carries the same kinds, so the
+    # desktop banner is an interruption that adds nothing. Which kinds would reach it
+    # is `alerts.desktop-kinds` above, not here — this switch is the whole channel.
+    enabled: false
+    timeout: "5s"
+    # terminal-notifier over osascript when it is installed. This is not cosmetic:
+    # an osascript banner is attributed to Script Editor, so it carries that icon
+    # and clicking it opens Script Editor. Falls back to osascript when the binary
+    # is absent, which is why this can default to true.
+    prefer-terminal-notifier: true
+    # Attribution for the banner, so it is not filed under Script Editor.
+    sender: "com.apple.Terminal"
+    # Banner sound: a macOS name such as Ping, Glass or Hero. Empty is silent.
+    sound: "default"
+
+  # The machine the agent runs on, which is not a portfolio signal but reaches the
+  # same phone. A laptop that loses main power shuts itself off once the lid is closed
+  # — the ac-loss-shutdown unit on the host — and until this existed the first anyone
+  # knew was the agent going quiet, which reads exactly like a crash.
+  power:
+    # A running poll pushes to a real chat, so it is opt-out the way the monitor is.
+    # The test profile turns it off to lose the timer, and the dev profile because two
+    # JVMs on one laptop would report the same unplugged cable twice.
+    enabled: true
+    # How often the source is read. On Linux that is two small files under
+    # /sys/class/power_supply and costs nothing, so this is set by how promptly the
+    # warning should land rather than by what a read costs.
+    poll: "15s"
+    # How long on battery before the chat is told. Must stay below the shutdown unit's
+    # own delay, or the warning arrives after the machine it warns about.
+    alert-after: "5m"
+    # Ceiling on the macOS `pmset` call. Linux needs no timeout — a sysfs read cannot
+    # hang — but a subprocess can, and a wedged one would stall a scheduler thread.
+    read-timeout: "5s"
+
+  jobs:
+    # How long each scheduled job's runs stay in job_runs for the console's Jobs
+    # page. A TTL ends each run this long after it started. Every job together
+    # writes about thirteen thousand small rows a day, most of them the 15-second
+    # power watch, so a week is about ninety thousand rows: kept short on purpose.
+    keep-runs-for: "7d"
+  # Things the user asked to be told, ahead of an event they chose. Unlike every
+  # other alert here, nothing about a reminder is rule-driven: the text is theirs,
+  # and the agent's only judgement is whether it is still in time to be useful.
+  reminders:
+    enabled: true
+    # How long after falling due a reminder may still go out, marked late.
+    # Past this it is recorded as missed and nothing is sent — a card warning you
+    # about a report that has already happened is a record of a miss, not a prompt,
+    # and it arrives looking exactly like a live one.
+    # Eight hours covers a slow boot, a failed first launch and a restart; it
+    # cannot span a lead and the report it leads.
+    grace: "8h"
+    # How often the schedule asks which reminders are owed. Cheap: one indexed read
+    # of pending rows, and nothing else unless something is due. The same tick-and-
+    # decide shape the digest and the calendar sweep use, and for the same reason —
+    # a timer restarts with the process and either re-fires or drifts.
+    tick: "1m"
+    # The tick's firing times: every minute on the :00 second, in the schedule zone.
+    # Change together with `tick` above, which the interval check still reads.
+    cron: "0 * * * * *"
+    # The two leads a reminder can be given, counted in TRADING days back from the
+    # reporting date. One day before a Monday report is the preceding Friday, not
+    # the Sunday — nothing has traded since Friday, so a Sunday card would carry
+    # Friday's prices while reading as the state of play.
+    # For planning: early on the day before, with the whole of it left to decide in.
+    morning-before:
+      days-before: 1
+      at: "08:00"
+    # For acting: the report's own day, an hour before the US close at 22:00 Berlin.
+    # The digest's last slot is 22:45, which is after it — that slot can only say
+    # what happened, which is why this exists.
+    before-close:
+      days-before: 0
+      at: "21:00"
+
+  # The day's realized profit or loss, pushed once the market has closed. Reads the
+  # FIFO ledger the P&L report reads — the same Daily row — and spends no broker
+  # call doing it.
+  pnl-notice:
+    enabled: true
+    # Berlin local, after the 23:10 trade sync — the first one guaranteed to carry every
+    # fill through the 23:00 close, since `filled` counts and `pending` never does. The
+    # wait is therefore broker.history-sync-interval, not settlement.
+    #
+    # The smart socket cuts mains at this same minute on weeknights, which is survivable
+    # and was chosen deliberately: the host drops to battery and ac-loss-shutdown powers
+    # it off at 23:30, so the send has the whole battery window. It stops being
+    # survivable if this machine ever loses its battery, or if the router is ever moved
+    # onto that socket.
+    #
+    # Nothing re-sends: the cron fires once a day, the announced-day guard is in memory,
+    # and the 07:25 restart is before the close gate. A day this window eats is never
+    # sent rather than sent late — true of any firing time, not of this one especially.
+    #
+    # Keep it before midnight UTC (02:00 Berlin) too: past that it reports yesterday.
+    cron: "0 15 23 * * *"
+    # The market week. A Saturday notice reports the Friday it already reported.
+    days:
+      - "MONDAY"
+      - "TUESDAY"
+      - "WEDNESDAY"
+      - "THURSDAY"
+      - "FRIDAY"
+    # Whether the euro figure itself travels to Telegram. This is the ONE pushed
+    # message that carries one: verdict alerts are redacted for a lock screen by
+    # AlertTextService, which holds no flag at all. False keeps the notice and
+    # drops every number but the sale count.
+    amounts: true
+    # Announce a day with no sales too, so silence stays diagnostic: an agent quiet
+    # on a flat day and an agent whose scheduler died say the same thing otherwise.
+    when-nothing-sold: true
+    # The longer periods the notice reports on the day they close, each as its own 🏁
+    # line. Empty since 23.09.2026: the message is the day's figure and the month it
+    # sits in, and nothing else. A 🏁 line every Friday is one the eye stops reading,
+    # the year's closes on a day nobody is reading Telegram, and the month's would
+    # restate the 📅 line directly above it.
+    #
+    # Naming WEEK, MONTH or YEAR here brings that line back and changes nothing else.
+    # The year's own total is what `report_pnl` is for.
+    closes: []
+    # The running total the day is read against, on the 📅 line: month-to-date, so
+    # the number beside today's is one a month of trading can still move, and it
+    # is the one line under the day's own. YEAR is what it said before 23.09.2026 and
+    # restores that line exactly. WEEK, MONTH or YEAR — DAY would restate the day
+    # line above it.
+    #
+    # It is context, not a result, so it gives way on the day its own period closes —
+    # only reachable by naming that period in `closes`, which is empty above.
+    running: "MONTH"
+
+  # Net contribution, the money-weighted return and where the account's total goes
+  # at a stated rate. Every figure is an extrapolation of past cash flows, pre-tax on
+  # unrealized gains — the report and the tool say so on every answer.
+  projection:
+    # Months ahead each projection is stated for. The longest also bounds the chart.
+    horizons-months: [3, 6, 12, 24, 60]
+    # Annual rates, as fractions (0.05 = 5%), projected beside the measured rate and
+    # zero. Labelled "configured" wherever they appear, so an assumption never reads
+    # as an observation. Empty for none.
+    scenario-rates: []
+    # Movements the broker books as deposits or withdrawals that are not new money.
+    # Case-insensitive globs over the description; a match leaves net contribution
+    # and the rate, and is listed by name on the report.
+    #
+    # "Migration Cash" is deliberately absent: only its withdrawal carries that text,
+    # the matching 300.00 deposit has none. Excluding one half would overstate the
+    # contribution; counting both nets them to zero.
+    #
+    # "Scalable Broker PRIME*" was dropped on 17.10.2026, the user's call: those credits
+    # refund a fee paid from outside the account, so they are the user's money arriving.
+    # A dividend transferred in from another bank is not, and stays excluded.
+    excluded-descriptions:
+      - "Dividend * (Transfer *)"
+    # The bisection for the annual rate. A root outside [lower, upper] is reported
+    # as undetermined, never as the nearer bound. lower must stay above -1.
+    solver:
+      lower: -0.99
+      upper: 10.0
+      tolerance: 1.0e-9
+      max-iterations: 200
+
+  # Reports that write themselves. Each kind has its own switch and cron, read as Berlin
+  # wall time like every cron here. Files land in output/ and on its index.html — nothing
+  # is sent to chat.
+  #
+  # One minute tick checks all four; a firing missed while the host is off (the socket's
+  # 23:15–07:25 window) is not caught up at boot. A report already written after its
+  # firing time counts as that firing's run, so a restart never repeats a model run.
+  #
+  # The P&L and a research-free brief spend no tokens but read the broker once, like the
+  # tools they call. Portfolio research and the market brief run through the default chat
+  # provider under its own allow-list, and each run's cost lands in chat_audit.
+  scheduled-reports:
+    tick: "0 * * * * *"
+    pnl:
+      enabled: true
+      # Realized P/L moves whenever a sale settles, which is any time the market is open —
+      # so this is generated through the day rather than once at the end of it. The trade
+      # cache it reads is refreshed every `agent.broker.history-sync-interval`, and a
+      # quarter hour is that cadence with slack rather than a race against it.
+      #
+      # Costs nothing at the broker: the ledger is read from the store the sync keeps warm
+      # and the session badge from a cache the monitor refreshes every minute. It took a
+      # full snapshot until that snapshot was found to supply only a configured currency
+      # and two badges.
+      #
+      # The quarter past is load-bearing and must stay in the set: it is the last firing
+      # before the host powers off at 23:30, it follows the 23:10 sync, and it is the one
+      # the close notice is written beside.
+      cron:
+        - "0 0/15 6-23 * * MON-FRI"
+    volume:
+      enabled: true
+      # Every quarter hour through the weekday, on the P&L's cadence: it reads the same trade
+      # cache, which the sync refreshes every `agent.broker.history-sync-interval`, so firing
+      # more often would only re-render unchanged figures. The day's file is overwritten, not
+      # added to. Token-free and no broker call.
+      #
+      # 23:15 must stay in the set: it follows the 23:10 sync — the first that carries every
+      # fill up to the 23:00 close — and is the last firing before the 23:30 poweroff.
+      cron:
+        - "0 0/15 6-23 * * MON-FRI"
+    projection:
+      enabled: true
+      # Hourly at a quarter past through the weekday. Three broker reads a run — the total,
+      # the cash balance and the holdings — beside the cached session check; no tokens, no
+      # chat message. Hourly rather than on the P&L's quarter hours to keep those reads few.
+      #
+      # 23:15 must stay in the set: after the 23:00 close, so the day's last file carries
+      # the closing total, and inside the battery window before the 23:30 poweroff.
+      cron:
+        - "0 15 6-23 * * MON-FRI"
+    cash-flow:
+      enabled: true
+      # Every quarter hour through the weekday, like the volume: cash movements arrive with the
+      # trades in the same sync, so more often than that changes nothing. Reads only the cash
+      # store; no broker call, no tokens, no chat message. 23:15 must stay in the set — it
+      # follows the 23:10 sync and is the last firing before the 23:30 poweroff.
+      cron:
+        - "0 0/15 6-23 * * MON-FRI"
+    portfolio:
+      enabled: true
+      # Beside the market brief, after both sessions open, so its prices are the day's rather
+      # than the last close. Again at 22:15 with it, after the US close, rewriting the day's
+      # file. The two model runs queue in each minute, never overlap.
+      cron:
+        - "0 30 16 * * MON-FRI"
+        - "0 15 22 * * MON-FRI"
+      # News per holding, researched by the chat model — tokens. Earnings dates come
+      # from the stored calendar either way. False writes the brief without news,
+      # which says so.
+      research: true
+    market:
+      # The token-heavy one: indices, movers, watchlist news, all web-researched.
+      enabled: true
+      # An hour into the US session, so the day's index moves and news are live; two hours
+      # in during the weeks the US and EU change clocks on different dates. Again at 22:15,
+      # after the close, rewriting the day's file: intraday levels are often not findable,
+      # closing ones are. Two model runs a day, both on chat's account limit.
+      cron:
+        - "0 30 16 * * MON-FRI"
+        - "0 15 22 * * MON-FRI"
+    alerts:
+      enabled: true
+      # Renders rows the monitor already wrote, so it spends no tokens and reads no
+      # portfolio — the session badge comes from the cache the monitor keeps warm. That is
+      # why it runs on the quarter rather than once a day.
+      #
+      # On the quarter and not offset, which the half-hourly version had to be: the 23:00
+      # cycle still runs (the window ends inclusively) and journals, so a 23:00 firing
+      # renders the day without it. At thirty minutes the next firing was 23:30, the
+      # poweroff minute, and that day's page was never rewritten. At fifteen, 23:15 catches
+      # it — the same slot the P&L already uses, on battery after the 23:15 socket cut.
+      #
+      # So the offset is not a free choice to undo: restore a half-hourly cron and it has to
+      # come back.
+      cron:
+        - "0 0/15 6-23 * * MON-FRI"
+    earnings-reaction:
+      enabled: true
+      # Twice a weekday. 23:05 is after the 23:00 session close so every window it reads
+      # has its closing bar, and before the 23:15 mains cut. 07:45 follows the 07:30
+      # calendar refresh, so an overnight actual shows by morning; its windows wait for
+      # the evening. Reads the stored calendar and bars only: no broker call beyond the
+      # cached session check, no tokens, no chat message. One rolling file, rewritten in
+      # place.
+      cron:
+        - "0 45 7 * * MON-FRI"
+        - "0 5 23 * * MON-FRI"
+
+  # The calendar bot: who reports today, pushed rather than asked for.
+  # `earnings_calendar` answers the same question on request; this is the
+  # half that arrives without being asked, which is the only half that can tell
+  # you something before you already knew it.
+  earnings:
+    enabled: true
+    # Berlin local — a morning heads-up, one before the US open, one after the US
+    # close when results are actually out. The same company can card twice in a
+    # day (⏳ pending, then ✅ reported); that is the point, not a duplicate.
+    times:
+      - "07:30"
+      - "15:15"
+      - "22:45"
+    # Companies report on trading days, so a slot landing on a weekend never
+    # fires. List all seven to go back to running daily.
+    days:
+      - "MONDAY"
+      - "TUESDAY"
+      - "WEDNESDAY"
+      - "THURSDAY"
+      - "FRIDAY"
+    # Berlin local — a run at or after this checks TOMORROW; before it, today. It
+    # sits after every time above, so the three runs all evaluate today. Decided
+    # by the wall clock rather than by which slot fired, so editing the times
+    # above cannot silently move the boundary with them.
+    tomorrow-from: "23:45"
+    # How often the schedule looks for a due slot. A list of times is not
+    # expressible as a single schedule expression; anything coarser than a
+    # minute would step over them.
+    tick: "1m"
+    # The tick's firing times: every minute on the :00 second, in the schedule zone.
+    # Change together with `tick` above, which validation still reads.
+    cron: "0 * * * * *"
+    # Only card a last-day move whose magnitude reaches this. 0 cards every
+    # reporter. A move that is simply unknown is carded either way — "we do not
+    # know how it moved" is not the same claim as "it barely moved".
+    move-alert-pct: 0.0
+    # Include watchlist names, not only held ones.
+    watchlist: true
+    # Append the holding's unrealized % to the card. Held names only: a
+    # watchlist name has no cost basis for one to be measured against.
+    include-portfolio-pnl: true
+    # The locally held calendar the digest and `earnings_calendar` both read.
+    # Nothing here is asked of the provider on demand: a question is answered from
+    # this store or not at all, which is what makes an answer instant instead of a
+    # ~90s scan that no client waits out.
+    calendar:
+      # How far AHEAD the sweep fetches and the store answers for.
+      #
+      # Free in requests, not in rows. The provider returns a symbol's whole range
+      # in ONE call, so 300 days costs exactly what 30 does — the request count is
+      # the number of followed symbols either way. Widening this only stores more:
+      # roughly four rows per name instead of one.
+      #
+      # 300 rather than 365 because the provider stops there: every name carries its
+      # next 3-4 reporting dates with EPS estimates, the furthest landing ~9 months
+      # out, and the calendar returns nothing at all beyond that. Asking for a year
+      # would fetch the same rows and buy only a longer stretch of silence.
+      #
+      # Dates beyond ~3 months are projections that move, so the sweep withdraws
+      # and rewrites them as they shift. That is why the answer edge comes from
+      # what a sweep SAW (recorded on the refresh marker) rather than from this
+      # number — this is only what was asked for.
+      horizon: "300d"
+      # How long an entry is KEPT once its date has passed. Five years, at the
+      # 365-day year `agent.reports.journal-retention` also counts in.
+      #
+      # This is what answers "when did X last report": the provider drops past
+      # entries within weeks of them passing, so the record is the one we accumulated
+      # while the
+      # date was still ahead. It therefore reaches back only as far as the shorter
+      # of this and how long the agent has been running — never further, and an
+      # answer says so rather than implying the name never reported.
+      #
+      # Long because it is nearly free and cannot be recovered later: roughly four
+      # rows per name per year, so five years of ~90 followed names is a few
+      # thousand documents. Shortening it throws away history no re-fetch can
+      # rebuild — the provider no longer has it.
+      #
+      # Applied as the TTL index M008 creates, measured from the entry's own
+      # reporting date. Like the alert journal's, changing it later needs a NEW
+      # migration: a live index cannot be re-created with different options.
+      retention: "1825d"
+      # How far BEHIND today the sweep keeps asking.
+      #
+      # An actual EPS is published after the reporting date, not with it, so an
+      # entry first stored as pending has to be revisited to become reported.
+      # Must be shorter than retention: a settle-back reaching past it would
+      # re-fetch rows already pruned and churn them in and out. Startup refuses.
+      settle-back: "7d"
+      # How much time must have PASSED since the last full sweep before another is
+      # owed. Not a timer: the schedule ticks below and asks this question each
+      # time, the way the digest ticks every minute against its list of slots.
+      #
+      # A timer restarts with the process, so a deploy re-swept a calendar already
+      # held — five restarts in one afternoon cost ~400 requests that bought
+      # nothing. Guarding a timer instead made it drift the other way: a restart
+      # 23h in would skip, and the next firing was a further 24h out, leaving the
+      # calendar stale in between. Ticking often and deciding here has neither
+      # failure.
+      #
+      # Once a day is enough because dates move over weeks. What moves in hours is
+      # the actual, and that is picked up by the near refresh that runs as the
+      # first step of each `times` slot above, asking only about symbols already
+      # dated inside settle-back — two or three names, not ninety. Without it a
+      # company that reported at midday would still card ⏳ pending at 22:45.
+      sweep: "24h"
+      # How often the schedule asks whether a sweep is owed. Cheap: a marker read,
+      # and nothing else unless the interval above has elapsed. Anything coarser
+      # than the interval would round the sweep's timing up to this.
+      tick: "1h"
+      # The tick's firing times: the top of every hour, in the schedule zone. Change
+      # together with `tick` above, which the sweep validation still reads.
+      cron: "0 0 * * * *"
+      # Past this, answers are marked stale rather than presented as current.
+      #
+      # Must exceed `sweep`, or every answer reads stale in the hours before the
+      # next one. Only the full sweep sets the clock this is measured against: a
+      # near refresh verifies three symbols, and letting it mark the whole calendar
+      # fresh would let a sweep that has been failing for days hide behind it.
+      stale-after: "36h"
+      # A passed date with no actual is withdrawn when the full sweep returns a date from
+      # today on within this span: the same report, moved after its old date had gone by,
+      # which the from-today withdrawal cannot see. Shorter than a quarter, so a genuine
+      # past report is never mistaken for the next one. No estimate is compared — one
+      # revision of the consensus would leave the old date standing for good.
+      moved-within: "45d"
+      # A passed date with no actual is filled from the provider's quarters when one ended
+      # at most this long before it. The calendar often never carries the actual (ADRs,
+      # foreign listings) while the quarters do. Shorter than a quarter, so only the
+      # quarter the report covers can match; a quarter another reported date already
+      # claims is never reused.
+      report-lag: "75d"
+      # How far back such a date keeps its quarters asked for, once a day per symbol.
+      backfill-within: "120d"
+    # The earnings reaction report: the price change after each report, from the
+    # stored calendar and stored bars alone.
+    reaction:
+      # Trading days after the report, one column each, all measured from the close
+      # of the last trading day before the reporting date. 90 is longer than a quarter,
+      # so that column can span the next report as well; the page says so.
+      windows: [1, 5, 10, 20, 30, 90]
+      # The window whose close moves an event from Active to History. One of `windows`;
+      # kept at 30 so the 90 column does not hold every report in Active for months.
+      active-until: 30
+      # The windows the digest's first slot names on the morning after they close.
+      # Each must be one of `windows`; the longer ones stay in the report.
+      digest-windows: [1, 5]
+      # Entries for one instrument this close together are one report: the earliest
+      # with an actual EPS is measured and the rest set aside. Two quarterly reports
+      # cannot fall inside it.
+      same-report-within: "7d"
+      # An estimate or actual more than this times the largest actual of the stock's
+      # earlier quarters is marked not comparable — TSM's 148.94 after 27.25 is the
+      # case. A fall is never marked. Both figures stay shown; nothing is converted.
+      eps-mismatch-ratio: 3
+      # Earlier quarters with an actual the check needs; fewer reads "not checked". At one,
+      # SpaceX's 0.35 after its single -0.09 quarter was flagged, a real first profit.
+      eps-check-min-quarters: 2
+
+  # What turns a holding into a SELL or a BUY, and what makes it speak again.
+  verdict:
+    sell-profit-pct: 5.0
+    buy-dip-pct: -7.0
+    min-abs-gain: 25.0
+    # Re-alert gates (pure movement, no clock): after a holding alerts at reading V it
+    # stays quiet until the reading moves far enough AWAY from V — with a SEPARATE
+    # ladder per direction. "up" = the P&L reading rose (a SELL gaining more, a BUY
+    # recovering out of its dip); "down" = it fell (a SELL slipping back, a BUY dipping
+    # deeper). Global only — the re-alert gates have no per-instrument form.
+    #
+    # Each list is a LADDER indexed by the count of consecutive same-direction alerts:
+    # the first continuation faces the first entry, the next the second, and the last
+    # entry repeats forever — so a one-element list is a constant gate, and deepening a
+    # ladder is how a confirmed streak is tracked more closely. A streak ends on a fire
+    # the other way, on losing standing (HOLD, mute), or by the retrace below. Never by
+    # time.
+    #
+    # Tuned against monitor.interval, implicitly: at 1m a climb is several fires and a
+    # ladder engages rung by rung; at 30m the same climb is one big move and one fire.
+    # Retuning the interval means rethinking the ladders.
+    realert:
+      # Rung 0 decides how easily a ladder fires at all; the floors below decide how
+      # much attention a confirmed trend keeps earning. sell.up is the quietest of the
+      # four — the case where doing nothing is working out.
+      #
+      # Roughly doubled on 09.11.2026: a choppy market kept clearing rung 0, and the
+      # alert volume tripled. The earlier, finer ladders are in git history.
+      sell:
+        up: [2.0, 1.5, 1.2]
+        # A SELL giving profit back is the move worth escalating on, so this floor
+        # stays below sell.up's: a confirmed slide is heard on smaller moves than a
+        # confirmed climb.
+        down: [1.5, 1.2, 1.0]
+      buy:
+        # Bounded by standing, unlike the others: a recovering BUY loses standing at
+        # buy-dip-pct, so the runway is the alert reading to -7%. Walking to rung 2
+        # costs 5.5pp, which only a dip alerted at -12.5% or deeper ever has. Below
+        # that this ladder is inert and rung 0 is the whole story.
+        up: [3.0, 2.5, 2.0]
+        # The highest floor of the four. This is the one direction nothing terminates
+        # — a deepening dip keeps its standing however far it falls — and gates are
+        # per-instrument with no portfolio-wide budget, so a broad drawdown walks
+        # every holding down its own ladder at once.
+        down: [5.0, 4.0, 3.0]
+      # A streak also ends when the reading gives back this percent of its travel —
+      # travel measured from the streak's start to the furthest reading seen since,
+      # sub-gate readings included (the trailing-stop convention). Checked every cycle,
+      # and silent: the streak ending is bookkeeping, not news.
+      #
+      # Live in all four directions. A single-rung ladder makes run state unable to
+      # change the gate at all; with several rungs chop resets to rung 0 instead of
+      # unlocking a floor, which is what makes the lower floors safe to have.
+      run-reset-retrace-pct: 50
+
+  # How often a cycle runs, and how long its snapshots are kept.
+  monitor:
+    # 1-minute polling is DELIBERATE, not a leftover test setting — price changes are
+    # wanted as soon as they happen. Do not "helpfully" raise it.
+    # Cadence decides what the rules can SEE, not merely when you hear about it. A
+    # cycle only ever knows the price at the instant it looks, so a name that spikes
+    # and falls back inside the interval leaves no trace at all — at 30 minutes, an
+    # entire intraday round trip can happen between two looks. A slow drift would
+    # still be caught eventually; a spike would simply never exist.
+    # The cost is broker read volume: four read-only CLI calls per cycle, which is
+    # the large majority of everything the agent does. See `usage_today`.
+    # Separate knob, easily confused with this one: how FAR something must move
+    # before it speaks is [verdict] for holdings and [monitor.watch] for watchlist
+    # names. This setting is only how OFTEN the agent looks.
+    interval: "1m"
+    # The cycle's firing times: every minute on the :00 second, in the schedule zone.
+    # Change together with `interval` above, which market-hours math still reads.
+    cron: "0 * * * * *"
+    # Once the broker refuses for rate limiting, stop cycling for this long. Nothing
+    # else spans cycles: RetryPolicy backs off inside a call, so without this a refused
+    # agent starts a fresh cycle every minute and retries each of its four reads.
+    #
+    # Being refused would therefore make the agent press harder, into thousands of
+    # calls with the monitor down. Not the interval's window: that is how often to
+    # look when looking is allowed, this is how long to stop when it is not.
+    rate-limit-cool-off: "15m"
+  usage:
+    # How long the usage journal is kept. It gains roughly one document per
+    # outbound call — thousands a day at a one-minute interval — and is the only
+    # collection that grows without bound, so this window is what decides how
+    # large the database gets. Declared on the UsageEvent entity and applied by
+    # migration M001; changing the window later means authoring a new M00N
+    # migration, as in any migrated database.
+    retention: "90d"
+
+  # Watchlist names have no cost basis, so they alert on movement instead.
+  watch:
+    enabled: false
+    # Both gate the change from the ANCHOR to the current price, in percent.
+    # After a name alerts at €100, up = [5] speaks again at €105 and down = [5] at
+    # €95 — measured from €100 either way, since that is where the anchor now sits.
+    # Global only: there is no per-instrument watch band. instrument_override
+    # writes muted, sellProfitPct, buyDipPct and financeSymbol and nothing else, so
+    # narrowing one name means the global value or a mute.
+    #
+    # Ladders, exactly as verdict.realert above: rung = consecutive same-direction
+    # moves, last entry repeats, one element = the old constant band. Same coupling
+    # to monitor.interval, same retrace rule — in percent of the PRICE travel here,
+    # since a watched name has no P&L to measure in.
+    up: [6.0, 5.0, 4.0]
+    down: [8.0, 6.0, 5.0]
+    run-reset-retrace-pct: 50
+
+  # The exchange's own window, carried explicitly so a travelling laptop
+  # does not change when the market appears to open.
+  market-hours:
+    zone: "Europe/Berlin"
+    open: "06:00"
+    close: "23:00"
+    days: 
+      - "MONDAY"
+      - "TUESDAY"
+      - "WEDNESDAY"
+      - "THURSDAY"
+      - "FRIDAY"
+
+  # The daily price bar the monitor writes for every held and watched name.
+  # Costs NO broker call: the cycle's holdings and watchlist reads already carry
+  # every price, and this only stops throwing them away. It is what lets a brief
+  # answer day/week/month/YTD/1y change without one quote call per name — the
+  # difference between ~5 CLI calls per report and ~97.
+  prices:
+    enabled: true
+    # A day-over-day gap this large (percent, either direction) is examined rather
+    # than believed. Below 50 on purpose: a 2-for-1 split halves the price exactly,
+    # and a threshold at or above 50 would never look at one.
+    #
+    # Real moves beyond this happen — an earnings collapse, a biotech readout — and
+    # they are meant to be caught here. Being caught is not being suppressed: the
+    # ratio decides which of the two it was, and only a suspected split suppresses.
+    implausible-move-pct: 35
+    # How near the ratio between the two prices must fall to a clean fraction
+    # (1/10, 1/4, 1/3, 1/2, 2, 3, 4, 10) before the gap is read as a split.
+    #
+    # Not zero, because a split lands on the same day as ordinary trading: a 2-for-1
+    # plus a 1% drift gives 0.505, not 0.500. Three percent absorbs that.
+    #
+    # It also means a genuine ~-48% fall is filed as a suspected split. That is the
+    # safe direction to be wrong in — a false split withholds figures and says why,
+    # while a missed split publishes a -50% year that never happened.
+    split-ratio-tolerance: 0.03
+    # The change columns the brief offers, in days, in the order they appear. Add or
+    # remove one here and the report follows — no code knows these numbers.
+    #
+    # Year-to-date is always offered alongside them and is not in this list: it
+    # measures from 31 December, which no number of days expresses. 365 days is a
+    # ROLLING year, a different figure in every month but January.
+    change-windows: [1, 7, 30, 90, 180, 365]
+    # How many of them a reader sees before choosing anything, counted from the front
+    # of the list above. The rest are one click away in the column dropdown, and the
+    # choice is remembered where the browser allows storage.
+    #
+    # Six columns at once is more than a daily reading wants; this is the number that
+    # decides what the report looks like when it is opened without touching anything.
+    #
+    # Counts change columns only. Every window also offers an observed high/low range,
+    # off by default — a range is a second question about the same span, and wanting
+    # both for every window at once is rare.
+    default-columns: 2
+    # How long portfolio_backfill_prices waits between instruments.
+    #
+    # It is the only pacing on the broker path. agent.market.min-request-interval
+    # throttles the market-data provider, not sc; a broker call is otherwise issued as
+    # fast as the previous one returns, and RetryPolicy only reacts once refused.
+    #
+    # The broker refuses at roughly 54 calls in 55 seconds, and an unpaced seed runs
+    # close to that, losing a name to it. A second here takes the seed to about 28
+    # calls a minute, which is margin rather than luck.
+    #
+    # It costs only wall time, and only for a job that is run by hand: the seed runs on
+    # the request thread, never the scheduler's, so a slow one cannot delay a cycle.
+    backfill-pause: "1s"
+    # The timeframe a scheduled top-up seeds with, and how many names it does per
+    # pass. Only the daily timeframes are valid: 3m or 6m.
+    #
+    # Bounded on purpose. The top-up rides the trade-history tick, which shares the one
+    # scheduler thread with the monitor — a pass that worked the whole list would stall
+    # a cycle, and the price capture inside it. Whatever is left waits ten minutes.
+    #
+    # Five, matching enrichment-batch beside it: at the pause above that is about ten
+    # seconds of the tick, which lands well inside the minute the monitor next wants.
+    # A whole portfolio rebuilds in roughly three hours.
+    #
+    # Zero switches the top-up off; the seed tool stays available either way.
+    backfill-timeframe: "6m"
+    backfill-batch: 5
+    # How much of a timeframe's trading days must be held before it counts as covered.
+    # Counted in rows, not judged from the oldest date: one date says nothing about the
+    # gaps behind it, and an instrument holding 51 of 127 days passed the old check.
+    #
+    # Below 100 because the expected count comes from calendar days — 180 days is 128
+    # weekdays, and the broker returns 127, the difference being exchange holidays the
+    # agent keeps no calendar of.
+    backfill-coverage-pct: 90
+
+  # Where rendered documents go, and what they are called.
+  reports:
+    # How long the alert journal is kept. Declared on AlertJournalEntity and applied by
+    # migration M007; changing it later means authoring a new M00N migration, because a
+    # live index cannot be re-created with different options.
+    #
+    # A year rather than the 90 days the transcript and the usage tally get: this is what
+    # explains an alert months later, and one document per alerting cycle is the smallest
+    # of the three collections.
+    journal-retention: "365d"
+    # Each pattern's literal also names its kind's folder under output-dir:
+    # "Realized P&L/20261016 - Realized P&L.html". index.html stays at the root.
+    portfolio-filename: "yyyyMMdd' - Portfolio Brief.html'"
+    pnl-filename: "yyyyMMdd' - Realized P&L.html'"
+    volume-filename: "yyyyMMdd' - Trading Volume.html'"
+    projection-filename: "yyyyMMdd' - Projection.html'"
+    cash-flow-filename: "yyyyMMdd' - Cash Flow.html'"
+    market-filename: "yyyyMMdd' - Daily Stock Report.html'"
+    # The alert journal, one file per day like the others. It was inlined in the
+    # index page, which is rewritten only when a report is written — so the table stood
+    # still through the trading day, the hours it is the only thing that changes.
+    alerts-filename: "yyyyMMdd' - Alert Journal.html'"
+    # All literal, so one file is rewritten in place: every build holds the whole
+    # history, and a dated copy per day would only repeat the one before it.
+    earnings-reaction-filename: "'Earnings Reaction.html'"
+    # Company logos in the briefs. The ISIN is sent to the CDN once per instrument
+    # and the image cached in logo-cache-dir; false renders logo-less and sends
+    # nothing — the trade docs/privacy.md §4 describes.
+    logos-enabled: true
+    logo-url-template: "https://assets.parqet.com/logos/isin/{isin}"
+    logo-max-bytes: 262144
+    logo-timeout: "6s"
+    # How many news items a brief may carry per instrument. Enforced when the
+    # report is built, not requested of whoever researched it — the old system
+    # had this setting and only a skill instruction behind it, so the number
+    # here and the number in the brief were unrelated.
+    max-news-per-instrument: 2
+    # How far ahead the portfolio and market briefs list reporting dates, held and
+    # watched names alike — one window, so the two lists agree. Read from the stored
+    # earnings calendar, not researched, so they are there whether or not a model's
+    # searches found anything, and no tokens are spent copying them across.
+    upcoming-earnings-within: "21d"
+    # How many rows a report table shows at once before it pages. The holdings,
+    # watchlist and per-instrument tables grow with the account and a brief that
+    # opens on two hundred rows is read by scrolling past it.
+    #
+    # Only where script runs: the controls are built by the page, so a viewer that
+    # strips script keeps the whole table rather than a pager that does nothing —
+    # the same trade the click-to-sort headers already make.
+    table-page-size: 25

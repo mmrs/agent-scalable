@@ -96,13 +96,21 @@ One Spring Boot application under `src/main/java/capital/scalable/agent/`: an MC
 (streamable HTTP, loopback only, bearer token) with the monitor, the earnings digest, the
 scheduled reports and the Telegram chat bridge running in-process.
 
-- **`application.yaml` holds every global tunable.** No threshold, cooldown or window is
-  hardcoded; `ThresholdsAreNeverHardcodedTest` fails the build if one appears. Per-instrument
-  settings — mutes, per-name sell/buy lines, market-data symbols — live in the `instruments`
-  collection and change only through the `instrument_override` tool.
+- **The `settings` collection holds every global tunable; `application.yaml` holds the
+  protected ones.** Defaults ship in `settings-seed.yaml` and are inserted only where a key is
+  missing, and what each means is in `settings-descriptions.yaml` (else the seed's comment);
+  `SettingsService` re-reads the collection every minute. Most tunables are live — read at
+  the moment of use, listed in `SettingsCatalogue.LIVE` (the scheduled-report switches among them);
+  crons, intervals, the other job switches, zones and connection settings apply at the next start. Chat, security,
+  the console, `power.shutdown-after`, the sign-in, secrets and host paths stay in the yaml,
+  which wins over the database; `SettingsSeedTest` fails the build if one reaches the seed. No
+  threshold, cooldown or window is hardcoded; `ThresholdsAreNeverHardcodedTest` fails the build
+  if one appears. Per-instrument settings — mutes, per-name sell/buy lines, market-data
+  symbols — live in the `instruments` collection and change only through the
+  `instrument_override` tool.
 - **Packages by domain** — `broker`, `engine`, `market`, `chat`, `income`, `reminders`,
   `reports`, `schedule`, `mcp`, `migration`, `security`, `portfolio`, `platform`, `config`,
-  `usage` — each layered as `entity/`, `repository/`, `service/`, `client/`, `model/`,
+  `usage`, `activity`, `transactions`, `jobs`, `health` — each layered as `entity/`, `repository/`, `service/`, `client/`, `model/`,
   `config/`. `docs/conventions.md` is the authority on shape and naming.
 - **`broker/client/ScClient`** is the only class that runs `sc`. Read commands only, plus
   the one read-only sign-in the user asks for (`startReadOnlySignIn`, a fixed argv behind
@@ -131,6 +139,19 @@ scheduled reports and the Telegram chat bridge running in-process.
   spent limit fails them, with the reason in `background_status`. That child reaches the
   server through `.mcp.json`, which names prod's port: a model-backed run cannot be tested
   on the dev profile without prod writing the file.
+- **`console/`** is the browser-facing part: a second Tomcat connector on `127.0.0.1:7100`
+  beside MCP's `127.0.0.1:8721`, one JVM. Each port has its own security chain and answers only
+  its own paths: `/mcp` on 8721, `/console/**` on 7100. Tailscale Funnel publishes 7100 at the
+  machine's ts.net name under `/` plus `spring.application.name` (`/agent-scalable`), so other apps
+  can share the host (`systemd/host/console-funnel.conf`, applied by `bin/install-host.sh`).
+  Sign-in has no password: a six-digit code goes by email through a dedicated Gmail sender, or
+  to the authorised Telegram chat, for the one address in `CONSOLE_EMAIL`. Remembered sign-ins
+  live in `console_sign_ins` and survive a deploy. `ConsoleIsWalledOffTest` fails the build if
+  `console` reaches `broker` or `mcp`, if `transactions`, `jobs` or `health` (what the
+  Transactions, Jobs and Health pages read) reach the broker client or services, or if a page
+  appears that its list does not name.
+  `/console/settings` is the only writer of `settings` besides mongosh: a change waits for a code
+  sent to Telegram, and `OnlyTheConsoleWritesSettingsTest` keeps MCP and chat away from it.
 - **MongoDB is required.** No in-memory fallbacks; a missing collection ends the launch
   naming the bean. Fixture runs write to their own `<database>-fixtures` database.
 
@@ -268,13 +289,13 @@ the work being finished.
 A deploy is finished when all of these hold — check, do not assume:
 
 - the unit is `active (running)`;
-- the log shows `profile is active: "prod"`, `Registered tools: 31`, `Chat bridge up`
-  and `Instrument table ready`;
+- the log shows `profile is active: "prod"`, `Registered tools: 31`, `Chat bridge up`,
+  `Tomcat started on ports 8721 (http), 7100 (http)` and `Instrument table ready`;
 - `claude mcp list` reports `scalable` and `MongoDB` connected.
 
 `Instrument table ready` can trail the others by minutes: the boot ticks in
 `ScheduleConfiguration.bootTicks` run synchronously on the main thread, and the marker
-fires only after all of them return. Three markers and a missing fourth is a deploy still
+fires only after all of them return. Every marker but that one is a deploy still
 finishing — `jstack <pid>` on the `main` thread names the tick in flight.
 
 `AGENT_TOKEN` holds the **bare** token, as `secret/prod.yaml` stores it; `.mcp.json` adds

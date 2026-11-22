@@ -75,7 +75,8 @@ are blocked by the command allow-list regardless of what the badge says.
 
 ## Configure it
 
-Thresholds live in `src/main/resources/application.yaml`:
+Thresholds live in the `settings` collection in MongoDB, one document per key, seeded
+on first start from `src/main/resources/settings-seed.yaml`:
 
 ```yaml
 agent:
@@ -85,7 +86,9 @@ agent:
     min-abs-gain: 25.0        # ignore a SELL worth less than this (€)
 ```
 
-Credentials do **not** go there. Every secret is declared in `application.yaml` as a
+Change a value in the database, not in the seed — see
+[Settings in the database](configuration.md#settings-in-the-database). Credentials do **not**
+go there. Every secret is declared in `application.yaml` as a
 bare `${VARIABLE}` and supplied by `secret/dev.yaml` or `secret/prod.yaml`, which are
 git-ignored:
 

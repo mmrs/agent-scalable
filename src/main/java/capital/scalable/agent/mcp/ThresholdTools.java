@@ -3,7 +3,7 @@ package capital.scalable.agent.mcp;
 import java.math.BigDecimal;
 import java.util.List;
 
-import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.LiveSettings;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.stereotype.Service;
@@ -15,16 +15,17 @@ import org.springframework.stereotype.Service;
  * works with no session, no network and no database. That makes it the natural probe for whether
  * the MCP transport itself is healthy.
  *
- * <p>Every figure returned here comes from {@code application.yaml}. Nothing is computed, and
- * nothing is defaulted — an absent threshold fails startup long before this is reachable.
+ * <p>Every figure returned here comes from configuration, as last synced from the {@code settings}
+ * collection: the same values the monitor and the brief judge by. Nothing is computed, and nothing
+ * is defaulted — an absent threshold fails startup long before this is reachable.
  */
 @Service
 public class ThresholdTools {
 
-	private final AgentProperties properties;
+	private final LiveSettings settings;
 
-	public ThresholdTools(AgentProperties properties) {
-		this.properties = properties;
+	public ThresholdTools(LiveSettings settings) {
+		this.settings = settings;
 	}
 
 	@McpTool(name = "threshold_list",
@@ -32,7 +33,7 @@ public class ThresholdTools {
 					+ "engine judges holdings against. Reads configuration only — no broker "
 					+ "session required.")
 	public Thresholds getThresholds() {
-		var verdict = this.properties.verdict();
+		var verdict = this.settings.verdict();
 		var realert = verdict.realert();
 		return new Thresholds(
 				verdict.sellProfitPct(),

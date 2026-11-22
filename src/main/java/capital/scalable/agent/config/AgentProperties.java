@@ -9,12 +9,18 @@ import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import org.springframework.util.StringUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
+import java.time.format.DateTimeFormatter;
+import java.time.LocalDate;
+import java.time.DateTimeException;
 
 /**
  * Every tunable the agent has, bound in one place.
@@ -50,7 +56,14 @@ public record AgentProperties(
 		ReportProperties reports,
 
 		@Valid @NotNull(message = "agent.usage is required")
-		UsageProperties usage) {
+		UsageProperties usage) implements Supplier<AgentProperties> {
+
+	/** A record is its own fixed supplier: a test passes one where a reader takes live settings. */
+	@Override
+	public AgentProperties get() {
+		return this;
+	}
+
 
 	/**
 	 * The agent has one civil zone. The schedule zone exists as its own key so scheduler
@@ -243,6 +256,62 @@ public record AgentProperties(
 			 */
 			@NotNull(message = "agent.reports.journal-retention is required")
 			Duration journalRetention) {
+
+		/**
+		 * Every filename pattern formats to one plain name inside the archive. A pattern decides a
+		 * path, and it is editable from the console, so a separator, a parent step or a pattern
+		 * that does not parse is refused here, before any report is written with it.
+		 */
+		@AssertTrue(message = "agent.reports.*-filename must each format to a plain file name, "
+				+ "with no slash, backslash, '..' or leading dot")
+		public boolean isEveryFilenamePlain() {
+			for (String pattern : filenamePatterns()) {
+				if (Objects.isNull(pattern)) {
+					continue;
+				}
+				String name;
+				try {
+					name = DateTimeFormatter.ofPattern(pattern)
+							.format(LocalDate.of(2026, 1, 1));
+				}
+				catch (IllegalArgumentException | DateTimeException ex) {
+					return false;   // does not parse, or names a time a date cannot give
+				}
+				// The folder comes from the pattern's literal, not the formatted name: check both.
+				for (String part : List.of(name,
+						ReportFilenames.folderName(pattern))) {
+					if (part.isBlank() || part.contains("/") || part.contains("\\")
+							|| part.contains("..") || part.startsWith(".")) {
+						return false;
+					}
+				}
+			}
+			return true;
+		}
+
+		/** Every kind's pattern, in one place for both checks. */
+		private List<String> filenamePatterns() {
+			return Arrays.asList(this.portfolioFilename, this.pnlFilename, this.volumeFilename,
+					this.projectionFilename, this.cashFlowFilename, this.marketFilename,
+					this.alertsFilename, this.earningsReactionFilename);
+		}
+
+		/**
+		 * Each kind keeps its own folder: two patterns naming one folder would list each other's
+		 * reports, and two identical ones would overwrite each other's files.
+		 */
+		@AssertTrue(message = "agent.reports.*-filename must each name a folder no other kind, and "
+				+ "not the Settings export, uses")
+		public boolean isEveryFolderOwn() {
+			List<String> patterns = filenamePatterns();
+			if (patterns.stream().anyMatch(Objects::isNull)) {
+				return true;
+			}
+			List<String> folders = patterns.stream().map(ReportFilenames::folderName)
+					.map(name -> name.toLowerCase(Locale.ROOT)).toList();
+			return folders.stream().distinct().count() == folders.size()
+					&& !folders.contains(ReportFilenames.SETTINGS_FOLDER.toLowerCase(Locale.ROOT));
+		}
 	}
 
 	/**

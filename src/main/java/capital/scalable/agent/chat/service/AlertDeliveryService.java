@@ -6,6 +6,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -20,6 +21,7 @@ import capital.scalable.agent.schedule.model.EarningsHit;
 import capital.scalable.agent.schedule.model.EarningsReaction;
 
 import org.springframework.util.StringUtils;
+import java.util.stream.Collectors;
 
 /**
  * Sends what the cycle decided to say.
@@ -109,7 +111,8 @@ public class AlertDeliveryService {
 
 	private final boolean offline;
 
-	private final Routing routing;
+	/** Asked on every alert, so a routing change in the settings applies to the next one. */
+	private final Supplier<Routing> routing;
 
 	public AlertDeliveryService(TelegramClient telegram, ChatAuthorisationService authorisation, AlertTextService text,
 			String chatId, String currency,
@@ -132,6 +135,13 @@ public class AlertDeliveryService {
 			String chatId, String currency,
 			DesktopNotifierService desktop, boolean offline,
 			Routing routing) {
+		this(telegram, authorisation, text, chatId, currency, desktop, offline, () -> routing);
+	}
+
+	public AlertDeliveryService(TelegramClient telegram, ChatAuthorisationService authorisation, AlertTextService text,
+			String chatId, String currency,
+			DesktopNotifierService desktop, boolean offline,
+			Supplier<Routing> routing) {
 		this.telegram = telegram;
 		this.authorisation = authorisation;
 		this.text = text;
@@ -156,6 +166,11 @@ public class AlertDeliveryService {
 		catch (RuntimeException ex) {
 			// Contained for the same reason as a failed send: the state is already committed.
 		}
+	}
+
+	/** Which channels each kind of alert goes to, as configured right now. */
+	public Routing routing() {
+		return this.routing.get();
 	}
 
 	/**
@@ -268,11 +283,11 @@ public class AlertDeliveryService {
 		if (hits.isEmpty()) {
 			return new Result(0, 0);
 		}
-		if (this.routing.desktop().contains(AlertKind.EARNINGS)) {
+		if (routing().desktop().contains(AlertKind.EARNINGS)) {
 			hits.forEach(hit -> notifyDesktop(LocalAlertTextService.forEarnings(hit)));
 		}
 
-		if (!this.routing.telegram().contains(AlertKind.EARNINGS)
+		if (!routing().telegram().contains(AlertKind.EARNINGS)
 				|| this.offline || !this.telegram.isConfigured()
 				|| !this.authorisation.decide(this.chatId).authorised()) {
 			return new Result(0, 0);
@@ -298,7 +313,7 @@ public class AlertDeliveryService {
 	 * would interrupt for figures nobody acts on before the open.
 	 */
 	public Result deliverEarningsReactions(List<EarningsReaction> reactions) {
-		if (reactions.isEmpty() || !this.routing.telegram().contains(AlertKind.EARNINGS)
+		if (reactions.isEmpty() || !routing().telegram().contains(AlertKind.EARNINGS)
 				|| this.offline || !this.telegram.isConfigured()
 				|| !this.authorisation.decide(this.chatId).authorised()) {
 			return new Result(0, 0);
@@ -323,11 +338,11 @@ public class AlertDeliveryService {
 	 */
 	public Delivery deliverReminder(String text, LocalAlertTextService.Banner banner) {
 		boolean toDesktop = Objects.nonNull(banner)
-				&& this.routing.desktop().contains(AlertKind.REMINDER);
+				&& routing().desktop().contains(AlertKind.REMINDER);
 		if (toDesktop) {
 			notifyDesktop(banner);
 		}
-		if (!this.routing.telegram().contains(AlertKind.REMINDER)
+		if (!routing().telegram().contains(AlertKind.REMINDER)
 				|| this.offline || !this.telegram.isConfigured()
 				|| !this.authorisation.decide(this.chatId).authorised()) {
 			// A banner the user saw is a delivery, even with Telegram out of the picture.
@@ -354,7 +369,7 @@ public class AlertDeliveryService {
 	 * costs the alerts that do matter.
 	 */
 	public Result deliverNoEarnings(String horizon, int candidates) {
-		if (!this.routing.telegram().contains(AlertKind.EARNINGS)
+		if (!routing().telegram().contains(AlertKind.EARNINGS)
 				|| this.offline || !this.telegram.isConfigured()
 				|| !this.authorisation.decide(this.chatId).authorised()) {
 			return new Result(0, 0);
@@ -420,7 +435,7 @@ public class AlertDeliveryService {
 	private static String escaped(List<String> symbols) {
 		return symbols.stream()
 				.map(symbol -> symbol.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
-				.collect(java.util.stream.Collectors.joining(", "));
+				.collect(Collectors.joining(", "));
 	}
 
 	/** Watchlist moves, which carry no position and so are never redacted for amount. */
@@ -430,11 +445,11 @@ public class AlertDeliveryService {
 		}
 		// The desktop banner does not depend on Telegram being configured. Gating it on the chat
 		// destination is how the port ended up with a machine that alerted nowhere.
-		if (this.routing.desktop().contains(AlertKind.WATCH)) {
+		if (routing().desktop().contains(AlertKind.WATCH)) {
 			moves.forEach(move -> notifyDesktop(LocalAlertTextService.forMove(move, this.currency)));
 		}
 
-		if (!this.routing.telegram().contains(AlertKind.WATCH)
+		if (!routing().telegram().contains(AlertKind.WATCH)
 				|| this.offline || !this.telegram.isConfigured()
 				|| !this.authorisation.decide(this.chatId).authorised()) {
 			return new Result(0, 0);
@@ -462,7 +477,7 @@ public class AlertDeliveryService {
 			return new Result(0, 0);
 		}
 		verdicts.stream()
-				.filter(announcement -> this.routing.desktop().contains(kindOf(announcement)))
+				.filter(announcement -> routing().desktop().contains(kindOf(announcement)))
 				.forEach(announcement -> notifyDesktop(LocalAlertTextService.forVerdict(
 						announcement.verdict(), this.currency, announcement.previousPercent(),
 						announcement.runEvidence())));
@@ -478,7 +493,7 @@ public class AlertDeliveryService {
 		int sent = 0;
 		int failed = 0;
 		for (Announcement announcement : verdicts) {
-			if (!this.routing.telegram().contains(kindOf(announcement))) {
+			if (!routing().telegram().contains(kindOf(announcement))) {
 				continue;
 			}
 			try {

@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import capital.scalable.agent.activity.entity.ActivityEventEntity.Kind;
+import capital.scalable.agent.activity.service.ActivityService;
 import capital.scalable.agent.reminders.entity.ReminderEntity;
 import capital.scalable.agent.reminders.model.AnchorKind;
 import capital.scalable.agent.reminders.model.ReminderState;
@@ -28,9 +30,13 @@ public class ReminderService {
 
 	private final ReminderResolverService resolver;
 
-	public ReminderService(ReminderRepository reminders, ReminderResolverService resolver) {
+	private final ActivityService activity;
+
+	public ReminderService(ReminderRepository reminders, ReminderResolverService resolver,
+			ActivityService activity) {
 		this.reminders = reminders;
 		this.resolver = resolver;
+		this.activity = activity;
 	}
 
 	/**
@@ -56,9 +62,12 @@ public class ReminderService {
 		else {
 			requireInstrument(isin, offsetTime);
 		}
-		return this.reminders.save(new ReminderEntity(null, isin, text, anchor, at,
+		ReminderEntity saved = this.reminders.save(new ReminderEntity(null, isin, text, anchor, at,
 				offsetDays, offsetTime, limit, 0, null, null, ReminderState.PENDING, null,
 				createdBy, null, null));
+		this.activity.record(Kind.REMINDER_SET, "Reminder set" + (StringUtils.hasText(isin)
+				? " for " + isin : "") + ": “" + text + "”", "agent · " + createdBy);
+		return saved;
 	}
 
 	private static void requireInstant(Instant at, Integer limit) {
@@ -113,6 +122,8 @@ public class ReminderService {
 		if (found.isEmpty() || found.get().state() == ReminderState.CANCELLED) {
 			return found;
 		}
+		this.activity.record(Kind.REMINDER_STOPPED, "Reminder stopped: “" + found.get().text() + "”",
+				"agent");
 		return found.map(reminder -> this.reminders.save(new ReminderEntity(reminder.id(),
 				reminder.isin(), reminder.text(), reminder.anchor(), reminder.at(),
 				reminder.offsetDays(), reminder.offsetTime(), reminder.limit(),

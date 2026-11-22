@@ -11,16 +11,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.config.PriceProperties;
+import capital.scalable.agent.config.LiveSettings;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.portfolio.model.PriceBar;
 import capital.scalable.agent.portfolio.repository.PriceHistoryRepository;
 import capital.scalable.agent.schedule.service.MarketHoursService;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -58,10 +61,23 @@ public class PriceCaptureService {
 
 	private final ZoneId localZone;
 
-	private final PriceProperties properties;
+	/** Read at each capture, so switching capture off applies to the next cycle. */
+	private final Supplier<PriceProperties> properties;
 
+	@Autowired
+	public PriceCaptureService(PriceHistoryRepository history, PriceAnomalyService anomalies,
+			MarketHoursService hours, ZoneId localZone, LiveSettings settings) {
+		this(history, anomalies, hours, localZone, () -> settings.get(PriceProperties.class));
+	}
+
+	/** Fixed values, for a test. */
 	public PriceCaptureService(PriceHistoryRepository history, PriceAnomalyService anomalies,
 			MarketHoursService hours, ZoneId localZone, PriceProperties properties) {
+		this(history, anomalies, hours, localZone, () -> properties);
+	}
+
+	private PriceCaptureService(PriceHistoryRepository history, PriceAnomalyService anomalies,
+			MarketHoursService hours, ZoneId localZone, Supplier<PriceProperties> properties) {
 		this.history = history;
 		this.anomalies = anomalies;
 		this.hours = hours;
@@ -76,7 +92,7 @@ public class PriceCaptureService {
 	 * @return how many instruments were recorded; zero when the observation falls outside a session
 	 */
 	public int capture(List<Holding> holdings, List<WatchItem> watchlist, Instant at) {
-		if (!Boolean.TRUE.equals(this.properties.enabled())) {
+		if (!Boolean.TRUE.equals(this.properties.get().enabled())) {
 			return 0;
 		}
 		MarketHoursService.Decision session = this.hours.decide(at);

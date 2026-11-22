@@ -1,6 +1,7 @@
 package capital.scalable.agent.reports.service;
 
 import java.util.Map;
+import java.util.function.Supplier;
 
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -45,9 +46,10 @@ public class ReportRendererService {
 
 	private final TemplateEngine engine;
 
-	private final AgentProperties properties;
+	/** Read at each render, so a changed page size applies to the next report. */
+	private final Supplier<AgentProperties> properties;
 
-	public ReportRendererService(TemplateEngine engine, AgentProperties properties) {
+	public ReportRendererService(TemplateEngine engine, Supplier<AgentProperties> properties) {
 		this.engine = engine;
 		this.properties = properties;
 	}
@@ -57,7 +59,7 @@ public class ReportRendererService {
 	 * tunable, and the three reports have to agree on it.
 	 */
 	private int pageSize() {
-		return this.properties.reports().tablePageSize();
+		return this.properties.get().reports().tablePageSize();
 	}
 
 	public String render(PortfolioReport report) {

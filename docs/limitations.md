@@ -152,7 +152,7 @@ the Berlin timezone. It does not:
 ## No multi-currency support
 
 All monetary values are reported in the single `agent.currency` configured in
-`application.yaml`. Holdings denominated in a different currency are shown in
+the `settings` collection. Holdings denominated in a different currency are shown in
 whatever currency the broker returns — no conversion is performed.
 
 ---

@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,12 +52,14 @@ public class EarningsScheduleService {
 
 	private final AlertDeliveryService delivery;
 
-	private final EarningsProperties properties;
+	/** Read at each use, so a changed setting applies without a restart. */
+	private final Supplier<EarningsProperties> properties;
 
 	/** The reaction windows the first slot names; the report's own measurement, not a copy. */
 	private final EarningsReactionService reactions;
 
-	private final EarningsReactionProperties reactionSettings;
+	/** Read at each use, so a changed setting applies without a restart. */
+	private final Supplier<EarningsReactionProperties> reactionSettings;
 
 	private final Clock clock;
 
@@ -118,10 +121,10 @@ public class EarningsScheduleService {
 		ZonedDateTime firedBefore = this.lastFired;
 		this.lastTick = now;
 
-		if (!this.properties.isEnabled()) {
+		if (!this.properties.get().isEnabled()) {
 			return false;
 		}
-		if (!this.properties.days().contains(now.getDayOfWeek())) {
+		if (!this.properties.get().days().contains(now.getDayOfWeek())) {
 			// Companies report on trading days, so a slot landing on a weekend never fires at all
 			// rather than firing and finding nothing.
 			return false;
@@ -129,7 +132,7 @@ public class EarningsScheduleService {
 		LocalTime minute = now.toLocalTime().withSecond(0).withNano(0);
 
 		ZonedDateTime due = null;
-		for (LocalTime time : this.properties.times()) {
+		for (LocalTime time : this.properties.get().times()) {
 			ZonedDateTime slot = now.with(time).withSecond(0).withNano(0);
 			if (slot.isAfter(now)) {
 				continue;
@@ -213,14 +216,14 @@ public class EarningsScheduleService {
 	 * <p>A failure here is logged and costs nothing else: the cards are the digest, this is extra.
 	 */
 	private void deliverReactionsIfFirst(ZonedDateTime due) {
-		LocalTime first = this.properties.times().stream().min(LocalTime::compareTo).orElse(null);
+		LocalTime first = this.properties.get().times().stream().min(LocalTime::compareTo).orElse(null);
 		if (Objects.isNull(first) || !first.withSecond(0).withNano(0).equals(due.toLocalTime())
-				|| this.reactionSettings.digestWindows().isEmpty()) {
+				|| this.reactionSettings.get().digestWindows().isEmpty()) {
 			return;
 		}
 		try {
 			List<EarningsReaction> closed = this.reactions
-					.closedAtLastClose(this.reactionSettings.digestWindows()).stream()
+					.closedAtLastClose(this.reactionSettings.get().digestWindows()).stream()
 					.map(EarningsScheduleService::reaction).toList();
 			if (closed.isEmpty()) {
 				return;

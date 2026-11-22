@@ -139,9 +139,9 @@ class ReportArchiveServiceTest {
 	@Test
 	@DisplayName("the literal part of a pattern is what identifies a report kind")
 	void literalExtraction() {
-		assertThat(ReportArchiveService.literalOf(PORTFOLIO)).isEqualTo("- Portfolio Brief.html");
-		assertThat(ReportArchiveService.literalOf("yyyyMMdd")).isEmpty();
+		assertThat(capital.scalable.agent.config.ReportFilenames.literalOf(PORTFOLIO)).isEqualTo("- Portfolio Brief.html");
+		assertThat(capital.scalable.agent.config.ReportFilenames.literalOf("yyyyMMdd")).isEmpty();
 		// An escaped apostrophe is content, not a delimiter.
-		assertThat(ReportArchiveService.literalOf("yyyy' o''clock'")).isEqualTo("o'clock");
+		assertThat(capital.scalable.agent.config.ReportFilenames.literalOf("yyyy' o''clock'")).isEqualTo("o'clock");
 	}
 }

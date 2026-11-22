@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -54,7 +55,14 @@ public record ScheduledReportsProperties(
 
 		/** Price change after each earnings report, from stored calendar and bars; no tokens. */
 		@Valid @NotNull(message = "agent.scheduled-reports.earnings-reaction is required")
-		Schedule earningsReaction) {
+		Schedule earningsReaction) implements Supplier<ScheduledReportsProperties> {
+
+	/** A record is its own fixed supplier: a test passes one where a reader takes live settings. */
+	@Override
+	public ScheduledReportsProperties get() {
+		return this;
+	}
+
 
 	public ScheduledReportsProperties {
 		if (StringUtils.hasText(tick) && !Scheduled.CRON_DISABLED.equals(tick)) {

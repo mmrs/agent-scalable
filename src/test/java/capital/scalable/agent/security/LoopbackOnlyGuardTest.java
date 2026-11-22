@@ -56,4 +56,22 @@ class LoopbackOnlyGuardTest {
 				.isThrownBy(() -> LoopbackOnlyGuard.verify("0.0.0.0"))
 				.satisfies(ex -> assertThat(ex.getMessage()).contains("0.0.0.0"));
 	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "0.0.0.0", "192.168.1.10" })
+	@DisplayName("a console address off the machine refuses to start, naming the console's key")
+	void nonLoopbackConsoleIsRejected(String address) {
+		assertThatExceptionOfType(NonLoopbackBindingException.class)
+				.isThrownBy(() -> LoopbackOnlyGuard.verify(LoopbackOnlyGuard.CONSOLE_ADDRESS_PROPERTY,
+						address))
+				.satisfies(ex -> assertThat(ex.getMessage()).contains("agent.console.address"));
+	}
+
+	@Test
+	@DisplayName("an unset console address refuses to start")
+	void absentConsoleAddressIsRejected() {
+		assertThatExceptionOfType(NonLoopbackBindingException.class)
+				.isThrownBy(() -> LoopbackOnlyGuard.verify(LoopbackOnlyGuard.CONSOLE_ADDRESS_PROPERTY,
+						null));
+	}
 }

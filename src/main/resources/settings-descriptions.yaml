@@ -1,0 +1,61 @@
+# What each setting means, in the words the console shows. Where a key is named here this text is
+# its description; elsewhere the comment above the key in settings-seed.yaml is used. Written for
+# the person changing the value, not for the code: the seed comments stay the developer's notes.
+# Describe behaviour only, never a current value; the page shows the value beside it.
+
+# ── Sections ─────────────────────────────────────────────────────────────────
+agent.alerts: "Where each kind of alert is delivered: your Telegram chat, desktop banners, both or neither."
+agent.verdict: "The rules that turn a holding into a SELL or BUY suggestion, and how far it must move before it speaks again."
+agent.watch: "Alerts for names on your watchlist that you do not hold, which have no purchase price, so they alert on price moves instead."
+agent.pnl-notice: "The Telegram message after the close with the day's realized profit or loss."
+agent.power: "A Telegram warning when this computer runs on battery, and an all-clear when power is back."
+agent.notifications: "Banners on this computer's desktop. Telegram is the main channel; these are optional."
+
+# ── Where alerts go ──────────────────────────────────────────────────────────
+agent.alerts.telegram-kinds: "Which alerts are sent to your Telegram chat: SELL and BUY suggestions, WATCH moves on watchlist names, the EARNINGS digest, and your own REMINDERs. A kind left out is still worked out, just not sent there."
+agent.alerts.desktop-kinds: "Which alerts also show as a banner on this computer. Banners appear only while desktop banners are switched on; none selected keeps the desktop quiet."
+
+# ── Sell and buy lines ──────────────────────────────────────────────────────
+agent.verdict.sell-profit-pct: "A holding becomes a SELL suggestion once its gain reaches this percent of what you paid for it, and the gain in euros is at least the minimum gain."
+agent.verdict.buy-dip-pct: "A holding becomes a BUY suggestion once it is down by this percent or more from what you paid. Written as a negative number."
+agent.verdict.min-abs-gain: "The smallest gain in euros worth a SELL. Past the sell line but under this amount, the holding stays HOLD, so a small position does not alert over a few euros."
+agent.verdict.realert.sell.up: "After a SELL alert, how many more percentage points the gain must climb before it alerts again. The first entry is for the first repeat, the next for the one after, and the last entry repeats from then on."
+agent.verdict.realert.sell.down: "After a SELL alert, how many percentage points the gain must give back before it alerts again. Kept lower than the climb, so a slide is heard sooner than a rise. One entry per repeat, the last repeating."
+agent.verdict.realert.buy.up: "After a BUY alert, how many percentage points the holding must recover before it alerts again. One entry per repeat, the last repeating."
+agent.verdict.realert.buy.down: "After a BUY alert, how many percentage points deeper the dip must go before it alerts again. One entry per repeat, the last repeating."
+agent.verdict.realert.run-reset-retrace-pct: "A run of alerts in one direction starts over once the move gives back this percent of its travel. The next alert then faces the first entry of its list again."
+
+# ── Watchlist ────────────────────────────────────────────────────────────────
+agent.watch.enabled: "Alerts for watchlist names. Off: watchlist names stay quiet, and holdings are unaffected."
+agent.watch.up: "A watchlist name alerts when its price rises this percent from the price it last alerted at. One entry per repeat in a row, the last repeating."
+agent.watch.down: "A watchlist name alerts when its price falls this percent from the price it last alerted at. One entry per repeat in a row, the last repeating."
+agent.watch.run-reset-retrace-pct: "A run of watchlist alerts in one direction starts over once the price gives back this percent of its move."
+
+# ── Daily P/L notice ─────────────────────────────────────────────────────────
+agent.pnl-notice.enabled: "The daily realized profit and loss message in Telegram after the market closes. Switching it off applies from the next run; switching it on, when it was off at the last start, needs a restart."
+agent.pnl-notice.cron: "When the notice is sent, Berlin time, as a cron line (second, minute, hour, day, month, weekday). It runs after the evening trade sync so every fill of the day is counted. Applies at the next start."
+agent.pnl-notice.days: "The days the notice is sent. A day not ticked sends nothing."
+agent.pnl-notice.amounts: "Show the euro amounts in the notice. Off: the notice still comes, with the number of sales but no figures, so nothing sensitive shows on a lock screen."
+agent.pnl-notice.when-nothing-sold: "Send the notice on days with no sales too, so a quiet day cannot be mistaken for the agent having stopped."
+agent.pnl-notice.running: "The running total shown under the day's figure: MONTH for month-to-date, YEAR for year-to-date."
+agent.pnl-notice.closes: "Extra 🏁 lines on the day a week, month or year ends, with that whole period's total. None selected: no extra lines."
+
+# ── Earnings ─────────────────────────────────────────────────────────────────
+agent.earnings.enabled: "The earnings digest in Telegram. Switching it off applies from the next run; switching it on, when it was off at the last start, needs a restart."
+
+# ── Jobs ─────────────────────────────────────────────────────────────────────
+agent.jobs: "The history of the scheduled jobs that the Jobs page shows."
+agent.jobs.keep-runs-for: "How long each job run stays in the history. Older runs are removed by themselves. A change applies to runs recorded from then on."
+
+# ── Power ────────────────────────────────────────────────────────────────────
+agent.power.enabled: "Warn in Telegram when this computer runs on battery, and say when power is back. Applies at the next start."
+agent.power.alert-after: "How long on battery before the warning is sent. Keep it below the machine's own shutdown delay, or the warning arrives too late."
+agent.power.poll: "How often the power source is checked. Applies at the next start."
+agent.power.read-timeout: "How long one power check may take before it is given up. Matters on macOS only."
+
+# ── Desktop banners ─────────────────────────────────────────────────────────
+agent.notifications.enabled: "Desktop banners on this computer. Off by default, because Telegram already carries the same alerts. Which kinds appear is chosen under Where alerts go."
+agent.notifications.timeout: "How long one banner may take to show before it is given up."
+agent.notifications.sound: "macOS only: the banner's sound, such as Ping, Glass or Hero. Empty is silent."
+agent.notifications.sender: "macOS only: the app a banner is shown as coming from."
+agent.notifications.prefer-terminal-notifier: "macOS only: use terminal-notifier for banners when it is installed, so a banner is not shown as coming from Script Editor."

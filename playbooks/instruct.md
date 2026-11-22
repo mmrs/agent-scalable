@@ -16,13 +16,15 @@ on every machine, needs no restart, and takes effect on the next monitor cycle. 
 writable — `muted`, `sellProfitPct`, `buyDipPct`, `financeSymbol` — and a `reason` is required,
 because it is what a later brief cites when the holding behaves differently.
 
-**Everything global → the `agent:` section of `src/main/resources/application.yaml`.** The
-`agent.verdict` thresholds (`sell-profit-pct`, `buy-dip-pct`, `min-abs-gain`, and the re-alert
-ladders `verdict.realert.sell.up` / `.sell.down` / `.buy.up` / `.buy.down` — each a list of
-gates, tightening with consecutive same-direction alerts — plus
-`verdict.realert.run-reset-retrace-pct`), the watchlist band under `agent.watch` (`up` /
-`down` ladders and `run-reset-retrace-pct`), and market hours. A file edit, so it needs a
-restart.
+**Everything global → the `settings` collection, changed by the user on the console's
+Settings page.** The `agent.verdict` thresholds (`sell-profit-pct`, `buy-dip-pct`,
+`min-abs-gain`, and the re-alert ladders `verdict.realert.sell.up` / `.sell.down` / `.buy.up` /
+`.buy.down` — each a list of gates, tightening with consecutive same-direction alerts — plus
+`verdict.realert.run-reset-retrace-pct`), the watchlist band under `agent.watch` (`up` / `down`
+ladders and `run-reset-retrace-pct`), and market hours. These are live: a confirmed change
+applies at the next monitor cycle, no restart. The agent cannot make it — no tool or chat path
+writes settings, by design — and must never edit `application.yaml` for it: a key there wins
+over the database and locks the console's row.
 
 **Emphasis or framing → `config/instructions.md`.** What to highlight, what context to
 research, how to phrase things, what to remind them about.
@@ -83,7 +85,9 @@ silently losing.
 and still gets a verdict; the verdict is just never delivered, and the status marks it `muted`
 so suppression stays distinguishable from calm.
 
-For a global change, edit `application.yaml` and say that it needs a restart.
+For a global change, name the exact key and value, and send the user to
+`https://host.example.ts.net/agent-scalable/console/settings`: they save it there and
+confirm it with the code Telegram sends. Say that it applies at the next monitor cycle.
 
 ### 4. Confirm from the tool's answer, not from the request
 
@@ -91,6 +95,6 @@ The tool returns the effective settings after the write. Report those. If they a
 asked for, say so — that is the case worth catching, and it is the reason the tool answers with
 values rather than "ok".
 
-A global change still needs the old verification: restart, then call `portfolio_status` and
-check the changed verdict is what you promised. A typo'd YAML key does not error; it silently
-does nothing.
+A global change is the user's to save, so verify it once they say it is done: call
+`threshold_list` for the value in force, then `portfolio_status` to check the changed verdict is
+what you promised. Never report it applied before that.

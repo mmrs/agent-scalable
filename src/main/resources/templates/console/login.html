@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!--
+  Sign-in, step one: ask for a code. Every address gets the same next page, so this page never
+  says whether an address can sign in.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<meta name="robots" content="noindex"/>
+	<title>Console sign-in</title>
+	<th:block th:replace="~{fragments/theme :: head}"></th:block>
+	<style th:replace="~{console/app :: app}"></style>
+</head>
+<body class="app">
+<main class="auth">
+	<div class="auth-brand"><div class="mark"><svg th:replace="~{fragments/theme :: mark}"></svg></div></div>
+	<h1>🔐 Sign in</h1>
+	<p class="muted" th:text="${emailEnabled} ? 'No password: a six-digit code comes by email or Telegram.' : 'No password: a six-digit code comes to your Telegram.'">No password: a six-digit code comes by email or Telegram.</p>
+	<section class="panel">
+		<p class="notice" th:if="${param.expired}">⏱️ That page had expired, probably across a restart. Please try again.</p>
+		<p class="notice bad" th:if="${param.wait}">Too many sign-in requests. Wait a few minutes and try again.</p>
+		<p class="notice" th:if="${param.signedout}">You are signed out.</p>
+		<p class="notice" th:if="${param.ended}">That sign-in was ended. Ask for a new code to sign in again.</p>
+		<form method="post" th:action="@{/console/login/send}">
+			<label for="username">Email</label>
+			<input id="username" name="username" type="email" autocomplete="email" required autofocus/>
+			<div class="stack">
+				<button th:if="${emailEnabled}" type="submit" name="channel" value="email" class="btn primary">📧 Send code by email</button>
+				<button type="submit" name="channel" value="telegram" class="btn telegram">✈️ Send code to Telegram</button>
+			</div>
+		</form>
+	</section>
+</main>
+<script>
+	// Back to this page from the browser's memory, not the server: ask again, so a visitor who has
+	// since signed in is sent on rather than shown a form they no longer need.
+	window.addEventListener('pageshow', function (event) { if (event.persisted) { location.reload(); } });
+</script>
+</body>
+</html>

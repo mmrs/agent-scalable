@@ -8,8 +8,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import capital.scalable.agent.config.PriceProperties;
+import capital.scalable.agent.config.LiveSettings;
+import capital.scalable.agent.config.Recomputed;
 import capital.scalable.agent.engine.model.Decimals;
 import capital.scalable.agent.portfolio.model.ObservedRange;
 import capital.scalable.agent.portfolio.model.PriceBar;
@@ -19,6 +22,7 @@ import capital.scalable.agent.portfolio.model.WindowChange;
 import capital.scalable.agent.portfolio.repository.PriceHistoryRepository;
 import capital.scalable.agent.schedule.service.MarketHoursService;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -54,26 +58,41 @@ public class PriceWindowService {
 
 	private final MarketHoursService hours;
 
-	private final List<PriceWindow> windows;
+	/** Rebuilt when the settings change, so a new column list applies to the next brief. */
+	private final Supplier<PriceProperties> properties;
 
-	private final int defaultColumns;
+	private final Recomputed<PriceProperties, List<PriceWindow>> windows;
 
+	@Autowired
+	public PriceWindowService(PriceHistoryRepository history, MarketHoursService hours,
+			LiveSettings settings) {
+		this(history, hours, () -> settings.get(PriceProperties.class));
+	}
+
+	/** Fixed values, for a test. */
 	public PriceWindowService(PriceHistoryRepository history, MarketHoursService hours,
 			PriceProperties properties) {
+		this(history, hours, () -> properties);
+	}
+
+	private PriceWindowService(PriceHistoryRepository history, MarketHoursService hours,
+			Supplier<PriceProperties> properties) {
 		this.history = history;
 		this.hours = hours;
-		this.windows = PriceWindow.from(properties.changeWindows());
-		this.defaultColumns = properties.defaultColumns();
+		this.properties = properties;
+		this.windows = new Recomputed<>(properties,
+				current -> PriceWindow.from(current.changeWindows()));
 	}
 
 	/** The configured columns, in order, with year-to-date last. */
 	public List<PriceWindow> windows() {
-		return this.windows;
+		return this.windows.get();
 	}
 
 	/** The keys shown before a reader chooses — the front of the configured list. */
 	public List<String> defaultWindowKeys() {
-		return this.windows.stream().limit(this.defaultColumns).map(PriceWindow::key).toList();
+		return windows().stream().limit(this.properties.get().defaultColumns())
+				.map(PriceWindow::key).toList();
 	}
 
 	/**
@@ -86,7 +105,7 @@ public class PriceWindowService {
 	 */
 	private LocalDate readFrom(LocalDate today) {
 		LocalDate earliest = today;
-		for (PriceWindow window : this.windows) {
+		for (PriceWindow window : windows()) {
 			LocalDate target = window.baselineTarget(today);
 			if (target.isBefore(earliest)) {
 				earliest = target;
@@ -116,7 +135,7 @@ public class PriceWindowService {
 
 		prices.forEach((isin, price) -> {
 			List<PriceBar> forIsin = bars.getOrDefault(isin, List.of());
-			changes.put(isin, changesFrom(this.windows, forIsin, price, today));
+			changes.put(isin, changesFrom(windows(), forIsin, price, today));
 			bar(forIsin, today).ifPresent(bar -> todays.put(isin, bar));
 			ranges.put(isin, extremesPerWindow(forIsin, today));
 			// Only when the baseline really is the day before. A row from further back is a
@@ -177,7 +196,7 @@ public class PriceWindowService {
 	 */
 	private Map<String, ObservedRange> extremesPerWindow(List<PriceBar> bars, LocalDate today) {
 		Map<String, ObservedRange> out = new LinkedHashMap<>();
-		for (PriceWindow window : this.windows) {
+		for (PriceWindow window : windows()) {
 			// From the day AFTER the baseline. The change measures from that day, so including it
 			// in the range would make "1d range" span yesterday and today — wider than its own
 			// label, and visibly so the morning after a gap.

@@ -41,6 +41,12 @@ agent:
   power:
     enabled: false
 
+  # The console gets its own dev port for the same reason the server does: prod's 7100
+  # stays prod's, and Funnel pointed at it keeps reaching the real one.
+  console:
+    port: 7180
+    public-url: "http://127.0.0.1:7180"
+
   # Prod owns the session-expiry reminder too: a dev run reads the same session file and
   # would remind twice through the real bot token.
   broker:

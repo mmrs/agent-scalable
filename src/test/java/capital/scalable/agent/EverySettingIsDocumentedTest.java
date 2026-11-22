@@ -27,7 +27,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class EverySettingIsDocumentedTest {
 
-	private static final Path CONFIG = Path.of("src/main/resources/application.yaml");
+	/** What stays in yaml, and the seed every other tunable ships in. */
+	private static final List<Path> CONFIG = List.of(Path.of("src/main/resources/application.yaml"),
+			Path.of("src/main/resources/settings-seed.yaml"));
 
 	private static final Path DOCS = Path.of("docs");
 
@@ -38,7 +40,11 @@ class EverySettingIsDocumentedTest {
 		List<String> found = new ArrayList<>();
 		List<String> stack = new ArrayList<>();
 		boolean inAgent = false;
-		for (String line : Files.readAllLines(CONFIG, StandardCharsets.UTF_8)) {
+		List<String> lines = new ArrayList<>();
+		for (Path file : CONFIG) {
+			lines.addAll(Files.readAllLines(file, StandardCharsets.UTF_8));
+		}
+		for (String line : lines) {
 			if (line.isBlank() || line.strip().startsWith("#")) {
 				continue;
 			}
@@ -90,7 +96,7 @@ class EverySettingIsDocumentedTest {
 				.toList();
 
 		assertThat(undocumented)
-				.as("settings in application.yaml with no mention anywhere under docs/")
+				.as("settings in application.yaml or the seed with no mention anywhere under docs/")
 				.isEmpty();
 	}
 

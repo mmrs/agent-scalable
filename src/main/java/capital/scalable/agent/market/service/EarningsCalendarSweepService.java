@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -71,7 +72,8 @@ public class EarningsCalendarSweepService {
 	/** The quarters a reported actual is checked against, asked for once per report. */
 	private final EarningsHistoryRepository history;
 
-	private final EarningsProperties earnings;
+	/** Read at each use, so a changed setting applies without a restart. */
+	private final Supplier<EarningsProperties> earnings;
 
 	/** For the never-reports flag, which the near refresh must honour as the full sweep does. */
 	private final InstrumentSettings instruments;
@@ -97,7 +99,7 @@ public class EarningsCalendarSweepService {
 				.orElseGet(List::of);
 
 		LocalDate today = LocalDate.now(this.clock);
-		EarningsProperties.CalendarProperties settings = this.earnings.calendar();
+		EarningsProperties.CalendarProperties settings = this.earnings.get().calendar();
 		LocalDate from = today.minusDays(settings.settleBackDays());
 		LocalDate to = today.plusDays(settings.horizonDays());
 
@@ -165,7 +167,7 @@ public class EarningsCalendarSweepService {
 					"no market-data API key is configured", null, List.of());
 		}
 		LocalDate today = LocalDate.now(this.clock);
-		LocalDate from = today.minusDays(this.earnings.calendar().settleBackDays());
+		LocalDate from = today.minusDays(this.earnings.get().calendar().settleBackDays());
 
 		// Identity comes from the rows themselves, so this needs no broker snapshot at all.
 		//
@@ -210,7 +212,7 @@ public class EarningsCalendarSweepService {
 	 */
 	private void retireMoved(String symbol, List<EarningsCalendarRepository.Entry> passed,
 			List<FinanceClient.Earnings> found, LocalDate today) {
-		long span = this.earnings.calendar().movedWithinDays();
+		long span = this.earnings.get().calendar().movedWithinDays();
 		// Only dates inside settle-back were asked about; one still returned there is not moved.
 		Set<LocalDate> returned = new HashSet<>();
 		found.forEach(earnings -> returned.add(earnings.date()));
@@ -235,8 +237,8 @@ public class EarningsCalendarSweepService {
 	 * and no other reported date of the instrument already claims it.
 	 */
 	private void fillActuals(FollowedSymbolsService.Followed instrument, LocalDate today) {
-		long lag = this.earnings.calendar().reportLagDays();
-		LocalDate from = today.minusDays(this.earnings.calendar().backfillWithinDays());
+		long lag = this.earnings.get().calendar().reportLagDays();
+		LocalDate from = today.minusDays(this.earnings.get().calendar().backfillWithinDays());
 		// Read after this symbol's writes, and wider by the lag, so a date claiming a quarter is
 		// seen beside the one it blocks.
 		List<EarningsCalendarRepository.Entry> mine = this.calendar
@@ -305,7 +307,7 @@ public class EarningsCalendarSweepService {
 		// Read once, before any write: the passed dates a returned one may turn out to replace.
 		List<EarningsCalendarRepository.Entry> recentlyPassed = !replaceFuture ? List.of()
 				: this.calendar.inRange(
-						today.minusDays(this.earnings.calendar().movedWithinDays()),
+						today.minusDays(this.earnings.get().calendar().movedWithinDays()),
 						today.minusDays(1));
 
 		for (FollowedSymbolsService.Followed instrument : followed) {

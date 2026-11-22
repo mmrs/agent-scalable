@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import tools.jackson.databind.JsonNode;
 
@@ -172,7 +173,8 @@ public class PortfolioService {
 
 	private final SessionModeDetectorService modes;
 
-	private final AgentProperties properties;
+	/** Read at each verdict, so changed sell and buy lines apply to the next one. */
+	private final Supplier<AgentProperties> properties;
 
 	private final InstrumentSettings instruments;
 
@@ -180,7 +182,7 @@ public class PortfolioService {
 
 	// Written out rather than generated: Lombok cannot put @Value on a parameter it creates.
 	public PortfolioService(ScClient client, NormaliserService normaliser, VerdictEngineService engine,
-			SessionModeDetectorService modes, AgentProperties properties, InstrumentSettings instruments,
+			SessionModeDetectorService modes, Supplier<AgentProperties> properties, InstrumentSettings instruments,
 			@Value("${agent.currency:EUR}") String currency) {
 		this.client = client;
 		this.normaliser = normaliser;
@@ -267,7 +269,7 @@ public class PortfolioService {
 				.map(holding -> {
 					var overrides = this.instruments.forIsin(holding.isin());
 					return this.engine.evaluate(holding,
-							overrides.applyTo(this.properties.verdict()),
+							overrides.applyTo(this.properties.get().verdict()),
 							overrides.isMuted(), overrides.note());
 				})
 				.toList());

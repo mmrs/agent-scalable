@@ -81,6 +81,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-thymeleaf</artifactId>
 		</dependency>
+		<!-- Console sign-in codes by email, through a dedicated Gmail sender. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
+		</dependency>
 		<!-- Persisted state (design D10). Local instance only, never hosted. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

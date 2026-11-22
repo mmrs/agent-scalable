@@ -22,6 +22,7 @@ import capital.scalable.agent.TestGates;
 import capital.scalable.agent.MongoTestSupport;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.config.LiveSettings;
 import capital.scalable.agent.config.VerdictProperties;
 import capital.scalable.agent.engine.model.AlertKey;
 import capital.scalable.agent.engine.model.AlertState;
@@ -154,7 +155,7 @@ class MonitorCycleServiceTest {
 				new RealertGateService(new RealertLadderService()), new WatchBandService(new RealertLadderService()),
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
-				new AlertJournalService(alerts), cycles, extremeState, properties, instruments);
+				new AlertJournalService(alerts), cycles, extremeState, LiveSettings.of(properties), instruments);
 		return new Fixture(cycle, delivered, cycles, alerts);
 	}
 
@@ -264,7 +265,7 @@ class MonitorCycleServiceTest {
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
 				new AlertJournalService(failing), cycleState,
-				extremeState, PROPERTIES,
+				extremeState, LiveSettings.of(PROPERTIES),
 				InstrumentSettings.of());
 
 		assertThatExceptionOfType(StoreUnavailableException.class).isThrownBy(() ->
@@ -329,7 +330,7 @@ class MonitorCycleServiceTest {
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
 				new AlertJournalService(alertState), cycles,
-				extremeState, PROPERTIES,
+				extremeState, LiveSettings.of(PROPERTIES),
 				InstrumentSettings.of());
 	}
 
@@ -371,7 +372,7 @@ class MonitorCycleServiceTest {
 				new StatePrunerService(),
 				new ExtremeTrackerService(),
 				new AlertJournalService(alerts), cycles, extremeState,
-				properties, InstrumentSettings.of());
+				LiveSettings.of(properties), InstrumentSettings.of());
 		return new Fixture(cycle, new ArrayList<>(), cycles, alerts);
 	}
 

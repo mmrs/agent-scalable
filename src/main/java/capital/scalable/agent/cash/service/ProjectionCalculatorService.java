@@ -11,11 +11,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.function.Supplier;
 
 import capital.scalable.agent.cash.model.CashFlowKind;
 import capital.scalable.agent.cash.model.ObservedCashFlow;
 import capital.scalable.agent.config.ProjectionProperties;
+import capital.scalable.agent.config.LiveSettings;
+import capital.scalable.agent.config.Recomputed;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -40,13 +44,25 @@ public class ProjectionCalculatorService {
 
 	private static final double MONTHS_PER_YEAR = 12.0;
 
-	private final ProjectionProperties properties;
+	/** Read at each projection, so changed horizons or rates apply to the next report. */
+	private final Supplier<ProjectionProperties> properties;
 
-	private final List<Glob> globs;
+	private final Recomputed<ProjectionProperties, List<Glob>> globs;
 
+	@Autowired
+	public ProjectionCalculatorService(LiveSettings settings) {
+		this(() -> settings.get(ProjectionProperties.class));
+	}
+
+	/** Fixed values, for a test. */
 	public ProjectionCalculatorService(ProjectionProperties properties) {
+		this(() -> properties);
+	}
+
+	private ProjectionCalculatorService(Supplier<ProjectionProperties> properties) {
 		this.properties = properties;
-		this.globs = properties.excludedDescriptions().stream().map(Glob::of).toList();
+		this.globs = new Recomputed<>(properties,
+				current -> current.excludedDescriptions().stream().map(Glob::of).toList());
 	}
 
 	/** A movement left out of net contribution, with the pattern that left it out. */
@@ -203,7 +219,7 @@ public class ProjectionCalculatorService {
 		Contribution contribution = contribution(movements, foreignCurrency, earliestTrade);
 		boolean supplied = Objects.nonNull(monthlyContribution);
 		BigDecimal monthly = supplied ? monthlyContribution : BigDecimal.ZERO;
-		List<Integer> horizons = this.properties.horizonsMonths();
+		List<Integer> horizons = this.properties.get().horizonsMonths();
 
 		if (Objects.isNull(total)) {
 			String reason = "The broker did not supply the account's total value, so lifetime P/L, "
@@ -233,7 +249,7 @@ public class ProjectionCalculatorService {
 			scenarios.add(scenario(Basis.MEASURED, rate.annual(), total, monthly));
 		}
 		scenarios.add(scenario(Basis.ZERO, 0.0, total, monthly));
-		this.properties.scenarioRates().forEach(configured ->
+		this.properties.get().scenarioRates().forEach(configured ->
 				scenarios.add(scenario(Basis.CONFIGURED, configured.doubleValue(), total, monthly)));
 
 		return new Projection(today, currency, contribution, total, cash, lifetime,
@@ -320,7 +336,7 @@ public class ProjectionCalculatorService {
 		amounts[flows.size()] = total.doubleValue();
 		years[flows.size()] = ChronoUnit.DAYS.between(first, today) / DAYS_PER_YEAR;
 
-		ProjectionProperties.Solver solver = this.properties.solver();
+		ProjectionProperties.Solver solver = this.properties.get().solver();
 		double lower = solver.lower();
 		double upper = solver.upper();
 		double atLower = presentValue(amounts, years, lower);
@@ -374,7 +390,7 @@ public class ProjectionCalculatorService {
 		double monthlyRate = Math.pow(1 + annualRate, 1 / MONTHS_PER_YEAR) - 1;
 		double start = total.doubleValue();
 		double added = contribution.doubleValue();
-		int longest = this.properties.longestHorizon();
+		int longest = this.properties.get().longestHorizon();
 
 		List<BigDecimal> monthly = new ArrayList<>(longest + 1);
 		Integer depleted = null;
@@ -389,7 +405,7 @@ public class ProjectionCalculatorService {
 		}
 
 		List<HorizonValue> horizons = new ArrayList<>();
-		for (int months : this.properties.horizonsMonths()) {
+		for (int months : this.properties.get().horizonsMonths()) {
 			boolean ranOut = Objects.nonNull(depleted) && depleted <= months;
 			horizons.add(new HorizonValue(months, ranOut ? null : monthly.get(months),
 					ranOut ? depleted : null));
@@ -471,7 +487,7 @@ public class ProjectionCalculatorService {
 	private Optional<Glob> matching(ObservedCashFlow movement) {
 		String description = Objects.isNull(movement.description()) ? ""
 				: movement.description().strip();
-		return this.globs.stream().filter(glob -> glob.matches(description)).findFirst();
+		return this.globs.get().stream().filter(glob -> glob.matches(description)).findFirst();
 	}
 
 	/** {@code *} matches any run of characters; everything else is literal, case-insensitive. */

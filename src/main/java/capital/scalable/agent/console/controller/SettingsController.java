@@ -1,0 +1,476 @@
+package capital.scalable.agent.console.controller;
+
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+
+import lombok.extern.slf4j.Slf4j;
+
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import capital.scalable.agent.config.SettingsCatalogue;
+import capital.scalable.agent.config.SettingsStore;
+import capital.scalable.agent.config.repository.SettingAuditRepository;
+import capital.scalable.agent.config.service.SettingsService;
+import capital.scalable.agent.config.service.SettingsService.RefusedChangeException;
+import capital.scalable.agent.console.service.SettingChangeService;
+import org.springframework.data.domain.PageRequest;
+import java.util.stream.Collectors;
+import java.util.regex.Pattern;
+import java.util.LinkedHashMap;
+import java.util.Comparator;
+import java.util.Arrays;
+import java.time.LocalTime;
+import java.math.BigDecimal;
+
+/**
+ * The running configuration, and the one place besides mongosh that changes it.
+ *
+ * <p>Every value shown is the sync engine's snapshot or the seed. A change waits for a Telegram
+ * code, then goes to the database; the page never writes memory.
+ */
+@Controller
+@Slf4j
+public class SettingsController {
+
+	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm",
+			Locale.ROOT);
+
+	private static final String PAGE = "redirect:/console/settings";
+
+	/** One setting as the page shows it, with the control that edits it. */
+	public record Row(String key, String name, String label, String description, String value,
+			String fallback, boolean changed, boolean live, boolean pending, String heldBy,
+			Widget widget) {
+
+		/** The first sentence, shown before the rest is opened. */
+		public String summary() {
+			return SettingsController.summary(this.description);
+		}
+	}
+
+	/** A group of settings under one heading, with what in it needs attention. */
+	public record Section(String id, String title, String icon, String description, List<Row> rows) {
+
+		public long changed() {
+			return this.rows.stream().filter(Row::changed).count();
+		}
+
+		public long pending() {
+			return this.rows.stream().filter(Row::pending).count();
+		}
+
+		public long live() {
+			return this.rows.stream().filter(Row::live).count();
+		}
+	}
+
+	/** A heading over several sections, so related settings sit together. */
+	public record Group(String title, String icon, List<Section> sections) {
+	}
+
+	/** Which group each section belongs to; anything unnamed goes to System. */
+	private static final List<Map.Entry<String, List<String>>> GROUPS = List.of(
+			Map.entry("🔔 Alerts", List.of("alerts", "verdict", "watch", "pnl-notice", "power",
+					"notifications")),
+			Map.entry("📅 Earnings & reminders", List.of("earnings", "reminders")),
+			Map.entry("📊 Reports & data", List.of("reports", "scheduled-reports", "prices",
+					"projection")));
+
+	/** A friendlier name where the key's own reads like code. */
+	private static final Map<String, String> TITLES = Map.ofEntries(
+			Map.entry("alerts", "Where alerts go"), Map.entry("verdict", "Sell & buy lines"),
+			Map.entry("watch", "Watchlist moves"), Map.entry("pnl-notice", "Daily P/L notice"),
+			Map.entry("power", "Power warning"), Map.entry("notifications", "Desktop banners"),
+			Map.entry("scheduled-reports", "Scheduled reports"),
+			Map.entry("market-hours", "Market hours"), Map.entry("instrument-table", "Instrument table"));
+
+	/** A face for each section; anything unnamed gets the gear. */
+	private static final Map<String, String> ICONS = Map.ofEntries(
+			Map.entry("alerts", "🔔"), Map.entry("watch", "👀"), Map.entry("verdict", "⚖️"),
+			Map.entry("monitor", "📡"), Map.entry("earnings", "📅"), Map.entry("prices", "💶"),
+			Map.entry("projection", "📈"), Map.entry("reports", "📄"),
+			Map.entry("scheduled-reports", "🗓️"), Map.entry("reminders", "⏰"),
+			Map.entry("pnl-notice", "💰"), Map.entry("power", "🔌"), Map.entry("broker", "🏦"),
+			Map.entry("notifications", "💬"), Map.entry("market", "🌐"),
+			Map.entry("market-hours", "🕘"), Map.entry("schedule", "🕒"), Map.entry("usage", "📊"),
+			Map.entry("instrument-table", "🗂️"), Map.entry("currency", "💱"));
+
+	/** Up to the first full stop that ends a sentence; the whole text when there is none. */
+	static String summary(String text) {
+		if (Objects.isNull(text) || text.isBlank()) {
+			return "";
+		}
+		var end = Pattern.compile("[.!?](\\s|$)").matcher(text);
+		return end.find() ? text.substring(0, end.start() + 1) : text;
+	}
+
+	/** A section's on/off switch first, then the rest in key order. */
+	private static List<Row> switchFirst(List<Row> rows) {
+		return rows.stream().sorted(Comparator.comparing(
+				(Row row) -> !row.name().endsWith(".enabled") || row.name().chars()
+						.filter(c -> c == '.').count() > 1)).toList();
+	}
+
+	/** The sections under their headings, in the order the headings are listed; the rest last. */
+	static List<Group> groups(List<Section> sections) {
+		Map<String, Section> byId = new LinkedHashMap<>();
+		sections.forEach(section -> byId.put(section.id(), section));
+		List<Group> groups = new ArrayList<>();
+		for (var group : GROUPS) {
+			List<Section> members = group.getValue().stream().map(byId::remove)
+					.filter(Objects::nonNull).toList();
+			if (!members.isEmpty()) {
+				String[] parts = group.getKey().split(" ", 2);
+				groups.add(new Group(parts[1], parts[0], members));
+			}
+		}
+		if (!byId.isEmpty()) {
+			groups.add(new Group("System", "⚙️", List.copyOf(byId.values())));
+		}
+		return groups;
+	}
+
+	/** {@code scheduled-reports} reads as "Scheduled reports"; {@code pnl-notice} as "P/L notice". */
+	static String title(String words) {
+		String spaced = words.replace("pnl", "P/L").replace('-', ' ').replace(".", " › ");
+		return Character.toUpperCase(spaced.charAt(0)) + spaced.substring(1);
+	}
+
+	/**
+	 * How a value is edited: a choice where the values are known, a stepper for numbers, an amount
+	 * and a unit for a duration, free text only where nothing narrower fits.
+	 *
+	 * @param kind {@code bool}, {@code choice}, {@code choices}, {@code int}, {@code decimal},
+	 *     {@code duration}, {@code time}, {@code list} or {@code text}
+	 * @param step the stepper's increment, and {@code places} the decimals it keeps
+	 * @param items a list's entries, one field each, edited as {@code itemKind}
+	 */
+	public record Widget(String kind, List<String> options, Set<String> selected, String amount,
+			String unit, String step, int places, List<String> items, String itemKind) {
+
+		Widget(String kind, List<String> options, Set<String> selected, String amount, String unit,
+				String step, int places) {
+			this(kind, options, selected, amount, unit, step, places, List.of(), "");
+		}
+
+		static Widget of(String kind) {
+			return new Widget(kind, List.of(), Set.of(), "", "", "1", 0);
+		}
+	}
+
+	private static final Pattern DURATION =
+			Pattern.compile("^(\\d+)(ms|s|m|h|d)$");
+
+	private static final Pattern TIME =
+			Pattern.compile("^\\d{2}:\\d{2}$");
+
+	private static final List<String> UNITS = List.of("ms", "s", "m", "h", "d");
+
+	/** The control for a key, from the type it binds to where a record names it, else its value. */
+	static Widget widget(Optional<Type> type, Object value) {
+		Class<?> element = type.flatMap(SettingsController::listElement).orElse(null);
+		if (Objects.nonNull(element) && element.isEnum()) {
+			List<String> options = Arrays.stream(element.getEnumConstants())
+					.map(constant -> ((Enum<?>) constant).name()).toList();
+			Set<String> selected = value instanceof List<?> list
+					? list.stream().map(String::valueOf).collect(Collectors.toSet())
+					: Set.of();
+			return new Widget("choices", options, selected, "", "", "1", 0);
+		}
+		if (type.orElse(null) instanceof Class<?> single && single.isEnum()) {
+			List<String> options = Arrays.stream(single.getEnumConstants())
+					.map(constant -> ((Enum<?>) constant).name()).toList();
+			return new Widget("choice", options, Set.of(String.valueOf(value)), "", "", "1", 0);
+		}
+		if (value instanceof List<?> || (Objects.nonNull(element) && !element.isEnum())
+				|| (value instanceof String text && text.contains(",") && !text.contains(" "))) {
+			return list(element, value);
+		}
+		if (value instanceof Boolean) {
+			return new Widget("bool", List.of("true", "false"), Set.of(String.valueOf(value)), "", "",
+					"1", 0);
+		}
+		boolean decimal = type.filter(declared -> declared == BigDecimal.class
+				|| declared == Double.class || declared == double.class).isPresent();
+		if (!decimal && (value instanceof Integer || value instanceof Long)) {
+			return new Widget("int", List.of(), Set.of(), String.valueOf(value), "", "1", 0);
+		}
+		if (decimal || value instanceof Double || value instanceof BigDecimal) {
+			String text = String.valueOf(value);
+			int places = text.contains(".") ? Math.max(1, text.length() - text.indexOf('.') - 1) : 0;
+			// A whole number in a decimal field still takes a fraction, so its stepper must allow one.
+			String step = places > 0 ? BigDecimal.ONE.movePointLeft(places).toPlainString()
+					: decimal ? "any" : "1";
+			return new Widget("decimal", List.of(), Set.of(), text, "", step, places);
+		}
+		if (value instanceof String text) {
+			var duration = DURATION.matcher(text);
+			if (duration.matches()) {
+				return new Widget("duration", UNITS, Set.of(), duration.group(1), duration.group(2), "1", 0);
+			}
+			if (TIME.matcher(text).matches()) {
+				return new Widget("time", List.of(), Set.of(), text, "", "1", 0);
+			}
+		}
+		return Widget.of("text");
+	}
+
+	/** One field per entry, typed by the element class where known, else by the entries themselves. */
+	private static Widget list(Class<?> element, Object value) {
+		List<String> items = value instanceof List<?> list
+				? list.stream().map(String::valueOf).toList()
+				: value instanceof String text && !text.isBlank() ? List.of(text.split(",")) : List.of();
+		Object sample = value instanceof List<?> list && !list.isEmpty() ? list.getFirst() : null;
+		String kind;
+		if (Objects.nonNull(element) ? Number.class.isAssignableFrom(element)
+				&& !Integer.class.equals(element) && !Long.class.equals(element)
+				: sample instanceof Double || sample instanceof BigDecimal) {
+			kind = "decimal";
+		}
+		else if (Integer.class.equals(element) || Long.class.equals(element)
+				|| sample instanceof Integer || sample instanceof Long) {
+			kind = "int";
+		}
+		else if (LocalTime.class.equals(element)
+				|| items.stream().anyMatch(item -> TIME.matcher(item).matches())) {
+			kind = "time";
+		}
+		else {
+			kind = "text";
+		}
+		int places = "decimal".equals(kind) ? Math.max(1, items.stream()
+				.mapToInt(item -> item.contains(".") ? item.length() - item.indexOf('.') - 1 : 0)
+				.max().orElse(1)) : 0;
+		String step = places == 0 ? "1" : BigDecimal.ONE.movePointLeft(places).toPlainString();
+		return new Widget("list", List.of(), Set.of(), "", "", step, places,
+				items.stream().map(String::strip).toList(), kind);
+	}
+
+	private static Optional<Class<?>> listElement(Type type) {
+		if (type instanceof ParameterizedType generic && generic.getRawType() == List.class
+				&& generic.getActualTypeArguments()[0] instanceof Class<?> element) {
+			return Optional.of(element);
+		}
+		return Optional.empty();
+	}
+
+	/** One audited change. */
+	public record Change(String at, String key, String from, String to, String source) {
+	}
+
+	private final SettingsService settings;
+
+	private final SettingChangeService changes;
+
+	private final SettingAuditRepository audit;
+
+	private final ZoneId zone;
+
+	public SettingsController(SettingsService settings, SettingChangeService changes,
+			SettingAuditRepository audit, ZoneId localZone) {
+		this.settings = settings;
+		this.changes = changes;
+		this.audit = audit;
+		this.zone = localZone;
+	}
+
+	/** The latest changes shown on the page; the whole history is on the Activity page. */
+	private static final int RECENT = 5;
+
+	@GetMapping("/console/settings")
+	String settings(Authentication user, Model model) {
+		Set<String> pending = this.settings.pendingRestart();
+		Map<String, String> descriptions = this.settings.descriptions();
+		Map<String, String> seedText = SettingsStore.descriptions();
+		Map<String, List<Row>> grouped = new TreeMap<>();
+		this.settings.values().forEach((key, value) -> {
+			String name = key.startsWith("agent.") ? key.substring("agent.".length()) : key;
+			String section = name.contains(".") ? name.substring(0, name.indexOf('.')) : name;
+			String leaf = name.equals(section) ? name : name.substring(section.length() + 1);
+			Object fallback = this.settings.defaultOf(key);
+			grouped.computeIfAbsent(section, ignored -> new ArrayList<>()).add(new Row(key,
+					name, title(leaf), descriptions.get(key), SettingsService.display(value),
+					SettingsService.display(fallback),
+					Objects.nonNull(fallback) && !Objects.equals(fallback, value),
+					SettingsCatalogue.isLive(key), pending.contains(key),
+					this.settings.heldAbove(key).orElse(null),
+					widget(this.settings.typeOf(key), value)));
+		});
+		List<Section> sections = grouped.entrySet().stream()
+				.map(entry -> new Section(entry.getKey(),
+						TITLES.getOrDefault(entry.getKey(), title(entry.getKey())),
+						ICONS.getOrDefault(entry.getKey(), "⚙️"),
+						seedText.get("agent." + entry.getKey()), switchFirst(entry.getValue())))
+				.toList();
+		model.addAttribute("sections", sections);
+		model.addAttribute("groups", groups(sections));
+		model.addAttribute("total", this.settings.values().size());
+		model.addAttribute("liveCount", sections.stream().mapToLong(Section::live).sum());
+		model.addAttribute("pendingRestart", pending);
+		model.addAttribute("held", this.changes.pending(user.getName())
+				.map(change -> Map.of("key", change.key(),
+						"value", SettingsService.display(change.value()),
+						"until", STAMP.format(change.expiresAt().atZone(this.zone))))
+				.orElse(null));
+		model.addAttribute("refusal", this.settings.refusal()
+				.map(SettingsService.Refusal::reason).orElse(null));
+		model.addAttribute("lastSync", this.settings.lastSync()
+				.map(at -> STAMP.format(at.atZone(this.zone))).orElse(null));
+		var history = this.audit.findAllByOrderByAtDesc(PageRequest.of(0, RECENT));
+		model.addAttribute("history", history.stream()
+				.map(row -> new Change(STAMP.format(row.at().atZone(this.zone)), row.key(),
+						SettingsService.display(row.oldValue()), SettingsService.display(row.newValue()),
+						row.source()))
+				.toList());
+		model.addAttribute("historyTotal", history.getTotalElements());
+		model.addAttribute("zone", this.zone.getId());
+		return "console/settings";
+	}
+
+	/**
+	 * Every control posts here. A list arrives as repeated {@code value}s, blank entries dropped and
+	 * none at all when every entry is cleared; a duration as {@code amount} and {@code unit}.
+	 */
+	@PostMapping("/console/settings/propose")
+	String propose(Authentication user, @RequestParam String key,
+			@RequestParam(name = "value", required = false) List<String> values,
+			@RequestParam(required = false) String amount, @RequestParam(required = false) String unit,
+			RedirectAttributes flash) {
+		String value = Objects.nonNull(unit) && UNITS.contains(unit)
+				? Objects.toString(amount, "").strip() + unit
+				: String.join(",", Objects.requireNonNullElse(values, List.<String>of()).stream()
+						.filter(entry -> !entry.isBlank()).toList());
+		try {
+			this.changes.propose(user.getName(), key, value);
+		}
+		catch (RefusedChangeException ex) {
+			flash.addFlashAttribute("error", ex.getMessage());
+		}
+		catch (RuntimeException ex) {
+			failed("save", ex, flash);
+		}
+		return back(key, flash);
+	}
+
+	/**
+	 * Back to the setting that was acted on, its section open, so a change is never a hunt down the
+	 * page. Only a stored key becomes an anchor: the text comes from the request.
+	 */
+	private String back(String key, RedirectAttributes flash) {
+		String name = Objects.toString(key, "").strip();
+		if (!this.settings.values().containsKey(name)) {
+			return PAGE;
+		}
+		flash.addFlashAttribute("focus", name);
+		return PAGE + "#set-" + name;
+	}
+
+	@PostMapping("/console/settings/reset")
+	String reset(Authentication user, @RequestParam String key, RedirectAttributes flash) {
+		try {
+			this.changes.reset(user.getName(), key);
+		}
+		catch (RefusedChangeException ex) {
+			flash.addFlashAttribute("error", ex.getMessage());
+		}
+		catch (RuntimeException ex) {
+			failed("reset", ex, flash);
+		}
+		return back(key, flash);
+	}
+
+	@PostMapping("/console/settings/confirm")
+	String confirm(Authentication user, @RequestParam String code, RedirectAttributes flash) {
+		String key;
+		try {
+			key = this.changes.pending(user.getName()).map(SettingChangeService.Pending::key).orElse("");
+		}
+		catch (RuntimeException ex) {
+			failed("confirm", ex, flash);
+			return PAGE;
+		}
+		try {
+			this.changes.confirm(user.getName(), code).ifPresentOrElse(applied -> confirmed(applied, flash),
+					() -> flash.addFlashAttribute("error", "That code did not work. It may have "
+							+ "expired or been used up; nothing was changed. Save again for a new code."));
+		}
+		catch (RefusedChangeException ex) {
+			flash.addFlashAttribute("error", ex.getMessage());
+		}
+		catch (SettingChangeService.CodeSpentException ex) {
+			// The class only at warn, which the exception's message is: a Mongo message can carry
+			// the address. The trace goes to debug.
+			log.warn("Settings confirm failed: {}", ex.getMessage());
+			log.debug("Settings confirm failure", ex);
+			flash.addFlashAttribute("error", "Saving failed, and the code may be used up. The value "
+					+ "may not be stored: check it and the history, then save again for a new code.");
+		}
+		catch (RuntimeException ex) {
+			log.warn("Settings confirm failed: {}", ex.getClass().getSimpleName());
+			log.debug("Settings confirm failure", ex);
+			flash.addFlashAttribute("error", "That could not be checked just now. Nothing was changed, "
+					+ "and the code still works until it expires: try it again.");
+		}
+		return back(key, flash);
+	}
+
+	private static void confirmed(SettingChangeService.Applied applied, RedirectAttributes flash) {
+		SettingsService.Saved saved = applied.saved();
+		String shown = SettingsService.display(applied.value());
+		String refused = saved.stillRefused().map(reason -> " Another stored value still keeps the "
+				+ "sync refused, and the next start fails until it is fixed: " + reason).orElse("");
+		if (saved.blocked().isPresent()) {
+			flash.addFlashAttribute("error", applied.key() + " is saved as " + shown
+					+ ", but not in force yet: " + saved.blocked().get());
+		}
+		else {
+			flash.addFlashAttribute("applied", applied.key() + " is now " + shown + ". "
+					+ (applied.live() ? "Live: it applies at its next use."
+							: saved.pendingRestart() ? "Saved: it applies at the next start, and is listed "
+									+ "as pending until then."
+									: "It is the value running now.")
+					+ refused);
+		}
+	}
+
+	/**
+	 * Any failure of a settings action, said plainly and logged by class only: the stores are keyed
+	 * by the signed-in address, and a database message can carry it. The trace goes to debug.
+	 */
+	private static void failed(String action, RuntimeException ex, RedirectAttributes flash) {
+		log.warn("Settings {} failed: {}", action, ex.getClass().getSimpleName());
+		log.debug("Settings {} failure", action, ex);
+		flash.addFlashAttribute("error", "That could not be done just now. Nothing is known to have "
+				+ "changed; check the value and try again.");
+	}
+
+	@PostMapping("/console/settings/cancel")
+	String cancel(Authentication user, RedirectAttributes flash) {
+		String key = "";
+		try {
+			key = this.changes.pending(user.getName()).map(SettingChangeService.Pending::key).orElse("");
+			this.changes.cancel(user.getName());
+			flash.addFlashAttribute("cancelled", true);
+		}
+		catch (RuntimeException ex) {
+			failed("cancel", ex, flash);
+		}
+		return back(key, flash);
+	}
+}

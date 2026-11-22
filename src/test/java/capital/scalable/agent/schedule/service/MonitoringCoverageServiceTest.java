@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.TestGates;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.config.LiveSettings;
 import capital.scalable.agent.config.VerdictProperties;
 import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.engine.service.RealertGateService;
@@ -171,7 +172,7 @@ class MonitoringCoverageServiceTest {
 				new ExtremeTrackerService(),
 				new AlertJournalService(alertState),
 				cycles, extremeState,
-				PROPERTIES, InstrumentSettings.of());
+				LiveSettings.of(PROPERTIES), InstrumentSettings.of());
 
 		// Saturday evening: the machine is back, the market is shut, cycles tick and skip.
 		cycle.run(at("2026-08-08T22:04:00"), List.of(), List.of(), v -> { }, m -> { }, false);

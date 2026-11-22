@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -74,7 +75,8 @@ public class EarningsDigestService {
 
 	private final InstrumentSettings instruments;
 
-	private final EarningsProperties earnings;
+	/** Read at each use, so a changed setting applies without a restart. */
+	private final Supplier<EarningsProperties> earnings;
 
 	/**
 	 * The stored calendar this pass reads instead of asking the provider.
@@ -93,7 +95,7 @@ public class EarningsDigestService {
 	 * the sort of change nobody re-checks this against.
 	 */
 	String horizonAt(LocalTime now) {
-		return now.isBefore(this.earnings.tomorrowFrom()) ? "today" : "tomorrow";
+		return now.isBefore(this.earnings.get().tomorrowFrom()) ? "today" : "tomorrow";
 	}
 
 	public Pass run(LocalDate today, LocalTime now) {
@@ -122,7 +124,7 @@ public class EarningsDigestService {
 					"no holding or watchlist name maps to a finance symbol");
 		}
 
-		BigDecimal threshold = this.earnings.moveAlertPct();
+		BigDecimal threshold = this.earnings.get().moveAlertPct();
 
 		// One database read for the whole day rather than a provider request per candidate —
 		// ninety of them behind a 1100ms pacer on every scheduled pass. The sweep pays that cost
@@ -154,7 +156,7 @@ public class EarningsDigestService {
 					horizon, entry.reported(), false, change, candidate.price(),
 					candidate.previousClose(), LOOKBACK_DAYS, candidate.currency(),
 					entry.epsEstimate(), entry.epsActual(), entry.epsCurrency(),
-					candidate.held() && this.earnings.includesPortfolioPnl()
+					candidate.held() && this.earnings.get().includesPortfolioPnl()
 							? candidate.unrealizedPercent() : null,
 					candidate.held()));
 		}
@@ -202,7 +204,7 @@ public class EarningsDigestService {
 					holding.dayChangePercent(), true, holding.price(), holding.previousClose(),
 					holding.currency(), holding.unrealizedPercent()));
 		}
-		if (this.earnings.includesWatchlist()) {
+		if (this.earnings.get().includesWatchlist()) {
 			for (WatchItem item : snapshot.watchlist()) {
 				String symbol = symbolFor(item.isin(), item.ticker());
 				if (Objects.isNull(symbol)) {

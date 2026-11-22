@@ -9,7 +9,7 @@ import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
 
-import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.LiveSettings;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.config.LadderProperties;
 import capital.scalable.agent.engine.model.Action;
@@ -58,7 +58,7 @@ public class PortfolioTools {
 
 	private final AlertStateRepository alertState;
 
-	private final AgentProperties properties;
+	private final LiveSettings settings;
 
 	private final RealertLadderService ladder;
 
@@ -269,10 +269,10 @@ public class PortfolioTools {
 
 	private RealertLadderService.Ladders laddersFor(Action action) {
 		LadderProperties pair = action == Action.BUY
-				? this.properties.verdict().realert().buy()
-				: this.properties.verdict().realert().sell();
+				? this.settings.verdict().realert().buy()
+				: this.settings.verdict().realert().sell();
 		return new RealertLadderService.Ladders(pair.up(), pair.down(),
-				this.properties.verdict().realert().runResetRetracePct());
+				this.settings.verdict().realert().runResetRetracePct());
 	}
 
 	private String researchSymbol(String isin, String brokerTicker) {

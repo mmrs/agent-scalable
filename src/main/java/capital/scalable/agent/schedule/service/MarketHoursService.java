@@ -9,6 +9,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import capital.scalable.agent.config.AgentProperties;
 
@@ -34,38 +35,44 @@ public class MarketHoursService {
 
 	private final ZoneId zone;
 
-	private final LocalTime open;
-
-	private final LocalTime close;
-
-	private final Set<DayOfWeek> tradingDays;
+	/** The open, close and trading days, read at each decision; the zone and interval are fixed. */
+	private final Supplier<AgentProperties> properties;
 
 	private final Duration interval;
 
-	public MarketHoursService(AgentProperties properties) {
-		AgentProperties.MarketHoursProperties hours = properties.marketHours();
-		this.zone = ZoneId.of(hours.zone());
-		this.open = hours.open();
-		this.close = hours.close();
-		this.tradingDays = Set.copyOf(hours.days());
-		this.interval = properties.monitor().interval();
+	public MarketHoursService(Supplier<AgentProperties> properties) {
+		this.properties = properties;
+		this.zone = ZoneId.of(properties.get().marketHours().zone());
+		this.interval = properties.get().monitor().interval();
+	}
+
+	private LocalTime open() {
+		return this.properties.get().marketHours().open();
+	}
+
+	private LocalTime close() {
+		return this.properties.get().marketHours().close();
+	}
+
+	private Set<DayOfWeek> tradingDays() {
+		return Set.copyOf(this.properties.get().marketHours().days());
 	}
 
 	public Decision decide(Instant now) {
 		ZonedDateTime local = now.atZone(this.zone);
 
-		if (!this.tradingDays.contains(local.getDayOfWeek())) {
+		if (!tradingDays().contains(local.getDayOfWeek())) {
 			return new Decision(false, "%s is not a trading day"
 					.formatted(local.getDayOfWeek().name().substring(0, 3).toLowerCase()));
 		}
 		LocalTime time = local.toLocalTime();
-		if (time.isBefore(this.open)) {
-			return new Decision(false, "before the %s open".formatted(this.open));
+		if (time.isBefore(open())) {
+			return new Decision(false, "before the %s open".formatted(open()));
 		}
 		// Inclusive of the closing minute: a window ending at 23:00 should still run at 23:00,
 		// which is how the current system reads its own configuration.
-		if (time.isAfter(this.close)) {
-			return new Decision(false, "after the %s close".formatted(this.close));
+		if (time.isAfter(close())) {
+			return new Decision(false, "after the %s close".formatted(close()));
 		}
 		return new Decision(true, "within market hours");
 	}
@@ -82,7 +89,7 @@ public class MarketHoursService {
 	 * Callers must treat a missing row as "not comparable", which is what they do anyway.
 	 */
 	public boolean isTradingDay(LocalDate day) {
-		return this.tradingDays.contains(day.getDayOfWeek());
+		return tradingDays().contains(day.getDayOfWeek());
 	}
 
 	/**
@@ -110,7 +117,7 @@ public class MarketHoursService {
 	public Optional<LocalDate> lastClosedTradingDay(Instant now, int lookBackDays) {
 		ZonedDateTime local = now.atZone(this.zone);
 		LocalDate today = local.toLocalDate();
-		if (isTradingDay(today) && local.toLocalTime().isAfter(this.close)) {
+		if (isTradingDay(today) && local.toLocalTime().isAfter(close())) {
 			return Optional.of(today);
 		}
 		return previousTradingDay(today, lookBackDays);

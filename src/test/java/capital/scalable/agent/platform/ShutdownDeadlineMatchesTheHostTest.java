@@ -31,6 +31,9 @@ class ShutdownDeadlineMatchesTheHostTest {
 
 	private static final Path CONFIG = Path.of("src/main/resources/application.yaml");
 
+	/** alert-after is a tunable and lives in the seed; the deadline stays in the yaml. */
+	private static final Path SEED = Path.of("src/main/resources/settings-seed.yaml");
+
 	/** {@code DELAY=${AC_LOSS_DELAY:-900}} — the default is the figure that governs. */
 	private static final Pattern DELAY =
 			Pattern.compile("^DELAY=\\$\\{[A-Z_]+:-(\\d+)}", Pattern.MULTILINE);
@@ -98,7 +101,7 @@ class ShutdownDeadlineMatchesTheHostTest {
 	void theWarningPrecedesTheShutdown() throws IOException {
 		// The config comment requires it of alert-after, and the ordering is the whole point:
 		// a warning that arrives after the shutdown warns nobody.
-		Duration alert = duration(match(Files.readString(CONFIG),
+		Duration alert = duration(match(Files.readString(SEED),
 				Pattern.compile("^\\s*alert-after: \"(\\S+)\"$", Pattern.MULTILINE)));
 
 		assertThat(alert).isLessThan(configuredDeadline());
@@ -110,7 +113,7 @@ class ShutdownDeadlineMatchesTheHostTest {
 
 	private static String match(String text, Pattern pattern) {
 		Matcher found = pattern.matcher(text);
-		assertThat(found.find()).as("%s must state %s", CONFIG, pattern).isTrue();
+		assertThat(found.find()).as("the configuration must state %s", pattern).isTrue();
 		return found.group(1);
 	}
 

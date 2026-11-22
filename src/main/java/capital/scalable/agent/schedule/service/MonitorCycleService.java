@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 
 import lombok.RequiredArgsConstructor;
 
-import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.LiveSettings;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.AlertKey;
@@ -81,16 +81,16 @@ public class MonitorCycleService {
 
 	private final ExtremeStateRepository extremeStore;
 
-	private final AgentProperties properties;
+	private final LiveSettings settings;
 
 	private final InstrumentSettings instruments;
 
 	/** Null for a muted instrument — which ends its streak, unlike the watch switch. */
 	private WatchBandService.Band bandFor(String isin) {
 		return this.instruments.forIsin(isin).isMuted() ? null
-				: new WatchBandService.Band(this.properties.watch().up(),
-						this.properties.watch().down(),
-						this.properties.watch().runResetRetracePct());
+				: new WatchBandService.Band(this.settings.watch().up(),
+						this.settings.watch().down(),
+						this.settings.watch().runResetRetracePct());
 	}
 
 	/**
@@ -158,7 +158,7 @@ public class MonitorCycleService {
 				.map(holding -> {
 					var overrides = this.instruments.forIsin(holding.isin());
 					return this.engine.evaluate(holding,
-							overrides.applyTo(this.properties.verdict()),
+							overrides.applyTo(this.settings.verdict()),
 							overrides.isMuted(), overrides.note());
 				})
 				.toList());
@@ -180,14 +180,14 @@ public class MonitorCycleService {
 		boolean seeding = state.isFresh();
 
 		RealertGateService.Outcome gated =
-				this.gate.apply(verdicts, state, this.properties.verdict(), null);
+				this.gate.apply(verdicts, state, this.settings.verdict(), null);
 
 		// Watchlist names share the same state and the same seed-on-first-run behaviour, so both
 		// are decided before anything is persisted or sent.
 		//
 		// The watch switch skips the whole path with the state untouched: off is not "every name
 		// muted", so anchors and streaks resume where they were when it is turned back on.
-		WatchBandService.Outcome moved = Boolean.TRUE.equals(this.properties.watch().enabled())
+		WatchBandService.Outcome moved = Boolean.TRUE.equals(this.settings.watch().enabled())
 				? this.watchBand.evaluate(watchlist, gated.state(), isin -> bandFor(isin), null)
 				: new WatchBandService.Outcome(List.of(), gated.state());
 

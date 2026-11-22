@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.time.Duration;
 import java.time.LocalTime;
+import java.util.function.Supplier;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -49,7 +50,14 @@ public record ReminderProperties(
 		/** For acting: the report's own day, while a session is still open. */
 		@Valid
 		@NotNull(message = "agent.reminders.before-close is required")
-		Lead beforeClose) {
+		Lead beforeClose) implements Supplier<ReminderProperties> {
+
+	/** A record is its own fixed supplier: a test passes one where a reader takes live settings. */
+	@Override
+	public ReminderProperties get() {
+		return this;
+	}
+
 
 	/**
 	 * A named offset from a reporting date.

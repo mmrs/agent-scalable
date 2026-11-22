@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import capital.scalable.agent.config.ReminderProperties;
 import capital.scalable.agent.reminders.entity.ReminderEntity;
@@ -41,14 +42,16 @@ public class ReminderEvaluationService {
 
 	private final ReminderDelivery delivery;
 
-	private final ReminderProperties settings;
+	/** Read at each pass, so a changed grace applies to the next one. */
+	private final Supplier<ReminderProperties> settings;
 
 	private final ZoneId localZone;
 
 	private final Clock clock;
 
 	public ReminderEvaluationService(ReminderRepository reminders, ReminderResolverService resolver,
-			ReminderDelivery delivery, ReminderProperties settings, ZoneId localZone, Clock clock) {
+			ReminderDelivery delivery, Supplier<ReminderProperties> settings, ZoneId localZone,
+			Clock clock) {
 		this.reminders = reminders;
 		this.resolver = resolver;
 		this.delivery = delivery;
@@ -102,7 +105,7 @@ public class ReminderEvaluationService {
 		if (reminder.hasSettled(due.event()) || now.isBefore(due.dueAt())) {
 			return Step.NOTHING;
 		}
-		if (now.isAfter(due.dueAt().plus(this.settings.grace()))) {
+		if (now.isAfter(due.dueAt().plus(this.settings.get().grace()))) {
 			recordMissed(reminder, due.event());
 			return Step.MISSED;
 		}
@@ -151,7 +154,7 @@ public class ReminderEvaluationService {
 
 	/** Late once a whole tick has passed since it fell due — one tick is ordinary timing. */
 	private boolean isLate(ResolvedDue due) {
-		return this.clock.instant().isAfter(due.dueAt().plus(this.settings.tick()));
+		return this.clock.instant().isAfter(due.dueAt().plus(this.settings.get().tick()));
 	}
 
 	/**

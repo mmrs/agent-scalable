@@ -131,4 +131,39 @@ class DailyPnlNoticeScheduleTest {
 
 		verify(this.delivery, never()).notifyOperationalHtml(anyString());
 	}
+
+	@Test
+	@DisplayName("a changed day list applies to the next run, with no restart")
+	void daysAreReadAtEachRun() {
+		service();
+		var current = new java.util.concurrent.atomic.AtomicReference<>(new PnlNoticeProperties(true,
+				List.of(DayOfWeek.FRIDAY), true, true, List.of(), Granularity.MONTH));
+		DailyPnlNoticeService service = new DailyPnlNoticeService(this.trades, this.client,
+				new RealizedLedgerService(), this.delivery, current::get,
+				Clock.fixed(Instant.parse("2026-09-22T21:15:00Z"), ZoneId.of("UTC")), BERLIN,
+				() -> LocalTime.of(23, 0), "EUR");
+
+		assertThat(service.runIfDue(at("2026-09-22T23:15:00+02:00"))).as("Tuesday, not listed").isFalse();
+		current.set(new PnlNoticeProperties(true, List.of(DayOfWeek.TUESDAY), true, true, List.of(),
+				Granularity.MONTH));
+		assertThat(service.runIfDue(at("2026-09-22T23:15:00+02:00"))).as("Tuesday, now listed").isTrue();
+	}
+
+	@Test
+	@DisplayName("a moved market close reaches the notice's gate without a restart")
+	void closeIsReadLive() {
+		service();
+		when(this.delivery.notifyOperationalHtml(anyString()))
+				.thenReturn(new AlertDeliveryService.Result(1, 0));
+		var close = new java.util.concurrent.atomic.AtomicReference<>(LocalTime.of(23, 0));
+		DailyPnlNoticeService service = new DailyPnlNoticeService(this.trades, this.client,
+				new RealizedLedgerService(), this.delivery, () -> new PnlNoticeProperties(true,
+						List.of(DayOfWeek.TUESDAY), true, true, List.of(), Granularity.MONTH),
+				Clock.fixed(Instant.parse("2026-09-22T20:30:00Z"), ZoneId.of("UTC")), BERLIN, close::get,
+				"EUR");
+
+		assertThat(service.runIfDue(at("2026-09-22T22:30:00+02:00"))).as("before the 23:00 close").isFalse();
+		close.set(LocalTime.of(22, 0));
+		assertThat(service.runIfDue(at("2026-09-22T22:30:00+02:00"))).as("after the moved close").isTrue();
+	}
 }

@@ -14,6 +14,8 @@ import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
+import capital.scalable.agent.portfolio.service.PriceBackfillService;
+
 /**
  * The daily price bar kept for every tracked instrument, and how a gap in it is read.
  *
@@ -145,5 +147,16 @@ public record PriceProperties(
 	public boolean isDefaultWithinTheWindows() {
 		return Objects.isNull(this.changeWindows) || Objects.isNull(this.defaultColumns)
 				|| this.defaultColumns <= offeredColumns();
+	}
+
+	/**
+	 * Only a daily timeframe has a span; any other reads every instrument as covered and backfill
+	 * stops without a word. Checked here so a sync refuses it as startup does.
+	 */
+	@AssertTrue(message = "agent.prices.backfill-timeframe must be a daily timeframe, which "
+			+ "returns one point per trading day")
+	public boolean isBackfillTimeframeDaily() {
+		return Objects.isNull(this.backfillTimeframe)
+				|| PriceBackfillService.isDailyTimeframe(this.backfillTimeframe);
 	}
 }

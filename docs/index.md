@@ -91,7 +91,8 @@ src/main/java/…/agent/
   schedule/                   ← the eight in-process schedules
   migration/                  ← Mongock change units
 src/main/resources/
-  application.yaml            ← every tunable and every declared secret variable
+  application.yaml            ← protected settings, host paths, every declared secret variable
+  settings-seed.yaml          ← defaults for every other tunable; the `settings` collection rules
   application-{dev,prod}.yaml
 secret/{dev,prod}.yaml        ← variable values only, git-ignored
 tests/fixtures/               ← recorded broker envelopes; no real data

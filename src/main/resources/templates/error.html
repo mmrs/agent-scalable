@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!--
+  What a browser sees when a request fails, in place of the framework's own page: what happened in a
+  sentence, and a way back. It names the status and nothing else; no exception text reaches it.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<meta name="robots" content="noindex"/>
+	<title>Console</title>
+	<th:block th:replace="~{fragments/theme :: head}"></th:block>
+	<style th:replace="~{console/app :: app}"></style>
+</head>
+<body class="app">
+<main class="auth">
+	<div class="auth-brand"><div class="mark"><svg th:replace="~{fragments/theme :: mark}"></svg></div></div>
+	<h1 th:text="${status == 404} ? '🔎 Not found' : (${status == 403} ? '🔒 Not allowed' : '⚠️ Something went wrong')">⚠️ Something went wrong</h1>
+	<p class="muted" th:text="${status == 404} ? 'There is no page at this address.'
+			: (${status == 403} ? 'This request was refused. If a page had been open for a while, it may have expired: go back and try again.'
+			: 'The request could not be completed. Nothing was changed by it.')">The request could not be completed.</p>
+	<section class="panel">
+		<div class="stack">
+			<a class="btn primary" th:href="@{/console/reports}">📄 Back to the reports</a>
+			<a class="btn ghost" th:href="@{/console/settings}">⚙️ Settings</a>
+		</div>
+		<p class="muted small" th:text="'Status ' + ${status}">Status 500</p>
+	</section>
+</main>
+</body>
+</html>

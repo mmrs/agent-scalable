@@ -7,9 +7,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import lombok.RequiredArgsConstructor;
 
+import capital.scalable.agent.activity.entity.ActivityEventEntity.Kind;
+import capital.scalable.agent.activity.service.ActivityService;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.entity.InstrumentEntity;
 import capital.scalable.agent.config.repository.InstrumentRepository;
@@ -41,6 +44,8 @@ public class InstrumentTools {
 	private final InstrumentTableService table;
 
 	private final Clock clock;
+
+	private final ActivityService activity;
 
 	/**
 	 * @param changed the fields this call moved, each with the value it moved from
@@ -123,6 +128,10 @@ public class InstrumentTools {
 		this.table.refresh();
 
 		AgentProperties.InstrumentProperties effective = this.table.forIsin(key);
+		this.activity.record(Kind.OVERRIDE_CHANGED, effective.name() + " (" + key + "): "
+				+ changes.stream().map(change -> change.field() + " " + Objects.toString(change.from(), "–") + " → "
+						+ change.to())
+				.collect(Collectors.joining("; ")) + " — “" + why + "”", "agent · instruct");
 		return new OverrideApplied(key, effective.name(), effective.isMuted(),
 				effective.verdictSellProfitPct(), effective.verdictBuyDipPct(),
 				blankToNull(effective.financeSymbol()), stored.version(),

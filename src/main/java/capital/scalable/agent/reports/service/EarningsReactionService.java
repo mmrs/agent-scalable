@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+import java.util.function.Supplier;
 
 import capital.scalable.agent.config.EarningsReactionProperties;
 import capital.scalable.agent.engine.model.Decimals;
@@ -69,7 +70,8 @@ public class EarningsReactionService {
 
 	private final MarketHoursService hours;
 
-	private final EarningsReactionProperties settings;
+	/** Read at each use, so a changed setting applies without a restart. */
+	private final Supplier<EarningsReactionProperties> settings;
 
 	private final Clock clock;
 
@@ -77,7 +79,7 @@ public class EarningsReactionService {
 
 	public EarningsReactionService(EarningsCalendarRepository calendar,
 			EarningsHistoryRepository quarters, PriceHistoryRepository prices,
-			MarketHoursService hours, EarningsReactionProperties settings, Clock clock,
+			MarketHoursService hours, Supplier<EarningsReactionProperties> settings, Clock clock,
 			ZoneId localZone) {
 		this.calendar = calendar;
 		this.quarters = quarters;
@@ -100,7 +102,7 @@ public class EarningsReactionService {
 		List<Event> active = new ArrayList<>();
 		Map<String, List<Event>> done = new LinkedHashMap<>();
 		for (Event event : measured.events()) {
-			Window decides = event.window(this.settings.activeUntil());
+			Window decides = event.window(this.settings.get().activeUntil());
 			if (Objects.nonNull(decides) && decides.state() == State.NOT_YET) {
 				active.add(event);
 			}
@@ -137,7 +139,7 @@ public class EarningsReactionService {
 				.orElse(null);
 		return new EarningsReactionReport(local.toLocalDate(),
 				local.toLocalTime().truncatedTo(ChronoUnit.MINUTES), stamp.sessionMode(),
-				stamp.agentMode(), this.settings.windows(), this.settings.activeUntil(),
+				stamp.agentMode(), this.settings.get().windows(), this.settings.get().activeUntil(),
 				List.copyOf(active),
 				List.copyOf(history), coverage, tagsAsOf,
 				this.calendar.earliestDateHeld().orElse(null));
@@ -254,7 +256,7 @@ public class EarningsReactionService {
 		LocalDate cursor = anchor.isAfter(lastClosed) ? anchor : lastClosed;
 		// Bounded, so a configuration naming no trading days ends rather than walking for ever.
 		LocalDate horizon = cursor.plusYears(1);
-		while (after.size() < this.settings.longestWindow() + BASE_LOOKBACK_DAYS
+		while (after.size() < this.settings.get().longestWindow() + BASE_LOOKBACK_DAYS
 				&& cursor.isBefore(horizon)) {
 			cursor = cursor.plusDays(1);
 			if (this.hours.isTradingDay(cursor)) {
@@ -269,7 +271,7 @@ public class EarningsReactionService {
 		}
 
 		List<Window> windows = new ArrayList<>();
-		for (int days : this.settings.windows()) {
+		for (int days : this.settings.get().windows()) {
 			int index = dayOneIndex + days - 1;
 			LocalDate end = index < after.size() ? after.get(index) : null;
 			windows.add(window(days, end, base, baseBar, bars, lastClosed));
@@ -307,7 +309,7 @@ public class EarningsReactionService {
 	 * within the span that has one. With an actual: an earlier one within the span that also has one.
 	 */
 	private Optional<Entry> supersededBy(Entry entry, List<Entry> all) {
-		long span = this.settings.sameReportWithin().toDays();
+		long span = this.settings.get().sameReportWithin().toDays();
 		return all.stream()
 				.filter(other -> other != entry && Objects.equals(other.isin(), entry.isin()))
 				.filter(Entry::reported)
@@ -324,7 +326,7 @@ public class EarningsReactionService {
 		List<BigDecimal> earlier = Objects.isNull(history) ? List.of()
 				: history.actualsBefore(entry.date());
 		// One quarter is no scale: SpaceX's first profit after a single small loss read as a mismatch.
-		if (earlier.size() < this.settings.epsCheckMinQuarters()) {
+		if (earlier.size() < this.settings.get().epsCheckMinQuarters()) {
 			return EpsCheck.NOT_CHECKED;
 		}
 		BigDecimal scale = earlier.stream().map(BigDecimal::abs)
@@ -332,7 +334,7 @@ public class EarningsReactionService {
 		if (Objects.isNull(scale) || scale.signum() == 0) {
 			return EpsCheck.NOT_CHECKED;
 		}
-		BigDecimal limit = scale.multiply(this.settings.epsMismatchRatio());
+		BigDecimal limit = scale.multiply(this.settings.get().epsMismatchRatio());
 		boolean off = Stream.of(entry.epsEstimate(), entry.epsActual())
 				.filter(Objects::nonNull)
 				.anyMatch(figure -> figure.abs().compareTo(limit) > 0);

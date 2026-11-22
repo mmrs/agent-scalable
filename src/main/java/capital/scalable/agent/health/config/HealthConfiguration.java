@@ -1,0 +1,25 @@
+package capital.scalable.agent.health.config;
+
+import java.time.Clock;
+import java.time.ZoneId;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.data.mongodb.core.MongoTemplate;
+
+import capital.scalable.agent.config.service.SettingsService;
+import capital.scalable.agent.health.service.HealthService;
+import capital.scalable.agent.jobs.service.JobMonitorService;
+import capital.scalable.agent.platform.service.PowerSourceService;
+
+/** The agent's own health, read by the console's Health page. */
+@Configuration
+public class HealthConfiguration {
+
+	@Bean
+	HealthService healthService(MongoTemplate mongo, SettingsService settings, JobMonitorService jobs,
+			PowerSourceService power, Environment environment, Clock clock, ZoneId localZone) {
+		return new HealthService(mongo, settings, jobs, power, environment, clock, localZone);
+	}
+}

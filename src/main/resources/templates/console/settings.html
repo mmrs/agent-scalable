@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<!--
+  The running configuration, by section. Saving sends a code to Telegram; only that code writes the
+  change. Protected settings are not in the database, so they never appear here.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<meta name="robots" content="noindex"/>
+	<title>Console settings</title>
+	<th:block th:replace="~{fragments/theme :: head}"></th:block>
+	<style th:replace="~{console/app :: app}"></style>
+</head>
+<body class="app">
+<th:block th:replace="~{console/nav :: drawer('Settings')}"></th:block>
+<main class="page">
+	<header class="hero">
+		<div class="hero-icon">⚙️</div>
+		<div>
+			<h1>Settings</h1>
+			<p>⚡ Live settings apply at once. 🔁 The rest apply at the next start. Every change is confirmed
+				with a code sent to Telegram.</p>
+		</div>
+	</header>
+
+	<div class="stats">
+		<div class="stat"><span class="num" th:text="${total}">143</span><span>settings</span></div>
+		<div class="stat"><span class="num" th:text="${liveCount}">9</span><span>⚡ live</span></div>
+		<div class="stat" th:classappend="${#sets.isEmpty(pendingRestart)} ? '' : 'warn'">
+			<span class="num" th:text="${#sets.size(pendingRestart)}">0</span><span>⏳ waiting for a start</span></div>
+		<div class="stat"><span class="num small" th:text="${lastSync} ?: '—'">10:00</span><span>🔄 last synced</span></div>
+	</div>
+
+	<div class="notice" th:if="${param.expired}"><span>⏱️</span><p>That page had expired, probably across a restart, so nothing was changed. Please try again.</p></div>
+	<div class="notice ok" th:if="${applied != null and focus == null}"><span>✅</span><p th:text="${applied}">applied</p></div>
+	<div class="notice bad" th:if="${error != null and focus == null}"><span>⚠️</span><p th:text="${error}">error</p></div>
+	<div class="notice bad" th:if="${refusal}"><span>🛑</span>
+		<p th:text="'A change in the database was refused, and the previous values are still in force. The next start will fail until it is fixed: ' + ${refusal}">refused</p></div>
+
+	<div class="notice" th:if="${held != null and focus == null}"><span>🔐</span>
+		<p>A change to <code th:text="${held.key}">agent.watch.enabled</code> waits for its code.
+			<a th:href="'#set-' + ${held.key}" th:text="'Go to it'">Go to it</a></p></div>
+
+	<div class="search">
+		<span aria-hidden="true">🔎</span>
+		<input id="filter" type="search" placeholder="Find a setting" aria-label="Find a setting" oninput="filterSettings(this.value)"/>
+	</div>
+
+	<div class="groupwrap" th:each="group : ${groups}">
+	<h2 class="group"><span th:text="${group.icon}">🔔</span> <span th:text="${group.title}">Alerts</span></h2>
+	<details class="panel section" th:each="section : ${group.sections}" th:id="${'s-' + section.id}"
+			th:open="${(focus != null and #lists.contains(section.rows.![key], focus))
+					or (held != null and #lists.contains(section.rows.![key], held.key))}">
+		<summary>
+			<span class="sicon" th:text="${section.icon}">🔔</span>
+			<span class="stitle" th:text="${section.title}">Alerts</span>
+			<span class="pill" th:text="${#lists.size(section.rows)}">2</span>
+			<span class="pill live" th:if="${section.live > 0}" th:text="'⚡ ' + ${section.live}">⚡ 2</span>
+			<span class="pill warn" th:if="${section.pending > 0}" th:text="'⏳ ' + ${section.pending}">⏳ 1</span>
+			<span class="pill accent" th:if="${section.changed > 0}" th:text="'✏️ ' + ${section.changed}">✏️ 1</span>
+			<span class="chev" aria-hidden="true">›</span>
+		</summary>
+		<p class="sabout" th:if="${section.description}" th:text="${section.description}">About this section.</p>
+		<div class="setting" th:each="row : ${section.rows}" th:id="${'set-' + row.key}"
+				th:classappend="${row.key == focus or (held != null and row.key == held.key)} ? 'focus'" th:attr="data-search=${#strings.toLowerCase(row.key + ' ' + row.label + ' ' + (row.description ?: ''))}">
+			<div class="shead">
+				<div>
+					<div class="label" th:text="${row.label}">Desktop kinds</div>
+					<code class="key" th:text="${row.key}">agent.alerts.desktop-kinds</code>
+				</div>
+				<div class="tags">
+					<span class="tag live" th:if="${row.live}">⚡ live</span>
+					<span class="tag" th:unless="${row.live}">🔁 restart</span>
+					<span class="tag warn" th:if="${row.pending}">⏳ pending</span>
+				</div>
+			</div>
+
+			<details class="about" th:if="${row.description}">
+				<summary>ℹ️ <span th:text="${row.summary}">What it does.</span></summary>
+				<p th:each="paragraph : ${row.description.split('\n\n')}" th:text="${paragraph}">More.</p>
+			</details>
+
+			<p class="muted held" th:if="${row.heldBy}">🔒 <span th:text="'Locked by ' + ${row.heldBy} + ', which wins over the database. The database holds ' + ${row.value} + ', but the app does not use it.'">held</span></p>
+
+			<div class="notice ok" th:if="${row.key == focus and applied != null}"><span>✅</span><p th:text="${applied}">applied</p></div>
+			<div class="notice bad" th:if="${row.key == focus and error != null}"><span>⚠️</span><p th:text="${error}">error</p></div>
+			<div class="notice" th:if="${row.key == focus and cancelled != null}"><span>↩︎</span><p>Cancelled. Nothing was changed.</p></div>
+
+			<div class="confirm-inline" th:if="${held != null and row.key == held.key}">
+				<p>🔐 Change to <strong th:text="${held.value}">true</strong>? Enter the code from Telegram
+					(until <span th:text="${held.until}">10:05</span>).</p>
+				<div class="row">
+					<form method="post" th:action="@{/console/settings/confirm}" class="row">
+						<input class="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"
+								maxlength="6" placeholder="••••••" aria-label="Code" required autofocus/>
+						<button type="submit" class="btn primary">Apply</button>
+					</form>
+					<form method="post" th:action="@{/console/settings/cancel}">
+						<button type="submit" class="btn ghost">Cancel</button>
+					</form>
+				</div>
+			</div>
+
+			<form method="post" th:action="@{/console/settings/propose}" th:unless="${row.heldBy}" class="edit"
+					th:with="w=${row.widget}">
+				<input type="hidden" name="key" th:value="${row.key}"/>
+
+				<select th:if="${w.kind == 'bool' or w.kind == 'choice'}" name="value" th:aria-label="${row.key}">
+					<option th:each="option : ${w.options}" th:value="${option}" th:selected="${w.selected.contains(option)}"
+							th:text="${option == 'true'} ? '✅ On' : (${option == 'false'} ? '⛔ Off' : ${option})">true</option>
+				</select>
+
+				<div th:if="${w.kind == 'choices'}" class="chips">
+					<label class="chip" th:each="option : ${w.options}">
+						<input type="checkbox" name="value" th:value="${option}" th:checked="${w.selected.contains(option)}"/>
+						<span th:text="${option}">SELL</span>
+					</label>
+				</div>
+
+				<div th:if="${w.kind == 'int' or w.kind == 'decimal'}" class="stepper">
+					<button type="button" class="btn ghost" aria-label="Less" onclick="bump(this, -1)">−</button>
+					<input type="number" name="value" step="any" inputmode="decimal" th:value="${w.amount}"
+							th:attr="data-step=${w.step},data-places=${w.places}" th:aria-label="${row.key}"/>
+					<button type="button" class="btn ghost" aria-label="More" onclick="bump(this, 1)">+</button>
+				</div>
+
+				<div th:if="${w.kind == 'duration'}" class="stepper">
+					<button type="button" class="btn ghost" aria-label="Less" onclick="bump(this, -1)">−</button>
+					<input type="number" name="amount" min="0" step="1" inputmode="numeric" th:value="${w.amount}"
+							data-step="1" data-places="0" th:aria-label="${row.key}"/>
+					<button type="button" class="btn ghost" aria-label="More" onclick="bump(this, 1)">+</button>
+					<select name="unit" aria-label="Unit">
+						<option th:each="unit : ${w.options}" th:value="${unit}" th:selected="${unit == w.unit}"
+								th:text="${unit == 'ms'} ? 'milliseconds' : (${unit == 's'} ? 'seconds' : (${unit == 'm'} ? 'minutes' : (${unit == 'h'} ? 'hours' : 'days')))">minutes</option>
+					</select>
+				</div>
+
+				<div th:if="${w.kind == 'list'}" class="items">
+					<div class="item" th:each="item : ${w.items}">
+						<th:block th:replace="~{this :: entry(${w}, ${item})}"></th:block>
+					</div>
+					<template><div class="item"><th:block th:replace="~{this :: entry(${w}, '')}"></th:block></div></template>
+					<p class="muted small empty" th:if="${#lists.isEmpty(w.items)}">Empty. Add an entry.</p>
+					<button type="button" class="btn ghost add" onclick="addItem(this)">＋ Add</button>
+				</div>
+
+				<input th:if="${w.kind == 'time'}" type="time" name="value" th:value="${w.amount}" th:aria-label="${row.key}"/>
+
+				<input th:if="${w.kind == 'text'}" type="text" name="value" th:value="${row.value}" th:aria-label="${row.key}"/>
+
+				<button type="submit" class="btn primary">Save</button>
+			</form>
+
+			<div class="foot" th:if="${row.changed and row.heldBy == null}">
+				<span class="muted" th:text="'Default: ' + ${row.fallback}">Default: false</span>
+				<form method="post" th:action="@{/console/settings/reset}">
+					<input type="hidden" name="key" th:value="${row.key}"/>
+					<button type="submit" class="btn link">↩︎ Reset to default</button>
+				</form>
+			</div>
+		</div>
+	</details>
+	</div>
+
+	<section class="panel" id="history">
+		<h2>🕘 Recent changes <span class="pill" th:if="${historyTotal > 0}" th:text="${historyTotal}">12</span></h2>
+		<p class="muted" th:if="${#lists.isEmpty(history)}">No changes recorded yet.</p>
+		<ol class="timeline" th:unless="${#lists.isEmpty(history)}">
+			<li th:each="change : ${history}">
+				<span class="dot" th:text="${change.source == 'console'} ? '🖥️' : (${change.source == 'sync'} ? '🔄' : '🧩')">🖥️</span>
+				<div>
+					<code class="key" th:text="${change.key}">agent.watch.enabled</code>
+					<div><span class="old" th:text="${change.from}">false</span> → <strong th:text="${change.to}">true</strong></div>
+					<div class="muted small" th:text="${change.at} + ' · ' + ${change.source}">20.11.2026 10:00 · console</div>
+				</div>
+			</li>
+		</ol>
+		<p th:if="${historyTotal > 0}"><a class="btn ghost" th:href="@{/console/activity(filter='settings')}">📜 The whole history in Activity ›</a></p>
+		<p class="muted small">Times are <span th:text="${zone}">Europe/Berlin</span>.</p>
+	</section>
+</main>
+<footer th:replace="~{console/nav :: footer}"></footer>
+<th:block th:if="false">
+	<th:block th:fragment="entry(w, item)">
+		<div class="stepper" th:if="${w.itemKind == 'int' or w.itemKind == 'decimal'}">
+			<button type="button" class="btn ghost" aria-label="Less" onclick="bump(this, -1)">−</button>
+			<input type="number" name="value" step="any" inputmode="decimal" th:value="${item}"
+					th:attr="data-step=${w.step},data-places=${w.places}" aria-label="Entry"/>
+			<button type="button" class="btn ghost" aria-label="More" onclick="bump(this, 1)">+</button>
+		</div>
+		<input th:if="${w.itemKind == 'time'}" type="time" name="value" th:value="${item}" aria-label="Entry"/>
+		<input th:if="${w.itemKind == 'text'}" type="text" name="value" th:value="${item}" aria-label="Entry"/>
+		<button type="button" class="btn ghost danger remove" aria-label="Remove this entry" onclick="removeItem(this)">✕</button>
+	</th:block>
+</th:block>
+<script>
+	function addItem(button) {
+		var list = button.parentNode;
+		var row = list.querySelector('template').content.firstElementChild.cloneNode(true);
+		list.insertBefore(row, list.querySelector('template'));
+		var empty = list.querySelector('.empty');
+		if (empty) { empty.hidden = true; }
+		var input = row.querySelector('input');
+		if (input) { input.focus(); }
+	}
+	function removeItem(button) {
+		button.closest('.item').remove();
+	}
+	function bump(button, direction) {
+		var input = button.parentNode.querySelector('input[type=number]');
+		var step = parseFloat(input.dataset.step) || 1;
+		var places = parseInt(input.dataset.places, 10) || 0;
+		var next = (parseFloat(input.value) || 0) + direction * step;
+		if (input.min !== '' && next < parseFloat(input.min)) { next = parseFloat(input.min); }
+		input.value = next.toFixed(places);
+	}
+	function filterSettings(text) {
+		var query = text.trim().toLowerCase();
+		document.querySelectorAll('details.section').forEach(function (section) {
+			var shown = 0;
+			section.querySelectorAll('.setting').forEach(function (row) {
+				var match = !query || row.dataset.search.indexOf(query) >= 0;
+				row.hidden = !match;
+				if (match) { shown++; }
+			});
+			section.hidden = shown === 0;
+			section.open = query !== '' && shown > 0;
+		});
+		document.querySelectorAll('.groupwrap').forEach(function (group) {
+			group.hidden = !group.querySelector('details.section:not([hidden])');
+		});
+	}
+</script>
+</body>
+</html>

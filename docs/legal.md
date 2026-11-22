@@ -70,7 +70,7 @@ The external communication is:
   — and the portfolio data the tools return while answering it — is sent to
   Anthropic's API. See [Privacy](privacy.md).
 - **Logo CDN** (optional): unless `agent.reports.logos-enabled` is set to false in
-  ``application.yaml``, logos are fetched by ISIN from `assets.parqet.com` and cached
+  the `settings` collection, logos are fetched by ISIN from `assets.parqet.com` and cached
   locally. Only ISINs are transmitted — no account data.
 
 ---

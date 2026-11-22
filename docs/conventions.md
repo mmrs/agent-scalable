@@ -17,12 +17,15 @@ Every class in a layer carries that layer's suffix, and lives in that layer's pa
 | Entity — a stored document | `<domain>/entity/` | `*Entity` | `config/entity/InstrumentEntity` |
 | Repository — data access | `<domain>/repository/` | `*Repository` | `config/repository/InstrumentRepository` |
 | Service — behaviour | `<domain>/service/` | `*Service` | `config/service/InstrumentTableService` |
+| Controller — a console page | `<domain>/controller/` | `*Controller` | `console/controller/ConsoleController` |
 
 No exceptions for classes that feel like something else. A class that reads two sources and
 caches the result is a service; a class that talks to a collection is a repository. If a name
 reads awkwardly with the suffix, the class is probably doing two things.
 
 MCP tool classes (`mcp/*Tools`) are the transport surface, not a layer, and keep their name.
+Controllers serve the console only: the MCP port's chain refuses every path but `/mcp`, so a
+controller is reachable through the console's port alone.
 Configuration classes keep `*Configuration`. Mongock change units keep `M00N<Subject>`.
 
 `security/` keeps its three classes in the package root, and this is the rule rather than an
@@ -185,8 +188,9 @@ dependency. One annotated class with one `@EventListener` method cannot be half-
 
 ## 8. Configuration is the source of every tunable
 
-No threshold, window or cooldown is a literal in code — `agent.*` in `application.yaml`, bound
-through `AgentProperties`, enforced by `ThresholdsAreNeverHardcodedTest`. A `@Value` with no
+No threshold, window or cooldown is a literal in code — `agent.*` in the `settings` collection
+(defaults in `settings-seed.yaml`) or, for protected keys, `application.yaml`, bound through
+`AgentProperties`, enforced by `ThresholdsAreNeverHardcodedTest`. A `@Value` with no
 default is preferred over one with a default, so a missing key fails at startup and names itself.
 
 ## 9. Tests

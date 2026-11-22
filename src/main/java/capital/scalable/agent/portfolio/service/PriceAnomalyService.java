@@ -4,11 +4,14 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import capital.scalable.agent.config.PriceProperties;
+import capital.scalable.agent.config.LiveSettings;
 import capital.scalable.agent.engine.model.Decimals;
 import capital.scalable.agent.portfolio.model.PriceAnomaly;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -31,10 +34,17 @@ public class PriceAnomalyService {
 
 	private static final BigDecimal HUNDRED = new BigDecimal("100");
 
-	private final PriceProperties properties;
+	/** Read at each judgement, so a changed tolerance applies to the next price. */
+	private final Supplier<PriceProperties> properties;
 
+	@Autowired
+	public PriceAnomalyService(LiveSettings settings) {
+		this.properties = () -> settings.get(PriceProperties.class);
+	}
+
+	/** Fixed values, for a test. */
 	public PriceAnomalyService(PriceProperties properties) {
-		this.properties = properties;
+		this.properties = () -> properties;
 	}
 
 	/** A classification and the ratio it was reached on, kept together so the row can state both. */
@@ -57,7 +67,7 @@ public class PriceAnomalyService {
 		}
 		BigDecimal ratio = price.divide(previousClose, Decimals.MATH);
 		BigDecimal movePct = ratio.subtract(BigDecimal.ONE).abs().multiply(HUNDRED);
-		if (movePct.compareTo(this.properties.implausibleMovePct()) <= 0) {
+		if (movePct.compareTo(this.properties.get().implausibleMovePct()) <= 0) {
 			return Optional.empty();
 		}
 		return Optional.of(new Classification(
@@ -88,7 +98,7 @@ public class PriceAnomalyService {
 		}
 		BigDecimal drift = factor.subtract(nearestWhole).abs()
 				.divide(nearestWhole, Decimals.MATH);
-		return drift.compareTo(this.properties.splitRatioTolerance()) <= 0;
+		return drift.compareTo(this.properties.get().splitRatioTolerance()) <= 0;
 	}
 
 	private static boolean positive(BigDecimal value) {

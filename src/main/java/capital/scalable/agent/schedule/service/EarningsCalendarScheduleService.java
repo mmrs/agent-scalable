@@ -7,6 +7,7 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.function.Supplier;
 
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.EarningsProperties;
@@ -57,7 +58,8 @@ public class EarningsCalendarScheduleService {
 
 	private final EarningsCalendarRepository calendar;
 
-	private final EarningsProperties settings;
+	/** Read at each use, so a changed setting applies without a restart. */
+	private final Supplier<EarningsProperties> settings;
 
 	private final Clock clock;
 
@@ -76,7 +78,7 @@ public class EarningsCalendarScheduleService {
 					Duration elapsed = Duration.between(refresh.completedAt(),
 							Instant.now(this.clock));
 					return !elapsed.isNegative()
-							&& elapsed.compareTo(this.settings.calendar().sweep()) < 0;
+							&& elapsed.compareTo(this.settings.get().calendar().sweep()) < 0;
 				})
 				.orElse(false);
 	}
@@ -99,7 +101,7 @@ public class EarningsCalendarScheduleService {
 			// the next scheduled one. "Today's is already done" is the actual question.
 			if (sweptWithinInterval()) {
 				log.debug("Earnings calendar sweep skipped: the last one completed less than {} ago.",
-						this.settings.calendar().sweep());
+						this.settings.get().calendar().sweep());
 				return;
 			}
 			EarningsCalendarSweepService.Swept swept = this.sweep.sweep();

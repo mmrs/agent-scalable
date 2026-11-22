@@ -23,8 +23,10 @@ import capital.scalable.agent.chat.service.ChatAuthorisationService;
 import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
 import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.service.SettingsService;
 import capital.scalable.agent.config.SessionExpiryProperties;
 import capital.scalable.agent.config.AlertsProperties;
+import capital.scalable.agent.config.LiveSettings;
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.config.EarningsProperties;
 import capital.scalable.agent.config.EarningsReactionProperties;
@@ -103,6 +105,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import java.util.function.Consumer;
 
 /**
  * Wires the monitor's schedule.
@@ -192,7 +195,7 @@ public class ScheduleConfiguration {
 	 * down for the first half-minute — a lock that cannot be taken would cost the deploy.
 	 */
 	private static <T> void bootTick(String what, ObjectProvider<T> provider,
-			java.util.function.Consumer<T> tick) {
+			Consumer<T> tick) {
 		try {
 			provider.ifAvailable(tick);
 		}
@@ -232,14 +235,17 @@ public class ScheduleConfiguration {
 	@Bean
 	AlertDeliveryService alertDelivery(TelegramClient telegram,
 			ChatProperties chat,
-			AlertsProperties alerts, DesktopNotifierService desktop,
+			LiveSettings settings, DesktopNotifierService desktop,
 			@Value("${agent.currency:EUR}") String currency, ScClient client) {
 		// The client knows whether this run reads fixtures; delivery inherits that so fixture
 		// data can never reach a real chat, however the rest of the wiring is configured.
 		return new AlertDeliveryService(telegram, new ChatAuthorisationService(chat.id()), new AlertTextService(),
 				chat.id(), currency, desktop, client.isOffline(),
-				new AlertDeliveryService.Routing(Set.copyOf(alerts.desktopKinds()),
-						Set.copyOf(alerts.telegramKinds())));
+				() -> {
+					AlertsProperties alerts = settings.get(AlertsProperties.class);
+					return new AlertDeliveryService.Routing(Set.copyOf(alerts.desktopKinds()),
+							Set.copyOf(alerts.telegramKinds()));
+				});
 	}
 
 	/**
@@ -411,9 +417,9 @@ public class ScheduleConfiguration {
 	@ConditionalOnProperty(name = "agent.earnings.enabled", havingValue = "true",
 			matchIfMissing = true)
 	EarningsScheduleService earningsSchedule(EarningsDigestService digest, AlertDeliveryService delivery,
-			EarningsCalendarSweepService calendar, EarningsProperties earnings, Clock clock,
+			EarningsCalendarSweepService calendar, Supplier<EarningsProperties> earnings, Clock clock,
 			AgentProperties properties, EarningsReactionService reactions,
-			EarningsReactionProperties reactionSettings) {
+			Supplier<EarningsReactionProperties> reactionSettings) {
 		// The exchange's zone, not the machine's: the configured times are Berlin local, and a
 		// travelling laptop must not move when the digest fires.
 		return new EarningsScheduleService(digest, calendar, delivery, earnings, reactions,
@@ -431,13 +437,14 @@ public class ScheduleConfiguration {
 			matchIfMissing = true)
 	DailyPnlNoticeService dailyPnlNotice(TradeNormaliserService trades, ScClient client,
 			RealizedLedgerService ledger, AlertDeliveryService delivery,
-			PnlNoticeProperties notice, Clock clock,
+			LiveSettings settings, Clock clock,
 			AgentProperties properties, @Value("${agent.currency}") String currency) {
 		// The exchange's zone for the weekday gate, the clock's own date for the day reported —
 		// see DailyPnlNoticeService#runIfDue for why the two may not be swapped.
-		return new DailyPnlNoticeService(trades, client, ledger, delivery, notice, clock,
-				ZoneId.of(properties.marketHours().zone()), properties.marketHours().close(),
-				currency);
+		return new DailyPnlNoticeService(trades, client, ledger, delivery,
+				() -> settings.get(PnlNoticeProperties.class), clock,
+				ZoneId.of(properties.marketHours().zone()),
+				() -> settings.get(AgentProperties.class).marketHours().close(), currency);
 	}
 
 	/**
@@ -466,7 +473,7 @@ public class ScheduleConfiguration {
 	@Bean
 	ReportScheduleService reportSchedule(ReportTools reports, CashFlowReportService cashFlow,
 			EarningsReactionReportService reactions, ReportArchiveService archive,
-			ScheduledReportsProperties properties, ChatProviderRegistryService providers,
+			Supplier<ScheduledReportsProperties> properties, ChatProviderRegistryService providers,
 			ChatAuditService audit, Supplier<SessionMode> sessionMode, Clock clock,
 			AgentProperties agent, AlertJournalReportService alerts) {
 		return new ReportScheduleService(reports, cashFlow, reactions, archive, alerts, properties,
@@ -491,13 +498,14 @@ public class ScheduleConfiguration {
 			ReminderRepository reminders,
 			ObjectProvider<PowerScheduleService> powerSchedule, PowerSourceService powerSource,
 			ObjectProvider<ReportScheduleService> reportSchedule, Clock clock,
-			AgentProperties agent) {
+			AgentProperties agent, ObjectProvider<SettingsService> settings) {
 		BackgroundStatusService status = new BackgroundStatusService(supervisor, chatPoller,
 				telegram, finance, earningsSchedule, reports.root(), monitorEnabled, trades,
 				calendar, historySyncInterval, modes, scClient, reminderSchedule, reminders,
 				powerSchedule, powerSource);
 		status.setReportSchedule(reportSchedule,
 				clock.withZone(ZoneId.of(agent.marketHours().zone())));
+		status.setSettings(settings);
 		return status;
 	}
 

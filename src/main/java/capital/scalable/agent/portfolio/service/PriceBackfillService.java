@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.JsonNode;
@@ -21,8 +22,11 @@ import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.config.PriceProperties;
 import capital.scalable.agent.portfolio.repository.PriceHistoryRepository;
+import capital.scalable.agent.config.LiveSettings;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import java.util.ArrayList;
 
 /**
  * Seeds the price store from the broker's own chart history, once.
@@ -77,18 +81,29 @@ public class PriceBackfillService {
 
 	private final Clock clock;
 
-	private final Duration pause;
+	/** Read at each run, so a changed pause or coverage applies to the next backfill. */
+	private final Supplier<PriceProperties> properties;
 
-	private final double coverageFraction;
 
+	@Autowired
+	public PriceBackfillService(ScClient client, PriceHistoryRepository history, ZoneId localZone,
+			Clock clock, LiveSettings settings) {
+		this(client, history, localZone, clock, () -> settings.get(PriceProperties.class));
+	}
+
+	/** Fixed values, for a test. */
 	public PriceBackfillService(ScClient client, PriceHistoryRepository history, ZoneId localZone,
 			Clock clock, PriceProperties properties) {
+		this(client, history, localZone, clock, () -> properties);
+	}
+
+	private PriceBackfillService(ScClient client, PriceHistoryRepository history, ZoneId localZone,
+			Clock clock, Supplier<PriceProperties> properties) {
 		this.client = client;
 		this.history = history;
 		this.localZone = localZone;
 		this.clock = clock;
-		this.pause = properties.backfillPause();
-		this.coverageFraction = properties.backfillCoveragePct().doubleValue() / 100;
+		this.properties = properties;
 	}
 
 	/** What one run did, per instrument and in total. */
@@ -129,7 +144,8 @@ public class PriceBackfillService {
 		if (Objects.isNull(held)) {
 			return false;
 		}
-		return held.rows() >= expectedRows(timeframe) * this.coverageFraction
+		return held.rows() >= expectedRows(timeframe)
+				* this.properties.get().backfillCoveragePct().doubleValue() / 100
 				|| floorProven(held, today)
 				|| alreadyAsked(held, timeframe);
 	}
@@ -222,7 +238,7 @@ public class PriceBackfillService {
 		int skipped = 0;
 		int failed = 0;
 		int empty = 0;
-		List<String> problems = new java.util.ArrayList<>();
+		List<String> problems = new ArrayList<>();
 		// One read for the whole set. Asked per instrument this is eighty-six round trips to a
 		// remote replica set, on a thread the monitor shares.
 		Map<String, PriceHistoryRepository.Coverage> held = force ? Map.of()
@@ -292,11 +308,12 @@ public class PriceBackfillService {
 
 	/** Waits out the configured pause, and treats an interrupt as a reason to stop waiting. */
 	private void settle() {
-		if (this.pause.isZero() || this.pause.isNegative()) {
+		Duration pause = this.properties.get().backfillPause();
+		if (pause.isZero() || pause.isNegative()) {
 			return;
 		}
 		try {
-			Thread.sleep(this.pause.toMillis());
+			Thread.sleep(pause.toMillis());
 		}
 		catch (InterruptedException ex) {
 			// Restored rather than swallowed: whoever interrupted this wants it to end, and a

@@ -1,0 +1,128 @@
+package capital.scalable.agent.safety;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The console answers the internet; nothing it runs may reach the broker or an MCP tool, and every
+ * page it serves is a named decision.
+ */
+class ConsoleIsWalledOffTest {
+
+	private static final JavaClasses PRODUCTION = new ClassFileImporter()
+			.withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+			.importPackages("capital.scalable.agent");
+
+	/** Every page and form the console serves; a new one is added here, deliberately. */
+	private static final Set<String> CONSOLE_ENDPOINTS = Set.of(
+			"GET /",
+			"GET /console",
+			"GET /console/report",
+			"GET /console/report/",
+			"GET /console/reports",
+			"GET /console/login",
+			"GET /console/login/code",
+			"GET /console/activity",
+			"GET /console/health",
+			"GET /console/jobs",
+			"GET /console/profile",
+			"POST /console/profile/end",
+			"POST /console/profile/end-all",
+			"GET /console/settings",
+			"GET /console/transactions",
+			"POST /console/settings/propose",
+			"POST /console/settings/reset",
+			"POST /console/settings/confirm",
+			"POST /console/settings/cancel");
+
+	@Test
+	@DisplayName("console code depends on nothing in broker and on no MCP tool class")
+	void consoleCannotReachTheBroker() {
+		noClasses().that().resideInAPackage("..agent.console..")
+				.should().dependOnClassesThat().resideInAnyPackage("..agent.broker..", "..agent.mcp..")
+				.because("the console is internet-facing and must never cause a broker call")
+				.check(PRODUCTION);
+	}
+
+	@Test
+	@DisplayName("what the console lists and checks is read here, never asked of the broker")
+	void transactionsAreStoreOnly() {
+		noClasses().that().resideInAnyPackage("..agent.transactions..", "..agent.health..", "..agent.jobs..")
+				.should().dependOnClassesThat().resideInAnyPackage("..agent.broker.client..",
+						"..agent.broker.service..", "..agent.mcp..", "..agent.chat..")
+				.because("the console reads transactions, jobs and health through these packages, so "
+						+ "they must not reach the broker or a tool")
+				.check(PRODUCTION);
+	}
+
+	@Test
+	@DisplayName("every controller lives in the console package")
+	void controllersAreConsoleOnly() {
+		List<String> elsewhere = PRODUCTION.stream()
+				.filter(type -> type.isAnnotatedWith(Controller.class)
+						|| type.isAnnotatedWith(RestController.class))
+				.map(type -> type.getName())
+				.filter(name -> !name.startsWith("capital.scalable.agent.console."))
+				.toList();
+
+		assertThat(elsewhere).as("a controller outside console/ would be a new HTTP surface").isEmpty();
+	}
+
+	@Test
+	@DisplayName("the console serves exactly the pages named here")
+	void endpointsAreNamed() throws ClassNotFoundException {
+		Set<String> served = new TreeSet<>();
+		for (var type : PRODUCTION) {
+			if (!type.isAnnotatedWith(Controller.class) && !type.isAnnotatedWith(RestController.class)) {
+				continue;
+			}
+			for (Method method : Class.forName(type.getName()).getDeclaredMethods()) {
+				served.addAll(mappings(method));
+			}
+		}
+
+		assertThat(served).as("the scan found the console's controllers").isNotEmpty();
+		assertThat(served).containsExactlyInAnyOrderElementsOf(CONSOLE_ENDPOINTS);
+	}
+
+	private static List<String> mappings(Method method) {
+		List<String> found = new ArrayList<>();
+		GetMapping get = method.getAnnotation(GetMapping.class);
+		if (get != null) {
+			for (String path : get.value()) {
+				found.add("GET " + path);
+			}
+		}
+		PostMapping post = method.getAnnotation(PostMapping.class);
+		if (post != null) {
+			for (String path : post.value()) {
+				found.add("POST " + path);
+			}
+		}
+		RequestMapping any = method.getAnnotation(RequestMapping.class);
+		if (any != null) {
+			for (String path : any.value()) {
+				found.add("ANY " + path);
+			}
+		}
+		return found;
+	}
+}

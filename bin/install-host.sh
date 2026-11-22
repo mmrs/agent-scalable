@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Put the host's power and network settings in place from systemd/host/: root-owned
-# files, plus the desktop session's own GNOME power settings.
+# files, the desktop session's own GNOME power settings, and the console's Funnel.
 #
 #   bin/install-host.sh           install what differs, then reload systemd and udev
 #   bin/install-host.sh --check   name what differs, change nothing
@@ -59,7 +59,52 @@ else
 	echo "load     dconf $DCONF_DIR"
 fi
 
-[ -n "$check" ] && exit $((changed | dconf_changed))
+# The console's Funnel: our mount on our HTTPS port, forwarding to the console. Other apps may
+# share the host under their own path or port and are left alone; only a handler elsewhere that
+# reaches this console, or MCP's 8721, is drift, since it would publish this app a second time.
+# shellcheck disable=SC1091
+. "$SRC/console-funnel.conf"
+funnel_state() {
+	tailscale funnel status --json 2>/dev/null | python3 -I -c '
+import json, sys
+port, target, mount = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    status = json.load(sys.stdin)
+except ValueError:
+    print("unreadable"); sys.exit(0)
+allowed = any(on and hp.endswith(":" + port) for hp, on in (status.get("AllowFunnel") or {}).items())
+ours, strays = False, []
+for hp, site in (status.get("Web") or {}).items():
+    for path, h in (site.get("Handlers") or {}).items():
+        proxy = (h or {}).get("Proxy") or ""
+        if hp.endswith(":" + port) and path == mount and proxy == target:
+            ours = True
+        elif proxy.rstrip("/") in (target.rstrip("/"), "http://127.0.0.1:8721"):
+            strays.append(hp.rsplit(":", 1)[1] + " " + path)
+print("ok" if allowed and ours else "missing")
+for stray in strays:
+    print("stray " + stray)
+' "$HTTPS_PORT" "$TARGET" "${MOUNT:-/}"
+}
+funnel_changed=0
+state=$(funnel_state)
+if [ "$state" = ok ]; then
+	echo "same     funnel :$HTTPS_PORT${MOUNT:-/} -> $TARGET"
+elif [ -n "$check" ]; then
+	echo "differs  funnel :$HTTPS_PORT${MOUNT:-/} -> $TARGET"
+	printf '%s\n' "$state" | sed -n 's/^stray /         also published at :/p'
+	funnel_changed=1
+else
+	# Only this app's handlers change: never `funnel reset`, which would take other apps down.
+	printf '%s\n' "$state" | sed -n 's/^stray //p' | while read -r port path; do
+		sudo tailscale funnel --https="$port" --set-path="$path" off
+		echo "remove   funnel :$port$path"
+	done
+	sudo tailscale funnel --bg --https="$HTTPS_PORT" --set-path="${MOUNT:-/}" "$TARGET"
+	echo "apply    funnel :$HTTPS_PORT${MOUNT:-/} -> $TARGET"
+fi
+
+[ -n "$check" ] && exit $((changed | dconf_changed | funnel_changed))
 [ "$changed" = 0 ] && { echo "host files already match systemd/host/"; exit 0; }
 
 sudo systemctl daemon-reload

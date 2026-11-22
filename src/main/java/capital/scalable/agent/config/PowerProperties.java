@@ -1,7 +1,9 @@
 package capital.scalable.agent.config;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
+import java.util.Objects;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -42,4 +44,15 @@ public record PowerProperties(
 		 */
 		@NotNull(message = "agent.power.shutdown-after is required (0s for none)")
 		Duration shutdownAfter) {
+
+	/**
+	 * The warning must go out before the host powers off; once this was a build test over the
+	 * seed, but the console and mongosh can now set either value, so the binding checks it.
+	 */
+	@AssertTrue(message = "agent.power.alert-after must be shorter than agent.power.shutdown-after, "
+			+ "or the warning comes after the machine is off")
+	public boolean isAlertBeforeShutdown() {
+		return Objects.isNull(this.alertAfter) || Objects.isNull(this.shutdownAfter)
+				|| this.shutdownAfter.isZero() || this.alertAfter.compareTo(this.shutdownAfter) < 0;
+	}
 }

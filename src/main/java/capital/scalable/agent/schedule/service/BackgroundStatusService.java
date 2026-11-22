@@ -20,6 +20,7 @@ import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.ChatBridgeStatusService;
 import capital.scalable.agent.chat.service.PollerSupervisorService;
+import capital.scalable.agent.config.service.SettingsService;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.platform.model.PowerReading;
 import capital.scalable.agent.platform.model.PowerSource;
@@ -29,6 +30,7 @@ import capital.scalable.agent.reminders.repository.ReminderRepository;
 import capital.scalable.agent.reports.service.ReportArchiveService;
 
 import org.springframework.beans.factory.ObjectProvider;
+import java.util.Comparator;
 
 /**
  * What each piece of background work is doing, in one place.
@@ -93,6 +95,9 @@ public class BackgroundStatusService {
 
 	private Clock zonedClock;
 
+	/** Null until set; unset, there is no settings line. */
+	private ObjectProvider<SettingsService> settings;
+
 	/**
 	 * The report schedule's line, set after construction like the archive's journal: every test
 	 * of the other lines would otherwise have to build a schedule it does not read.
@@ -100,6 +105,11 @@ public class BackgroundStatusService {
 	public void setReportSchedule(ObjectProvider<ReportScheduleService> schedule, Clock zoned) {
 		this.reportSchedule = schedule;
 		this.zonedClock = zoned;
+	}
+
+	/** The settings sync's line, set after construction for the same reason as the schedule's. */
+	public void setSettings(ObjectProvider<SettingsService> settings) {
+		this.settings = settings;
 	}
 
 	/**
@@ -165,6 +175,11 @@ public class BackgroundStatusService {
 				reminders(),
 				earningsCoverage(),
 				power()));
+		SettingsService sync = Objects.isNull(this.settings) ? null
+				: this.settings.getIfAvailable();
+		if (Objects.nonNull(sync)) {
+			components.add(settings(sync));
+		}
 		return List.copyOf(components);
 	}
 
@@ -186,7 +201,7 @@ public class BackgroundStatusService {
 		}
 		List<ReportScheduleService.Line> lines = new ArrayList<>(
 				schedule.lines(ZonedDateTime.now(this.zonedClock)));
-		lines.sort(java.util.Comparator.comparing((ReportScheduleService.Line line) ->
+		lines.sort(Comparator.comparing((ReportScheduleService.Line line) ->
 				Objects.isNull(line.next()) ? "99:99" : TIME.format(line.next())));
 		return lines.stream().map(line -> new ReportTime(reportLabel(line.kind()), time(line)))
 				.toList();
@@ -248,6 +263,26 @@ public class BackgroundStatusService {
 				: ", at " + reading.battery() + "%";
 		return new Component("power", true, true,
 				reading.isOnMains() ? "on main power" + charge : "on battery" + charge);
+	}
+
+	/**
+	 * Whether the last change found in the database was applied, and what waits for a restart.
+	 *
+	 * <p>A refused change leaves the agent on the values before it, which reads exactly like a
+	 * change that worked unless something says otherwise.
+	 */
+	private Component settings(SettingsService sync) {
+		var refusal = sync.refusal();
+		if (refusal.isPresent()) {
+			return new Component("settings", true, false,
+					"a change in the database was refused and the previous values are in force; the "
+							+ "next start will fail until it is fixed: " + refusal.get().reason());
+		}
+		var pending = sync.pendingRestart();
+		return new Component("settings", true, true, pending.isEmpty()
+				? "in step with the database"
+				: "in step with the database; applies at the next start: "
+						+ String.join(", ", pending));
 	}
 
 	/**

@@ -23,6 +23,7 @@ import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
+import capital.scalable.agent.config.LiveSettings;
 import capital.scalable.agent.config.VerdictProperties;
 import capital.scalable.agent.engine.service.ExtremeTrackerService;
 import capital.scalable.agent.engine.service.RealertGateService;
@@ -178,7 +179,7 @@ class RateLimitPausesCyclesTest {
 				new ExtremeTrackerService(),
 				new AlertJournalService(alertState),
 				cycleState, extremeState,
-				PROPERTIES, InstrumentSettings.of());
+				LiveSettings.of(PROPERTIES), InstrumentSettings.of());
 		return new MonitorScheduleService(cycle, new UntouchablePortfolio(),
 				new UntouchableDelivery(), clock, breaker);
 	}
@@ -258,7 +259,7 @@ class RateLimitPausesCyclesTest {
 				new StatePrunerService(), new ExtremeTrackerService(),
 				new AlertJournalService(alertState),
 				cycleState, extremeState,
-				PROPERTIES, InstrumentSettings.of());
+				LiveSettings.of(PROPERTIES), InstrumentSettings.of());
 		return new MonitorScheduleService(cycle, new RateLimitedPortfolio(),
 				new UntouchableDelivery(), clock, breaker);
 	}

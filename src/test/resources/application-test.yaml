@@ -26,6 +26,14 @@
 # A day-long interval keeps the bean and removes the timer: nothing fires inside a test
 # run. A test that wants a cycle calls runOnce() explicitly, which ignores this entirely.
 agent:
+  # No grace for a rotated token, so the suite sees replay detection at its strictest; the grace
+  # itself has its own tests in SignInServiceTest.
+  console:
+    login:
+      rotation-grace: "0s"
+  # Tests sync on demand through SettingsService.syncNow(); a timer would race them.
+  settings:
+    reconcile: "1h"
   # No test may read the developer's real broker session. The base profile points this at
   # `sc`'s own session file so the badge can report the scope declared at sign-in; empty here
   # switches that probe off, and every test that asks for a mode gets the same UNKNOWN a
@@ -122,3 +130,17 @@ AGENT_TOKEN: "test-token-that-is-long-enough-32ch"
 # Writing a changelog is no hazard — a fixture run has its own database.
 mongock:
   enabled: true
+
+# No name: the suite talks to the console at the host's root. ConsolePrefixTest gives one.
+spring:
+  application:
+    name: ""
+
+# The console's cookies are Secure in every real profile; the suite talks plain HTTP to
+# loopback, where a Secure cookie is never sent back, so it uses a plain name and no flag.
+server:
+  servlet:
+    session:
+      cookie:
+        name: "console"
+        secure: false

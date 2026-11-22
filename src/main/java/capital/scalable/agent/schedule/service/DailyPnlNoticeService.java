@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,7 +57,8 @@ public class DailyPnlNoticeService {
 
 	private final AlertDeliveryService delivery;
 
-	private final PnlNoticeProperties properties;
+	/** Read at each run, so changed days, amounts or quiet-day notices apply to the next one. */
+	private final Supplier<PnlNoticeProperties> properties;
 
 	private final Clock clock;
 
@@ -66,11 +68,18 @@ public class DailyPnlNoticeService {
 	 * The market's own close, from {@code agent.market-hours.close}.
 	 *
 	 * <p>The gate, not the trigger — the cron is. It is what makes the boot tick safe: a restart
-	 * at noon must not announce a day that is still trading.
+	 * at noon must not announce a day that is still trading. Read at each run, like the monitor's.
 	 */
-	private final LocalTime closesAt;
+	private final Supplier<LocalTime> closesAt;
 
 	private final String currency;
+
+	/** Fixed values, for a test. */
+	public DailyPnlNoticeService(TradeNormaliserService trades, ScClient client,
+			RealizedLedgerService ledger, AlertDeliveryService delivery, PnlNoticeProperties properties,
+			Clock clock, ZoneId zone, LocalTime closesAt, String currency) {
+		this(trades, client, ledger, delivery, () -> properties, clock, zone, () -> closesAt, currency);
+	}
 
 	/**
 	 * The day already announced, so a restart inside the firing minute cannot repeat it.
@@ -104,13 +113,13 @@ public class DailyPnlNoticeService {
 	 * would report the previous day, and that is the constraint on moving it.
 	 */
 	synchronized boolean runIfDue(ZonedDateTime now) {
-		if (!this.properties.isEnabled()) {
+		if (!this.properties.get().isEnabled()) {
 			return false;
 		}
-		if (!this.properties.days().contains(now.getDayOfWeek())) {
+		if (!this.properties.get().days().contains(now.getDayOfWeek())) {
 			return false;
 		}
-		if (now.toLocalTime().isBefore(this.closesAt)) {
+		if (now.toLocalTime().isBefore(this.closesAt.get())) {
 			// The boot tick's whole reason to be harmless: before the close there is a session
 			// still running, and a day's realized figure is not final until it is over.
 			return false;
@@ -123,9 +132,9 @@ public class DailyPnlNoticeService {
 		// Resolved once and passed to both: a second probe can disagree with the first, and the
 		// header would then stamp a mode the figure beneath it was not read under.
 		Optional<String> text = compose(report(day),
-				this.properties.carriesAmounts(), this.properties.announcesQuietDays(),
-				closing(now.toLocalDate(), this.properties.days(), this.properties.closes()),
-				this.properties.running());
+				this.properties.get().carriesAmounts(), this.properties.get().announcesQuietDays(),
+				closing(now.toLocalDate(), this.properties.get().days(), this.properties.get().closes()),
+				this.properties.get().running());
 		if (text.isEmpty()) {
 			// A quiet day the user chose not to hear about. Recorded as announced regardless, so
 			// a second tick does not recompute the same nothing.

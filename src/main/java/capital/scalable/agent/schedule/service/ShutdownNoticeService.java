@@ -8,9 +8,12 @@ import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import capital.scalable.agent.activity.entity.ActivityEventEntity.Kind;
+import capital.scalable.agent.activity.service.ActivityService;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.platform.model.PowerReading;
 import capital.scalable.agent.platform.model.PowerSource;
+import capital.scalable.agent.platform.model.RunningJar;
 import capital.scalable.agent.platform.service.PowerSourceService;
 
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -42,12 +45,17 @@ public class ShutdownNoticeService {
 
 	private final Clock clock;
 
+	private final ActivityService activity;
+
 	/** Null when the context never became ready, which is a failed boot rather than a run. */
 	private Instant readyAt;
 
 	@EventListener(ApplicationReadyEvent.class)
 	public void recordStart() {
 		this.readyAt = this.clock.instant();
+		String jar = RunningJar.name();
+		this.activity.record(Kind.STARTED, "Agent started on " + (jar.isEmpty() ? "the build tree" : jar),
+				"system");
 	}
 
 	/**
@@ -70,6 +78,8 @@ public class ShutdownNoticeService {
 			// sent must not turn a stop into a failure.
 			log.warn("Shutdown notice failed: {}", ex.getMessage());
 		}
+		// After the notice, never before it: a slow database must not cost the stop its 🛑.
+		this.activity.record(Kind.STOPPED, "Agent stopped", "system");
 		return text;
 	}
 

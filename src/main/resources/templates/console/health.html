@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!-- The agent's own health: process, host, database, settings, jobs and power. Read-only. -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<meta name="robots" content="noindex"/>
+	<title>Console health</title>
+	<th:block th:replace="~{fragments/theme :: head}"></th:block>
+	<style th:replace="~{console/app :: app}"></style>
+	<style>
+		.overall { display:flex; align-items:center; gap:12px; padding:14px 16px; border-radius:16px; margin-bottom:14px;
+		           border:1px solid var(--line); background:var(--card); }
+		.overall .big { font-size:28px; }
+		.overall b { display:block; font-size:16px; }
+		.overall.ok { border-color:var(--up); background:var(--uptint); }
+		.overall.warn { border-color:var(--warnline); background:color-mix(in srgb, var(--warn) 10%, transparent); }
+		.overall.error { border-color:var(--down); background:var(--downtint); }
+		.hgrid { display:grid; grid-template-columns:1fr; gap:12px; }
+		@media (min-width:760px) { .hgrid { grid-template-columns:1fr 1fr; } }
+		.hcard { margin:0; }
+		.hcard h2 { display:flex; align-items:center; gap:8px; font-size:15px; margin:0 0 10px; }
+		.hcard h2 .dot { margin-left:auto; width:10px; height:10px; border-radius:50%; background:var(--up); }
+		.hcard.warn h2 .dot { background:var(--warn); } .hcard.error h2 .dot { background:var(--down); }
+		.hcard.error { border-color:var(--down); } .hcard.warn { border-color:var(--warnline); }
+		.hrow { padding:7px 0; border-bottom:1px dashed var(--line); }
+		.hrow:last-child { border-bottom:0; }
+		.hrow .line { display:flex; justify-content:space-between; gap:10px; font-size:13px; }
+		.hrow .k { color:var(--ink2); flex:none; }
+		.hrow .v { text-align:right; font-weight:600; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; min-width:0; }
+		.hrow.ok .v { color:var(--up); } .hrow.warn .v { color:var(--warn); } .hrow.error .v { color:var(--down); }
+		.bar { height:6px; border-radius:999px; background:var(--line); margin-top:6px; overflow:hidden; }
+		.bar i { display:block; height:100%; border-radius:999px; background:var(--accent); }
+	</style>
+</head>
+<body class="app">
+<th:block th:replace="~{console/nav :: drawer('Health')}"></th:block>
+<div class="page live-wrap"><th:block th:replace="~{console/nav :: live(1)}"></th:block></div>
+<main class="page">
+	<header class="hero">
+		<div class="avatar">🩺</div>
+		<div>
+			<h1>System health</h1>
+			<p>This server, its host, its database, the settings sync, the jobs and the power.</p>
+		</div>
+	</header>
+
+	<div class="overall" th:classappend="${overall}">
+		<span class="big" th:text="${overall == 'ok'} ? '💚' : (${overall == 'warn'} ? '🟡' : '🔴')">💚</span>
+		<div>
+			<b th:text="${overall == 'ok'} ? 'All good' : (${overall == 'warn'} ? 'Something needs a look' : 'Something is wrong')">All good</b>
+			<span class="muted small" th:text="'As of ' + ${now}">As of 22.11.2026 10:44:00</span>
+		</div>
+	</div>
+
+	<div class="hgrid">
+		<section class="panel hcard" th:each="section : ${sections}" th:classappend="${section.state}">
+			<h2><span th:text="${section.icon}">🗄️</span><span th:text="${section.title}">Database</span><span class="dot"></span></h2>
+			<div class="hrow" th:each="check : ${section.checks}" th:classappend="${check.state}">
+				<div class="line"><span class="k" th:text="${check.label}">Connection</span>
+					<span class="v" th:text="${check.value}">answering · 3 ms</span></div>
+				<div class="bar" th:if="${check.percent != null}"><i th:style="'width:' + ${check.percent} + '%'"></i></div>
+			</div>
+		</section>
+	</div>
+
+	<p class="muted small">Times are <span th:text="${zone}">Europe/Berlin</span>. The broker session is not
+		checked here: the console never calls the broker. The figures update by themselves.</p>
+</main>
+<footer th:replace="~{console/nav :: footer}"></footer>
+</body>
+</html>

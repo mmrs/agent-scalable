@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import lombok.RequiredArgsConstructor;
 
@@ -49,7 +50,7 @@ public class EarningsTools {
 	private final AlertDeliveryService delivery;
 
 	/** Bound separately from AgentProperties: watchlist coverage, the horizon, and staleness. */
-	private final EarningsProperties earnings;
+	private final Supplier<EarningsProperties> earnings;
 
 	/**
 	 * The stored calendar — the only source these tools read.
@@ -166,7 +167,7 @@ public class EarningsTools {
 		// The provider stops publishing about nine months out, so treating config as the edge
 		// would let months nobody can see into read as "nothing scheduled".
 		LocalDate horizonEnd = observedEdge(marker)
-				.orElseGet(() -> today.plusDays(this.earnings.calendar().horizonDays()));
+				.orElseGet(() -> today.plusDays(this.earnings.get().calendar().horizonDays()));
 		LocalDate readTo = end.isAfter(horizonEnd) ? horizonEnd : end;
 		String coveredTo = end.isAfter(horizonEnd) ? horizonEnd.toString() : null;
 
@@ -279,7 +280,7 @@ public class EarningsTools {
 		return marker
 				.map(refresh -> new Freshness(
 						Duration.between(refresh.completedAt(), Instant.now(this.clock))
-								.compareTo(this.earnings.calendar().staleAfter()) > 0
+								.compareTo(this.earnings.get().calendar().staleAfter()) > 0
 								? "stale" : "fresh",
 						refresh.completedAt().toString()))
 				.orElseGet(() -> new Freshness("cold", null));

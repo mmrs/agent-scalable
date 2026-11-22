@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -41,7 +42,14 @@ public record EarningsReactionProperties(
 
 		/** Earlier quarters with an actual needed before the check runs; fewer is unchecked. */
 		@NotNull(message = "agent.earnings.reaction.eps-check-min-quarters is required")
-		Integer epsCheckMinQuarters) {
+		Integer epsCheckMinQuarters) implements Supplier<EarningsReactionProperties> {
+
+	/** A record is its own fixed supplier: a test passes one where a reader takes live settings. */
+	@Override
+	public EarningsReactionProperties get() {
+		return this;
+	}
+
 
 	public EarningsReactionProperties {
 		if (Objects.nonNull(windows)) {

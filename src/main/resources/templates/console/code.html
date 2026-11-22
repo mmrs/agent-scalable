@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!--
+  Sign-in, step two: enter the code. A link from the email fills it in, but signing in is still a
+  button press: mail scanners open links, and a GET must never spend a code.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<meta name="robots" content="noindex"/>
+	<title>Console sign-in</title>
+	<th:block th:replace="~{fragments/theme :: head}"></th:block>
+	<style th:replace="~{console/app :: app}"></style>
+</head>
+<body class="app">
+<main class="auth">
+	<div class="auth-brand"><div class="mark"><svg th:replace="~{fragments/theme :: mark}"></svg></div></div>
+	<h1>✉️ Enter your code</h1>
+	<p class="muted">It works once, for a few minutes.</p>
+	<section class="panel">
+		<p class="notice" th:if="${param.sent}" th:text="${#strings.equals(param.sent, 'telegram')}
+				? 'If that address can sign in, a code is on its way to Telegram.'
+				: 'If that address can sign in, a code is on its way to it.'">sent</p>
+		<p class="muted small" th:if="${param.sent}">Nothing within a minute? Ask for a new code or try the other channel; after several tries in an hour, wait a while.</p>
+		<p class="notice bad" th:if="${param.error}">That code did not work. It may have expired or been used; ask for a new one.</p>
+		<form method="post" th:action="@{/console/login/verify}">
+			<label for="token">Code</label>
+			<input id="token" name="token" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"
+					maxlength="6" required autofocus th:value="${param.code}"/>
+			<div class="stack">
+				<button type="submit" class="btn primary">Sign in</button>
+				<a th:href="@{/console/login}" class="btn ghost">Ask for a new code</a>
+			</div>
+		</form>
+	</section>
+</main>
+<script>
+	// Back to this page from the browser's memory, not the server: ask again, so a visitor who has
+	// since signed in is sent on rather than shown a form they no longer need.
+	window.addEventListener('pageshow', function (event) { if (event.persisted) { location.reload(); } });
+</script>
+</body>
+</html>
