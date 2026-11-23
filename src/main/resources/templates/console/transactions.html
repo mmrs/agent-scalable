@@ -93,7 +93,7 @@
 				<select name="kind">
 					<option value="">All types</option>
 					<option th:each="k : ${kinds}" th:value="${k.value}" th:text="${k.label}"
-							th:selected="${k.value == kind}">🛒 Buy</option>
+							th:selected="${k.value == kind}">📈 Buy</option>
 				</select>
 			</label>
 			<label>Money
@@ -127,7 +127,7 @@
 		<ol class="tx-list">
 			<li class="tx-item" th:each="row : ${day.rows}"
 					th:classappend="${row.credit ? 'credit' : 'debit'} + ${row.cancelled ? ' cancelled' : ''}">
-				<span class="tx-ico" th:text="${row.icon}" aria-hidden="true">🛒</span>
+				<span class="tx-ico" th:text="${row.icon}" aria-hidden="true">📈</span>
 				<div class="tx-body">
 					<div class="tx-name" th:text="${#strings.isEmpty(row.name)} ? ${row.kind} : ${row.name}">Apple Inc.</div>
 					<div class="tx-sub">

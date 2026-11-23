@@ -197,7 +197,7 @@ public class SettingsService implements LiveSettings {
 
 
 	/**
-	 * Re-reads the database and applies what changed. Called by the minute's tick and after a
+	 * Re-reads the database and applies what changed. Called by the reconcile tick and after a
 	 * console write; the key that write named is audited as {@code console}, the rest as {@code sync}.
 	 *
 	 * @return whether a changed set was bound and swapped in

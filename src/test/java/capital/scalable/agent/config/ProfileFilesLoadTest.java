@@ -257,7 +257,12 @@ class ProfileFilesLoadTest {
 				.noneMatch(entry -> entry.startsWith("--"));
 		assertThat(args).as("the skills open by loading WebSearch through ToolSearch")
 				.contains("ToolSearch");
-		assertThat(args).as("chat reaches the portfolio through MCP, never the broker CLI")
+		assertThat(args.subList(allowed + 1, args.size()))
+				.as("chat reaches the portfolio through MCP, never the broker CLI")
 				.doesNotContain("Bash");
+		int disallowed = args.indexOf("--disallowedTools");
+		assertThat(disallowed).as("Bash is refused outright, not only left off the allow-list")
+				.isNotNegative().isLessThan(allowed);
+		assertThat(args.get(disallowed + 1)).isEqualTo("Bash");
 	}
 }

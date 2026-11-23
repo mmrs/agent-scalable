@@ -40,7 +40,7 @@ handles multiple versions better than either.
 | **git** | 2.53.0 | apt | — |
 | **node** | 26.7.0 | Homebrew | Tooling only; the server itself needs none. |
 | **python3** | 3.14.7 | Homebrew / pyenv | Hooks — `hooks/block-trading.py` runs on every Bash command. |
-| **openspec** | 1.9.0 | npm, global | Optional development tooling, not needed to build or run the agent; backs the `opsx` skills used to plan changes. Not a brew formula — `npm i -g @fission-ai/openspec` links it into Homebrew's node prefix, which is why it sits under `/home/linuxbrew`. |
+| **openspec** | 2.1.1 | npm, global | Optional development tooling, not needed to build or run the agent; backs the `openspec-*` skills used to plan changes (in `.agents/skills/`, linked from `.claude/skills/`; chat is given only the playbook skills). Not a brew formula — `npm i -g @fission-ai/openspec` links it into Homebrew's node prefix, which is why it sits under `/home/linuxbrew`. |
 
 **There is no MongoDB server installed locally.** `mongosh` is a client. The dev database runs
 as a container (see below), and production is Atlas.

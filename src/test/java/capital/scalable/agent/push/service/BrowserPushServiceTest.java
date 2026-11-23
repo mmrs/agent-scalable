@@ -6,12 +6,16 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import capital.scalable.agent.config.AlertKind;
 
 import capital.scalable.agent.push.client.WebPushClient;
 import capital.scalable.agent.push.client.WebPushClient.Outcome;
@@ -94,7 +98,7 @@ class BrowserPushServiceTest {
 				((WebPushClient.Subscription) call.getArgument(0)).endpoint().equals(ENDPOINT)
 						? Outcome.GONE : Outcome.DELIVERED));
 
-		int delivered = this.push.notify("💰 SELL · Apple (AAPL)", "", "sell.AAPL").join();
+		int delivered = this.push.notify(AlertKind.SELL, "💰 SELL · Apple (AAPL)", "", "sell.AAPL").join();
 
 		assertThat(delivered).isEqualTo(1);
 		verify(this.repository).deleteById(gone.id());
@@ -102,11 +106,59 @@ class BrowserPushServiceTest {
 	}
 
 	@Test
+	@DisplayName("a browser narrowed to some kinds, or paused, is skipped; the rest still get the alert")
+	void kindsAndPauseNarrow() {
+		PushSubscriptionEntity all = new PushSubscriptionEntity("all", ENDPOINT + "a", browserKey(), AUTH,
+				"Linux · Chrome", CLOCK.instant(), null);
+		PushSubscriptionEntity watchOnly = all.withKinds(Set.of(AlertKind.WATCH));
+		PushSubscriptionEntity paused = new PushSubscriptionEntity("paused", ENDPOINT + "p", browserKey(), AUTH,
+				"iPhone · Safari", CLOCK.instant(), null).paused(CLOCK.instant().plusSeconds(3600));
+		PushSubscriptionEntity watcher = new PushSubscriptionEntity("watch", ENDPOINT + "w", browserKey(), AUTH,
+				"iPhone · Safari · app", CLOCK.instant(), null, Set.of(AlertKind.WATCH), null);
+		when(this.repository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(all, paused, watcher));
+		when(this.client.send(any(), any())).thenReturn(CompletableFuture.completedFuture(Outcome.DELIVERED));
+
+		assertThat(this.push.notify(AlertKind.SELL, "sell", "", "sell.X").join()).isEqualTo(1);
+		assertThat(this.push.notify(AlertKind.WATCH, "watch", "", "watch.X").join()).isEqualTo(2);
+		assertThat(watchOnly.takes(AlertKind.SELL, CLOCK.instant())).isFalse();
+		assertThat(paused.takes(null, CLOCK.instant().plusSeconds(3601))).isTrue();
+	}
+
+	@Test
+	@DisplayName("a test goes to the one browser asked for, paused or not")
+	void testOne() {
+		PushSubscriptionEntity paused = stored().paused(CLOCK.instant().plusSeconds(3600));
+		PushSubscriptionEntity other = new PushSubscriptionEntity("other", ENDPOINT + "o", browserKey(), AUTH,
+				"Linux · Chrome", CLOCK.instant(), null);
+		when(this.repository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(paused, other));
+		when(this.client.send(any(), any())).thenReturn(CompletableFuture.completedFuture(Outcome.DELIVERED));
+
+		assertThat(this.push.test(paused.id(), "t", "b").join()).isEqualTo(1);
+		assertThat(this.push.test(null, "t", "b").join()).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("subscribing again keeps the browser's kinds and pause; ticking every kind clears them")
+	void resubscribeKeepsOptions() {
+		PushSubscriptionEntity first = stored().withKinds(Set.of(AlertKind.BUY)).paused(CLOCK.instant().plusSeconds(60));
+		when(this.repository.findById(first.id())).thenReturn(Optional.of(first));
+		when(this.repository.save(any())).thenAnswer(call -> call.getArgument(0));
+
+		PushSubscriptionEntity saved = this.push.subscribe(
+				new BrowserPushService.Request(ENDPOINT, browserKey(), AUTH), "Windows · Edge");
+		assertThat(saved.kinds()).containsExactly(AlertKind.BUY);
+		assertThat(saved.pausedUntil()).isEqualTo(first.pausedUntil());
+
+		assertThat(this.push.setKinds(first.id(), EnumSet.allOf(AlertKind.class))).isEqualTo("Windows · Edge");
+		verify(this.repository).save(first.withKinds(null));
+	}
+
+	@Test
 	@DisplayName("with no key pair the channel is off: nothing is read and nothing is sent")
 	void offWithoutKeys() {
 		BrowserPushService off = new BrowserPushService(this.repository, null, "KEY", CLOCK);
 
-		assertThat(off.notify("t", "b", "g").join()).isZero();
+		assertThat(off.notify(AlertKind.SELL, "t", "b", "g").join()).isZero();
 		assertThat(off.publicKey()).isEmpty();
 		verifyNoInteractions(this.repository);
 	}

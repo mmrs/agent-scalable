@@ -145,8 +145,6 @@
 	function refresh() {
 		if (busy) { return; }
 		busy = true;
-		var open = Array.prototype.map.call(document.querySelectorAll('main details[open][data-key]'),
-			function (d) { return d.getAttribute('data-key'); });
 		fetch(location.href, { credentials: 'same-origin', cache: 'no-store' }).then(function (response) {
 			if (response.redirected && response.url.indexOf('/console/login') >= 0) {
 				location.reload();
@@ -158,6 +156,9 @@
 			var fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('main');
 			var current = document.querySelector('main');
 			if (!fresh || !current) { return; }
+			// Read now, not when the fetch began: a tap while it was in flight must survive the swap.
+			var open = Array.prototype.map.call(current.querySelectorAll('details[open][data-key]'),
+				function (d) { return d.getAttribute('data-key'); });
 			current.replaceWith(fresh);
 			open.forEach(function (key) {
 				var again = fresh.querySelector('details[data-key="' + CSS.escape(key) + '"]');

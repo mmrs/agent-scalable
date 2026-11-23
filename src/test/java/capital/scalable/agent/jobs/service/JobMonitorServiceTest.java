@@ -202,6 +202,30 @@ class JobMonitorServiceTest {
 	}
 
 	@Test
+	@DisplayName("a warning from earlier in the day is still listed after ten clean runs pushed it off the recent ones")
+	void theDaysWarningsOutliveTheLastTenRuns() {
+		JobMonitorService service = jobs();
+		Logger log = LoggerFactory.getLogger("capital.scalable.agent.schedule.service.Example");
+		service.describeInnerJobs("a.Tick.tick", List.of(new JobMonitorService.InnerJob("report.pnl",
+				"💹 P/L report", List.of("0 15 23 * * *"), true)), ZoneOffset.UTC);
+
+		JobMonitorService.InnerRun warned = service.startInner("report.pnl");
+		log.warn("1 cycle(s) were missed since the last run");
+		warned.finish(JobMonitorService.Outcome.OK, "done");
+		for (int each = 0; each < 12; each++) {
+			service.startInner("report.pnl").finish(JobMonitorService.Outcome.OK, "done");
+		}
+
+		assertThat(service.jobs()).filteredOn(job -> job.key().equals("report.pnl")).singleElement()
+				.satisfies(job -> {
+					assertThat(job.runs()).hasSize(10).allSatisfy(run -> assertThat(run.outcome()).isEqualTo("ok"));
+					assertThat(job.day().warned()).isEqualTo(1);
+					assertThat(job.logs()).singleElement()
+							.satisfies(line -> assertThat(line.message()).contains("missed"));
+				});
+	}
+
+	@Test
 	@DisplayName("described inner jobs list with their next run, off when switched off, running while they run")
 	void innerJobsAreDescribedByPush() {
 		JobMonitorService service = jobs();

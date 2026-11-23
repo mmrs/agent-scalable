@@ -83,6 +83,10 @@ run would need a monitor cycle to give it anything to show.
 
 ## Console
 
+![The console](console.gif)
+
+`console.gif` walks the console alone, reports read inside it, made by `tools/make_console_gif.py`.
+
 The browser side of the agent: a small signed-in web app on its own port, installable on a
 phone's home screen. Each image shows the desktop page at 1280 px beside the same page on a
 390 px phone, captured from a fixture run of the real server (`demo/tools/`, recipe below).
@@ -90,6 +94,8 @@ phone's home screen. Each image shows the desktop page at 1280 px beside the sam
 | | |
 | --- | --- |
 | ![Sign in](console/console-login.png) | **Sign in** (`console-login.png`). No password: a six-digit code goes to Telegram, or by email when a sender is configured, for the one address allowed. |
+| ![The menu](console/console-drawer.png) | **The menu** (`console-drawer.png`). Every page in one drawer: Browse, Manage and System, the signed-in address and sign-out at its foot. |
+| ![A report in the console](console/console-report-open.png) | **A report, inside the console** (`console-report-open.png`). Opened from the list, over it; back returns to the list where it was. |
 | ![Reports](console/console-reports.png) | **Reports** (`console-reports.png`). The archive above, in the console's frame. A report opens over the index, so going back returns to the list where it was. |
 | ![Transactions](console/console-transactions.png) | **Transactions** (`console-transactions.png`). Every stored deposit, withdrawal, dividend, interest and tax row, filtered by type, direction, name or ISIN, and dates. Stored figures only — the page never asks the broker. |
 | ![Settings](console/console-settings.png) | **Settings** (`console-settings.png`). Every tunable, grouped. ⚡ live keys apply at once, the rest at the next start; each change waits for a code sent to Telegram, and **Restart the agent** applies the waiting ones. |
@@ -98,7 +104,7 @@ phone's home screen. Each image shows the desktop page at 1280 px beside the sam
 | ![Session](console/console-session.png) | **Session** (`console-session.png`). The broker sign-in as last recorded: whether it declared read-only, its estimated end and reminder, and the read-only sign-in of `/login`, behind a Telegram code. A sign-in that is not read-only shows ⚠️ and is reported to Telegram once. |
 | ![Jobs](console/console-jobs.png) | **Jobs** (`console-jobs.png`). Every scheduled job and scheduled report: its schedule, last runs with their warnings, and the next run. |
 | ![Activity](console/console-activity.png) | **Activity** (`console-activity.png`). Sign-ins by device, settings changes, security events, the agent's own changes, and each start and stop. The events in this capture were seeded for the demo. |
-| ![Profile](console/console-profile.png) | **Profile** (`console-profile.png`). Signed-in devices and signing out of one or all, and browser notifications turned on for this browser — alerts that arrive with the console closed. |
+| ![Profile](console/console-profile.png) | **Profile** (`console-profile.png`). Signed-in devices and signing out of one or all, and browser notifications — alerts that arrive with the console closed. Each subscribed browser has its own options: the kinds it takes, a test, a pause (here the Mac, paused for eight hours), and removing it; a Home Screen app is listed apart from its browser. |
 
 ## Editing the mockups
 

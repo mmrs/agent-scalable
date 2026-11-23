@@ -23,7 +23,7 @@ public record AlertsProperties(
 		@NotNull(message = "agent.alerts.telegram-kinds is required")
 		List<AlertKind> telegramKinds,
 
-		/** The browsers that turned notifications on in the console; titles only, no amounts. */
+		/** The browsers that turned notifications on in the console; prices and percentages, no share count or euro P/L. */
 		@NotNull(message = "agent.alerts.browser-kinds is required")
 		List<AlertKind> browserKinds) {
 }

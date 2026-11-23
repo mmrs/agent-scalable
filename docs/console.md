@@ -26,7 +26,7 @@ device or all of them.
 | Session | The broker sign-in as the agent last recorded it: first seen, whether it declared read-only (a terminal sign-in without the flag shows ⚠️ Not read-only, with a warning, and Telegram is told once), estimated end or when it was found signed out, the reminder. Viewing it asks the broker nothing. **Start a read-only sign-in**, behind a Telegram code, starts the same sign-in as `/login`; the outcome, mode checked, arrives in Telegram |
 | Jobs | Every scheduled job and each scheduled report as a job of its own: schedule, next run, last runs with their warnings, and the last day's counts; refreshes every second |
 | Activity | Settings changes, sign-ins and sign-outs by device, security events, the agent's own changes and each start and stop, newest first |
-| Profile | The signed-in devices, and signing out of one or all; browser notifications turned on or off for this browser, the list of subscribed browsers, and a test. Every page also carries a web app manifest, so *Add to Home Screen* installs the console with its own icon |
+| Profile | The signed-in devices, and signing out of one or all; browser notifications turned on or off for this browser, the list of subscribed browsers (this one marked 🔔), and per browser: the kinds it takes, a test, a pause, and removing it. Every page also carries a web app manifest, so *Add to Home Screen* installs the console with its own icon |
 
 ## Using it
 

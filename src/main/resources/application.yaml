@@ -156,7 +156,7 @@ agent:
     # How often the database is re-read into the running configuration. A console change
     # applies at once; a direct mongosh edit within this. Each tick reads the whole
     # collection, which is small, so an edit that forgot to stamp changedAt is still seen.
-    reconcile: "1m"
+    reconcile: "15m"
 
   broker:
     # The CLI the agent shells out to. Read commands only, plus the read-only sign-in
@@ -419,6 +419,11 @@ agent:
           # swallows every token after it.
           - "--effort"
           - "medium"
+          # Bash is refused outright, not merely left off the list: Claude still runs a
+          # read-only command unasked, grants the Bash rules of .claude/settings.json, and
+          # lets a skill's allowed-tools add its own. Asked for by the user, 22.11.2026.
+          - "--disallowedTools"
+          - "Bash"
           - "--allowedTools"
           - "Read"
           - "Glob"

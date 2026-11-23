@@ -8,6 +8,18 @@
 	<title>Console profile</title>
 	<th:block th:replace="~{fragments/theme :: head}"></th:block>
 	<style th:replace="~{console/app :: app}"></style>
+	<style>
+		.out-head { display:flex; align-items:center; gap:8px; }
+		.out-head .out-ico { color:var(--down); width:20px; height:20px; }
+		.out-btn { display:inline-flex; align-items:center; gap:7px; }
+		.bopts { margin-top:8px; }
+		.bopts summary { cursor:pointer; font-size:13px; color:var(--accent); }
+		.bopts .kinds { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; margin:10px 0 4px; font-size:13px; }
+		.bopts .kinds label { display:inline-flex; gap:5px; align-items:center; }
+		.bopts .row { margin-top:8px; flex-wrap:wrap; }
+		.bopts select { font:inherit; font-size:13px; padding:6px 8px; border-radius:10px; border:1px solid var(--line);
+		                background:var(--card); color:var(--ink); }
+	</style>
 	<th:block th:replace="~{console/app :: pwa}"></th:block>
 </head>
 <body class="app">
@@ -63,33 +75,65 @@
 			<div class="row">
 				<button type="button" class="btn primary" id="push-on" hidden>Turn on for this browser</button>
 				<button type="button" class="btn ghost danger" id="push-off" hidden>Turn off for this browser</button>
-				<form method="post" th:action="@{/console/push/test}" th:unless="${#lists.isEmpty(browsers)}"><button type="submit" class="btn ghost">Send a test</button></form>
+				<form method="post" th:action="@{/console/push/test}" th:unless="${#lists.isEmpty(browsers)}"><button type="submit" class="btn ghost">Send a test to all</button></form>
 			</div>
 			<form id="push-subscribe" method="post" th:action="@{/console/push/subscribe}" hidden></form>
 			<form id="push-unsubscribe" method="post" th:action="@{/console/push/unsubscribe}" hidden></form>
 			<ul class="devices" th:unless="${#lists.isEmpty(browsers)}">
-				<li th:each="row : ${browsers}">
+				<li th:each="row : ${browsers}" class="browser" th:attr="data-id=${row.id}">
 					<span class="dicon" th:text="${#strings.contains(row.device, 'iPhone') or #strings.contains(row.device, 'Android')} ? '📱' : '💻'">💻</span>
 					<div class="dbody">
-						<div class="dtitle"><span th:text="${row.device}">Windows · Edge</span></div>
+						<div class="dtitle"><span th:text="${row.device}">Windows · Edge</span>
+							<span class="tag live this-browser" hidden>🔔 This browser</span>
+							<span class="tag warn" th:if="${row.pausedUntil != null}" th:text="'⏸ Paused until ' + ${row.pausedUntil}">⏸ Paused</span></div>
 						<div class="muted small">🟢 Since <span th:text="${row.since}">20.11.2026 10:00</span></div>
 						<div class="muted small">📨 Last delivered <span th:text="${row.lastDelivered}">20.11.2026 10:05</span></div>
+						<div class="muted small">🏷️ <span th:text="${#lists.isEmpty(row.kinds)} ? 'Every kind Settings allows' : ${#strings.listJoin(row.kinds, ', ')}">SELL, BUY</span></div>
+						<details class="bopts">
+							<summary>Options for this browser</summary>
+							<form method="post" th:action="@{/console/push/kinds}" class="kinds">
+								<input type="hidden" name="id" th:value="${row.id}"/>
+								<label th:each="k : ${kinds}"><input type="checkbox" name="kind" th:value="${k}"
+										th:checked="${#lists.isEmpty(row.kinds) or #lists.contains(row.kinds, k)}"/> <span th:text="${k}">SELL</span></label>
+								<button type="submit" class="btn ghost">Save kinds</button>
+							</form>
+							<p class="muted small">Within <code>agent.alerts.browser-kinds</code>: a kind off there reaches no browser.</p>
+							<div class="row">
+								<form method="post" th:action="@{/console/push/test}">
+									<input type="hidden" name="id" th:value="${row.id}"/>
+									<button type="submit" class="btn ghost">Send a test here</button>
+								</form>
+								<form method="post" th:action="@{/console/push/pause}" th:if="${row.pausedUntil == null}" class="row">
+									<input type="hidden" name="id" th:value="${row.id}"/>
+									<select name="hours" aria-label="Pause for">
+										<option value="1">1 hour</option><option value="8" selected>8 hours</option>
+										<option value="24">1 day</option><option value="168">1 week</option>
+									</select>
+									<button type="submit" class="btn ghost">Pause</button>
+								</form>
+								<form method="post" th:action="@{/console/push/pause}" th:if="${row.pausedUntil != null}">
+									<input type="hidden" name="id" th:value="${row.id}"/>
+									<input type="hidden" name="hours" value="0"/>
+									<button type="submit" class="btn primary">Resume</button>
+								</form>
+								<form method="post" th:action="@{/console/push/remove}">
+									<input type="hidden" name="id" th:value="${row.id}"/>
+									<button type="submit" class="btn ghost danger">Remove</button>
+								</form>
+							</div>
+						</details>
 					</div>
-					<form method="post" th:action="@{/console/push/remove}">
-						<input type="hidden" name="id" th:value="${row.id}"/>
-						<button type="submit" class="btn ghost danger">Remove</button>
-					</form>
 				</li>
 			</ul>
 		</th:block>
 	</section>
 
 	<section class="panel">
-		<h2>🚪 Sign out</h2>
+		<h2 class="out-head"><svg class="out-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg> Sign out</h2>
 		<p class="muted">Signing out everywhere ends every device above, this one included.</p>
 		<div class="row">
-			<form method="post" th:action="@{/console/logout}"><button type="submit" class="btn primary">Sign out</button></form>
-			<form method="post" th:action="@{/console/profile/end-all}"><button type="submit" class="btn ghost danger">Sign out everywhere</button></form>
+			<form method="post" th:action="@{/console/logout}"><button type="submit" class="btn primary out-btn"><svg class="out-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg> Sign out</button></form>
+			<form method="post" th:action="@{/console/profile/end-all}"><button type="submit" class="btn ghost danger out-btn"><svg class="out-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg> Sign out everywhere</button></form>
 		</div>
 	</section>
 </main>
@@ -125,6 +169,13 @@
 		} else {
 			say(sub ? '✅ On for this browser.' : 'Off for this browser.');
 		}
+		if (sub && crypto.subtle) {
+			// The row's id is the first 16 bytes of the endpoint's SHA-256, as the server keys it.
+			const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sub.endpoint)));
+			const id = Array.from(digest.slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
+			const mine = document.querySelector('li.browser[data-id="' + id + '"] .this-browser');
+			if (mine) { mine.hidden = false; }
+		}
 	};
 	on.addEventListener('click', async () => {
 		on.disabled = true;
@@ -138,7 +189,8 @@
 			const sub = (await reg.pushManager.getSubscription())
 				|| await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(panel.dataset.key) });
 			const json = sub.toJSON();
-			const saved = await post('push-subscribe', { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth });
+			const app = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+			const saved = await post('push-subscribe', { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth, app: String(app) });
 			if (!saved.ok || saved.redirected) {
 				await sub.unsubscribe();
 				say('The server refused this browser\'s subscription (HTTP ' + saved.status + ').');

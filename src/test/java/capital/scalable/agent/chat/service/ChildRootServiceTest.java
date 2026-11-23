@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
@@ -82,16 +83,43 @@ class ChildRootServiceTest {
 	}
 
 	@Test
-	@DisplayName("the child's skills point at the repository's tree, so a playbook edit is live at once")
+	@DisplayName("the child's skills link the repository's playbooks, so a playbook edit is live at once")
 	void skillsPointAtTheRepositoryTree() throws Exception {
 		Path root = signedIn(List.of()).prepare();
 
 		Path skills = root.resolve(".gemini/config/skills");
-		assertThat(Files.isSymbolicLink(skills)).as("a link, never a copy of the tree").isTrue();
-		assertThat(Files.readSymbolicLink(skills)).isEqualTo(SKILLS.toAbsolutePath());
-		// Through both links: the child's directory, then the tree's own entry.
-		assertThat(Files.readString(skills.resolve("portfolio").resolve("SKILL.md")))
-				.startsWith("---\nname: portfolio\n");
+		try (Stream<Path> entries = Files.list(skills)) {
+			assertThat(entries.map(entry -> entry.getFileName().toString()).sorted().toList())
+					.as("the five playbooks and nothing else from the tree")
+					.containsExactly("instruct", "market-report", "portfolio", "portfolio-report", "research");
+		}
+		Path portfolio = skills.resolve("portfolio");
+		assertThat(Files.isSymbolicLink(portfolio)).as("a link, never a copy").isTrue();
+		assertThat(Files.readSymbolicLink(portfolio)).isEqualTo(SKILLS.resolve("portfolio").toAbsolutePath());
+		// Through both links: the child's entry, then the tree's own link to the playbook.
+		assertThat(Files.readString(portfolio.resolve("SKILL.md"))).startsWith("---\nname: portfolio\n");
+	}
+
+	@Test
+	@DisplayName("a skill in the tree that is not a playbook, such as a development tool's, never reaches chat")
+	void onlyPlaybooksReachTheChild(@TempDir Path tree) throws Exception {
+		Path playbooks = Files.createDirectories(tree.resolve("playbooks"));
+		Files.writeString(playbooks.resolve("portfolio.md"), "---\nname: portfolio\n---\n");
+		Path skills = Files.createDirectories(tree.resolve("skills"));
+		Files.createDirectories(skills.resolve("portfolio"));
+		Files.createSymbolicLink(skills.resolve("portfolio").resolve("SKILL.md"),
+				Path.of("..", "..", "playbooks", "portfolio.md"));
+		Files.createDirectories(skills.resolve("openspec-propose"));
+		Files.writeString(skills.resolve("openspec-propose").resolve("SKILL.md"),
+				"---\nname: openspec-propose\nallowed-tools: Bash(openspec:*)\n---\n");
+
+		signedIn(List.of());
+		Path root = new ChildRootService(this.userHome, SHARED_HOOK, skills, registration(""), AGY, List.of())
+				.prepare();
+
+		try (Stream<Path> entries = Files.list(root.resolve(".gemini/config/skills"))) {
+			assertThat(entries.map(entry -> entry.getFileName().toString()).toList()).containsExactly("portfolio");
+		}
 	}
 
 	@Test

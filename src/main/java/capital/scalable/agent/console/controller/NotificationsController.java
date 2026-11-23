@@ -4,11 +4,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -26,6 +30,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
 
 import capital.scalable.agent.activity.entity.ActivityEventEntity.Kind;
 import capital.scalable.agent.activity.service.ActivityService;
+import capital.scalable.agent.config.AlertKind;
 import capital.scalable.agent.console.service.SignInService;
 import capital.scalable.agent.push.service.BrowserPushService;
 
@@ -48,9 +53,12 @@ public class NotificationsController {
 
 	private final BrowserPushService push;
 
+	private final Clock clock;
+
 	private final ActivityService activity;
 
-	public NotificationsController(BrowserPushService push, ActivityService activity) {
+	public NotificationsController(BrowserPushService push, ActivityService activity, Clock clock) {
+		this.clock = clock;
 		this.push = push;
 		this.activity = activity;
 	}
@@ -97,12 +105,13 @@ public class NotificationsController {
 	@PostMapping("/console/push/subscribe")
 	@ResponseBody
 	ResponseEntity<Void> subscribe(@RequestParam String endpoint, @RequestParam String p256dh,
-			@RequestParam String auth,
+			@RequestParam String auth, @RequestParam(defaultValue = "false") boolean app,
 			@RequestHeader(value = "User-Agent", required = false) String agent) {
 		if (!this.push.isConfigured()) {
 			return ResponseEntity.status(409).build();
 		}
-		String device = SignInService.deviceOf(agent);
+		// A Home Screen app and its browser subscribe apart and both notify, so each is named.
+		String device = SignInService.deviceOf(agent) + (app ? " · app" : "");
 		try {
 			boolean known = this.push.list().stream()
 					.anyMatch(row -> row.endpoint().equals(endpoint));
@@ -132,13 +141,13 @@ public class NotificationsController {
 		return "redirect:/console/profile";
 	}
 
-	/** One test notification to every subscribed browser, waiting long enough to count them. */
+	/** One test notification, to one browser or to all, waiting long enough to count them. */
 	@PostMapping("/console/push/test")
-	String test() {
+	String test(@RequestParam(required = false) String id) {
 		int delivered;
 		try {
-			delivered = this.push.notify("🧪 TEST notification",
-					"Alerts will arrive in this browser like this.", "test").get(15, TimeUnit.SECONDS);
+			delivered = this.push.test(id, "🧪 TEST notification",
+					"Alerts will arrive in this browser like this.").get(15, TimeUnit.SECONDS);
 		}
 		catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
@@ -148,6 +157,32 @@ public class NotificationsController {
 			delivered = 0;
 		}
 		return "redirect:/console/profile?tested=" + delivered;
+	}
+
+	/** Holds one browser's notifications for a while, or resumes it with zero hours. */
+	@PostMapping("/console/push/pause")
+	String pause(@RequestParam String id, @RequestParam int hours) {
+		Instant until = hours <= 0 ? null : this.clock.instant().plus(Duration.ofHours(Math.min(hours, 24 * 30)));
+		String device = this.push.pause(id, until);
+		if (Objects.nonNull(device)) {
+			this.activity.record(Objects.isNull(until) ? Kind.NOTIFICATIONS_ON : Kind.NOTIFICATIONS_OFF,
+					Objects.isNull(until)
+					? "Resumed notifications on " + device
+					: "Paused notifications on " + device + " for " + hours + " h", "you");
+		}
+		return "redirect:/console/profile#push";
+	}
+
+	/** The kinds one browser takes; none ticked, or all, takes every kind Settings allows. */
+	@PostMapping("/console/push/kinds")
+	String kinds(@RequestParam String id, @RequestParam(required = false) List<AlertKind> kind) {
+		Set<AlertKind> chosen = Objects.isNull(kind) || kind.isEmpty() ? null : EnumSet.copyOf(kind);
+		String device = this.push.setKinds(id, chosen);
+		if (Objects.nonNull(device)) {
+			this.activity.record(Kind.NOTIFICATIONS_ON, "Notifications on " + device + " now take "
+					+ (Objects.isNull(chosen) ? "every kind" : chosen.toString().replaceAll("[\\[\\]]", "")), "you");
+		}
+		return "redirect:/console/profile#push";
 	}
 
 	private void recordOff(String device) {

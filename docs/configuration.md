@@ -49,14 +49,14 @@ document per key: `{_id: "agent.watch.enabled", value: false, changedAt, changed
 list is an array, a duration a string such as `"5m"` — the shapes the yaml used.
 
 ```
- settings (DB) ──every agent.settings.reconcile ("1m"), and once at start──▶ running config ──▶ services
+ settings (DB) ──every agent.settings.reconcile ("15m"), and once at start──▶ running config ──▶ services
 ```
 
 - **At start**, before any bean binds, `SettingsPropertySourceInitializer` inserts every
   key of `settings-seed.yaml` the collection lacks and adds the collection to Spring's
   environment, below the yaml files. An existing key is never overwritten by the seed; a
   default that must change for an existing database ships as a Mongock migration.
-- **Every minute** `SettingsService` re-reads the whole collection. A change is validated
+- **Every 15 minutes**, and at once after a console save, `SettingsService` re-reads the whole collection. A change is validated
   by binding every record as startup does, then applied whole and written to
   `settings_audit` with source `sync`, and `output/reports/Settings/Settings.txt` is rewritten with
   every value — one file, always the latest, as the copy outside the database (the history is
@@ -1157,8 +1157,8 @@ instrument.
 Spring binding **silently ignores an unknown key** where the previous TOML loader refused
 it, and a document whose `_id` is misspelt is exactly that. So verify rather than assuming:
 
-1. For a restart key, restart the server and confirm it starts; for a live one, wait a
-   minute and check `background_status` shows `settings` in step and nothing refused.
+1. For a restart key, restart the server and confirm it starts; for a live one, wait up to
+   15 minutes (`agent.settings.reconcile`) and check `background_status` shows `settings` in step and nothing refused.
 2. Call `threshold_list` and check the value is what you wrote.
 3. Call `portfolio_status` and check the verdict changed the way you expected.
 

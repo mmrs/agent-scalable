@@ -185,18 +185,18 @@ public class AlertDeliveryService {
 	}
 
 	/**
-	 * The browser notification: the banner's title alone, which names the kind and the holding.
+	 * The browser notification: title and body.
 	 *
-	 * <p>Unlike the desktop banner it carries no amounts. It is encrypted on its way, but it lands
-	 * on whatever lock screen each subscribed browser runs on. Remote, so a fixture run sends none,
-	 * and like every other channel it never throws.
+	 * <p>A verdict's body comes from {@link LocalAlertTextService#forBrowser}, never the desktop
+	 * banner: it lands on lock screens, so no share count or euro P/L. Remote, so a fixture run sends
+	 * none, and like every other channel it never throws.
 	 */
-	private boolean notifyBrowser(LocalAlertTextService.Banner banner) {
+	private boolean notifyBrowser(AlertKind kind, LocalAlertTextService.Banner banner) {
 		if (Objects.isNull(this.browser) || !this.browser.isConfigured() || this.offline) {
 			return false;
 		}
 		try {
-			this.browser.notify(banner.title(), "", banner.group());
+			this.browser.notify(kind, banner.title(), banner.body(), banner.group());
 			return true;
 		}
 		catch (RuntimeException ex) {
@@ -249,7 +249,10 @@ public class AlertDeliveryService {
 		if (!routing().desktop().isEmpty()) {
 			notifyDesktop(marked);
 		}
-		notifyBrowser(marked);
+		LocalAlertTextService.Banner remote = LocalAlertTextService.forBrowser(verdict, this.currency,
+				previousPercent);
+		notifyBrowser(null, new LocalAlertTextService.Banner(TEST_MARKER + " · " + remote.title(),
+				remote.body(), remote.group() + ".test"));
 
 		if (this.offline || !this.telegram.isConfigured()
 				|| !this.authorisation.decide(this.chatId).authorised()) {
@@ -328,7 +331,7 @@ public class AlertDeliveryService {
 			hits.forEach(hit -> notifyDesktop(LocalAlertTextService.forEarnings(hit)));
 		}
 		if (routing().browser().contains(AlertKind.EARNINGS)) {
-			hits.forEach(hit -> notifyBrowser(LocalAlertTextService.forEarnings(hit)));
+			hits.forEach(hit -> notifyBrowser(AlertKind.EARNINGS, LocalAlertTextService.forEarnings(hit)));
 		}
 
 		if (!routing().telegram().contains(AlertKind.EARNINGS)
@@ -387,7 +390,7 @@ public class AlertDeliveryService {
 			notifyDesktop(banner);
 		}
 		boolean toBrowser = Objects.nonNull(banner)
-				&& routing().browser().contains(AlertKind.REMINDER) && notifyBrowser(banner);
+				&& routing().browser().contains(AlertKind.REMINDER) && notifyBrowser(AlertKind.REMINDER, banner);
 		if (!routing().telegram().contains(AlertKind.REMINDER)
 				|| this.offline || !this.telegram.isConfigured()
 				|| !this.authorisation.decide(this.chatId).authorised()) {
@@ -495,7 +498,7 @@ public class AlertDeliveryService {
 			moves.forEach(move -> notifyDesktop(LocalAlertTextService.forMove(move, this.currency)));
 		}
 		if (routing().browser().contains(AlertKind.WATCH)) {
-			moves.forEach(move -> notifyBrowser(LocalAlertTextService.forMove(move, this.currency)));
+			moves.forEach(move -> notifyBrowser(AlertKind.WATCH, LocalAlertTextService.forBrowser(move, this.currency)));
 		}
 
 		if (!routing().telegram().contains(AlertKind.WATCH)
@@ -532,7 +535,7 @@ public class AlertDeliveryService {
 						announcement.runEvidence())));
 		verdicts.stream()
 				.filter(announcement -> routing().browser().contains(kindOf(announcement)))
-				.forEach(announcement -> notifyBrowser(LocalAlertTextService.forVerdict(
+				.forEach(announcement -> notifyBrowser(kindOf(announcement), LocalAlertTextService.forBrowser(
 						announcement.verdict(), this.currency, announcement.previousPercent())));
 
 		if (this.offline || !this.telegram.isConfigured()) {

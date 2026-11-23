@@ -393,18 +393,22 @@ public class JobMonitorService implements DisposableBean {
 		}
 	}
 
-	/** A job's last few runs and its day's counts, read under its lock without copying the day. */
-	private record Recent(List<JobRunEntity> last, Day day) {
+	/**
+	 * A job's last few runs, its day's counts, and the warnings the day logged, newest first: a job
+	 * that runs every minute has a warning on its count long after the run drops out of the last few.
+	 */
+	private record Recent(List<JobRunEntity> last, Day day, List<LogLine> logs) {
 	}
 
 	private Recent recentOf(String key) {
 		Deque<JobRunEntity> kept = this.recent.get(key);
 		if (Objects.isNull(kept)) {
-			return new Recent(List.of(), new Day(0, 0, 0));
+			return new Recent(List.of(), new Day(0, 0, 0), List.of());
 		}
 		Instant since = this.clock.instant().minus(DAY);
 		synchronized (kept) {
 			List<JobRunEntity> last = new ArrayList<>();
+			List<LogLine> logs = new ArrayList<>();
 			long runs = 0;
 			long warned = 0;
 			long failed = 0;
@@ -412,13 +416,18 @@ public class JobMonitorService implements DisposableBean {
 				if (last.size() < KEPT) {
 					last.add(run);
 				}
+				// Every run held is the day's or one of the last few, so every one may speak.
+				if (logs.size() < KEPT) {
+					Objects.requireNonNullElse(run.logs(), List.<LogLine>of()).stream()
+							.limit(KEPT - logs.size()).forEach(logs::add);
+				}
 				if (run.start().isAfter(since)) {
 					runs++;
 					warned += Outcome.WARN.stored().equals(run.outcome()) ? 1 : 0;
 					failed += Outcome.ERROR.stored().equals(run.outcome()) ? 1 : 0;
 				}
 			}
-			return new Recent(last, new Day(runs, warned, failed));
+			return new Recent(last, new Day(runs, warned, failed), logs);
 		}
 	}
 
@@ -456,8 +465,7 @@ public class JobMonitorService implements DisposableBean {
 			List<JobRunEntity> stored = recent.last();
 			List<Run> history = stored.stream().map(run -> new Run(run.start(),
 					Duration.ofMillis(run.tookMillis()), run.outcome(), run.note())).toList();
-			List<LogLine> logs = stored.stream().flatMap(run -> Objects.requireNonNullElse(run.logs(),
-					List.<LogLine>of()).stream()).limit(KEPT).toList();
+			List<LogLine> logs = recent.logs();
 			Run last = history.isEmpty() ? lastFromSpring(task) : history.getFirst();
 			String state = runningNow.containsKey(key) ? RUNNING
 					: Objects.isNull(last) ? WAITING : last.outcome();
@@ -518,8 +526,7 @@ public class JobMonitorService implements DisposableBean {
 				Recent recent = recentOf(each.key());
 				List<Run> history = recent.last().stream().map(run -> new Run(run.start(),
 						Duration.ofMillis(run.tookMillis()), run.outcome(), run.note())).toList();
-				List<LogLine> logs = recent.last().stream().flatMap(run -> Objects.requireNonNullElse(
-						run.logs(), List.<LogLine>of()).stream()).limit(KEPT).toList();
+				List<LogLine> logs = recent.logs();
 				Run last = history.isEmpty() ? null : history.getFirst();
 				String state = runningNow.containsKey(each.key()) ? RUNNING : !each.enabled() ? OFF
 						: Objects.isNull(last) ? WAITING : last.outcome();

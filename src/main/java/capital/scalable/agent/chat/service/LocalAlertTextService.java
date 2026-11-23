@@ -83,6 +83,49 @@ public final class LocalAlertTextService {
 						verdict.name()));
 	}
 
+	/**
+	 * The browser notification: the percentage in the title, the price and the entry below.
+	 *
+	 * <p>It lands on lock screens, so nothing that sizes the position — no share count, no euro P/L.
+	 */
+	public static Banner forBrowser(Verdict verdict, String currency, BigDecimal previousPercent) {
+		Banner banner = forVerdict(verdict, currency, previousPercent);
+		String title = Objects.isNull(verdict.profitLossPercent()) ? banner.title()
+				: banner.title() + " · " + signedPercent(verdict.profitLossPercent()) + "%";
+		StringBuilder body = new StringBuilder();
+		if (Objects.nonNull(verdict.price())) {
+			String symbol = symbol(currency);
+			body.append("Now ").append(symbol).append(money(verdict.price()));
+			if (Objects.nonNull(verdict.averageCost())) {
+				body.append(", Average buy ").append(symbol).append(money(verdict.averageCost()));
+			}
+			body.append('.');
+		}
+		return new Banner(title, body.toString(), banner.group());
+	}
+
+	/** A watch move for the browser: the price in the title, the move and the price it left below. */
+	public static Banner forBrowser(WatchBandService.Move move, String fallbackCurrency) {
+		Banner banner = forMove(move, fallbackCurrency);
+		String symbol = symbol(blank(move.currency()) ? fallbackCurrency : move.currency());
+		String title = Objects.isNull(move.price()) ? banner.title()
+				: banner.title() + " · " + symbol + money(move.price());
+		String body = "Change " + signedPercent(move.movePercent()) + "%"
+				+ (Objects.isNull(move.anchor()) ? "" : ", Previous " + symbol + money(move.anchor()))
+				+ ".";
+		return new Banner(title, body, banner.group());
+	}
+
+	/** "€" for EUR, "$" for USD; any other code as itself and a space. */
+	private static String symbol(String currency) {
+		return switch (Objects.toString(currency, "")) {
+			case "EUR" -> "€";
+			case "USD" -> "$";
+			case "GBP" -> "£";
+			default -> blank(currency) ? "" : currency + " ";
+		};
+	}
+
 	public static Banner forMove(WatchBandService.Move move, String currency) {
 		String arrow = move.movePercent().signum() >= 0 ? "▲" : "▼";
 		return new Banner("👀 WATCH " + arrow + " " + subject(move),

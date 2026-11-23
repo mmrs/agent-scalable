@@ -454,7 +454,7 @@ class AlertDeliveryServiceTest {
 			}
 
 			@Override
-			public CompletableFuture<Integer> notify(String title, String body, String tag) {
+			public CompletableFuture<Integer> notify(AlertKind kind, String title, String body, String tag) {
 				this.pushed.add(title + "|" + body);
 				return CompletableFuture.completedFuture(1);
 			}
@@ -471,14 +471,15 @@ class AlertDeliveryServiceTest {
 		}
 
 		@Test
-		@DisplayName("a routed kind reaches the browsers as a title naming the kind and the holding")
+		@DisplayName("a routed kind reaches the browsers naming the kind, the holding and the price")
 		void routedKindIsPushed() {
 			RecordingBrowser browser = new RecordingBrowser();
 
 			routed(browser, false, Set.of(AlertKind.SELL)).deliver(announce(verdict()));
 
 			assertThat(browser.pushed).singleElement().satisfies(text -> assertThat(text)
-					.contains("SELL").contains("Apple (AAPL)").endsWith("|"));
+					.contains("SELL").contains("Apple (AAPL)").contains("|Now ")
+					.doesNotContain(" shares"));
 		}
 
 		@Test
@@ -512,7 +513,7 @@ class AlertDeliveryServiceTest {
 					.deliverReminder("text", new LocalAlertTextService.Banner("Apple reports tomorrow", "b"));
 
 			assertThat(outcome).isEqualTo(AlertDeliveryService.Delivery.SENT);
-			assertThat(browser.pushed).containsExactly("Apple reports tomorrow|");
+			assertThat(browser.pushed).containsExactly("Apple reports tomorrow|b");
 		}
 	}
 }

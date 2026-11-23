@@ -9,6 +9,7 @@ TITLE = ImageFont.truetype('/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf', 2
 TEXT = ImageFont.truetype('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf', 19)
 
 FRAMES = [
+    (f'{CONSOLE}/console-drawer.png', None, 'The console', 'Every page one menu away, on the desktop and the phone'),
     (f'{CONSOLE}/console-reports.png', None, 'Console · Reports', 'Every brief and report, opened over the index'),
     (f'{REPO}/demo/agent/telegram-alerts.png', None, 'Telegram alerts', 'Sell and buy lines, re-alerts, watchlist moves'),
     (f'{REPO}/demo/agent/telegram-chat.png', None, 'Two-way chat', 'Ask in Telegram; every figure comes from the tools'),
@@ -22,6 +23,7 @@ FRAMES = [
     (f'{CONSOLE}/console-session.png', None, 'Console · Session', 'The broker sign-in, checked read-only'),
     (f'{REPO}/demo/agent/earnings-digest.png', None, 'Earnings digest', 'Who reports today, held names flagged'),
     (f'{CONSOLE}/console-activity.png', None, 'Console · Activity', 'Sign-ins, settings changes and the agent\'s own changes'),
+    (f'{CONSOLE}/console-profile.png', None, 'Browser notifications', 'Per browser: the kinds it takes, a test, a pause'),
 ]
 
 

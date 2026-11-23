@@ -19,6 +19,7 @@ import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.config.AlertKind;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.console.service.LoginCodeDeliveryService;
 import capital.scalable.agent.console.service.ConsoleSignInService;
@@ -390,10 +391,10 @@ class PushedMessageSurfaceTest {
 	}
 
 	@Test
-	@DisplayName("a browser notification names the kind and the holding, and no amount")
+	@DisplayName("a browser notification carries prices and percentages, never a euro P/L, a position value or a share count")
 	void theBrowserChannelCarriesNoAmounts() {
 		// It is encrypted on the way, but it lands on whatever lock screen each subscribed browser
-		// runs on — further from the user than their own desktop, so it carries less than either.
+		// runs on — so it carries what Telegram does and less than the desktop.
 		List<String> pushed = new ArrayList<>();
 		AlertDeliveryService delivery = new AlertDeliveryService(new Recording(),
 				new ChatAuthorisationService(CHAT), new AlertTextService(), CHAT, "EUR", silentNotifier(),
@@ -405,7 +406,7 @@ class PushedMessageSurfaceTest {
 			}
 
 			@Override
-			public CompletableFuture<Integer> notify(String title, String body, String tag) {
+			public CompletableFuture<Integer> notify(AlertKind kind, String title, String body, String tag) {
 				pushed.add(title + "\n" + body);
 				return CompletableFuture.completedFuture(1);
 			}
@@ -417,8 +418,10 @@ class PushedMessageSurfaceTest {
 
 		assertThat(pushed).as("the cycle and a sample must reach the browser channel at all").hasSize(3);
 		assertThat(pushed).allSatisfy(text -> assertThat(text)
-				.doesNotContain("398.52").doesNotContain(" shares").doesNotContain("EUR")
-				.doesNotContainPattern("\\d+[.,]\\d{2}"));
+				.doesNotContain("398.52").doesNotContain("3,508.80").doesNotContain("3508.80")
+				.doesNotContain(" shares").doesNotContain(" share,"));
+		assertThat(pushed.get(0)).as("the price is what the user asked to see")
+				.contains("292.40").contains("259.19");
 	}
 
 	@Test

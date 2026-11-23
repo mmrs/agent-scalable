@@ -75,7 +75,9 @@ class ConsoleIsWalledOffTest {
 			"POST /console/push/subscribe",
 			"POST /console/push/unsubscribe",
 			"POST /console/push/remove",
-			"POST /console/push/test");
+			"POST /console/push/test",
+			"POST /console/push/pause",
+			"POST /console/push/kinds");
 
 	@Test
 	@DisplayName("console code depends on nothing in broker and on no MCP tool class")

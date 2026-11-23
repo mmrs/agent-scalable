@@ -4,17 +4,24 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.EnumSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.ObjectMapper;
 
+import capital.scalable.agent.config.AlertKind;
 import capital.scalable.agent.push.client.WebPushClient;
 import capital.scalable.agent.push.client.WebPushClient.Outcome;
 import capital.scalable.agent.push.entity.PushSubscriptionEntity;
@@ -79,11 +86,31 @@ public class BrowserPushService {
 			throw new IllegalArgumentException("the subscription's keys are malformed");
 		}
 		String id = idOf(request.endpoint());
+		Optional<PushSubscriptionEntity> known = this.subscriptions.findById(id);
 		return this.subscriptions.save(new PushSubscriptionEntity(id,
 				request.endpoint(), request.p256dh().strip(), request.auth().strip(), device,
-				this.subscriptions.findById(id).map(PushSubscriptionEntity::createdAt)
-						.orElse(this.clock.instant()),
-				null));
+				known.map(PushSubscriptionEntity::createdAt).orElse(this.clock.instant()),
+				null, known.map(PushSubscriptionEntity::kinds).orElse(null),
+				known.map(PushSubscriptionEntity::pausedUntil).orElse(null)));
+	}
+
+	/** Narrows one browser to these kinds; null or every kind takes them all again. Its device, or null. */
+	public String setKinds(String id, Set<AlertKind> kinds) {
+		Set<AlertKind> taken = Objects.isNull(kinds) || kinds.containsAll(EnumSet.allOf(AlertKind.class))
+				? null : Set.copyOf(kinds);
+		return update(id, row -> row.withKinds(taken));
+	}
+
+	/** Holds one browser's notifications until then; null resumes it. Its device, or null. */
+	public String pause(String id, Instant until) {
+		return update(id, row -> row.paused(until));
+	}
+
+	private String update(String id, UnaryOperator<PushSubscriptionEntity> change) {
+		return this.subscriptions.findById(Objects.toString(id, "")).map(row -> {
+			this.subscriptions.save(change.apply(row));
+			return Objects.toString(row.device(), "Unknown device");
+		}).orElse(null);
 	}
 
 	/** Forgets a browser, by its row or by the endpoint it unsubscribed from; returns its device. */
@@ -96,19 +123,31 @@ public class BrowserPushService {
 	}
 
 	/**
-	 * One notification to every subscribed browser.
+	 * One notification to every subscribed browser that takes its kind and is not paused.
 	 *
+	 * @param kind what it is, for each browser's own kinds; null reaches every browser not paused
 	 * @param tag a later notification with the same tag replaces this one on the screen
 	 * @return how many push services took it, once all have answered
 	 */
-	public CompletableFuture<Integer> notify(String title, String body, String tag) {
+	public CompletableFuture<Integer> notify(AlertKind kind, String title, String body, String tag) {
+		Instant now = this.clock.instant();
+		return send(row -> row.takes(kind, now), title, body, tag);
+	}
+
+	/** A test to one browser, paused or not; to every browser when the id is blank. */
+	public CompletableFuture<Integer> test(String id, String title, String body) {
+		return send(row -> isBlank(id) || row.id().equals(id), title, body, "test");
+	}
+
+	private CompletableFuture<Integer> send(Predicate<PushSubscriptionEntity> to, String title,
+			String body, String tag) {
 		if (!isConfigured()) {
 			return CompletableFuture.completedFuture(0);
 		}
 		List<PushSubscriptionEntity> all;
 		byte[] payload;
 		try {
-			all = list();
+			all = list().stream().filter(to).toList();
 			Map<String, String> message = new LinkedHashMap<>();
 			message.put("title", Objects.toString(title, ""));
 			message.put("body", Objects.toString(body, ""));

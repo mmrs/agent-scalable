@@ -9,6 +9,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -272,21 +273,51 @@ public class ChildRootService {
 	}
 
 	/**
-	 * Points the child's skills directory at the repository's tree, so this CLI selects a
-	 * playbook the way Claude Code does rather than being told a routing table.
+	 * Gives the child the playbooks as skills, and nothing else from the repository's tree.
 	 *
-	 * <p>One link to a directory of links: an edit to a playbook is live for both CLIs at once,
-	 * and there is no copy to go stale. An absent tree is not an error — the MCP tools still
-	 * serve the playbooks, which is the route a CLI with no skills mechanism uses.
+	 * <p>One link per playbook skill, each to the repository's own link, so an edit to a playbook
+	 * is live for both CLIs at once and there is no copy to go stale.
+	 *
+	 * <p>Only a skill whose file links into {@code playbooks/} is passed on: the tree also holds
+	 * the OpenSpec CLI's development skills, which are for a Claude Code session, never for chat.
+	 *
+	 * <p>An absent tree is not an error: the MCP tools still serve the playbooks.
 	 */
 	private void linkSkills(Path root) throws IOException {
 		if (!Files.isDirectory(this.skills)) {
 			return;
 		}
-		Path link = root.resolve(SKILLS);
-		Files.createDirectories(link.getParent());
-		Files.deleteIfExists(link);
-		Files.createSymbolicLink(link, this.skills.toAbsolutePath());
+		Path dir = root.resolve(SKILLS);
+		if (Files.isSymbolicLink(dir)) {
+			Files.delete(dir);
+		}
+		Files.createDirectories(dir);
+		try (Stream<Path> entries = Files.list(this.skills)) {
+			for (Path entry : entries.toList()) {
+				if (!isPlaybook(entry)) {
+					continue;
+				}
+				Path link = dir.resolve(entry.getFileName().toString());
+				Files.deleteIfExists(link);
+				Files.createSymbolicLink(link, entry.toAbsolutePath());
+			}
+		}
+	}
+
+	/** Whether a skill is one of the playbooks: its SKILL.md links to a file in playbooks/. */
+	private static boolean isPlaybook(Path skill) {
+		Path file = skill.resolve("SKILL.md");
+		try {
+			if (!Files.isSymbolicLink(file)) {
+				return false;
+			}
+			Path target = file.toRealPath();
+			return Objects.nonNull(target.getParent())
+					&& "playbooks".equals(target.getParent().getFileName().toString());
+		}
+		catch (IOException ex) {
+			return false;
+		}
 	}
 
 	private static void write(Path file, String content) throws IOException {

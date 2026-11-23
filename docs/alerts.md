@@ -52,13 +52,22 @@ and that app turns notifications on for itself; it signs in separately from Safa
 arrives while the browser runs, the console open or not.
 
 **Turning it on:** the console's Profile page, *Turn on for this browser*, then allow
-notifications when the browser asks. The same page lists every subscribed browser, removes
-one, and sends a test. The server needs a VAPID key pair first — `bin/vapid-keys.sh`, then
+notifications when the browser asks. The same page lists every subscribed browser, marks this
+one 🔔, and sends a test to all. A Home Screen app is listed apart from its browser, as
+`iPhone · Safari · app`, since both notify.
+
+**Per browser,** under *Options for this browser*: which kinds it takes (SELL, BUY, WATCH,
+EARNINGS, REMINDER), a test to that browser alone, a pause for an hour, eight, a day or a week,
+and removing it. The kinds narrow `agent.alerts.browser-kinds`, never widen it: a kind off there
+reaches no browser. A pause holds alerts, it does not queue them; a test still arrives. The server needs a VAPID key pair first — `bin/vapid-keys.sh`, then
 `secret/prod.yaml`; see [configuration](configuration.md#push--browser-notifications).
 
-**What it says:** the title alone — the kind and the holding, `💰 SELL · Apple (AAPL)` —
-never an amount, a share count or a price. It is encrypted to the browser on the way, but
-it lands on lock screens, so it carries less than Telegram. Tapping it opens the console.
+**What it says:** the kind, the holding and the percentage as the title,
+`💰 SELL · Apple (AAPL) · +12.8%`, and the current and average buy price as the body,
+`Now €292.40, Average buy €259.19.`; a watch move puts its price in the title,
+`👀 WATCH ▲ Shopify (SHOP) · $106.20`, and `Change +6.2%, Previous $100.00.` below — never a share
+count, a position value or a euro P/L. It is encrypted to the browser on the way, but it
+lands on lock screens, so it carries what Telegram does and less than the desktop. Tapping it opens the console.
 A newer alert for the same holding replaces the older one.
 
 **What it does not do:** nothing in a fixture run, as for Telegram; and nothing for a
@@ -223,7 +232,7 @@ Each channel independently controls which alert kinds it receives, under
 alerts:
   desktop-kinds: []                             # banners: off as shipped; [BUY, SELL] for both decisions
   telegram-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]   # the phone gets everything
-  browser-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]    # subscribed browsers, titles only
+  browser-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]    # subscribed browsers, prices, no share count or euro P/L
 ```
 
 A kind reaches a channel **only** if named for it — there is no inherited default,

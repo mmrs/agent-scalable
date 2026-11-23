@@ -72,7 +72,7 @@ class ConsoleTransactionsTest extends ConsoleIT {
 		String all = page("");
 
 		assertThat(all).contains("1–4 of 4", "−1.234,50 €", "+500,00 €", "+1.000,00 €", "+12,34 €",
-				"<b>3,17 €</b>", "<b>26,38 €</b>", "KapESt 25,00 € · Soli 1,38 €", "<b>0,99 €</b>", "🛒 Buy",
+				"<b>3,17 €</b>", "<b>26,38 €</b>", "KapESt 25,00 € · Soli 1,38 €", "<b>0,99 €</b>", "📈 Buy",
 				"💵 Dividend", "3 units");
 		assertThat(all.indexOf("+12,34 €")).as("newest first").isLessThan(all.indexOf("−1.234,50 €"));
 	}

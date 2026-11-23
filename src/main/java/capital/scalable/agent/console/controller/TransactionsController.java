@@ -43,7 +43,7 @@ public class TransactionsController {
 
 	/** The broker's kinds in plain words, with an icon; any other kind shows as the broker spells it. */
 	private static final Map<String, String[]> KINDS = Map.of(
-			"BUY", new String[] { "🛒", "Buy" },
+			"BUY", new String[] { "📈", "Buy" },
 			"SELL", new String[] { "💰", "Sell" },
 			"DEPOSIT", new String[] { "📥", "Deposit" },
 			"WITHDRAWAL", new String[] { "📤", "Withdrawal" },

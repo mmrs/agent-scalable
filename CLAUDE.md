@@ -103,7 +103,7 @@ scheduled reports and the Telegram chat bridge running in-process.
 - **The `settings` collection holds every global tunable; `application.yaml` holds the
   protected ones.** Defaults ship in `settings-seed.yaml` and are inserted only where a key is
   missing, and what each means is in `settings-descriptions.yaml` (else the seed's comment);
-  `SettingsService` re-reads the collection every minute. Most tunables are live — read at
+  `SettingsService` re-reads the collection every 15 minutes, and at once after a console save. Most tunables are live — read at
   the moment of use, listed in `SettingsCatalogue.LIVE` (the scheduled-report switches and times among them);
   other crons, intervals, the other job switches, zones and connection settings apply at the next start. Chat, security,
   the console, `power.shutdown-after`, the sign-in, secrets and host paths stay in the yaml,

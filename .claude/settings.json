@@ -16,10 +16,6 @@
   },
   "permissions": {
     "allow": [
-      "Bash(./sc-agent status:*)",
-      "Bash(./sc-agent why:*)",
-      "Bash(./sc-agent report:*)",
-      "Bash(./sc-agent monitor:*)",
       "Bash(sc whoami:*)",
       "Bash(sc capabilities:*)",
       "Bash(sc broker overview:*)",
@@ -29,9 +25,6 @@
       "Bash(sc broker chart:*)",
       "Bash(sc broker transactions:*)",
       "Bash(sc broker cash-breakdown:*)",
-      "Bash(python3 -m unittest:*)",
-      "Bash(python3 scripts/:*)",
-      "Bash(python3 tests/:*)",
       "mcp__scalable__portfolio_status",
       "mcp__scalable__portfolio_explain_verdict",
       "mcp__scalable__threshold_list",
@@ -56,14 +49,16 @@
       "Bash(sc broker price-alerts remove:*)",
       "Bash(sc broker savings-plans add:*)",
       "Bash(sc broker savings-plans remove:*)",
-      "Read(./config/../../../.config/scalable-cli/**)",
+      "Read(~/.config/scalable-cli/**)",
       "mcp__scalable__broker_trade",
       "mcp__scalable__place_order",
       "mcp__scalable__login",
       "mcp__scalable__installation_code",
       "mcp__scalable__broker_order_place",
       "mcp__scalable__broker_login",
-      "mcp__scalable__broker_installation_code"
+      "mcp__scalable__broker_installation_code",
+      "Read(./secret/**)",
+      "Read(./ai-instructions/**)"
     ],
     "ask": []
   }
