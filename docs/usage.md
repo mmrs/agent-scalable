@@ -93,7 +93,8 @@ been recorded at all, which is a different answer from a quiet day.
 out of the database together) and `alert_journal` (`agent.reports.journal-retention`).
 Alert state, cycle state and the lot ledger never expire, because expiry there would
 re-fire sent alerts or destroy cost basis — and the histories (`trade_history`,
-`price_history`, `income_history`) grow deliberately: they are the record.
+`price_history`, `income_history`, `account_value_history`) grow deliberately: they are the
+record.
 
 There is no database-less mode to fall back to: the agent requires MongoDB and
 stops at startup without one, so a tally always covers every run rather than

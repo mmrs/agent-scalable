@@ -1,8 +1,11 @@
 package capital.scalable.agent.config;
 
+import java.io.IOException;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.Filters;
@@ -13,6 +16,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.EnumerablePropertySource;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.io.ClassPathResource;
 
 import capital.scalable.agent.MongoTestSupport;
 
@@ -145,6 +152,22 @@ class SettingsStoreTest {
 		var seed = SettingsStore.seed().keySet();
 		assertThat(descriptions.keySet()).as("a description for a key that does not exist is a typo")
 				.allMatch(key -> seed.contains(key) || seed.stream().anyMatch(k -> k.startsWith(key + ".")));
+	}
+
+	@Test
+	@DisplayName("every schedule has a plain description, so the seed comment naming its default times never shows")
+	void everyScheduleHasAPlainDescription() throws IOException {
+		Set<String> plain = new HashSet<>();
+		for (PropertySource<?> source : new YamlPropertySourceLoader().load(SettingsStore.DESCRIPTIONS,
+				new ClassPathResource(SettingsStore.DESCRIPTIONS))) {
+			plain.addAll(List.of(((EnumerablePropertySource<?>) source).getPropertyNames()));
+		}
+
+		assertThat(SettingsStore.seed().keySet().stream()
+				.map(key -> key.replaceAll("\\[\\d+]$", ""))
+				.filter(key -> key.endsWith("cron") || key.endsWith(".tick") || key.endsWith(".times")))
+				.isNotEmpty()
+				.allMatch(plain::contains);
 	}
 
 	@Test

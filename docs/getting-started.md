@@ -56,8 +56,8 @@ real portfolio information, and the run uses its own `agent-scalable-fixtures` d
     --header "Authorization: Bearer any-token-of-at-least-32-characters"
   ```
 
-- **What healthy looks like:** `Instrument table ready` in the log, and `Registered tools: 29` —
-  the two monitor tools drop out with the monitor off; a full run registers 31.
+- **What healthy looks like:** `Instrument table ready` in the log, and `Registered tools: 30` —
+  the two monitor tools drop out with the monitor off; a full run registers 32.
 - Reports a fixture run writes go to `output/reports.offline/`, never beside real ones.
 
 ## Configure it

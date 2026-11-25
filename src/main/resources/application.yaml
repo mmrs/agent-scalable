@@ -225,7 +225,8 @@ agent:
       requests-per-window: 20
       window: "10m"
       # How long a device stays signed in, across deploys, however often it is used.
-      # Its token rotates on every use and a replayed old one ends every sign-in.
+      # Its token rotates on every use. The one replaced last, sent again, ends that device's
+      # sign-in (a lost cookie); an older one ends every sign-in.
       remember-for: "14d"
       # How long the token from before a rotation still counts, so two requests in flight
       # together (restored tabs, a reload after a deploy) are not taken for a stolen token.

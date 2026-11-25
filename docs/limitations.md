@@ -123,6 +123,22 @@ report offers.
 
 ---
 
+## The account value before capture is partly rebuilt
+
+The projection's *Lifetime P/L over time* has the broker's own total only from the day the
+monitor began keeping it, and for the days an archived Portfolio Brief or Projection printed
+one. Everything else is rebuilt — holdings from the trade history at stored closes, cash walked
+back from the broker's own — and is drawn dashed. Three limits follow:
+
+- **Order fees are not in the rebuild**, because they are not stored. Against the reports it
+  was off by about … on average and … at most when first run, on 25.11.2026.
+- **It starts where every holding has a stored close**: 23.02.2026 on this account. Earlier
+  days are left empty rather than priced with a holding missing.
+- **Reports are read as text**, the server's own layout: a label and the figure after it. A
+  report whose layout changes is listed as unreadable, never guessed at.
+
+---
+
 ## Market hours are time-based
 
 The monitor skips cycles outside `agent.market-hours`. This is a simple clock check in

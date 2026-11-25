@@ -39,6 +39,7 @@ public final class SettingsCatalogue {
 
 	/** Read at the moment of use; everything else applies at the next start. */
 	public static final List<String> LIVE = List.of(
+			"agent.account-value",
 			"agent.watch",
 			"agent.alerts",
 			"agent.prices",

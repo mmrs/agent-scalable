@@ -27,7 +27,7 @@ most it starts a read-only sign-in you asked for, which you finish yourself.
 | [The console](console.md) | The web console: sign-in, every page, and the walls that keep it from the broker |
 | [Alerts](alerts.md) | Telegram, browser notifications, desktop banners, and what each may carry |
 | [Telegram bot](bot.md) | Two-way questions in Telegram, answered by Claude under the project's rules |
-| [Commands](commands.md) | The 31 MCP tools and what each answers |
+| [Commands](commands.md) | The 32 MCP tools and what each answers |
 | [Earnings digest](earnings.md) | Who reports today and tomorrow, and how the last report moved the price |
 
 ### Configure

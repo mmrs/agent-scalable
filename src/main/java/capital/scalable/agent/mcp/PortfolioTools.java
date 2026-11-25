@@ -20,6 +20,7 @@ import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.RealertLadderService;
+import capital.scalable.agent.portfolio.service.AccountValueBackfillService;
 import capital.scalable.agent.portfolio.service.PriceBackfillService;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.cash.service.CashFlowBackfillService;
@@ -69,6 +70,8 @@ public class PortfolioTools {
 	private final CashFlowBackfillService cashBackfill;
 
 	private final CashFlowService cashFlow;
+
+	private final AccountValueBackfillService accountValueBackfill;
 
 	private final ScClient client;
 
@@ -242,6 +245,20 @@ public class PortfolioTools {
 				seeded.written() == 0 && seeded.fetched() > 0
 						? "Every movement fetched was already held; nothing changed."
 						: "Movements cached.");
+	}
+
+	@McpTool(name = "portfolio_backfill_account_value",
+			description = "Fills the account's daily total for the days before the monitor began "
+					+ "keeping it, for the projection report's lifetime P/L chart. NO broker call. "
+					+ "Two sources, stored apart: the broker's own total as each archived Portfolio "
+					+ "Brief or Projection printed it, and a REBUILD — holdings from the trade "
+					+ "history at stored closing prices, plus cash walked back from the newest "
+					+ "broker-stated cash (order fees are not stored, so not in it). A weekday with "
+					+ "a holding no stored close covers is skipped, never undercounted. Returns how "
+					+ "far the rebuild is from the reports on the days both exist. Idempotent; "
+					+ "never touches a day the monitor kept.")
+	public AccountValueBackfillService.Result backfillAccountValue() {
+		return this.accountValueBackfill.backfill();
 	}
 
 	/**

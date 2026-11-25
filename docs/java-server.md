@@ -99,25 +99,26 @@ never sees them, and a build-failing test keeps credential shapes out of every t
 
 ## What it exposes
 
-31 MCP tools and six prompts — the daily market brief, and one per playbook. Nine of the tools
+32 MCP tools and six prompts — the daily market brief, and one per playbook. Nine of the tools
 carry over a terminal subcommand, and
 `FeatureSurfaceTest` maps those against the CLI and fails naming anything claimed but missing;
-the other twenty-two — `playbook_list`, `playbook_get`, `threshold_list`, `broker_session_status`,
+the other twenty-three — `playbook_list`, `playbook_get`, `threshold_list`, `broker_session_status`,
 `broker_sign_in_read_only`, `background_status`,
 `usage_total`, `earnings_digest_send`, `monitor_sample_alert`, `report_send`, `report_volume`,
 `report_earnings_reaction`,
 `report_projection`, `earnings_last_report`, `instrument_override`, `reminder_create`, `reminder_list`,
-`reminder_stop`, `portfolio_backfill_income`, `portfolio_backfill_prices`, `portfolio_cash_flow`
-and `portfolio_backfill_cash` — answer questions the CLI never had a command for.
+`reminder_stop`, `portfolio_backfill_income`, `portfolio_backfill_prices`, `portfolio_cash_flow`,
+`portfolio_backfill_cash` and `portfolio_backfill_account_value` — answer questions the CLI never had a command for.
 
-Five of them write. `instrument_override` sets a mute, a per-name threshold or a corrected
+Seven of them write. `instrument_override` sets a mute, a per-name threshold or a corrected
 market-data symbol, all per-instrument; `reminder_create` and `reminder_stop` record and withdraw
 messages the agent sends back to the user. None of those three reaches a safety setting or the
 broker.
 
-The two backfills are the exception worth stating: they write to the agent's own store like the
-rest, but they get what they write by reading the broker — income history and chart history — so
-they are the only writes here that cost a broker call.
+The four backfills write to the agent's own store like the rest. Three of them are the exception
+worth stating: they get what they write by reading the broker — income, chart and cash history —
+so they are the only writes here that cost a broker call. `portfolio_backfill_account_value` reads
+only the store and the archived reports.
 
 - `portfolio_status`, `portfolio_explain_verdict` — holdings and the arithmetic behind a verdict
 - `report_portfolio`, `report_pnl`, `report_volume`, `report_projection`, `report_market`,

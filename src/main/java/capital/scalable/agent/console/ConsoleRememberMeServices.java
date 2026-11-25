@@ -122,11 +122,19 @@ public class ConsoleRememberMeServices extends PersistentTokenBasedRememberMeSer
 				request.getSession().setAttribute(SERIES, series);
 				return getUserDetailsService().loadUserByUsername(crossed.get());
 			}
-			log.warn("Console sign-in {} on {} presented a replaced token ({}) for {}", tag(series),
-					this.signIns.device(series).orElse("an unnamed device"),
-					this.signIns.replacedAgo(series, presented)
-							.map(ago -> "the last one, replaced " + ago.toSeconds() + " s ago")
+			String device = this.signIns.device(series).orElse("an unnamed device");
+			Optional<Duration> ago = this.signIns.replacedAgo(series, presented);
+			log.warn("Console sign-in {} on {} presented a replaced token ({}) for {}", tag(series), device,
+					ago.map(each -> "the last one, replaced " + each.toSeconds() + " s ago")
 							.orElse("older than the last one"), described(request));
+			if (ago.isPresent()) {
+				// The token just before the current one is what a browser that lost the last
+				// renewal's cookie sends; that ends this device's sign-in, not every device's.
+				this.signIns.end(token.getUsername(), series);
+				this.activity.record(Kind.REPLAYED_TOKEN, "A replaced sign-in token was presented again "
+						+ "on " + device + ", so that device was signed out", "system");
+				throw new RememberMeAuthenticationException("The last replaced token was presented again");
+			}
 			this.signIns.removeUserTokens(token.getUsername());
 			throw new CookieTheftException("A console sign-in token was presented after it was replaced");
 		}

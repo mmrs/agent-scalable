@@ -30,8 +30,13 @@ device or all of them.
 
 ## Using it
 
-- **As an app.** Every page carries a web app manifest and the agent's icon, so *Add to Home
-  Screen* on a phone installs the console with its own icon, and a browser tab shows the same mark.
+- **As an app.** Every page carries a web app manifest and the agent's icon, so the console
+  installs as an app with its own icon and window, and a browser tab shows the same mark:
+  - **iPhone:** Safari → Share → *Add to Home Screen*.
+  - **Android:** Chrome → menu → *Add to Home screen* or *Install app*.
+  - **Laptop:** Chrome or Edge → the install icon at the right of the address bar, or menu →
+    *Install* (Edge: *Apps* → *Install this site as an app*); Safari on a Mac → File →
+    *Add to Dock*. It opens in its own window and shows in the Dock, Start menu or app launcher.
 - **Feedback while it works.** A bar runs along the top while a page loads, and a button shows it
   is busy once pressed; a form posts once, however often it is tapped. Transactions and Activity
   change filters and pages in place, without a full reload.

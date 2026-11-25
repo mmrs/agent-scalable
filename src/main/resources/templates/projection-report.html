@@ -129,6 +129,28 @@
 		polyline.configline.c0 { stroke-dasharray:8 4; }
 		polyline.configline.c1 { stroke-dasharray:4 3; }
 		polyline.configline.c2 { stroke-dasharray:12 3 2 3; }
+		polyline.totalline { fill:none; stroke:var(--accent); stroke-width:2.5; }
+		polyline.contribline { fill:none; stroke:var(--muted); stroke-width:2; stroke-dasharray:6 4; }
+		polyline.lifetimeline { fill:none; stroke:var(--violet); stroke-width:2.5; }
+		polyline.rebuilt { stroke-opacity:.55; stroke-dasharray:3 3; }
+		.ptitle { fill:var(--muted); font-size:11px; font-weight:700; letter-spacing:.04em; }
+		.periodhead { display:flex; align-items:flex-end; justify-content:space-between;
+		              gap:0 16px; flex-wrap:wrap; }
+		.controls { display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+		            margin:0 0 12px; font-size:12.5px; color:var(--muted); }
+		.controls label { display:flex; align-items:center; gap:6px; }
+		.controls input { font:inherit; color:var(--ink); background:var(--card);
+		                  border:1px solid var(--line); border-radius:8px; padding:4px 7px; }
+		.plain { font:inherit; cursor:pointer; color:var(--muted); background:var(--card);
+		         border:1px solid var(--line); border-radius:8px; padding:5px 11px; }
+		.seg { display:flex; gap:6px; flex-wrap:wrap; }
+		.seg button { font:inherit; font-weight:700; cursor:pointer; color:var(--ink);
+		              padding:5px 11px; border:1px solid var(--line); border-radius:999px;
+		              background:var(--card); }
+		.seg button.on { border-color:var(--accent); color:var(--accent); }
+		.range, .js-only { display:none; }
+		html.js .js-only { display:flex; }
+		html.js .range { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 		.legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--muted);
 		          padding:10px 2px 2px; align-items:center; }
 		.legend svg { width:26px; height:10px; margin-right:6px; vertical-align:middle; }
@@ -138,6 +160,10 @@
 		.legend line.configline.c0 { stroke-dasharray:8 4; }
 		.legend line.configline.c1 { stroke-dasharray:4 3; }
 		.legend line.configline.c2 { stroke-dasharray:12 3 2 3; }
+		.legend line.totalline { stroke:var(--accent); stroke-width:2.5; }
+		.legend line.contribline { stroke:var(--muted); stroke-width:2; stroke-dasharray:6 4; }
+		.legend line.lifetimeline { stroke:var(--violet); stroke-width:2.5; }
+		.legend line.rebuilt { stroke:var(--muted); stroke-width:2; stroke-dasharray:3 3; }
 	</style>
 	<!-- The shared look, over the base styles above. -->
 	<th:block th:replace="~{fragments/theme :: head}"></th:block>
@@ -216,6 +242,44 @@
 		</div>
 	</th:block>
 
+	<th:block th:if="${report.hasValueHistory()}">
+		<div class="periodhead">
+			<h2>Lifetime P/L over time</h2>
+			<div class="controls js-only">
+				<span class="seg">
+					<button type="button" data-grain="day" class="on">Daily</button>
+					<button type="button" data-grain="week">Weekly</button>
+					<button type="button" data-grain="month">Monthly</button>
+				</span>
+				<span th:replace="~{fragments/range :: controls}"></span>
+			</div>
+		</div>
+		<div class="chartcard">
+			<div class="chart" id="value-chart" th:utext="${report.valueChart()}"></div>
+			<div class="legend">
+				<span><svg viewBox="0 0 26 10"><line x1="0" y1="5" x2="26" y2="5" class="totalline"/></svg>Broker total</span>
+				<span><svg viewBox="0 0 26 10"><line x1="0" y1="5" x2="26" y2="5" class="contribline"/></svg>Net contribution</span>
+				<span><svg viewBox="0 0 26 10"><line x1="0" y1="5" x2="26" y2="5" class="lifetimeline"/></svg>Lifetime P/L</span>
+				<span th:if="${report.anyReconstructed()}"><svg viewBox="0 0 26 10"><line x1="0" y1="5" x2="26" y2="5" class="rebuilt"/></svg>Rebuilt, not stated by the broker</span>
+			</div>
+		</div>
+		<p class="note">
+			Each point is a day's last value: the last total the monitor read that day, or an archived
+			report's<th:block th:if="${report.statedFrom() != null}"> (stated by the broker from
+			<th:block th:text="${report.statedFrom()}">2026-08-15</th:block>)</th:block>.
+			<th:block th:if="${report.anyReconstructed()}">Days before that are rebuilt from the trade
+			history at stored closing prices, with cash walked back from the broker's own; order fees are
+			not stored, so they are not in it.</th:block>
+			Net contribution is recomputed per day from the cash history, so lifetime P/L is that day's
+			total less what had been paid in by then.
+			<th:block th:if="${report.check() != null}" th:with="k=${report.check()}">Where a report
+			and a rebuild cover the same day (<th:block th:text="${k.days()}">12</th:block> days), the rebuild
+			is off by <th:block th:text="${sign} + ${report.money(k.meanAbsGap())}">€0.00</th:block> on
+			average, <th:block th:text="${sign} + ${report.money(k.maxAbsGap())}">€0.00</th:block> at most
+			(<th:block th:text="${k.worstDay()}">2026-10-02</th:block>).</th:block>
+		</p>
+	</th:block>
+
 	<ul class="basis">
 		<li th:each="notice : ${p.notices}" th:text="${notice}">notice</li>
 	</ul>
@@ -264,16 +328,22 @@
 	        ${report.currency()} + ' · ' + ${#temporals.format(report.date, 'dd MMM yyyy')})}"></footer>
 </div>
 
+<script th:replace="~{fragments/range :: bounds}"></script>
 <script th:inline="javascript">
 /*<![CDATA[*/
 // The server's own monthly values, rounded there. This looks one up per month and formats it;
 // it never derives a figure.
 const KEYS = /*[[${report.months()}]]*/ [];
 const LINES = /*[[${report.lines()}]]*/ [];
+const LEVELS = /*[[${report.levels()}]]*/ {"day": []};
+// Set here rather than in the head, so the server's chart stays ahead of every script: the
+// controls only appear once a script can act on them.
+document.documentElement.className = "js";
 const CURRENCY = /*[[${report.currencySign()}]]*/ "€";
 
-(function () {
-	const chart = document.getElementById("chart");
+// One hover per chart: both are PeriodChart's, so they share its geometry.
+function hover(id, KEYS, LINES) {
+	const chart = document.getElementById(id);
 	const svg = chart && chart.querySelector("svg");
 	if (!svg || !KEYS.length) return;
 
@@ -333,6 +403,148 @@ const CURRENCY = /*[[${report.currencySign()}]]*/ "€";
 		tip.style.opacity = 0;
 		guide.setAttribute("opacity", "0");
 	});
+}
+hover("chart", KEYS, LINES);
+
+// The account's value per period, as the server rounded it: this filters, scales and draws, and
+// derives no figure. Same geometry as the server's two-panel chart, so both worlds match.
+(function () {
+	const chart = document.getElementById("value-chart");
+	if (!chart || !(LEVELS.day || []).length) return;
+	let grain = "day", from = "", to = "";
+	const el = (id) => document.getElementById(id);
+	const fmt = (v) => (v < 0 ? "−" : "") + CURRENCY + Math.abs(v).toLocaleString(undefined,
+			{minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+	function draw() {
+		const data = (LEVELS[grain] || []).filter((d) => PeriodRange.within(grain, d.key, from, to));
+		if (!data.length) {
+			chart.innerHTML = '<p class="note">No kept day in this range.</p>';
+			return;
+		}
+		const W = 860, ml = 74, mr = 16, mt = 16, mb = 44, RT = 200, GAP = 30, PT = 130;
+		const H = mt + RT + GAP + PT + mb, pt = mt + RT + GAP;
+		const iw = W - ml - mr, n = data.length;
+		const span = (values) => {
+			let lo = Math.min(0, ...values), hi = Math.max(0, ...values);
+			if (lo === hi) hi = lo + 1;
+			const pad = (hi - lo) * 0.08;
+			return [lo - pad, hi + pad];
+		};
+		// Levels near a hundred thousand: an axis from zero would press them into a flat band.
+		const fit = (values) => {
+			let lo = Math.min(...values), hi = Math.max(...values);
+			if (lo === hi) { lo -= 1; hi += 1; }
+			const pad = (hi - lo) * 0.08;
+			return [lo - pad, hi + pad];
+		};
+		const scale = ([lo, hi], top, tall) => (v) => top + tall * (1 - (v - lo) / (hi - lo));
+		const yt = scale(fit(data.flatMap((d) => [d.total, d.contribution])), mt, RT);
+		const yl = scale(span(data.map((d) => d.lifetime)), pt, PT);
+		const x = (i) => n === 1 ? ml + iw / 2 : ml + iw * (i / (n - 1));
+
+		let s = "";
+		const frame = (yy, lohi, title, top) => {
+			const [lo, hi] = lohi;
+			for (let t = 0; t <= 4; t++) {
+				const v = lo + (hi - lo) * t / 4, at = yy(v).toFixed(1);
+				s += `<line class="grid" x1="${ml}" y1="${at}" x2="${W - mr}" y2="${at}"/>`;
+				const label = Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + "k" : Math.round(v);
+				s += `<text class="ylab" x="${ml - 9}" y="${(yy(v) + 4).toFixed(1)}">${label}</text>`;
+			}
+			if (lo <= 0 && hi >= 0) {
+				const z = yy(0).toFixed(1);
+				s += `<line class="zero" x1="${ml}" y1="${z}" x2="${W - mr}" y2="${z}"/>`;
+			}
+			s += `<text class="ptitle" x="${ml + 6}" y="${top - 5}">${title}</text>`;
+		};
+		frame(yt, fit(data.flatMap((d) => [d.total, d.contribution])), "Broker total and net contribution", mt);
+		frame(yl, span(data.map((d) => d.lifetime)), "Lifetime P/L", pt);
+
+		// A rebuilt stretch is drawn dashed: consecutive points of one kind form one run, and runs
+		// share their boundary point so the line stays unbroken.
+		const line = (cls, field, yy) => {
+			const rebuilt = (i) => data[i].source === "reconstructed";
+			// Built rather than literal, so a page with no kept day carries no line markup at all.
+			const emit = (run) => {
+				s += "<" + "polyline" + ` class="${cls}${rebuilt(run[0]) && rebuilt(run[run.length - 1]) ? " rebuilt" : ""}" points="`
+						+ run.map((i) => `${x(i).toFixed(1)},${yy(data[i][field]).toFixed(1)}`).join(" ") + `"/>`;
+			};
+			let run = [0];
+			for (let i = 1; i < n; i++) {
+				run.push(i);
+				if (rebuilt(i) !== rebuilt(i - 1)) {
+					emit(run);
+					run = [i];
+				}
+			}
+			emit(run);
+		};
+		line("contribline", "contribution", yt);
+		line("totalline", "total", yt);
+		line("lifetimeline", "lifetime", yl);
+
+		const step = Math.max(1, Math.ceil(n / 10));
+		const lastRegular = (n - 1) - (n - 1) % step;
+		const dropped = lastRegular < n - 1 ? lastRegular : -1;
+		data.forEach((d, i) => {
+			if ((i % step === 0 && i !== dropped) || i === n - 1) {
+				const end = i === n - 1 && n > 1 ? ' style="text-anchor:end"' : "";
+				s += `<text class="xlab"${end} x="${x(i).toFixed(1)}" y="${H - mb + 22}">${d.key}</text>`;
+			}
+		});
+		s += `<line class="guide" x1="0" y1="${mt}" x2="0" y2="${H - mb}" opacity="0"/>`;
+		s += `<rect class="hit" x="${ml}" y="${mt}" width="${iw}" height="${H - mt - mb}"/>`;
+		chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Broker total and net `
+				+ `contribution, and lifetime P/L below them">${s}</svg><div class="tip"></div>`;
+
+		const svg = chart.querySelector("svg"), tip = chart.querySelector(".tip");
+		const guide = svg.querySelector(".guide");
+		const show = (i) => {
+			const d = data[i], gx = x(i);
+			guide.setAttribute("x1", gx); guide.setAttribute("x2", gx); guide.setAttribute("opacity", "1");
+			const box = svg.getBoundingClientRect();
+			tip.innerHTML = `<b>${d.key}${grain === "day" ? "" : " · " + d.date}</b>`
+					+ `<span class="k">broker total</span> <span class="v">${fmt(d.total)}</span><br>`
+					+ `<span class="k">net contribution</span> <span class="v">${fmt(d.contribution)}</span><br>`
+					+ `<span class="k">lifetime P/L</span> <span class="v">${fmt(d.lifetime)}</span><br>`
+					+ `<span class="k">${d.source === "reconstructed" ? "rebuilt from trades and closes"
+							: d.source === "report" ? "from an archived report" : "read by the monitor"}</span>`;
+			const px = box.width * gx / W;
+			tip.style.left = (i > n / 2 ? px - tip.offsetWidth - 10 : px + 10) + "px";
+			tip.style.top = (box.height * mt / H) + "px";
+			tip.style.opacity = 1;
+		};
+		const nearest = (ev) => {
+			const box = svg.getBoundingClientRect();
+			const px = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - box.left) / box.width * W;
+			let best = 0;
+			for (let i = 1; i < n; i++) {
+				if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i;
+			}
+			show(best);
+		};
+		const hit = svg.querySelector(".hit");
+		hit.addEventListener("mousemove", nearest);
+		hit.addEventListener("touchmove", nearest);
+		hit.addEventListener("touchstart", nearest);
+		hit.addEventListener("mouseleave", () => {
+			tip.style.opacity = 0;
+			guide.setAttribute("opacity", "0");
+		});
+	}
+
+	window.applyRange = () => { from = el("from").value; to = el("to").value; draw(); };
+	window.resetRange = () => { from = to = ""; el("from").value = el("to").value = ""; draw(); };
+	document.querySelectorAll(".seg button[data-grain]").forEach((button) => {
+		button.addEventListener("click", () => {
+			grain = button.dataset.grain;
+			document.querySelectorAll(".seg button[data-grain]")
+					.forEach((b) => b.classList.toggle("on", b === button));
+			draw();
+		});
+	});
+	draw();
 })();
 /*]]>*/
 </script>

@@ -108,6 +108,11 @@ public class SettingsController {
 			"agent.alerts.browser-kinds", "Browser notifications",
 			"agent.alerts.desktop-kinds", "Desktop banners");
 
+	/** Enum values a key's binding refuses, kept off its control so none can be picked. */
+	private static final Map<String, Set<String>> REFUSED = Map.of(
+			"agent.pnl-notice.running", Set.of("DAY"),
+			"agent.pnl-notice.closes", Set.of("DAY"));
+
 	/** A face for each section; anything unnamed gets the gear. */
 	private static final Map<String, String> ICONS = Map.ofEntries(
 			Map.entry("alerts", "📣"), Map.entry("watch", "👀"), Map.entry("verdict", "⚖️"),
@@ -191,6 +196,16 @@ public class SettingsController {
 	private static final List<String> UNITS = List.of("ms", "s", "m", "h", "d");
 
 	/** The control for a key, from the type it binds to where a record names it, else its value. */
+	/** The control for a key, without the values its binding refuses. */
+	static Widget widget(String key, Optional<Type> type, Object value) {
+		Widget widget = widget(type, value);
+		Set<String> refused = REFUSED.getOrDefault(key, Set.of());
+		return refused.isEmpty() ? widget : new Widget(widget.kind(),
+				widget.options().stream().filter(option -> !refused.contains(option)).toList(),
+				widget.selected(), widget.amount(), widget.unit(), widget.step(), widget.places(),
+				widget.items(), widget.itemKind());
+	}
+
 	static Widget widget(Optional<Type> type, Object value) {
 		Class<?> element = type.flatMap(SettingsController::listElement).orElse(null);
 		if (Objects.nonNull(element) && element.isEnum()) {
@@ -324,7 +339,7 @@ public class SettingsController {
 					pending.contains(key) ? this.settings.startedValue(key).map(SettingsService::display)
 							.orElse("(not set)") : null,
 					this.settings.heldAbove(key).orElse(null),
-					widget(this.settings.typeOf(key), value)));
+					widget(key, this.settings.typeOf(key), value)));
 		});
 		List<Section> sections = grouped.entrySet().stream()
 				.map(entry -> new Section(entry.getKey(),

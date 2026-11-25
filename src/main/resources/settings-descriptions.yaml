@@ -13,7 +13,7 @@ agent.notifications: "How a desktop banner is raised. Whether it is, and for whi
 
 # ── Notification channels ──────────────────────────────────────────────────────────
 agent.alerts.telegram-kinds: "Which alerts are sent to your Telegram chat: SELL and BUY suggestions, WATCH moves on watchlist names, the EARNINGS digest, and your own REMINDERs. A kind left out is still worked out, just not sent there."
-agent.alerts.browser-kinds: "Which alerts also arrive as a notification in the browsers you turned them on for (Profile page). It shows the kind and the holding only, never an amount; tap it to open the console. None selected keeps browsers quiet."
+agent.alerts.browser-kinds: "Which alerts also arrive as a notification in the browsers you turned them on for (Profile page). It shows the kind, the holding, the percentage and the price, never a share count or a euro profit; tap it to open the console. None selected keeps browsers quiet."
 agent.alerts.desktop-kinds: "Which alerts also show as a banner on this computer: the offline channel, which never leaves the machine. None selected turns desktop banners off, which is how they ship."
 
 # ── Sell and buy lines ──────────────────────────────────────────────────────
@@ -34,12 +34,12 @@ agent.watch.run-reset-retrace-pct: "A run of watchlist alerts in one direction s
 
 # ── Daily P/L notice ─────────────────────────────────────────────────────────
 agent.pnl-notice.enabled: "The daily realized profit and loss message in Telegram after the market closes. Switching it off applies from the next run; switching it on, when it was off at the last start, needs a restart."
-agent.pnl-notice.cron: "When the notice is sent, Berlin time, as a cron line (second, minute, hour, day, month, weekday). It runs after the evening trade sync so every fill of the day is counted. Applies at the next start."
+agent.pnl-notice.cron: "When the notice is sent, as a cron line (second, minute, hour, day, month, weekday) in the market-hours time zone. It runs after the evening trade sync so every fill of the day is counted. Applies at the next start."
 agent.pnl-notice.days: "The days the notice is sent. A day not ticked sends nothing."
 agent.pnl-notice.amounts: "Show the euro amounts in the notice. Off: the notice still comes, with the number of sales but no figures, so nothing sensitive shows on a lock screen."
 agent.pnl-notice.when-nothing-sold: "Send the notice on days with no sales too, so a quiet day cannot be mistaken for the agent having stopped."
 agent.pnl-notice.running: "The running total shown under the day's figure: MONTH for month-to-date, YEAR for year-to-date."
-agent.pnl-notice.closes: "Extra 🏁 lines on the day a week, month or year ends, with that whole period's total. None selected: no extra lines."
+agent.pnl-notice.closes: "Extra 🏁 lines on the day a week, month or year ends, with that whole period's total. None selected: no extra lines. MONTH while the running total is MONTH only relabels the 📅 line on the month's last day, with the same number."
 
 # ── Earnings ─────────────────────────────────────────────────────────────────
 agent.earnings.enabled: "The earnings digest in Telegram. Switching it off applies from the next run; switching it on, when it was off at the last start, needs a restart."
@@ -59,3 +59,27 @@ agent.notifications.timeout: "How long one banner may take to show before it is 
 agent.notifications.sound: "macOS only: the banner's sound, such as Ping, Glass or Hero. Empty is silent."
 agent.notifications.sender: "macOS only: the app a banner is shown as coming from."
 agent.notifications.prefer-terminal-notifier: "macOS only: use terminal-notifier for banners when it is installed, so a banner is not shown as coming from Script Editor."
+
+# ── Account value ────────────────────────────────────────────────────────────
+agent.account-value: "The account's total and cash, kept once a day from what the monitor already reads, for the lifetime P/L chart in the Projection report."
+agent.account-value.enabled: "Keep the account's daily total and cash. Every monitor check overwrites the day's figure, so a day keeps the last total the broker gave. Off: nothing new is kept, and the chart stops at the last day kept. The reports' own switches do not affect it."
+
+# ── Schedules ───────────────────────────────────────────────────────────────
+# Say what a run does and costs, never when it runs: the page shows the cron beside it, and a
+# description that names times goes stale the moment someone edits them.
+agent.monitor.cron: "When holdings and watchlist prices are checked against the sell and buy lines, as a cron line (second, minute, hour, day, month, weekday) in the market-hours time zone. A move that rises and falls back between two checks is never seen. Each check reads the broker, and these reads are most of what the agent makes, so a tighter schedule brings the broker's rate limit closer. Applies at the next start."
+agent.broker.history-sync-cron: "When trades, cash movements and income are fetched from the broker, as a cron line in the market-hours time zone. Every report built from trades or cash shows what the last fetch brought, so this decides how fresh they are. Each fetch reads the broker alongside the monitor; if the broker refuses for rate limiting, the monitor pauses for the cool-off. Applies at the next start."
+agent.broker.session-expiry.cron: "When the sign-in session file is read to work out when the session ends, as a cron line in the market-hours time zone. No broker call. \"-\" turns it off. Applies at the next start."
+agent.reminders.cron: "When the agent checks whether one of your reminders is due, as a cron line in the market-hours time zone. A due reminder can be late by up to the gap between two checks. Applies at the next start."
+agent.earnings.times: "The times of day the earnings digest is sent, as HH:MM in the market-hours time zone. A run at or after the tomorrow-from time looks at the next day instead of today."
+agent.earnings.cron: "When the agent checks whether an earnings digest time has come, as a cron line in the market-hours time zone. It must look at least as often as the digest times are spaced, or a time can be stepped over. Applies at the next start."
+agent.earnings.calendar.cron: "When the agent checks whether the earnings-calendar sweep is due, as a cron line in the market-hours time zone. How often the sweep itself runs is set by its own interval; this only decides how soon after that interval it notices. Applies at the next start."
+agent.scheduled-reports.tick: "How often the report scheduler wakes to see which reports are due, as a cron line in the market-hours time zone. No report runs more often than this, however its own times are set. \"-\" stops every scheduled report. Applies at the next start."
+agent.scheduled-reports.pnl.cron: "When the Realized P&L report is written, as one or more cron lines in the market-hours time zone. It reads the trades the last broker fetch brought, so running it more often than that fetch rewrites the same figures. No tokens. Applies from the next run."
+agent.scheduled-reports.volume.cron: "When the Trading Volume report is written, as one or more cron lines in the market-hours time zone. It reads the trades the last broker fetch brought, so running it more often than that fetch rewrites the same figures. No tokens. Applies from the next run."
+agent.scheduled-reports.cash-flow.cron: "When the Cash Flow report is written, as one or more cron lines in the market-hours time zone. It reads the cash movements the last broker fetch brought, so running it more often than that fetch rewrites the same figures. No tokens. Applies from the next run."
+agent.scheduled-reports.alerts.cron: "When the Alert Journal is written, as one or more cron lines in the market-hours time zone. It reads the alerts already recorded. No tokens. Applies from the next run."
+agent.scheduled-reports.projection.cron: "When the Projection report is written, as one or more cron lines in the market-hours time zone. Each run reads the account total, cash and holdings from the broker, so a tighter schedule means more broker reads alongside the monitor. No tokens. Applies from the next run."
+agent.scheduled-reports.portfolio.cron: "When the Portfolio Brief is written, as one or more cron lines in the market-hours time zone. Each run reads the broker, and with research on it also uses the chat model and shares chat's usage limit. Applies from the next run."
+agent.scheduled-reports.market.cron: "When the market brief is written, as one or more cron lines in the market-hours time zone. Each run uses the chat model and shares chat's usage limit; a spent limit fails the run. Applies from the next run."
+agent.scheduled-reports.earnings-reaction.cron: "When the Earnings Reaction report is written, as one or more cron lines in the market-hours time zone. It reads the stored earnings calendar and daily price bars, which change about once a day. No tokens. Applies from the next run."

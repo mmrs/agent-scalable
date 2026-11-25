@@ -639,7 +639,8 @@ public class ReportTools {
 		String path = null;
 		if (Objects.isNull(monthly)) {
 			ProjectionReport report = new ProjectionReport(today, LocalTime.now(this.clock),
-					generated.stamp().sessionMode(), generated.stamp().agentMode(), result, spent);
+					generated.stamp().sessionMode(), generated.stamp().agentMode(), result, spent,
+					generated.history(), generated.check());
 			path = this.archive
 					.write(ReportArchiveService.Kind.PROJECTION, today, this.renderer.render(report))
 					.toString();

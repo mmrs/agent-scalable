@@ -207,6 +207,14 @@ only what was sold, while lifetime P/L also carries what is still open. The char
 so the page is whole where script is stripped; a hover adds each month's values from the
 server's own figures and computes none.
 
+*Lifetime P/L over time* draws broker total and net contribution in one panel and lifetime P/L
+below them, by day, week or month, with the From–To filter the other reports have. The report
+only reads it: the totals are kept by the monitor (`agent.account-value`), so a projection switched
+off leaves no gap. Net contribution is recomputed per day from the cash history, and lifetime P/L
+is that day's total less it. Days before capture come from `portfolio_backfill_account_value` and
+say so: an archived report's figure is the broker's own, a rebuild is drawn dashed, and the note
+under the chart states how far the rebuild is from the reports where both exist.
+
 ### `portfolio_backfill_prices`
 
 Seeds the daily price store from the broker's own chart history — one read per
@@ -215,6 +223,16 @@ call, not one per tracked instrument. Insert-only: a day the monitor already wat
 never overwritten, and seeded days carry a close only (the chart series has no high or
 low), so the observed range stays empty for them. Daily timeframes only; `force=true`
 re-fetches names that already hold history, which widening the timeframe needs.
+
+### `portfolio_backfill_account_value`
+
+Fills the account's daily total for the days before the monitor began keeping it. No broker
+call. Two sources, stored apart in `account_value_history`: the total and cash each archived
+Portfolio Brief or Projection printed (the later one where a day has both), and a rebuild —
+holdings from the trade history at stored closes, plus cash walked back from the newest cash the
+broker stated. The rebuild leaves out order fees, which are not stored, and skips any weekday
+with a holding no stored close covers rather than undercount it. Returns the days written and the
+rebuild's average and largest gap to the reports. Idempotent, and never over a kept day.
 
 ### `portfolio_backfill_income`
 

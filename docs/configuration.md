@@ -434,8 +434,9 @@ live in memory, so a restart resets them — which costs nothing, since it takes
 expire in five.
 
 A device stays signed in for `remember-for`, across deploys, however often it is used: its
-remember-me token rotates on every use, is stored only as a hash in `console_sign_ins`, and a
-replayed old token ends every sign-in. The token from just before a rotation still counts for
+remember-me token rotates on every use and is stored only as a hash in `console_sign_ins`. The
+token replaced last, sent again, ends that device's sign-in only, since a browser that lost a
+renewal's cookie sends exactly that; an older replayed token ends every sign-in. The token from just before a rotation still counts for
 `rotation-grace`, so two requests in flight together are not mistaken for theft. Each request's
 sign-in check trusts what it last read for `sign-in-recheck`: an end made in the console applies at
 once, a row deleted by hand within that. While the database is out, a sign-in already known keeps
@@ -608,6 +609,29 @@ The brief's day change has no setting. Neither broker response carries a previou
 recovering it would cost one quote call per name — roughly ninety extra reads and twenty
 seconds on this account. The price store answers it for nothing instead, so there is nothing
 to gate and the column is always rendered. See `prices` below.
+
+### `account-value`
+
+```yaml
+account-value:
+  enabled: true
+```
+
+The account's total and cash per day, for the projection report's *Lifetime P/L over time*
+chart. Like the price bars it costs **no** broker call: it keeps the broker total and cash the
+monitor cycle's snapshot already read. Every cycle overwrites the day's row, so a day keeps the
+last total read — one small write a minute, far inside the free tier's 100 operations a second.
+There is no session gate: an after-hours move is the account's real value, and a closed market's
+cycle reads no snapshot anyway. It is the monitor that writes, not the report: a report switched
+off leaves the series whole. Net contribution is not stored — it is recomputed per day from the cash history — so
+lifetime P/L per day is the kept total less what had been paid in by then.
+
+Days before capture began are filled once by `portfolio_backfill_account_value`, into
+`account_value_history` beside the kept days and never over them: the broker's own totals as
+archived Portfolio Briefs and Projections printed them, and a rebuild from the trade history at
+stored closes with cash walked back from the broker's own. The rebuild leaves out order fees and
+skips any day with an unpriced holding; the chart draws it dashed and states its gap to the
+reports.
 
 ### `prices`
 

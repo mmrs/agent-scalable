@@ -44,4 +44,13 @@ class PnlNoticePropertiesTest {
 			assertThat(with(running).running()).isEqualTo(running);
 		}
 	}
+
+	@Test
+	@DisplayName("DAY among the closes is rejected too, naming the key")
+	void refusesDayAmongCloses() {
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> new PnlNoticeProperties(true, List.of(DayOfWeek.MONDAY), true, true,
+						List.of(Granularity.WEEK, Granularity.DAY), Granularity.MONTH))
+				.withMessageContaining("agent.pnl-notice.closes");
+	}
 }

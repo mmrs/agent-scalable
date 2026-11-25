@@ -698,6 +698,11 @@ agent:
   # every price, and this only stops throwing them away. It is what lets a brief
   # answer day/week/month/YTD/1y change without one quote call per name — the
   # difference between ~5 CLI calls per report and ~97.
+  # The account's total and cash per day, taken from the snapshot each monitor cycle already
+  # read, so no broker call. Every cycle overwrites the day's row, so the day keeps the last
+  # total read. Kept whatever the reports' switches say: the projection's chart only reads it.
+  account-value:
+    enabled: true
   prices:
     enabled: true
     # A day-over-day gap this large (percent, either direction) is examined rather

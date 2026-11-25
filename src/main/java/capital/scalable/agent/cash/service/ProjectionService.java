@@ -11,6 +11,7 @@ import capital.scalable.agent.engine.model.Trade;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
 import capital.scalable.agent.income.model.ObservedIncome;
 import capital.scalable.agent.income.repository.IncomeHistoryRepository;
+import capital.scalable.agent.portfolio.service.AccountValueHistoryService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 
 import org.springframework.stereotype.Service;
@@ -41,9 +42,12 @@ public class ProjectionService {
 
 	private final ScClient client;
 
+	private final AccountValueHistoryService accountValue;
+
 	public ProjectionService(CashFlowService cashFlow, TradeNormaliserService trades,
 			RealizedLedgerService ledger, IncomeHistoryRepository income,
-			PortfolioService portfolio, ProjectionCalculatorService calculator, ScClient client) {
+			PortfolioService portfolio, ProjectionCalculatorService calculator, ScClient client,
+			AccountValueHistoryService accountValue) {
 		this.cashFlow = cashFlow;
 		this.trades = trades;
 		this.ledger = ledger;
@@ -51,10 +55,16 @@ public class ProjectionService {
 		this.portfolio = portfolio;
 		this.calculator = calculator;
 		this.client = client;
+		this.accountValue = accountValue;
 	}
 
+	/**
+	 * @param history the account's value per kept day, oldest first; read here, never written
+	 * @param check the reconstruction against the reports' own figures, or null with no overlap
+	 */
 	public record Generated(ProjectionCalculatorService.Projection projection,
-			PortfolioService.Stamp stamp) {
+			PortfolioService.Stamp stamp, List<AccountValueHistoryService.Point> history,
+			AccountValueHistoryService.Comparison check) {
 	}
 
 	/** @param monthlyContribution added at each month's end; null assumes none */
@@ -82,9 +92,11 @@ public class ProjectionService {
 						realized.unmatched().size(), totals.unrealized(), totals.unpriced(),
 						sum(received, false), sum(received, true));
 
-		return new Generated(this.calculator.project(today, history.currency(),
-				history.movements(), history.foreignCurrency(), earliestTrade, totals.total(),
-				totals.cash(), monthlyContribution, components), totals.stamp());
+		ProjectionCalculatorService.Projection projection = this.calculator.project(today,
+				history.currency(), history.movements(), history.foreignCurrency(), earliestTrade,
+				totals.total(), totals.cash(), monthlyContribution, components);
+		return new Generated(projection, totals.stamp(),
+				this.accountValue.series(currency, today), this.accountValue.compare(currency));
 	}
 
 	/** Settled amounts as the broker signs them: tax charged arrives negative and stays so. */

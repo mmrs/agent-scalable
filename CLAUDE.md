@@ -296,7 +296,7 @@ the work being finished.
 A deploy is finished when all of these hold — check, do not assume:
 
 - the unit is `active (running)`;
-- the log shows `profile is active: "prod"`, `Registered tools: 31`, `Chat bridge up`,
+- the log shows `profile is active: "prod"`, `Registered tools: 32`, `Chat bridge up`,
   `Tomcat started on ports 8721 (http), 7100 (http)` and `Instrument table ready`;
 - `claude mcp list` reports `scalable` and `MongoDB` connected.
 

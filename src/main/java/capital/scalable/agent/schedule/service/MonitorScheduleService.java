@@ -15,6 +15,7 @@ import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
+import capital.scalable.agent.portfolio.service.AccountValueCaptureService;
 import capital.scalable.agent.portfolio.service.PriceCaptureService;
 import capital.scalable.agent.reports.service.AlertArchiveService;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
@@ -61,6 +62,27 @@ public class MonitorScheduleService {
 
 	public void setPrices(PriceCaptureService prices) {
 		this.prices = prices;
+	}
+
+	/** Optional, as the price bars are: unset, a cycle keeps no account value. */
+	private AccountValueCaptureService accountValue;
+
+	public void setAccountValue(AccountValueCaptureService accountValue) {
+		this.accountValue = accountValue;
+	}
+
+	/** The day's total and cash, from the same snapshot the bars come from. */
+	private void captureAccountValue(PortfolioService.Snapshot snapshot) {
+		if (Objects.isNull(this.accountValue)) {
+			return;
+		}
+		try {
+			this.accountValue.capture(snapshot.currency(), snapshot.totalValue(), snapshot.cash(),
+					this.clock.instant());
+		}
+		catch (RuntimeException ex) {
+			log.warn("Account value capture skipped: {}", ex.getMessage());
+		}
 	}
 
 	/**
@@ -196,6 +218,7 @@ public class MonitorScheduleService {
 		// showed, not what the agent decided about it. A muted instrument still has a price, and a
 		// cycle that announces nothing still saw the day.
 		capturePrices(snapshot);
+		captureAccountValue(snapshot);
 
 		// Collected across both callbacks and written once. The cycle announces verdicts and
 		// watchlist moves through separate consumers, and journalling from each produced two

@@ -185,6 +185,47 @@ final class PeriodChart {
 	}
 
 	/**
+	 * Two panels of lines on one time axis, each on its own scale: levels that move together on
+	 * top, and below them a figure far smaller that the top scale would flatten. Keys arrive oldest
+	 * first; every series holds one value per key.
+	 */
+	static String stacked(List<String> keys, List<Series> top, List<Series> bottom, String topTitle,
+			String bottomTitle, String label, String empty) {
+		if (keys.isEmpty()) {
+			return "<p class=\"note\">" + empty + "</p>";
+		}
+		int count = keys.size();
+		int inner = WIDTH - LEFT - RIGHT;
+		int lowerTop = TOP + RUNNING_TALL + PANEL_GAP;
+		double[] upper = fit(top.stream().flatMap(each -> each.values().stream()).toList());
+		double[] lower = span(bottom.stream().flatMap(each -> each.values().stream()).toList());
+
+		StringBuilder out = new StringBuilder();
+		frame(out, upper[0], upper[1], TOP, RUNNING_TALL);
+		frame(out, lower[0], lower[1], lowerTop, PERIOD_TALL);
+		panelTitle(out, topTitle, TOP);
+		panelTitle(out, bottomTitle, lowerTop);
+		for (int panel = 0; panel < 2; panel++) {
+			List<Series> series = panel == 0 ? top : bottom;
+			double[] scale = panel == 0 ? upper : lower;
+			int panelTop = panel == 0 ? TOP : lowerTop;
+			int tall = panel == 0 ? RUNNING_TALL : PERIOD_TALL;
+			for (Series each : series) {
+				StringBuilder points = new StringBuilder();
+				for (int index = 0; index < count; index++) {
+					points.append(index > 0 ? " " : "").append(num(x(index, count, inner)))
+							.append(',').append(num(y(each.values().get(index).doubleValue(),
+									scale[0], scale[1], panelTop, tall)));
+				}
+				out.append("<polyline class=\"").append(each.cssClass()).append("\" points=\"")
+						.append(points).append("\"/>");
+			}
+		}
+		xLabels(out, keys, PNL_HEIGHT, 0);
+		return wrap(out, PNL_HEIGHT, label);
+	}
+
+	/**
 	 * Two panels on one time axis, as the P/L chart: the cumulative net as a line on top, and below
 	 * it money in as a bar above zero, money out below it and the period's net as a line across
 	 * both. Position tells In from Out without colour; a zero row draws no bar but keeps its slot.
@@ -256,6 +297,18 @@ final class PeriodChart {
 	 * The low and high of the value axis. Zero is always in view: an axis starting at the smallest
 	 * value makes a modest gain look like a reversal.
 	 */
+	/** As {@link #span}, without forcing zero in: for levels, which zero would flatten. */
+	private static double[] fit(List<BigDecimal> values) {
+		double low = values.stream().mapToDouble(BigDecimal::doubleValue).min().orElse(0);
+		double high = values.stream().mapToDouble(BigDecimal::doubleValue).max().orElse(0);
+		if (low == high) {
+			low -= 1;
+			high += 1;
+		}
+		double pad = (high - low) * HEADROOM;
+		return new double[] {low - pad, high + pad};
+	}
+
 	private static double[] span(List<BigDecimal> values) {
 		double low = 0;
 		double high = 0;
@@ -282,9 +335,12 @@ final class PeriodChart {
 					.append(num(yy + 4)).append("\">").append(axisLabel(value)).append("</text>");
 		}
 		double zero = y(0, low, high, top, tall);
-		out.append("<line class=\"zero\" x1=\"").append(LEFT).append("\" y1=\"").append(num(zero))
-				.append("\" x2=\"").append(WIDTH - RIGHT).append("\" y2=\"").append(num(zero))
-				.append("\"/>");
+		// A fitted panel may not reach zero; its line would land in the panel below.
+		if (low <= 0 && high >= 0) {
+			out.append("<line class=\"zero\" x1=\"").append(LEFT).append("\" y1=\"").append(num(zero))
+					.append("\" x2=\"").append(WIDTH - RIGHT).append("\" y2=\"").append(num(zero))
+					.append("\"/>");
+		}
 		return zero;
 	}
 

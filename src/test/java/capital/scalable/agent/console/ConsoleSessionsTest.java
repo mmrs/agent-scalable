@@ -139,7 +139,7 @@ class ConsoleSessionsTest extends ConsoleIT {
 	}
 
 	@Test
-	@DisplayName("a replayed old token is taken as theft and ends every sign-in")
+	@DisplayName("a replayed token ends its own sign-in, owner included")
 	void replayEndsEverything() throws Exception {
 		signIn();
 		Browser owner = this.browser;
@@ -154,6 +154,53 @@ class ConsoleSessionsTest extends ConsoleIT {
 		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(302);
 
 		this.browser = owner;
+		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(302);
+		assertThat(this.signIns.findByUsernameOrderByStartedAtDesc(USER)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("the token replaced last, as a browser that lost a renewal sends it, ends only that device")
+	void lastReplacedEndsOneDevice() throws Exception {
+		Browser phone = this.browser;
+		signIn();
+		String lost = phone.cookie(REMEMBER);
+		phone.forget(SESSION);
+		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		this.browser = Browser.fresh();
+		Browser laptop = this.browser;
+		signIn();
+
+		this.browser = Browser.fresh();
+		this.browser.plant(REMEMBER, lost, CONSOLE_PORT);
+		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(302);
+
+		this.browser = laptop;
+		laptop.forget(SESSION);
+		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(this.signIns.findByUsernameOrderByStartedAtDesc(USER)).singleElement()
+				.satisfies(signIn -> assertThat(signIn.series()).isEqualTo(seriesOf(laptop)));
+	}
+
+	@Test
+	@DisplayName("a token older than the last replaced one is taken as theft and ends every sign-in")
+	void olderReplayEndsEverything() throws Exception {
+		Browser phone = this.browser;
+		signIn();
+		String stolen = phone.cookie(REMEMBER);
+		phone.forget(SESSION);
+		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		phone.forget(SESSION);
+		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		this.browser = Browser.fresh();
+		Browser laptop = this.browser;
+		signIn();
+
+		this.browser = Browser.fresh();
+		this.browser.plant(REMEMBER, stolen, CONSOLE_PORT);
+		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(302);
+
+		this.browser = laptop;
+		laptop.forget(SESSION);
 		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(302);
 		assertThat(this.signIns.findByUsernameOrderByStartedAtDesc(USER)).isEmpty();
 	}

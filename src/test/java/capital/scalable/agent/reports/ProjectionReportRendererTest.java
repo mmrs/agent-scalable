@@ -14,6 +14,8 @@ import capital.scalable.agent.cash.model.CashFlowKind;
 import capital.scalable.agent.cash.model.ObservedCashFlow;
 import capital.scalable.agent.cash.service.ProjectionCalculatorService;
 import capital.scalable.agent.config.ProjectionProperties;
+import capital.scalable.agent.portfolio.entity.AccountValueEntity.Source;
+import capital.scalable.agent.portfolio.service.AccountValueHistoryService;
 import capital.scalable.agent.reports.model.ProjectionReport;
 import capital.scalable.agent.reports.service.ReportRendererService;
 
@@ -41,6 +43,11 @@ class ProjectionReportRendererTest extends BaseIT {
 	}
 
 	private static ProjectionReport report(SessionMode mode, String total, String monthly) {
+		return report(mode, total, monthly, List.of());
+	}
+
+	private static ProjectionReport report(SessionMode mode, String total, String monthly,
+			List<AccountValueHistoryService.Point> history) {
 		return new ProjectionReport(TODAY, LocalTime.of(23, 15), mode, "MONITOR",
 				CALCULATOR.project(TODAY, "EUR", List.of(
 						deposit(START, "1000", "Sent from Revolut"),
@@ -48,7 +55,25 @@ class ProjectionReportRendererTest extends BaseIT {
 								"Dividend US7475251036 (Transfer Baader Bank)")),
 						0, null, total == null ? null : new BigDecimal(total),
 						new BigDecimal("40"), monthly == null ? null : new BigDecimal(monthly)),
-				3);
+				3, history, null);
+	}
+
+	@Test
+	@DisplayName("kept days draw total, contribution and lifetime P/L, and a rebuild says it is one")
+	void rendersAccountValueHistory() {
+		String html = this.renderer.render(report(SessionMode.READ_ONLY, "1100", null, List.of(
+				new AccountValueHistoryService.Point(TODAY.minusDays(1), new BigDecimal("920"),
+						new BigDecimal("1000"), new BigDecimal("-80.00"), Source.RECONSTRUCTED),
+				new AccountValueHistoryService.Point(TODAY, new BigDecimal("1093.23"),
+						new BigDecimal("1000"), new BigDecimal("93.23"), Source.OBSERVED))));
+
+		assertThat(html).contains("Lifetime P/L over time")
+				.contains("polyline class=\"totalline\"").contains("polyline class=\"contribline\"")
+				.contains("polyline class=\"lifetimeline\"")
+				.contains("Rebuilt, not stated by the broker").contains("93.23")
+				.contains(TODAY.minusDays(1).toString());
+		assertThat(this.renderer.render(report(SessionMode.READ_ONLY, "1100", null)))
+				.doesNotContain("Lifetime P/L over time");
 	}
 
 	@Test
@@ -131,7 +156,7 @@ class ProjectionReportRendererTest extends BaseIT {
 						new BigDecimal("1100"), null, null,
 						new ProjectionCalculatorService.Components(new BigDecimal("300"), 0,
 								new BigDecimal("-250"), 0, new BigDecimal("12.50"),
-								new BigDecimal("-4.25"))), 3);
+								new BigDecimal("-4.25"))), 3, List.of(), null);
 
 		String html = this.renderer.render(report);
 

@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.time.DayOfWeek;
 import java.util.List;
+import java.util.Objects;
 
 import capital.scalable.agent.reports.model.Granularity;
 
@@ -59,6 +60,8 @@ public record PnlNoticeProperties(
 		 * <p>A period closes on the last configured trading day inside it — the last Friday of a
 		 * week, the last weekday of a month. Exchange holidays are not known here, so a holiday on
 		 * that day moves the line a day early rather than losing it.
+		 *
+		 * <p>WEEK, MONTH or YEAR; DAY is refused, as the day is always the first line.
 		 */
 		@NotNull(message = "agent.pnl-notice.closes is required (empty for none)")
 		List<Granularity> closes,
@@ -82,6 +85,11 @@ public record PnlNoticeProperties(
 			throw new IllegalArgumentException(
 					"agent.pnl-notice.running must be WEEK, MONTH or YEAR, not DAY: "
 							+ "the day is already the line above it");
+		}
+		if (Objects.nonNull(closes) && closes.contains(Granularity.DAY)) {
+			throw new IllegalArgumentException(
+					"agent.pnl-notice.closes takes WEEK, MONTH or YEAR, not DAY: "
+							+ "the day is already the notice's first line");
 		}
 	}
 

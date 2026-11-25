@@ -48,7 +48,7 @@ account — no real figures. Every screen, desktop and phone, is in [`demo/`](de
 
 **The console**
 
-A web app for the phone and the desktop, installable on the Home Screen, with passwordless sign-in
+A web app for the phone and the desktop, installable as an app on either, with passwordless sign-in
 by a code sent to email or Telegram:
 
 - **Reports** and **Transactions** (every stored trade, deposit, dividend, interest and tax row,
