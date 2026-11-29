@@ -16,6 +16,8 @@
 	.cbar .mark svg { width:26px; height:26px; display:block; }
 	.cbar .title { font-weight:600; font-size:15px; letter-spacing:-.01em; margin-right:auto;
 	               white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+	.cbar .crumb-home { color:var(--accent); font-weight:600; text-decoration:none; }
+	.cbar .crumb-sep { color:var(--muted); font-weight:500; }
 	.cbar .me { flex:none; width:30px; height:30px; border-radius:50%; background:var(--accent); color:#fff;
 	            font-weight:700; font-size:13px; display:flex; align-items:center; justify-content:center;
 	            text-decoration:none; }
@@ -55,7 +57,8 @@
 				stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
 	</button>
 	<div class="mark"><svg th:replace="~{fragments/theme :: mark}"></svg></div>
-	<span class="title" th:text="${active}">Reports</span>
+	<!-- A way home from every page: the report index is where the console opens. -->
+	<span class="title"><a class="crumb-home" th:href="@{/console/reports}">Home</a><span class="crumb-sep"> › </span><span th:text="${active}">Reports</span></span>
 	<a class="me" th:if="${signedInAs}" th:href="@{/console/profile}" aria-label="Profile"
 			th:text="${#strings.toUpperCase(#strings.substring(signedInAs, 0, 1))}">M</a>
 </header>

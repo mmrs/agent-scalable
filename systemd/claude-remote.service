@@ -38,7 +38,7 @@ ExecStartPre=-/bin/sh -c 'i=0; until /usr/bin/curl -s -o /dev/null --max-time 2 
 # The model is pinned rather than inherited: an unpinned session takes whatever
 # was last selected interactively, so a reboot could silently start the dev&ops
 # session on a different model than the one before it.
-ExecStart=/home/linuxbrew/.linuxbrew/bin/tmux new-session -d -s claude -c %h/workspace/agent-scalable 'claude --model claude-opus-5-5 --remote-control "dev&ops" --dangerously-skip-permissions'
+ExecStart=/home/linuxbrew/.linuxbrew/bin/tmux new-session -d -s claude -c %h/workspace/agent-scalable 'claude --model claude-sonnet-5-5 --remote-control "dev&ops" --dangerously-skip-permissions'
 ExecStop=/home/linuxbrew/.linuxbrew/bin/tmux kill-session -t claude
 
 # Both pre-steps are bounded, and their worst case has to fit inside this or

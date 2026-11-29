@@ -1,5 +1,6 @@
 package capital.scalable.agent.portfolio;
 
+import java.time.Clock;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,7 +36,7 @@ class AccountTotalsTest {
 
 	private static PortfolioService portfolio(ScClient client) {
 		return new PortfolioService(client, new NormaliserService(), null,
-				new SessionModeDetectorService(), null, null, "EUR");
+				new SessionModeDetectorService(), null, null, "EUR", Clock.systemUTC());
 	}
 
 	@Test

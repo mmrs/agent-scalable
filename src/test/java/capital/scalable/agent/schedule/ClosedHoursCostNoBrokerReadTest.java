@@ -112,7 +112,7 @@ class ClosedHoursCostNoBrokerReadTest {
 	private static final class UntouchablePortfolio extends PortfolioService {
 
 		private UntouchablePortfolio() {
-			super(null, null, null, null, null, null, "EUR");
+			super(null, null, null, null, null, null, "EUR", null);
 		}
 
 		@Override

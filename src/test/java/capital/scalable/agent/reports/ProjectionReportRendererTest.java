@@ -1,6 +1,7 @@
 package capital.scalable.agent.reports;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -30,6 +31,8 @@ class ProjectionReportRendererTest extends BaseIT {
 
 	private static final LocalDate TODAY = LocalDate.of(2026, 10, 2);
 
+	private static final Instant WRITTEN = Instant.parse("2026-10-02T21:15:00Z");
+
 	@Autowired
 	private ReportRendererService renderer;
 
@@ -55,7 +58,7 @@ class ProjectionReportRendererTest extends BaseIT {
 								"Dividend US7475251036 (Transfer Baader Bank)")),
 						0, null, total == null ? null : new BigDecimal(total),
 						new BigDecimal("40"), monthly == null ? null : new BigDecimal(monthly)),
-				3, history, null);
+				3, history, null, WRITTEN);
 	}
 
 	@Test
@@ -71,6 +74,7 @@ class ProjectionReportRendererTest extends BaseIT {
 				.contains("polyline class=\"totalline\"").contains("polyline class=\"contribline\"")
 				.contains("polyline class=\"lifetimeline\"")
 				.contains("Rebuilt, not stated by the broker").contains("93.23")
+				.contains("data-grain=\"year\"").contains("\"year\":[{\"key\":\"" + TODAY.getYear())
 				.contains(TODAY.minusDays(1).toString());
 		assertThat(this.renderer.render(report(SessionMode.READ_ONLY, "1100", null)))
 				.doesNotContain("Lifetime P/L over time");
@@ -156,7 +160,7 @@ class ProjectionReportRendererTest extends BaseIT {
 						new BigDecimal("1100"), null, null,
 						new ProjectionCalculatorService.Components(new BigDecimal("300"), 0,
 								new BigDecimal("-250"), 0, new BigDecimal("12.50"),
-								new BigDecimal("-4.25"))), 3, List.of(), null);
+								new BigDecimal("-4.25"))), 3, List.of(), null, WRITTEN);
 
 		String html = this.renderer.render(report);
 
@@ -173,7 +177,9 @@ class ProjectionReportRendererTest extends BaseIT {
 		String html = this.renderer.render(report);
 
 		// Telegram strips script: the drawn lines must already be in the markup ahead of it.
-		assertThat(html.indexOf("<polyline")).isPositive().isLessThan(html.indexOf("<script"));
+		// Counted from the body: the one script in the head only applies a chosen theme.
+		int body = html.indexOf("<body");
+		assertThat(html.indexOf("<polyline")).isGreaterThan(body).isLessThan(html.indexOf("<script", body));
 		assertThat(this.renderer.render(report)).isEqualTo(html);
 	}
 
@@ -188,5 +194,18 @@ class ProjectionReportRendererTest extends BaseIT {
 		assertThat(html).contains("const KEYS = [\"2026-10\"")
 				.contains("\"label\":\"Measured · 10.0% a year\"")
 				.contains("1100.00");
+	}
+
+	@Test
+	@DisplayName("the figures carry a counter key each, and the roll reads only what the page shows")
+	void figuresAreCounted() {
+		String html = this.renderer.render(report(SessionMode.READ_ONLY, "1100", null));
+
+		assertThat(html).contains("data-count=\"total\">€1,100.00<")
+				.contains("data-count=\"lifetime\"").contains("data-count=\"rate\"")
+				.contains("data-count=\"contribution\"").contains("data-count=\"horizon-12-0\"")
+				.contains("sessionStorage.setItem(key")
+				.contains("<div hidden data-age=\"2026-10-02T21:15:00Z\"></div>")
+				.contains("setAttribute('data-moved'");
 	}
 }

@@ -1,5 +1,6 @@
 package capital.scalable.agent.portfolio;
 
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -81,7 +82,7 @@ class DegradedSnapshotTest {
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 		return new PortfolioService(client, new NormaliserService(), new VerdictEngineService(),
 				new SessionModeDetectorService(), properties,
-				InstrumentSettings.of(), "EUR");
+				InstrumentSettings.of(), "EUR", Clock.systemUTC());
 	}
 
 	@Test

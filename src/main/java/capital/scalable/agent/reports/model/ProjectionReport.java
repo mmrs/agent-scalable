@@ -2,6 +2,7 @@ package capital.scalable.agent.reports.model;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.IsoFields;
@@ -30,6 +31,7 @@ import capital.scalable.agent.portfolio.service.AccountValueHistoryService.Point
  *
  * @param history the account's value per kept day, oldest first; empty before the first one
  * @param check the reconstruction against the reports' own totals, or null with no overlap
+ * @param writtenAt when the page was rendered; the age line counts from it, never from the file
  */
 public record ProjectionReport(
 		LocalDate date,
@@ -39,7 +41,8 @@ public record ProjectionReport(
 		Projection projection,
 		long brokerCalls,
 		List<Point> history,
-		Comparison check) {
+		Comparison check,
+		Instant writtenAt) {
 
 	private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("yyyy-MM");
 
@@ -200,13 +203,14 @@ public record ProjectionReport(
 	/** Each grain's periods, oldest first, each the last kept day inside it. */
 	public Map<String, List<Level>> levels() {
 		Map<String, List<Level>> grains = new LinkedHashMap<>();
-		for (String grain : List.of("day", "week", "month")) {
+		for (String grain : List.of("day", "week", "month", "year")) {
 			Map<String, Level> periods = new LinkedHashMap<>();
 			for (Point point : charted()) {
 				String key = switch (grain) {
 					case "week" -> "%d-W%02d".formatted(point.date().get(IsoFields.WEEK_BASED_YEAR),
 							point.date().get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));
 					case "month" -> point.date().format(MONTH);
+					case "year" -> String.valueOf(point.date().getYear());
 					default -> point.date().toString();
 				};
 				periods.put(key, new Level(key, point.date().toString(), cents(point.total()),

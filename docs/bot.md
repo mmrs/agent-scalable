@@ -95,7 +95,7 @@ A reply opens with a header the bot builds, then the answer:
 
 ```
 🔐 READ-ONLY ✅ · 🤖 MONITOR
-🧠 Model: Sonnet 5.5 · claude
+🧠 Model: Haiku 5.5 · claude
 ────────────────
 🔴 SELL Apple (AAPL) — +26.4% vs your 20% sell line.
 🔎 You bought 5 on 12.01.2025 at EUR 231.60; now EUR 292.70.
@@ -277,7 +277,7 @@ for watching how much of your plan the bot is using.
    chat:
      enabled: true
      backend: "claude"
-     model: "claude-sonnet-5-5"
+     model: "claude-haiku-5-5"
      redact: false
    ```
 

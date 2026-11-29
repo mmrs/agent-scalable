@@ -88,13 +88,13 @@
 							<span class="tag warn" th:if="${row.pausedUntil != null}" th:text="'⏸ Paused until ' + ${row.pausedUntil}">⏸ Paused</span></div>
 						<div class="muted small">🟢 Since <span th:text="${row.since}">20.11.2026 10:00</span></div>
 						<div class="muted small">📨 Last delivered <span th:text="${row.lastDelivered}">20.11.2026 10:05</span></div>
-						<div class="muted small">🏷️ <span th:text="${#lists.isEmpty(row.kinds)} ? 'Every kind Settings allows' : ${#strings.listJoin(row.kinds, ', ')}">SELL, BUY</span></div>
+						<div class="muted small">🏷️ <span th:text="${row.every} ? 'Every kind Settings allows' : (${#lists.isEmpty(row.kinds)} ? 'No kind: this browser gets no alerts' : ${#strings.listJoin(row.kinds, ', ')})">SELL, BUY</span></div>
 						<details class="bopts">
 							<summary>Options for this browser</summary>
 							<form method="post" th:action="@{/console/push/kinds}" class="kinds">
 								<input type="hidden" name="id" th:value="${row.id}"/>
 								<label th:each="k : ${kinds}"><input type="checkbox" name="kind" th:value="${k}"
-										th:checked="${#lists.isEmpty(row.kinds) or #lists.contains(row.kinds, k)}"/> <span th:text="${k}">SELL</span></label>
+										th:checked="${row.every or #lists.contains(row.kinds, k)}"/> <span th:text="${k}">SELL</span></label>
 								<button type="submit" class="btn ghost">Save kinds</button>
 							</form>
 							<p class="muted small">Within <code>agent.alerts.browser-kinds</code>: a kind off there reaches no browser.</p>
@@ -128,6 +128,16 @@
 		</th:block>
 	</section>
 
+	<section class="panel" id="theme">
+		<h2>🌙 Appearance</h2>
+		<p class="muted">For this device only: the console and every report opened here. Auto follows the device's own light or dark setting.</p>
+		<div class="row">
+			<button type="button" class="btn ghost" data-theme-choice="auto">Auto</button>
+			<button type="button" class="btn ghost" data-theme-choice="light">Light</button>
+			<button type="button" class="btn ghost" data-theme-choice="dark">Dark</button>
+		</div>
+	</section>
+
 	<section class="panel">
 		<h2 class="out-head"><svg class="out-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg> Sign out</h2>
 		<p class="muted">Signing out everywhere ends every device above, this one included.</p>
@@ -137,6 +147,37 @@
 		</div>
 	</section>
 </main>
+<script>
+	(function () {
+		// Kept in this browser, beside nothing on the server: a phone and a laptop may want different.
+		const buttons = document.querySelectorAll('[data-theme-choice]');
+		function current() {
+			try { return localStorage.getItem('theme') || 'auto'; } catch (e) { return 'auto'; }
+		}
+		function mark() {
+			const chosen = current();
+			buttons.forEach(function (b) {
+				const on = b.dataset.themeChoice === chosen;
+				// Primary and ghost together paint white on clear: the chosen one is primary alone.
+				b.classList.toggle('primary', on);
+				b.classList.toggle('ghost', !on);
+				b.setAttribute('aria-pressed', on ? 'true' : 'false');
+			});
+		}
+		buttons.forEach(function (b) {
+			b.addEventListener('click', function () {
+				const choice = b.dataset.themeChoice;
+				try {
+					if (choice === 'auto') { localStorage.removeItem('theme'); } else { localStorage.setItem('theme', choice); }
+				} catch (e) { return; }
+				if (choice === 'auto') { document.documentElement.removeAttribute('data-theme'); }
+				else { document.documentElement.setAttribute('data-theme', choice); }
+				mark();
+			});
+		});
+		mark();
+	})();
+</script>
 <script th:unless="${#strings.isEmpty(pushKey)}">
 (() => {
 	const panel = document.getElementById('push');

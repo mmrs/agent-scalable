@@ -94,7 +94,10 @@ public class BrowserPushService {
 				known.map(PushSubscriptionEntity::pausedUntil).orElse(null)));
 	}
 
-	/** Narrows one browser to these kinds; null or every kind takes them all again. Its device, or null. */
+	/**
+	 * Narrows one browser to these kinds: null or every kind takes them all again, an empty set
+	 * takes none. Its device, or null.
+	 */
 	public String setKinds(String id, Set<AlertKind> kinds) {
 		Set<AlertKind> taken = Objects.isNull(kinds) || kinds.containsAll(EnumSet.allOf(AlertKind.class))
 				? null : Set.copyOf(kinds);

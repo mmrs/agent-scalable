@@ -121,10 +121,16 @@ class ConsolePortsTest extends ConsoleIT {
 		HttpResponse<String> index = get(CONSOLE_PORT, "/console/report/", false);
 		assertThat(index.statusCode()).isEqualTo(200);
 		assertThat(index.body()).contains("Portfolio%20Brief/brief.html");
+		// The console reloads the index when this moves, as it does an open report.
+		assertThat(index.headers().firstValue("Last-Modified")).isPresent();
 
 		HttpResponse<String> brief = get(CONSOLE_PORT, "/console/report/Portfolio%20Brief/brief.html", false);
 		assertThat(brief.statusCode()).isEqualTo(200);
 		assertThat(brief.body()).isEqualTo("the brief");
+		// What the open report's refresh reads, and why a rewritten report is never shown stale.
+		assertThat(brief.headers().firstValue("Last-Modified")).isPresent();
+		assertThat(brief.headers().firstValue("Cache-Control")).hasValueSatisfying(
+				value -> assertThat(value).contains("no-cache"));
 	}
 
 	@Test

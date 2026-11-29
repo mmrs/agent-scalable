@@ -83,7 +83,7 @@ class EarningsDigestServiceTest {
 		private final Snapshot snapshot;
 
 		ScriptedPortfolio(List<Holding> holdings, List<WatchItem> watchlist) {
-			super(null, null, null, null, null, null, "EUR");
+			super(null, null, null, null, null, null, "EUR", null);
 			this.snapshot = new Snapshot(SessionMode.READ_ONLY, "offline", "EUR", List.of(),
 					holdings, watchlist, List.of(), null, null, 0);
 		}

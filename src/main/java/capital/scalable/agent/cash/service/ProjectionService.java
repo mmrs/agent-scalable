@@ -19,8 +19,8 @@ import org.springframework.stereotype.Service;
 /**
  * Gathers what the calculator needs: the cash, trade and income stores, and the broker's totals.
  *
- * <p>No transaction call: movements, trades and income come from what the sync fills, so a
- * generation costs the total, cash and holdings reads beside the cached session check.
+ * <p>No transaction call: movements, trades and income come from what the sync fills, and the
+ * totals from the monitor's last read while it is fresh, else three reads of their own.
  *
  * <p>Realized P/L is computed exactly as {@code report_pnl} computes it — the same ledger over the
  * same cached trades — so the breakdown and the P&amp;L report cannot disagree.

@@ -442,12 +442,12 @@ public class ReportTools {
 		// No position is read. This report shows none, and the snapshot that used to stand here
 		// bought a configured currency and two badges for four broker reads. What remains is the
 		// session check, which no artifact may skip.
-		long before = this.client.invocationCount();
+		long before = this.client.invocationCountOnThisThread();
 		PortfolioService.Stamp stamp = this.portfolio.stamp();
 		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger(this.client);
 		RealizedLedgerService.Report report = this.ledger.compute(
 				cached.trades(), stamp.currency(), cached.taxes());
-		long spent = this.client.invocationCount() - before;
+		long spent = this.client.invocationCountOnThisThread() - before;
 
 		LocalDate today = LocalDate.now(this.clock);
 		PnlReport pnl = PnlReport.from(today, LocalTime.now(this.clock),
@@ -542,10 +542,10 @@ public class ReportTools {
 					+ "means nothing traded in it. Built from the cached trade history, no broker "
 					+ "read beyond the session check.")
 	public BuiltVolume buildVolumeReport() {
-		long before = this.client.invocationCount();
+		long before = this.client.invocationCountOnThisThread();
 		PortfolioService.Stamp stamp = this.portfolio.stamp();
 		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger(this.client);
-		long spent = this.client.invocationCount() - before;
+		long spent = this.client.invocationCountOnThisThread() - before;
 
 		LocalDate today = LocalDate.now(this.clock);
 		VolumeReport volume = VolumeReport.from(today, LocalTime.now(this.clock),
@@ -611,8 +611,9 @@ public class ReportTools {
 					+ "quote the notices with the figures. Lifetime P/L comes with its parts — "
 					+ "realized (the same total report_pnl states), unrealized, dividends and "
 					+ "interest, tax bookings, and other — which sum to it; quote them when the two "
-					+ "reports are compared. Reads the broker's total, cash balance and holdings, "
-					+ "and nothing that touches transactions.")
+					+ "reports are compared. Takes the broker's total, cash balance and holdings from "
+					+ "the monitor's last read while it is fresh, else reads them, and nothing that "
+					+ "touches transactions.")
 	public BuiltProjection buildProjectionReport(
 			@McpToolParam(description = "Amount added at the end of every month, e.g. \"500\"; "
 					+ "negative for a monthly withdrawal. Omitted assumes none and writes the "
@@ -630,17 +631,17 @@ public class ReportTools {
 						+ ") is not a number; pass digits such as \"500\" or \"-200\".");
 			}
 		}
-		long before = this.client.invocationCount();
+		long before = this.client.invocationCountOnThisThread();
 		LocalDate today = LocalDate.now(this.clock);
 		ProjectionService.Generated generated = this.projection.generate(today, monthly);
-		long spent = this.client.invocationCount() - before;
+		long spent = this.client.invocationCountOnThisThread() - before;
 		ProjectionCalculatorService.Projection result = generated.projection();
 
 		String path = null;
 		if (Objects.isNull(monthly)) {
 			ProjectionReport report = new ProjectionReport(today, LocalTime.now(this.clock),
 					generated.stamp().sessionMode(), generated.stamp().agentMode(), result, spent,
-					generated.history(), generated.check());
+					generated.history(), generated.check(), this.clock.instant());
 			path = this.archive
 					.write(ReportArchiveService.Kind.PROJECTION, today, this.renderer.render(report))
 					.toString();

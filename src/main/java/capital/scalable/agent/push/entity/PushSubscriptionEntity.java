@@ -37,7 +37,7 @@ public record PushSubscriptionEntity(
 		/** When a message last reached its push service; null until one has. */
 		Instant lastDeliveredAt,
 
-		/** The kinds this browser takes, within the global browser kinds; null takes them all. */
+		/** The kinds this browser takes, within the global browser kinds; null takes all, empty none. */
 		Set<AlertKind> kinds,
 
 		/** Nothing is sent before this; null when not paused. */

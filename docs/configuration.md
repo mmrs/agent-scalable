@@ -696,7 +696,7 @@ chat:
     claude:
       cli: "claude"
       command: "claude"
-      model: "claude-sonnet-5-5"
+      model: "claude-haiku-5-5"
       executables: [ "claude", "bash", "sh", "env", "python3", "node", "npx", "git" ]
       extra-args: [ "--allowedTools", … ]
     antigravity:
@@ -1119,10 +1119,10 @@ close notice is written beside it.
 often would only re-render unchanged figures, and each run overwrites the day's file. Its 23:15
 firing must stay: it follows the 23:10 sync, which carries every fill up to the close.
 
-`projection` runs hourly at a quarter past, its 23:15 firing after the close so the day's last
-file carries the closing total. Hourly rather than quarter-hourly because it
-spends no tokens but reads the broker three times — the total, the cash balance and the holdings
-— beside the cached session check. A run without the total still writes its page, saying why,
+`projection` runs hourly at a quarter past by default, its 23:15 firing after the close so the
+day's last file carries the closing total. It spends no tokens, and while the monitor runs it
+reuses the monitor's last read of the total, cash and holdings, so a tighter schedule costs no
+broker call; outside those hours a run reads the three itself, beside the cached session check. A run without the total still writes its page, saying why,
 and is recorded as failed in `background_status`.
 
 `cash-flow` runs every quarter hour, like `volume`, keeping the 23:15 firing after the 23:10

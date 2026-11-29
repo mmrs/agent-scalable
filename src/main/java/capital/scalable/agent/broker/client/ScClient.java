@@ -286,6 +286,24 @@ public class ScClient {
 		return this.invocations.get();
 	}
 
+	/** Per thread, because a call is issued on the thread that asked for it, retries included. */
+	private final ThreadLocal<long[]> invocationsHere = ThreadLocal.withInitial(() -> new long[1]);
+
+	/**
+	 * How many reads the calling thread has issued.
+	 *
+	 * <p>What a report states about its own cost. The total above also holds the monitor's cycle
+	 * when it runs in the same minute, which printed calls on a report that made none.
+	 */
+	public long invocationCountOnThisThread() {
+		return this.invocationsHere.get()[0];
+	}
+
+	private void counted() {
+		this.invocations.incrementAndGet();
+		this.invocationsHere.get()[0]++;
+	}
+
 	public JsonNode run(String command, Map<String, Object> flags) {
 		// Before anything else, and before any process exists.
 		this.guard.check(command);
@@ -301,11 +319,11 @@ public class ScClient {
 		// The count is taken inside the retry: rate limits are spent by processes, not intents,
 		// and counting once under retries hid a third of the calls a bad window actually made.
 		if (Objects.nonNull(this.fixtures)) {
-			this.invocations.incrementAndGet();
+			counted();
 			return readFixture(command, flags);
 		}
 		return this.retries.execute(() -> {
-			this.invocations.incrementAndGet();
+			counted();
 			return execute(line);
 		});
 	}

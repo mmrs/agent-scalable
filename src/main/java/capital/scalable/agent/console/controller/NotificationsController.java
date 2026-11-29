@@ -173,14 +173,18 @@ public class NotificationsController {
 		return "redirect:/console/profile#push";
 	}
 
-	/** The kinds one browser takes; none ticked, or all, takes every kind Settings allows. */
+	/** The kinds one browser takes: all ticked takes every kind Settings allows, none takes none. */
 	@PostMapping("/console/push/kinds")
 	String kinds(@RequestParam String id, @RequestParam(required = false) List<AlertKind> kind) {
-		Set<AlertKind> chosen = Objects.isNull(kind) || kind.isEmpty() ? null : EnumSet.copyOf(kind);
+		// An unticked box is simply absent from the form, so none ticked arrives as no parameter.
+		Set<AlertKind> chosen = Objects.isNull(kind) || kind.isEmpty() ? EnumSet.noneOf(AlertKind.class)
+				: EnumSet.copyOf(kind);
 		String device = this.push.setKinds(id, chosen);
 		if (Objects.nonNull(device)) {
-			this.activity.record(Kind.NOTIFICATIONS_ON, "Notifications on " + device + " now take "
-					+ (Objects.isNull(chosen) ? "every kind" : chosen.toString().replaceAll("[\\[\\]]", "")), "you");
+			String taken = chosen.containsAll(EnumSet.allOf(AlertKind.class)) ? "every kind"
+					: chosen.isEmpty() ? "no kind" : chosen.toString().replaceAll("[\\[\\]]", "");
+			this.activity.record(chosen.isEmpty() ? Kind.NOTIFICATIONS_OFF : Kind.NOTIFICATIONS_ON,
+					"Notifications on " + device + " now take " + taken, "you");
 		}
 		return "redirect:/console/profile#push";
 	}

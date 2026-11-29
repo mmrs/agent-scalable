@@ -367,14 +367,14 @@ agent:
         # as they do to an interactive one.
         cli: "claude"
         command: "claude"
-        # Sonnet, chosen for latency. The case for a stronger model still stands: chat
+        # Haiku, chosen for latency and cost. The case for a stronger model still stands: chat
         # answers involve real figures, and a cheaper model's failure mode is a
         # confident wrong answer rather than a slow one.
         #
         # It has explained a denied tool by inventing a CLAUDE.md rule forbidding what
         # was asked, rather than naming the denial. The refusal was real and the
         # citation fabricated, so read replies with that in mind.
-        model: "claude-sonnet-5-5"
+        model: "claude-haiku-5-5"
         # What the child may execute, and nothing else. Its PATH names one private
         # directory holding links to exactly these, resolved from the server's own PATH
         # when the bridge starts — and the bridge refuses to start naming any that is

@@ -353,9 +353,9 @@ agent:
         - "0 0/15 6-23 * * MON-FRI"
     projection:
       enabled: true
-      # Hourly at a quarter past through the weekday. Three broker reads a run — the total,
-      # the cash balance and the holdings — beside the cached session check; no tokens, no
-      # chat message. Hourly rather than on the P&L's quarter hours to keep those reads few.
+      # Hourly at a quarter past through the weekday. While the monitor runs, a run reuses
+      # its last read of the total, cash and holdings, so it costs no broker call; outside
+      # those hours it reads the three itself. No tokens, no chat message.
       #
       # 23:15 must stay in the set: after the 23:00 close, so the day's last file carries
       # the closing total, and inside the battery window before the 23:30 poweroff.

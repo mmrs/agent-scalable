@@ -35,7 +35,7 @@ public record ScheduledReportsProperties(
 		@Valid @NotNull(message = "agent.scheduled-reports.volume is required")
 		Schedule volume,
 
-		/** Net contribution and the projection; three broker reads, no tokens. */
+		/** Net contribution and the projection; the monitor's fresh read, else three, no tokens. */
 		@Valid @NotNull(message = "agent.scheduled-reports.projection is required")
 		Schedule projection,
 

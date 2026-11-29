@@ -1,5 +1,7 @@
 package capital.scalable.agent.console;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 
@@ -24,6 +26,9 @@ class ConsoleSystemPagesTest extends ConsoleIT {
 
 	@Autowired
 	private ActivityService activity;
+
+	@Autowired
+	private Clock clock;
 
 	@BeforeEach
 	void signInFirst() throws Exception {
@@ -86,13 +91,15 @@ class ConsoleSystemPagesTest extends ConsoleIT {
 	@DisplayName("Session says a sign-in is read-only only when it declared so, and warns when it did not")
 	void sessionShowsTheAccess() throws Exception {
 		this.mongo.dropCollection(SessionSightingEntity.COLLECTION);
-		this.mongo.insert(new Document("_id", "ro").append("firstSeenAt", Date.from(Instant.parse("2026-11-20T08:12:00Z")))
+		// Inside the session's lifetime, counted from now: a fixed date ages out and hides the warning.
+		Instant now = this.clock.instant();
+		this.mongo.insert(new Document("_id", "ro").append("firstSeenAt", Date.from(now.minus(Duration.ofDays(1))))
 				.append("mode", "local_read_only").append("readOnly", true), SessionSightingEntity.COLLECTION);
 
 		assertThat(get(CONSOLE_PORT, "/console/session", false).body()).contains("🔐 Read-only")
 				.doesNotContain("This sign-in is not read-only");
 
-		this.mongo.insert(new Document("_id", "full").append("firstSeenAt", Date.from(Instant.parse("2026-11-21T08:12:00Z")))
+		this.mongo.insert(new Document("_id", "full").append("firstSeenAt", Date.from(now.minus(Duration.ofHours(1))))
 				.append("mode", "").append("readOnly", false), SessionSightingEntity.COLLECTION);
 
 		assertThat(get(CONSOLE_PORT, "/console/session", false).body())

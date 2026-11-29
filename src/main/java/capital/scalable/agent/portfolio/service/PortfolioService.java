@@ -1,6 +1,8 @@
 package capital.scalable.agent.portfolio.service;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -180,10 +182,21 @@ public class PortfolioService {
 
 	private final String currency;
 
+	private final Clock clock;
+
+	/** A snapshot's own totals serve a caller this many monitor cycles after it was read. */
+	private static final int SERVED_FOR_CYCLES = 2;
+
+	/** The last snapshot's totals and when they were read; null until a snapshot has a total. */
+	private volatile Kept kept;
+
+	private record Kept(AccountTotals totals, Instant at) {
+	}
+
 	// Written out rather than generated: Lombok cannot put @Value on a parameter it creates.
 	public PortfolioService(ScClient client, NormaliserService normaliser, VerdictEngineService engine,
 			SessionModeDetectorService modes, Supplier<AgentProperties> properties, InstrumentSettings instruments,
-			@Value("${agent.currency:EUR}") String currency) {
+			@Value("${agent.currency:EUR}") String currency, Clock clock) {
 		this.client = client;
 		this.normaliser = normaliser;
 		this.engine = engine;
@@ -191,6 +204,7 @@ public class PortfolioService {
 		this.properties = properties;
 		this.instruments = instruments;
 		this.currency = currency;
+		this.clock = clock;
 	}
 
 	/**
@@ -220,11 +234,18 @@ public class PortfolioService {
 	/**
 	 * The broker's own total (cash included), cash balance and open positions' unrealized P/L.
 	 *
-	 * <p>Three reads and the cached mode check, not a snapshot: the watchlist and the verdicts are
-	 * never used here, and it runs at 23:15 on battery near the rate limit. Each read that fails
-	 * leaves its figure null; none of them costs the caller the others.
+	 * <p>The monitor's own read when it is under two cycles old: the same three figures, already
+	 * paid for, so a projection every few minutes adds no broker load while the monitor runs.
+	 *
+	 * <p>Otherwise three reads and the cached mode check. Each read that fails leaves its figure
+	 * null; none of them costs the caller the others.
 	 */
 	public AccountTotals totals() {
+		Kept recent = this.kept;
+		if (Objects.nonNull(recent) && !recent.at().isBefore(this.clock.instant().minus(
+				this.properties.get().monitor().interval().multipliedBy(SERVED_FOR_CYCLES)))) {
+			return recent.totals();
+		}
 		Stamp stamp = stamp();
 		BigDecimal total = decimalAt(optional("broker overview"), "result", "valuation", "total");
 		BigDecimal cash = decimalAt(optional("broker cash-breakdown"), "result", "cash_balance");
@@ -234,12 +255,15 @@ public class PortfolioService {
 		}
 		NormaliserService.Result positions = this.normaliser.normaliseHoldings(holdings,
 				this.currency);
-		BigDecimal unrealized = positions.holdings().stream()
+		return new AccountTotals(stamp, total, cash, unrealizedOf(positions),
+				positions.unpricedIsins().size());
+	}
+
+	private static BigDecimal unrealizedOf(NormaliserService.Result positions) {
+		return positions.holdings().stream()
 				.map(Holding::unrealizedAbsolute)
 				.filter(Objects::nonNull)
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
-		return new AccountTotals(stamp, total, cash, unrealized,
-				positions.unpricedIsins().size());
 	}
 
 	/**
@@ -254,7 +278,7 @@ public class PortfolioService {
 		// Counted as a delta rather than assumed. The mode check may be served from cache and the two
 		// optional reads may fail, so what a snapshot actually costs is a range, not a constant — and a
 		// constant printed on a brief would be wrong exactly when the reader most wants to know.
-		long before = this.client.invocationCount();
+		long before = this.client.invocationCountOnThisThread();
 
 		// Mode first: every artifact states it, and an unknown session must be reported as
 		// unknown rather than quietly omitted when the rest of the read succeeds.
@@ -299,11 +323,16 @@ public class PortfolioService {
 
 		List<String> unpriced = new ArrayList<>(positions.unpricedIsins());
 		unpriced.addAll(watched.unpricedIsins());
+		BigDecimal total = decimalAt(overview, "result", "valuation", "total");
+		BigDecimal cash = decimalAt(cashBreakdown, "result", "cash_balance");
+		if (Objects.nonNull(total)) {
+			this.kept = new Kept(new AccountTotals(new Stamp(mode.session(), agentMode(), this.currency),
+					total, cash, unrealizedOf(positions), positions.unpricedIsins().size()),
+					this.clock.instant());
+		}
 		return new Snapshot(mode.session(), agentMode(), this.currency,
-				verdicts, positions.holdings(), watchlist, positions.issues(),
-				decimalAt(overview, "result", "valuation", "total"),
-				decimalAt(cashBreakdown, "result", "cash_balance"),
-				this.client.invocationCount() - before, List.copyOf(unpriced));
+				verdicts, positions.holdings(), watchlist, positions.issues(), total, cash,
+				this.client.invocationCountOnThisThread() - before, List.copyOf(unpriced));
 	}
 
 	/**

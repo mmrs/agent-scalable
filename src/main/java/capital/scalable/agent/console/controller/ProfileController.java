@@ -35,8 +35,10 @@ public class ProfileController {
 
 	/** One browser with notifications on, as the page shows it. */
 	public record Browser(String id, String device, String since, String lastDelivered,
-			/** The kinds it takes; empty takes every kind Settings allows. */
+			/** The kinds it takes when not {@code every}; empty then means none. */
 			List<String> kinds,
+			/** Whether it takes every kind Settings allows. */
+			boolean every,
 			/** Until when it is paused, or null. */
 			String pausedUntil) {
 	}
@@ -85,6 +87,7 @@ public class ProfileController {
 						Objects.isNull(row.lastDeliveredAt()) ? "never yet"
 								: STAMP.format(row.lastDeliveredAt().atZone(this.zone)),
 						Objects.isNull(row.kinds()) ? List.of() : row.kinds().stream().map(Enum::name).toList(),
+						Objects.isNull(row.kinds()),
 						Objects.nonNull(row.pausedUntil()) && this.clock.instant().isBefore(row.pausedUntil())
 								? STAMP.format(row.pausedUntil().atZone(this.zone)) : null))
 				.toList());

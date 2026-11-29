@@ -10,8 +10,9 @@
      can express a bound inside a week. Hidden until script runs — where it does not, these
      three filtered nothing and read as broken. -->
 <span th:fragment="controls" class="range js-only">
-	<label>From <input type="date" id="from" onchange="applyRange()"/></label>
-	<label>To <input type="date" id="to" onchange="applyRange()"/></label>
+	<!-- Input as well as change: iOS Safari fires change only when its picker closes, if at all. -->
+	<label>From <input type="date" id="from" oninput="applyRange()" onchange="applyRange()"/></label>
+	<label>To <input type="date" id="to" oninput="applyRange()" onchange="applyRange()"/></label>
 	<button type="button" class="plain" onclick="resetRange()">All</button>
 </span>
 
@@ -51,6 +52,20 @@ var PeriodRange = (function () {
 	}
 
 	return {bound: bound, isoWeek: isoWeek, within: within};
+})();
+
+// The grain and range a reader chose, kept for this tab's session so a report that reloads itself
+// when rewritten opens as it was left. Keyed by the report's folder, so tomorrow's file of the same
+// report keeps it too; gone when the app closes, so no old range lingers.
+var ViewMemory = (function () {
+	const key = "view:" + decodeURIComponent(location.pathname.replace(/[^/]*$/, ""));
+	function load() {
+		try { return JSON.parse(sessionStorage.getItem(key)) || {}; } catch (e) { return {}; }
+	}
+	function save(view) {
+		try { sessionStorage.setItem(key, JSON.stringify(view)); } catch (e) { /* storage off */ }
+	}
+	return {load: load, save: save};
 })();
 </script>
 </body>

@@ -23,10 +23,14 @@
 		               monospace; }
 		@media (prefers-color-scheme: dark) {
 			/* Stepped for this surface, not lightened from the light values. */
-			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
+			:root:not([data-theme="light"]) { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
 			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20;
 			        --accent:#7aa2f7; --grid:#23272b; }
 		}
+		/* The same, when the reader chose dark on a device set to light. */
+		:root[data-theme="dark"] { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
+			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20;
+			        --accent:#7aa2f7; --grid:#23272b; }
 		* { box-sizing:border-box; }
 		body { margin:0; background:var(--bg); color:var(--ink);
 		       font:14px/1.55 var(--text); }
@@ -599,6 +603,22 @@ let from = "";
 let to = "";
 
 const el = (id) => document.getElementById(id);
+
+// As the reader left it, if this session has seen this report before.
+(function () {
+	const kept = ViewMemory.load();
+	const radio = kept.grain && el("grain-" + kept.grain);
+	if (radio) {
+		radio.checked = true;
+		grain = kept.grain;
+	}
+	from = kept.from || "";
+	to = kept.to || "";
+	if (el("from")) {
+		el("from").value = from;
+		el("to").value = to;
+	}
+})();
 // The minus sits outside the sign — "-€1.18", not "€-1.18" — so a loss is legible at a glance
 // in a column where the sign itself repeats on every row.
 const fmt = (v) => (v < 0 ? "-" : "") + CURRENCY
@@ -619,18 +639,21 @@ function heading(key) {
 function setGrain(next) {
 	grain = next;
 	el("periodHead").textContent = heading(next);
+	ViewMemory.save({grain: grain, from: from, to: to});
 	draw();
 }
 
 function applyRange() {
 	from = el("from").value;
 	to = el("to").value;
+	ViewMemory.save({grain: grain, from: from, to: to});
 	draw();
 }
 
 function resetRange() {
 	from = to = "";
 	el("from").value = el("to").value = "";
+	ViewMemory.save({grain: grain, from: from, to: to});
 	draw();
 }
 
@@ -781,6 +804,7 @@ document.querySelectorAll(".grainradio").forEach((radio) => {
 setGrain(grain);
 /*]]>*/
 </script>
+<script th:replace="~{fragments/tooltip :: dismiss}"></script>
 <!-- After the first draw, so the period table exists before its default order is applied, and
      paging before sorting so the first sort already recuts the page it produced. -->
 <th:block th:replace="~{fragments/paging :: paging(${pageSize})}"></th:block>

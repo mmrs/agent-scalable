@@ -8,7 +8,21 @@
 -->
 <html xmlns:th="http://www.thymeleaf.org" lang="en">
 <head>
+<!-- The theme the reader picked on Profile, on its own so the Portfolio Brief, which draws its
+     own look, can take it without the shared stylesheet. -->
+<th:block th:fragment="choice">
+	<!-- The reader's choice for this device (Profile), applied before the page draws so nothing
+	     flashes. Absent, or anywhere storage is off, the device's own setting decides. -->
+	<script>try { var theme = localStorage.getItem("theme"); if (theme === "dark" || theme === "light") { document.documentElement.setAttribute("data-theme", theme); } } catch (e) { }</script>
+	<style>
+		/* Date pickers and scrollbars follow the chosen theme, not only the device's. */
+		:root { color-scheme:light dark; }
+		:root[data-theme="light"] { color-scheme:light; }
+		:root[data-theme="dark"] { color-scheme:dark; }
+	</style>
+</th:block>
 <th:block th:fragment="head">
+	<th:block th:replace="~{fragments/theme :: choice}"></th:block>
 	<!-- Optional: offline, or in a viewer that blocks it, the system face below takes over. -->
 	<link rel="preconnect" href="https://fonts.googleapis.com"/>
 	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=optional"/>
@@ -25,12 +39,18 @@
 		        --shadow:0 1px 2px rgba(15,23,42,.04), 0 4px 16px rgba(15,23,42,.06);
 		        --text:Inter,-apple-system,'Segoe UI',Roboto,system-ui,sans-serif; --mono:var(--text); }
 		@media (prefers-color-scheme: dark) {
-			:root { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
+			:root:not([data-theme="light"]) { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
 			        --card:#141821; --accent:#8b8cf8; --up:#3ccf85; --down:#ff7a7a; --grid:#1e2330;
 			        --uptint:rgba(60,207,133,.12); --downtint:rgba(255,122,122,.12);
 			        --accenttint:rgba(139,140,248,.08); --warn:#e0b96a; --warnline:#5c4a20;
 			        --violet:#b79cff; --teal:#5eead4; --amber:#f5b54a; --shadow:none; }
 		}
+		/* The same, when the reader chose dark on a device set to light. */
+		:root[data-theme="dark"] { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
+			        --card:#141821; --accent:#8b8cf8; --up:#3ccf85; --down:#ff7a7a; --grid:#1e2330;
+			        --uptint:rgba(60,207,133,.12); --downtint:rgba(255,122,122,.12);
+			        --accenttint:rgba(139,140,248,.08); --warn:#e0b96a; --warnline:#5c4a20;
+			        --violet:#b79cff; --teal:#5eead4; --amber:#f5b54a; --shadow:none; }
 		body { background:var(--bg); color:var(--ink); font:15px/1.5 var(--text);
 		       font-feature-settings:"tnum" 1, "cv11" 1; -webkit-font-smoothing:antialiased; }
 		.wrap { padding:24px 16px 56px; }
@@ -67,12 +87,18 @@
 		        background:linear-gradient(160deg,#eef0ff 0%,#f7f7ff 60%,#ffffff 100%);
 		        border:1px solid var(--hero-line); box-shadow:var(--shadow); }
 		@media (prefers-color-scheme: dark) {
-			.hero { --hero-ink:#ffffff; --hero-ink2:rgba(255,255,255,.65); --hero-line:rgba(255,255,255,.12);
+			:root:not([data-theme="light"]) .hero { --hero-ink:#ffffff; --hero-ink2:rgba(255,255,255,.65); --hero-line:rgba(255,255,255,.12);
 			        --hero-up:#7ef0b0; --hero-uptint:rgba(60,207,133,.18);
 			        --hero-down:#ffb0b0; --hero-downtint:rgba(255,122,122,.18);
 			        background:radial-gradient(120% 140% at 100% 0%, #3b3fd8 0%, #1e1b4b 45%, #0b1020 100%);
 			        border:0; box-shadow:0 10px 30px rgba(30,27,75,.25); }
 		}
+		/* The same, when the reader chose dark on a device set to light. */
+		:root[data-theme="dark"] .hero { --hero-ink:#ffffff; --hero-ink2:rgba(255,255,255,.65); --hero-line:rgba(255,255,255,.12);
+			        --hero-up:#7ef0b0; --hero-uptint:rgba(60,207,133,.18);
+			        --hero-down:#ffb0b0; --hero-downtint:rgba(255,122,122,.18);
+			        background:radial-gradient(120% 140% at 100% 0%, #3b3fd8 0%, #1e1b4b 45%, #0b1020 100%);
+			        border:0; box-shadow:0 10px 30px rgba(30,27,75,.25); }
 		.hero-l { font-size:13px; font-weight:500; color:var(--hero-ink2); }
 		.hero-v { font-size:38px; font-weight:700; letter-spacing:-.02em; margin:2px 0 8px;
 		          white-space:nowrap; }

@@ -7,6 +7,7 @@
 	     that strips script never gets the class, which is what those rules key on. The tag is not
 	     named in these comments: a sanitiser that works by regex eats from it to the next close. -->
 	<script>document.documentElement.className = "js";</script>
+	<th:block th:replace="~{fragments/theme :: choice}"></th:block>
 	<title th:text="'Portfolio Brief — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')}">Portfolio Brief</title>
 	<!-- Optional: offline, or in a viewer that blocks it, the system face below takes over. -->
 	<link rel="preconnect" href="https://fonts.googleapis.com"/>
@@ -25,13 +26,20 @@
 		        --shadow:0 1px 2px rgba(15,23,42,.04), 0 4px 16px rgba(15,23,42,.06);
 		        --text:Inter,-apple-system,'Segoe UI',Roboto,system-ui,sans-serif; }
 		@media (prefers-color-scheme: dark) {
-			:root { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
+			:root:not([data-theme="light"]) { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
 			        --card:#141821; --accent:#8b8cf8; --up:#3ccf85; --down:#ff7a7a;
 			        --uptint:rgba(60,207,133,.12); --downtint:rgba(255,122,122,.12);
 			        --accenttint:rgba(139,140,248,.08); --sell:#f5b54a; --selltint:rgba(245,181,74,.13);
 			        --buy:#7aa7ff; --buytint:rgba(122,167,255,.13); --warn:#e0b96a; --warnline:#5c4a20;
 			        --shadow:none; }
 		}
+		/* The same, when the reader chose dark on a device set to light. */
+		:root[data-theme="dark"] { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
+			        --card:#141821; --accent:#8b8cf8; --up:#3ccf85; --down:#ff7a7a;
+			        --uptint:rgba(60,207,133,.12); --downtint:rgba(255,122,122,.12);
+			        --accenttint:rgba(139,140,248,.08); --sell:#f5b54a; --selltint:rgba(245,181,74,.13);
+			        --buy:#7aa7ff; --buytint:rgba(122,167,255,.13); --warn:#e0b96a; --warnline:#5c4a20;
+			        --shadow:none; }
 		* { box-sizing:border-box; }
 		body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 var(--text);
 		       font-feature-settings:"tnum" 1, "cv11" 1; -webkit-font-smoothing:antialiased; }
@@ -68,12 +76,18 @@
 		        background:linear-gradient(160deg,#eef0ff 0%,#f7f7ff 60%,#ffffff 100%);
 		        border:1px solid var(--hero-line); box-shadow:var(--shadow); }
 		@media (prefers-color-scheme: dark) {
-			.hero { --hero-ink:#ffffff; --hero-ink2:rgba(255,255,255,.65); --hero-line:rgba(255,255,255,.12);
+			:root:not([data-theme="light"]) .hero { --hero-ink:#ffffff; --hero-ink2:rgba(255,255,255,.65); --hero-line:rgba(255,255,255,.12);
 			        --hero-up:#7ef0b0; --hero-uptint:rgba(60,207,133,.18);
 			        --hero-down:#ffb0b0; --hero-downtint:rgba(255,122,122,.18);
 			        background:radial-gradient(120% 140% at 100% 0%, #3b3fd8 0%, #1e1b4b 45%, #0b1020 100%);
 			        border:0; box-shadow:0 10px 30px rgba(30,27,75,.25); }
 		}
+		/* The same, when the reader chose dark on a device set to light. */
+		:root[data-theme="dark"] .hero { --hero-ink:#ffffff; --hero-ink2:rgba(255,255,255,.65); --hero-line:rgba(255,255,255,.12);
+			        --hero-up:#7ef0b0; --hero-uptint:rgba(60,207,133,.18);
+			        --hero-down:#ffb0b0; --hero-downtint:rgba(255,122,122,.18);
+			        background:radial-gradient(120% 140% at 100% 0%, #3b3fd8 0%, #1e1b4b 45%, #0b1020 100%);
+			        border:0; box-shadow:0 10px 30px rgba(30,27,75,.25); }
 		.hero-l { font-size:13px; font-weight:500; color:var(--hero-ink2); }
 		.hero-v { font-size:38px; font-weight:700; letter-spacing:-.02em; margin:2px 0 10px;
 		          white-space:nowrap; }

@@ -195,9 +195,10 @@ scenario a negative contribution runs dry reports the month it does, never a neg
 Without `monthlyContribution` it writes the day's page; with one it returns the figures for that
 amount and writes nothing, so the archived page always means "no further contribution". Every
 answer carries its basis: an extrapolation of past cash flows, pre-tax on unrealized gains, not a
-forecast and not advice. Three broker reads — the total, the cash balance and the holdings —
-beside the cached session check; the cash, trade and income histories are the stores the sync
-fills.
+forecast and not advice. The total, the cash balance and the holdings come from the monitor's
+last read while it is under two cycles old, so a run during market hours costs no broker call;
+otherwise they are three reads beside the cached session check. The cash, trade and income
+histories are the stores the sync fills.
 
 Lifetime P/L comes with its parts, which sum to it: realized (the same ledger and the same total
 as `report_pnl`), unrealized on the open positions the broker prices, dividends and interest,
@@ -208,7 +209,7 @@ so the page is whole where script is stripped; a hover adds each month's values 
 server's own figures and computes none.
 
 *Lifetime P/L over time* draws broker total and net contribution in one panel and lifetime P/L
-below them, by day, week or month, with the From–To filter the other reports have. The report
+below them, by day, week, month or year, with the From–To filter the other reports have. The report
 only reads it: the totals are kept by the monitor (`agent.account-value`), so a projection switched
 off leaves no gap. Net contribution is recomputed per day from the cash history, and lifetime P/L
 is that day's total less it. Days before capture come from `portfolio_backfill_account_value` and

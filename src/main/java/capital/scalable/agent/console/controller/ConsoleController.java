@@ -46,6 +46,9 @@ public class ConsoleController {
 		if (!Files.isReadable(index)) {
 			return ResponseEntity.notFound().build();
 		}
-		return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(new FileSystemResource(index));
+		// Stated as a file handler would: the console reloads the index when this moves.
+		return ResponseEntity.ok().contentType(MediaType.TEXT_HTML)
+				.lastModified(index.toFile().lastModified())
+				.body(new FileSystemResource(index));
 	}
 }

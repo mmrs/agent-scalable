@@ -319,6 +319,7 @@ public class ArchiveIndexService {
 			<meta name="color-scheme" content="light dark">
 			<title>Portfolio Briefs</title>
 			<script>document.documentElement.className = "js";</script>
+			<script>try { var theme = localStorage.getItem("theme"); if (theme === "dark" || theme === "light") { document.documentElement.setAttribute("data-theme", theme); } } catch (e) { }</script>
 			<link rel="preconnect" href="https://fonts.googleapis.com">
 			<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=optional">
 			<style>
@@ -330,13 +331,21 @@ public class ArchiveIndexService {
 			         --k-volume:#0e7490; --k-brief:#2563eb; --k-projection:#7c3aed;
 			         --k-reaction:#be185d;
 			         --text:Inter,-apple-system,'Segoe UI',Roboto,system-ui,sans-serif; }
+			 :root[data-theme="light"] { color-scheme:light; }
+			 :root[data-theme="dark"] { color-scheme:dark; }
+			 /* The device's dark, unless this device chose light on Profile; and the chosen dark. */
 			 @media (prefers-color-scheme: dark) {
-			  :root { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
+			  :root:not([data-theme="light"]) { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
 			          --card:#141821; --accent:#8b8cf8; --chip:#1c212c; --shadow:none;
 			          --k-alerts:#f87171; --k-market:#fb923c; --k-cashflow:#facc15; --k-pnl:#4ade80;
 			          --k-volume:#22d3ee; --k-brief:#60a5fa; --k-projection:#a78bfa;
 			          --k-reaction:#f472b6; }
 			 }
+			 :root[data-theme="dark"] { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
+			          --card:#141821; --accent:#8b8cf8; --chip:#1c212c; --shadow:none;
+			          --k-alerts:#f87171; --k-market:#fb923c; --k-cashflow:#facc15; --k-pnl:#4ade80;
+			          --k-volume:#22d3ee; --k-brief:#60a5fa; --k-projection:#a78bfa;
+			          --k-reaction:#f472b6; }
 			 * { box-sizing:border-box; }
 			 body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 var(--text);
 			        font-feature-settings:"tnum" 1, "cv11" 1; -webkit-font-smoothing:antialiased;
@@ -473,6 +482,16 @@ public class ArchiveIndexService {
 				// The list opens short and grows on request: a phone wants the latest few, and
 				// the rest is one tap away rather than a page flip.
 				var shown = step;
+				// The kind, search and length a reader left, kept for this session: the index is
+				// rewritten with every report, and the console reloads it when it is.
+				var kept = {};
+				try { kept = JSON.parse(sessionStorage.getItem("view:index")) || {}; } catch (e) { kept = {}; }
+				function keepView() {
+					try {
+						sessionStorage.setItem("view:index",
+								JSON.stringify({ kind: kind, q: search.value, shown: shown }));
+					} catch (e) { /* storage off */ }
+				}
 
 				function text(el) { return el.getAttribute("data-text") || ""; }
 
@@ -495,6 +514,7 @@ public class ArchiveIndexService {
 					nomatch.hidden = keep.length > 0 || rows.length === 0;
 					pager.hidden = keep.length <= shown;
 					range.textContent = Math.min(shown, keep.length) + " of " + keep.length;
+					keepView();
 				}
 
 				function reset() { shown = step; draw(); }
@@ -511,7 +531,15 @@ public class ArchiveIndexService {
 				search.addEventListener("input", reset);
 				older.addEventListener("click", function () { shown += step; draw(); });
 
-				if (chips.length) { chips[0].classList.add("on"); }
+				var chosen = chips.filter(function (chip) {
+					return chip.getAttribute("data-kind") === kept.kind;
+				})[0] || chips[0];
+				if (chosen) {
+					chosen.classList.add("on");
+					kind = chosen.getAttribute("data-kind");
+				}
+				search.value = kept.q || "";
+				shown = kept.shown > step ? kept.shown : step;
 				draw();
 			})();
 			/*]]>*/

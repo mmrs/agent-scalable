@@ -154,6 +154,23 @@ class BrowserPushServiceTest {
 	}
 
 	@Test
+	@DisplayName("an empty choice takes no kind, unlike null, which takes them all")
+	void emptyTakesNone() {
+		PushSubscriptionEntity first = stored();
+		when(this.repository.findById(first.id())).thenReturn(Optional.of(first));
+		when(this.repository.save(any())).thenAnswer(call -> call.getArgument(0));
+
+		this.push.setKinds(first.id(), EnumSet.noneOf(AlertKind.class));
+
+		verify(this.repository).save(first.withKinds(Set.of()));
+		PushSubscriptionEntity none = first.withKinds(Set.of());
+		for (AlertKind kind : AlertKind.values()) {
+			assertThat(none.takes(kind, CLOCK.instant())).as(kind.name()).isFalse();
+			assertThat(first.takes(kind, CLOCK.instant())).as(kind.name()).isTrue();
+		}
+	}
+
+	@Test
 	@DisplayName("with no key pair the channel is off: nothing is read and nothing is sent")
 	void offWithoutKeys() {
 		BrowserPushService off = new BrowserPushService(this.repository, null, "KEY", CLOCK);

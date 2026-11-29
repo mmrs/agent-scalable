@@ -17,13 +17,20 @@
 		        --mono:'Consolas','SF Mono','Menlo','DejaVu Sans Mono','Roboto Mono',ui-monospace,
 		               monospace; }
 		@media (prefers-color-scheme: dark) {
-			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
+			:root:not([data-theme="light"]) { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
 			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20;
 			        --accent:#7aa2f7; --grid:#23272b; --amber:#f0b45e; --violet:#b79cff;
 			        --teal:#5eead4; --hero1:#1e3a8a; --hero2:#4c1d95; --herobg1:#191d2a; --herobg2:#1d1a28; --heroline:#2a2f45;
 			        --uptint:rgba(91,209,139,.08); --downtint:rgba(239,139,130,.08);
 			        --accenttint:rgba(122,162,247,.08); --ambertint:rgba(240,180,94,.08); }
 		}
+		/* The same, when the reader chose dark on a device set to light. */
+		:root[data-theme="dark"] { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
+			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20;
+			        --accent:#7aa2f7; --grid:#23272b; --amber:#f0b45e; --violet:#b79cff;
+			        --teal:#5eead4; --hero1:#1e3a8a; --hero2:#4c1d95; --herobg1:#191d2a; --herobg2:#1d1a28; --heroline:#2a2f45;
+			        --uptint:rgba(91,209,139,.08); --downtint:rgba(239,139,130,.08);
+			        --accenttint:rgba(122,162,247,.08); --ambertint:rgba(240,180,94,.08); }
 		* { box-sizing:border-box; }
 		body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.55 var(--text); }
 		.wrap { max-width:940px; margin:0 auto; padding:32px 16px 64px; }
@@ -129,9 +136,10 @@
 		polyline.configline.c0 { stroke-dasharray:8 4; }
 		polyline.configline.c1 { stroke-dasharray:4 3; }
 		polyline.configline.c2 { stroke-dasharray:12 3 2 3; }
-		polyline.totalline { fill:none; stroke:var(--accent); stroke-width:2.5; }
-		polyline.contribline { fill:none; stroke:var(--muted); stroke-width:2; stroke-dasharray:6 4; }
-		polyline.lifetimeline { fill:none; stroke:var(--violet); stroke-width:2.5; }
+		/* Three hues apart in both themes: accent and violet read as one colour in the dark. */
+		polyline.totalline { fill:none; stroke:var(--teal); stroke-width:2.5; }
+		polyline.contribline { fill:none; stroke:var(--amber); stroke-width:2; stroke-dasharray:6 4; }
+		polyline.lifetimeline { fill:none; stroke:var(--accent); stroke-width:2.5; }
 		polyline.rebuilt { stroke-opacity:.55; stroke-dasharray:3 3; }
 		.ptitle { fill:var(--muted); font-size:11px; font-weight:700; letter-spacing:.04em; }
 		.periodhead { display:flex; align-items:flex-end; justify-content:space-between;
@@ -160,9 +168,9 @@
 		.legend line.configline.c0 { stroke-dasharray:8 4; }
 		.legend line.configline.c1 { stroke-dasharray:4 3; }
 		.legend line.configline.c2 { stroke-dasharray:12 3 2 3; }
-		.legend line.totalline { stroke:var(--accent); stroke-width:2.5; }
-		.legend line.contribline { stroke:var(--muted); stroke-width:2; stroke-dasharray:6 4; }
-		.legend line.lifetimeline { stroke:var(--violet); stroke-width:2.5; }
+		.legend line.totalline { stroke:var(--teal); stroke-width:2.5; }
+		.legend line.contribline { stroke:var(--amber); stroke-width:2; stroke-dasharray:6 4; }
+		.legend line.lifetimeline { stroke:var(--accent); stroke-width:2.5; }
 		.legend line.rebuilt { stroke:var(--muted); stroke-width:2; stroke-dasharray:3 3; }
 	</style>
 	<!-- The shared look, over the base styles above. -->
@@ -173,23 +181,24 @@
 	<header th:replace="~{fragments/theme :: header(
 	        'Projection — ' + ${#temporals.format(report.date, 'dd MMMM yyyy')},
 	        ${report.dateline()}, ${report})}"></header>
+	<div th:attr="data-age=${report.writtenAt()}" hidden></div>
 
 	<div th:unless="${report.available()}" class="warnbox" th:text="${p.unavailable}">—</div>
 
 	<div class="strip">
 		<div class="stat contribution">
 			<div class="k">Net contribution</div>
-			<div class="v" th:text="${sign} + ${report.money(c.settled.net)}">—</div>
-			<div class="split" th:text="'in ' + ${sign} + ${report.money(c.settled.in)}">—</div>
-			<div class="split" th:text="'out ' + ${sign} + ${report.money(c.settled.out.negate())}">—</div>
+			<div class="v" data-count="contribution" th:text="${sign} + ${report.money(c.settled.net)}">—</div>
+			<div class="split" data-count="contribution-in" th:text="'in ' + ${sign} + ${report.money(c.settled.in)}">—</div>
+			<div class="split" data-count="contribution-out" th:text="'out ' + ${sign} + ${report.money(c.settled.out.negate())}">—</div>
 			<div class="split" th:unless="${c.basesAgree()}"
 			     th:text="'all statuses ' + ${sign} + ${report.money(c.allStatuses.net)}">—</div>
 		</div>
 		<div class="stat total">
 			<div class="k">Broker total</div>
 			<th:block th:if="${p.total != null}">
-				<div class="v" th:text="${sign} + ${report.money(p.total)}">—</div>
-				<div class="split" th:if="${p.cash != null}"
+				<div class="v" data-count="total" th:text="${sign} + ${report.money(p.total)}">—</div>
+				<div class="split" data-count="cash" th:if="${p.cash != null}"
 				     th:text="'of which cash ' + ${sign} + ${report.money(p.cash)}">—</div>
 			</th:block>
 			<div class="none" th:if="${p.total == null}">Not supplied by the broker</div>
@@ -198,7 +207,7 @@
 		     th:classappend="${p.lifetime != null} ? (${p.lifetime.signum() >= 0} ? 'up' : 'down')">
 			<div class="k">Lifetime P/L</div>
 			<th:block th:if="${p.lifetime != null}">
-				<div class="v" th:classappend="${p.lifetime.signum() >= 0} ? 'up' : 'down'"
+				<div class="v" data-count="lifetime" th:classappend="${p.lifetime.signum() >= 0} ? 'up' : 'down'"
 				     th:text="(${p.lifetime.signum() >= 0} ? '+' : '−') + ${sign} + ${report.money(p.lifetime.abs())}">—</div>
 				<div class="split">broker total less net contribution</div>
 			</th:block>
@@ -207,7 +216,7 @@
 		<div class="stat rate">
 			<div class="k">Money-weighted return</div>
 			<th:block th:if="${p.rate.determined()}">
-				<div class="v" th:classappend="${p.rate.annual >= 0} ? 'up' : 'down'" th:text="${p.rate.percent()} + '%'">—</div>
+				<div class="v" data-count="rate" th:classappend="${p.rate.annual >= 0} ? 'up' : 'down'" th:text="${p.rate.percent()} + '%'">—</div>
 				<div class="split">a year, over the whole cash history</div>
 			</th:block>
 			<div class="none" th:unless="${p.rate.determined()}" th:text="${p.rate.reason}">Undetermined</div>
@@ -222,21 +231,21 @@
 				<tbody>
 				<tr class="realized"><td class="text">Realized — sales matched FIFO, after withheld tax (the P&amp;L report's total)</td>
 					<td th:classappend="${b.realized.signum() > 0} ? 'up' : (${b.realized.signum() < 0} ? 'down')"
-					    th:text="${report.signed(b.realized)}">0.00</td></tr>
+					    data-count="realized" th:text="${report.signed(b.realized)}">0.00</td></tr>
 				<tr class="unrealized"><td class="text">Unrealized — the open positions, at the broker's prices</td>
 					<td th:classappend="${b.unrealized.signum() > 0} ? 'up' : (${b.unrealized.signum() < 0} ? 'down')"
-					    th:text="${report.signed(b.unrealized)}">0.00</td></tr>
+					    data-count="unrealized" th:text="${report.signed(b.unrealized)}">0.00</td></tr>
 				<tr class="income"><td class="text">Dividends and interest received</td>
 					<td th:classappend="${b.income.signum() > 0} ? 'up' : (${b.income.signum() < 0} ? 'down')"
-					    th:text="${report.signed(b.income)}">0.00</td></tr>
+					    data-count="income" th:text="${report.signed(b.income)}">0.00</td></tr>
 				<tr class="tax"><td class="text">Tax bookings outside any sale</td>
 					<td th:classappend="${b.taxBookings.signum() > 0} ? 'up' : (${b.taxBookings.signum() < 0} ? 'down')"
-					    th:text="${report.signed(b.taxBookings)}">0.00</td></tr>
+					    data-count="taxBookings" th:text="${report.signed(b.taxBookings)}">0.00</td></tr>
 				<tr class="other"><td class="text">Other — order fees, unpriced holdings, anything the parts above do not name</td>
 					<td th:classappend="${b.other.signum() > 0} ? 'up' : (${b.other.signum() < 0} ? 'down')"
-					    th:text="${report.signed(b.other)}">0.00</td></tr>
+					    data-count="other" th:text="${report.signed(b.other)}">0.00</td></tr>
 				<tr class="sum"><td class="text">Lifetime P/L</td>
-					<td th:text="${report.signed(p.lifetime)}">0.00</td></tr>
+					<td data-count="breakdown-sum" th:text="${report.signed(p.lifetime)}">0.00</td></tr>
 				</tbody>
 			</table>
 		</div>
@@ -250,6 +259,7 @@
 					<button type="button" data-grain="day" class="on">Daily</button>
 					<button type="button" data-grain="week">Weekly</button>
 					<button type="button" data-grain="month">Monthly</button>
+					<button type="button" data-grain="year">Yearly</button>
 				</span>
 				<span th:replace="~{fragments/range :: controls}"></span>
 			</div>
@@ -304,8 +314,8 @@
 				<tr th:each="row : ${report.rows()}">
 					<td class="horizon"><span class="mo" th:text="${row.months()} + ' mo'">12 mo</span><span
 						class="when" th:text="${row.month()}">2027-10</span></td>
-					<th:block th:each="cell : ${row.cells()}">
-						<td th:if="${cell.value() != null}"
+					<th:block th:each="cell, at : ${row.cells()}">
+						<td th:if="${cell.value() != null}" th:attr="data-count='horizon-' + ${row.months()} + '-' + ${at.index}"
 						    th:text="${report.money(cell.value())}">0.00</td>
 						<td th:if="${cell.value() == null}" class="out"
 						    th:text="'runs out in month ' + ${cell.depletedInMonth()}">runs out</td>
@@ -413,11 +423,28 @@ hover("chart", KEYS, LINES);
 	if (!chart || !(LEVELS.day || []).length) return;
 	let grain = "day", from = "", to = "";
 	const el = (id) => document.getElementById(id);
+	const buttons = document.querySelectorAll(".seg button[data-grain]");
+	const mark = () => buttons.forEach((b) => b.classList.toggle("on", b.dataset.grain === grain));
+	const keep = () => ViewMemory.save({grain: grain, from: from, to: to});
+	// As the reader left it, if this session has seen this report before.
+	const kept = ViewMemory.load();
+	if (kept.grain && LEVELS[kept.grain]) grain = kept.grain;
+	from = kept.from || "";
+	to = kept.to || "";
+	if (el("from")) { el("from").value = from; el("to").value = to; }
+	mark();
 	const fmt = (v) => (v < 0 ? "−" : "") + CURRENCY + Math.abs(v).toLocaleString(undefined,
 			{minimumFractionDigits: 2, maximumFractionDigits: 2});
 
 	function draw() {
-		const data = (LEVELS[grain] || []).filter((d) => PeriodRange.within(grain, d.key, from, to));
+		// Filtered by day, then each period's last day kept: these are levels, so a range ending
+		// on 1 November ends on that day's value, not on the last value of November.
+		const keyOf = (date) => grain === "week" ? PeriodRange.isoWeek(date)
+				: grain === "month" ? date.slice(0, 7) : grain === "year" ? date.slice(0, 4) : date;
+		const periods = new Map();
+		(LEVELS.day || []).filter((d) => PeriodRange.within("day", d.date, from, to))
+				.forEach((d) => periods.set(keyOf(d.date), Object.assign({}, d, {key: keyOf(d.date)})));
+		const data = [...periods.values()];
 		if (!data.length) {
 			chart.innerHTML = '<p class="note">No kept day in this range.</p>';
 			return;
@@ -534,13 +561,13 @@ hover("chart", KEYS, LINES);
 		});
 	}
 
-	window.applyRange = () => { from = el("from").value; to = el("to").value; draw(); };
-	window.resetRange = () => { from = to = ""; el("from").value = el("to").value = ""; draw(); };
-	document.querySelectorAll(".seg button[data-grain]").forEach((button) => {
+	window.applyRange = () => { from = el("from").value; to = el("to").value; keep(); draw(); };
+	window.resetRange = () => { from = to = ""; el("from").value = el("to").value = ""; keep(); draw(); };
+	buttons.forEach((button) => {
 		button.addEventListener("click", () => {
 			grain = button.dataset.grain;
-			document.querySelectorAll(".seg button[data-grain]")
-					.forEach((b) => b.classList.toggle("on", b === button));
+			mark();
+			keep();
 			draw();
 		});
 	});
@@ -548,5 +575,7 @@ hover("chart", KEYS, LINES);
 })();
 /*]]>*/
 </script>
+<script th:replace="~{fragments/tooltip :: dismiss}"></script>
+<th:block th:replace="~{fragments/counter :: counter}"></th:block>
 </body>
 </html>

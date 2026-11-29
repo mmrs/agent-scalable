@@ -8,9 +8,12 @@
 		:root { --ink:#14171a; --muted:#6b7280; --line:#e5e7eb; --up:#0f7a3d; --down:#b3261e;
 		        --bg:#fbfbfc; --card:#fff; --warn:#8a6100; --warnline:#e8c37a; }
 		@media (prefers-color-scheme: dark) {
-			:root { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
+			:root:not([data-theme="light"]) { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
 			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20; }
 		}
+		/* The same, when the reader chose dark on a device set to light. */
+		:root[data-theme="dark"] { --ink:#e8eaed; --muted:#9aa0a6; --line:#2b2f33; --up:#5bd18b; --down:#ef8b82;
+			        --bg:#131517; --card:#1b1e21; --warn:#e0b96a; --warnline:#5c4a20; }
 		* { box-sizing:border-box; }
 		body { margin:0; background:var(--bg); color:var(--ink);
 		       font:14px/1.55 var(--text); }
@@ -53,11 +56,16 @@
 		        --uptint:rgba(15,122,61,.07); --downtint:rgba(179,38,30,.07);
 		        --accenttint:rgba(29,78,216,.06); --violettint:rgba(124,58,237,.07); }
 		@media (prefers-color-scheme: dark) {
-			:root { --violet:#b79cff; --teal:#5eead4; --amber:#f0b45e; --accent:#7aa2f7;
+			:root:not([data-theme="light"]) { --violet:#b79cff; --teal:#5eead4; --amber:#f0b45e; --accent:#7aa2f7;
 			        --hero1:#1e3a8a; --hero2:#4c1d95; --herobg1:#191d2a; --herobg2:#1d1a28; --heroline:#2a2f45;
 			        --uptint:rgba(91,209,139,.08); --downtint:rgba(239,139,130,.08);
 			        --accenttint:rgba(122,162,247,.08); --violettint:rgba(183,156,255,.08); }
 		}
+		/* The same, when the reader chose dark on a device set to light. */
+		:root[data-theme="dark"] { --violet:#b79cff; --teal:#5eead4; --amber:#f0b45e; --accent:#7aa2f7;
+			        --hero1:#1e3a8a; --hero2:#4c1d95; --herobg1:#191d2a; --herobg2:#1d1a28; --heroline:#2a2f45;
+			        --uptint:rgba(91,209,139,.08); --downtint:rgba(239,139,130,.08);
+			        --accenttint:rgba(122,162,247,.08); --violettint:rgba(183,156,255,.08); }
 		.hero { padding:16px 18px 14px; border-radius:14px; border:1px solid var(--heroline);
 		        border-left:4px solid var(--hero1);
 		        background:linear-gradient(135deg,var(--herobg1),var(--herobg2)); }
