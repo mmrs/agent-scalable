@@ -23,6 +23,7 @@ src/main/java/capital/scalable/agent/
   console/    the web console: sign-in, its pages, and the settings write path
   activity/   the account's history of sign-ins, security events and agent changes
   transactions/  the console's store-only read of the stored transaction history
+  holdings/      the console's store-only read of stored prices and report dates, per instrument
   jobs/       each scheduled job's runs, kept for the console's Jobs page
   health/     this process, its host and its database, for the console's Health page
   push/       browser notifications: the subscribed browsers, and Web Push to them

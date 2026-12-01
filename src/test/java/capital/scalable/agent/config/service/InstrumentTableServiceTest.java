@@ -4,7 +4,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -73,6 +75,15 @@ class InstrumentTableServiceTest {
 			Instant expiresAt) {
 		return new InstrumentEntity(isin, "Base Name", symbol, muted, "note", null, null, null, null,
 				"seed", "shipped", null, "seed", 1L, expiresAt, List.of());
+	}
+
+	/** ISINs as a read carries them, here with no names. */
+	private static Map<String, String> seen(String... isins) {
+		Map<String, String> names = new LinkedHashMap<>();
+		for (String isin : isins) {
+			names.put(isin, null);
+		}
+		return names;
 	}
 
 	private static InstrumentRepository storeWith(InstrumentEntity... rows) {
@@ -153,7 +164,7 @@ class InstrumentTableServiceTest {
 		InstrumentRepository store = storeWith(row("US1", "AAPL", null, null));
 		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
 
-		table.observe(List.of("US1", "US7960508882"));
+		table.observe(seen("US1", "US7960508882"));
 
 		assertThat(store.find("US7960508882")).get().satisfies(discovered -> {
 			assertThat(discovered.financeSymbol())
@@ -167,13 +178,38 @@ class InstrumentTableServiceTest {
 	}
 
 	@Test
+	@DisplayName("a discovered instrument is stored under the broker's name for it")
+	void discoveryKeepsTheBrokersName() {
+		InstrumentRepository store = storeWith();
+		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
+
+		table.observe(Map.of("US03703U1079", "Anthropic"));
+
+		assertThat(store.find("US03703U1079")).get().extracting(InstrumentEntity::name).isEqualTo("Anthropic");
+	}
+
+	@Test
+	@DisplayName("a row stored without a name gains the broker's, and a named row keeps its own")
+	void namelessRowsAreNamed() {
+		InstrumentRepository store = storeWith(InstrumentEntity.discovered("US21873S1087"),
+				row("US1", "AAPL", null, null));
+		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
+
+		table.observe(Map.of("US21873S1087", "Coreweave", "US1", "Apple from the broker"));
+
+		assertThat(store.find("US21873S1087")).get().extracting(InstrumentEntity::name).isEqualTo("Coreweave");
+		assertThat(store.find("US1")).get().extracting(InstrumentEntity::name)
+				.as("a name somebody set is never overwritten").isEqualTo("Base Name");
+	}
+
+	@Test
 	@DisplayName("with a lookup wired, a discovered name arrives with its symbol filled")
 	void discoveryFillsTheSymbolWhenALookupIsWired() {
 		InstrumentRepository store = storeWith();
 		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
 		table.resolveSymbolsWith(isin -> Optional.of("JNJ"));
 
-		table.observe(List.of("US4781601046"));
+		table.observe(seen("US4781601046"));
 
 		assertThat(store.find("US4781601046")).get().satisfies(discovered -> {
 			assertThat(discovered.financeSymbol()).isEqualTo("JNJ");
@@ -198,7 +234,7 @@ class InstrumentTableServiceTest {
 			throw new IllegalStateException("provider down");
 		});
 
-		table.observe(List.of("US4781601046"));
+		table.observe(seen("US4781601046"));
 
 		assertThat(store.find("US4781601046")).get().satisfies(discovered ->
 				assertThat(discovered.financeSymbol()).isNull());
@@ -211,7 +247,7 @@ class InstrumentTableServiceTest {
 		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
 		table.resolveSymbolsWith(isin -> Optional.empty());
 
-		table.observe(List.of("US4781601046"));
+		table.observe(seen("US4781601046"));
 
 		assertThat(store.find("US4781601046")).get().satisfies(discovered ->
 				assertThat(discovered.financeSymbol()).isNull());
@@ -230,8 +266,8 @@ class InstrumentTableServiceTest {
 			return Optional.of("JNJ");
 		});
 
-		table.observe(List.of("US1", "US4781601046"));
-		table.observe(List.of("US1", "US4781601046"));
+		table.observe(seen("US1", "US4781601046"));
+		table.observe(seen("US1", "US4781601046"));
 
 		assertThat(lookups.get()).isEqualTo(1);
 	}
@@ -307,8 +343,8 @@ class InstrumentTableServiceTest {
 		InstrumentRepository store = spy(instruments);
 		InstrumentTableService table = new InstrumentTableService(store, CLOCK, TTL);
 
-		table.observe(List.of("US7960508882"));
-		table.observe(List.of("US7960508882"));
+		table.observe(seen("US7960508882"));
+		table.observe(seen("US7960508882"));
 
 		verify(store, times(1))
 				.insertIfAbsent(any());
@@ -324,7 +360,7 @@ class InstrumentTableServiceTest {
 		doThrow(new IllegalStateException("no connection")).when(store).all();
 		doThrow(new IllegalStateException("no connection")).when(store).insertIfAbsent(any());
 
-		table.observe(List.of("US7960508882"));
+		table.observe(seen("US7960508882"));
 
 		assertThat(table.forIsin("US7960508882")).isNotNull();
 	}

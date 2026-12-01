@@ -21,6 +21,7 @@ device or all of them.
 |---|---|
 | Reports | Every report the agent has written, newest first, rendered in place. A report opens over the index, so going back returns to the list where it was, with nothing to reload |
 | Transactions | Every stored trade, deposit, withdrawal, dividend, interest and tax row, with filters by type, money in or out, name or ISIN, and dates. Stored figures only |
+| Holdings & Watchlist | Every instrument with stored prices, tagged holding, watch or sold, searchable. One opens in a popup, with its logo, to its daily price history over a chosen range, a day's open, high, low and close, and its last and next report dates. Stored figures only |
 | Settings | Every tunable in the `settings` collection, grouped, each with a control that fits it. A change waits for a code sent to Telegram, then applies at once (live keys) or at the next start. **Restart the agent**, behind its own Telegram code, applies the ones waiting for a start; it is shown only when the server runs as the `agent-scalable` user unit |
 | Health | Setup first: each optional part on or off, with the secret that turns it on (never a value). Then this process, its host, its database, the settings sync, the jobs and the power source; refreshes every second |
 | Session | The broker sign-in as the agent last recorded it: first seen, whether it declared read-only (a terminal sign-in without the flag shows ⚠️ Not read-only, with a warning, and Telegram is told once), estimated end or when it was found signed out, the reminder. Viewing it asks the broker nothing. **Start a read-only sign-in**, behind a Telegram code, starts the same sign-in as `/login`; the outcome, mode checked, arrives in Telegram |
@@ -53,7 +54,7 @@ The console is the only part of the agent that answers the internet, so it is wa
 not by convention:
 
 - It cannot reach the broker. `ConsoleIsWalledOffTest` fails the build if anything in `console`
-  depends on `broker` or `mcp`, or if the packages it reads through (`transactions`, `jobs`,
+  depends on `broker` or `mcp`, or if the packages it reads through (`transactions`, `holdings`, `jobs`,
   `health`) reach the broker client or services, MCP, chat or the schedulers. The Transactions page
   reads what the syncs already stored; Health does not check the broker session. The one exception
   is the Session page's read-only sign-in: `ConsoleSignInService` is the console's single door to

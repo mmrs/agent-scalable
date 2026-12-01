@@ -32,7 +32,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * @param ratio the observed price divided by the previous close, kept alongside the
  *     classification so a later reader can see what the decision was made on.
  */
-@Document(collection = "price_history")
+@Document(collection = PriceHistoryEntity.COLLECTION)
 @CompoundIndex(name = "price_history_isin_date", def = "{'isin': 1, 'date': 1}")
 public record PriceHistoryEntity(
 
@@ -81,6 +81,8 @@ public record PriceHistoryEntity(
 		 * broker that refuses at about fifty calls a minute.
 		 */
 		String seededFrom) {
+
+	public static final String COLLECTION = "price_history";
 
 	/** The document id a given instrument and day resolve to, on both write and read. */
 	public static String idFor(String isin, LocalDate date) {

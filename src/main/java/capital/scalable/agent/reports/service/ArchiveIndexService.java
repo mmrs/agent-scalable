@@ -347,6 +347,7 @@ public class ArchiveIndexService {
 			          --k-volume:#22d3ee; --k-brief:#60a5fa; --k-projection:#a78bfa;
 			          --k-reaction:#f472b6; }
 			 * { box-sizing:border-box; }
+			 html { touch-action:manipulation; }
 			 body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 var(--text);
 			        font-feature-settings:"tnum" 1, "cv11" 1; -webkit-font-smoothing:antialiased;
 			        -webkit-text-size-adjust:100%; }

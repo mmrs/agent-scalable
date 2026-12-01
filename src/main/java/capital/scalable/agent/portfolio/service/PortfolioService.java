@@ -4,8 +4,10 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -316,9 +318,11 @@ public class PortfolioService {
 		// Every ISIN this read touched, so an instrument nothing knows about becomes a row somebody
 		// can see. Holdings included, not only watched names: a holding with no market-data symbol is
 		// invisible to earnings and news while the brief looks complete.
-		List<String> seen = new ArrayList<>();
-		positions.holdings().forEach(holding -> seen.add(holding.isin()));
-		watchlist.forEach(item -> seen.add(item.isin()));
+		//
+		// With the broker's name, so a new row is named and one stored without a name gains it.
+		Map<String, String> seen = new LinkedHashMap<>();
+		positions.holdings().forEach(holding -> seen.putIfAbsent(holding.isin(), holding.name()));
+		watchlist.forEach(item -> seen.putIfAbsent(item.isin(), item.name()));
 		this.instruments.observe(seen);
 
 		List<String> unpriced = new ArrayList<>(positions.unpricedIsins());

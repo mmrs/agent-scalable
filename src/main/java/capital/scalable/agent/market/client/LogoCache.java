@@ -96,6 +96,23 @@ public class LogoCache {
 		return Optional.of(attempt.bytes());
 	}
 
+	/**
+	 * The logo already on disk, or empty. Never fetches, so a page can show what reports have
+	 * already collected without making a network call of its own.
+	 */
+	public Optional<byte[]> cachedLogo(String rawIsin) {
+		if (Objects.isNull(rawIsin) || !isPlausibleIsin(rawIsin)) {
+			return Optional.empty();
+		}
+		Path cached = this.directory.resolve(canonical(rawIsin) + ".img");
+		try {
+			return Files.isReadable(cached) ? Optional.of(Files.readAllBytes(cached)) : Optional.empty();
+		}
+		catch (IOException ex) {
+			return Optional.empty();
+		}
+	}
+
 	/** What one fetch settled: the bytes, or whether the source answered that it has none. */
 	private record Attempt(byte[] bytes, boolean absent) {
 
@@ -183,7 +200,7 @@ public class LogoCache {
 	}
 
 	/** Sniffed from the content, because the CDN's declared type is not always right. */
-	static String mimeOf(byte[] bytes) {
+	public static String mimeOf(byte[] bytes) {
 		byte[] png = { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
 		if (bytes.length >= png.length
 				&& Arrays.equals(bytes, 0, png.length, png, 0, png.length)) {

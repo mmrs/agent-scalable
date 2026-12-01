@@ -51,6 +51,10 @@
 			        --uptint:rgba(60,207,133,.12); --downtint:rgba(255,122,122,.12);
 			        --accenttint:rgba(139,140,248,.08); --warn:#e0b96a; --warnline:#5c4a20;
 			        --violet:#b79cff; --teal:#5eead4; --amber:#f5b54a; --shadow:none; }
+		/* No double-tap zoom, so a quick second tap is a tap; pinch still zooms for whoever needs it. */
+		html { touch-action:manipulation; }
+		/* A phone zooms into any field under 16px when it is tapped; at 16px it stays put. */
+		@media (pointer:coarse) { input, select, textarea { font-size:16px !important; } }
 		body { background:var(--bg); color:var(--ink); font:15px/1.5 var(--text);
 		       font-feature-settings:"tnum" 1, "cv11" 1; -webkit-font-smoothing:antialiased; }
 		.wrap { padding:24px 16px 56px; }

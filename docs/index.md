@@ -107,6 +107,7 @@ src/main/java/…/agent/
   push/           browser notifications (Web Push)
   activity/       the history of sign-ins, security events and agent changes
   transactions/   the console's read of the stored transactions
+  holdings/       the console's read of stored prices and report dates
   jobs/           each scheduled job's runs, for the Jobs page
   health/         the process, host and database, for the Health page
   usage/          the outbound-call tally

@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -62,6 +61,9 @@ public class InstrumentTableService implements InstrumentSettings {
 	 */
 	private final AtomicReference<Set<String>> stored = new AtomicReference<>(Set.of());
 
+	/** Rows stored without a name, so a read that carries one can fill it in. */
+	private final AtomicReference<Set<String>> nameless = new AtomicReference<>(Set.of());
+
 	private volatile Instant refreshedAt = Instant.EPOCH;
 
 	/** Optional: fills the market-data symbol for a newly discovered name. Null until wired. */
@@ -113,15 +115,16 @@ public class InstrumentTableService implements InstrumentSettings {
 	 * a note is much the worse failure.
 	 */
 	@Override
-	public void observe(Collection<String> isins) {
-		if (CollectionUtils.isEmpty(isins)) {
+	public void observe(Map<String, String> namesByIsin) {
+		if (CollectionUtils.isEmpty(namesByIsin)) {
 			return;
 		}
+		nameNameless(namesByIsin);
 
 		Set<String> known = this.stored.get();
 		Set<String> seen = new HashSet<>();
 		List<String> unknown = new ArrayList<>();
-		for (String isin : isins) {
+		for (String isin : namesByIsin.keySet()) {
 			// Both membership tests use the same case-insensitive key. Deduplicating on the raw
 			// string while checking the store on the key let one name arrive twice in a snapshot
 			// under two casings — which the table treats as one instrument and the insert as two.
@@ -137,7 +140,7 @@ public class InstrumentTableService implements InstrumentSettings {
 			List<String> resolved = new ArrayList<>();
 			List<String> unresolved = new ArrayList<>();
 			for (String isin : unknown) {
-				InstrumentEntity row = InstrumentEntity.discovered(isin);
+				InstrumentEntity row = InstrumentEntity.discovered(isin, namesByIsin.get(isin));
 				String symbol = resolve(isin);
 				if (Objects.nonNull(symbol)) {
 					row = row.with(List.of(new InstrumentEntity.Change(Instant.now(this.clock),
@@ -170,6 +173,37 @@ public class InstrumentTableService implements InstrumentSettings {
 		}
 		catch (RuntimeException ex) {
 			log.warn("could not record newly seen instruments {}: {}", unknown, ex.toString());
+		}
+	}
+
+	/**
+	 * Give a name to stored rows that have none, from the names this read carries.
+	 *
+	 * <p>Rows discovered before discovery kept the broker's name were stored with none, and the trigger
+	 * for discovery is "never seen", so nothing else would ever revisit them. Only an empty name is
+	 * filled: a name already stored, whoever set it, is left as it is.
+	 */
+	private void nameNameless(Map<String, String> namesByIsin) {
+		Set<String> missing = this.nameless.get();
+		if (missing.isEmpty()) {
+			return;
+		}
+		try {
+			List<String> named = new ArrayList<>();
+			for (Map.Entry<String, String> entry : namesByIsin.entrySet()) {
+				if (StringUtils.hasText(entry.getKey()) && StringUtils.hasText(entry.getValue())
+						&& missing.contains(key(entry.getKey()))
+						&& this.instruments.seed(InstrumentEntity.discovered(entry.getKey(), entry.getValue()))) {
+					named.add(entry.getKey() + " as " + entry.getValue().strip());
+				}
+			}
+			if (!named.isEmpty()) {
+				log.info("Named instruments stored without one, from the account read: {}", named);
+				refresh();
+			}
+		}
+		catch (RuntimeException ex) {
+			log.warn("could not name instruments stored without one: {}", ex.toString());
 		}
 	}
 
@@ -238,10 +272,14 @@ public class InstrumentTableService implements InstrumentSettings {
 	public final void refresh() {
 		Map<String, AgentProperties.InstrumentProperties> next = new HashMap<>();
 		Set<String> present = new HashSet<>();
+		Set<String> unnamed = new HashSet<>();
 		Instant now = Instant.now(this.clock);
 		try {
 			for (InstrumentEntity row : this.instruments.all()) {
 				present.add(key(row.isin()));
+				if (!StringUtils.hasText(row.name())) {
+					unnamed.add(key(row.isin()));
+				}
 				// An expired row is ignored rather than applied, and deliberately not deleted: the
 				// history is the record of why the mute existed, and outlives the mute.
 				if (row.isActive(now)) {
@@ -259,6 +297,7 @@ public class InstrumentTableService implements InstrumentSettings {
 		}
 		this.table.set(Map.copyOf(next));
 		this.stored.set(Set.copyOf(present));
+		this.nameless.set(Set.copyOf(unnamed));
 		this.refreshedAt = now;
 	}
 

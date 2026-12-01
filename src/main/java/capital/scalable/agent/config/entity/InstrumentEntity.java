@@ -138,7 +138,16 @@ public record InstrumentEntity(
 	 * like coverage. The table may fill it before inserting — but only from an exact ISIN lookup.
 	 */
 	public static InstrumentEntity discovered(String isin) {
-		return new InstrumentEntity(isin, null, null, null, null, null, null, null, null,
+		return discovered(isin, null);
+	}
+
+	/**
+	 * The same, with the broker's name for it.
+	 *
+	 * @param name as the broker names the instrument, or null when it gave none
+	 */
+	public static InstrumentEntity discovered(String isin, String name) {
+		return new InstrumentEntity(isin, StringUtils.hasText(name) ? name.strip() : null, null, null, null, null, null, null, null,
 				"discovery", "first seen while reading the account", null, "discovery", null, null,
 				List.of());
 	}

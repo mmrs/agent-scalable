@@ -56,6 +56,9 @@ class ConsoleIsWalledOffTest {
 			"POST /console/profile/end-all",
 			"GET /console/settings",
 			"GET /console/transactions",
+			"GET /console/holdings",
+			"GET /console/holdings/detail",
+			"GET /console/holdings/logo",
 			"POST /console/settings/propose",
 			"POST /console/settings/reset",
 			"POST /console/settings/confirm",
@@ -113,7 +116,7 @@ class ConsoleIsWalledOffTest {
 	@DisplayName("what the console lists and checks is read here, never asked of the broker")
 	void transactionsAreStoreOnly() {
 		noClasses().that().resideInAnyPackage("..agent.transactions..", "..agent.health..", "..agent.jobs..",
-				"..agent.push..")
+				"..agent.push..", "..agent.holdings..")
 				.should().dependOnClassesThat().resideInAnyPackage("..agent.broker.client..",
 						"..agent.broker.service..", "..agent.mcp..", "..agent.chat..", "..agent.schedule..")
 				.because("the console reads transactions, jobs and health, and keeps browser subscriptions, "

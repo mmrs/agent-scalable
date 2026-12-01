@@ -210,7 +210,8 @@
 		// A link to another page shows the same bar: on a phone the old page otherwise sits there.
 		document.addEventListener('click', function (event) {
 			const link = event.target.closest && event.target.closest('a[href]');
-			if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey
+			// A page that handled the click itself, such as a popup, is not leaving.
+			if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey
 					|| link.target || link.hasAttribute('download')) { return; }
 			const url = new URL(link.href, location.href);
 			if (url.origin !== location.origin || (url.pathname === location.pathname && url.hash)) { return; }

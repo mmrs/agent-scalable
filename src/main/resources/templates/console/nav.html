@@ -73,6 +73,8 @@
 			th:attr="aria-current=${active == 'Reports'} ? 'page'"><span class="ico">📄</span>Reports</a>
 	<a th:href="@{/console/transactions}" th:classappend="${active == 'Transactions'} ? 'on'"
 			th:attr="aria-current=${active == 'Transactions'} ? 'page'"><span class="ico">💸</span>Transactions</a>
+	<a th:href="@{/console/holdings}" th:classappend="${active == 'Holdings & Watchlist'} ? 'on'"
+			th:attr="aria-current=${active == 'Holdings & Watchlist'} ? 'page'"><span class="ico">📈</span>Holdings &amp; Watchlist</a>
 	<div class="label">Manage</div>
 	<a th:href="@{/console/settings}" th:classappend="${active == 'Settings'} ? 'on'"
 			th:attr="aria-current=${active == 'Settings'} ? 'page'"><span class="ico">⚙️</span>Settings</a>

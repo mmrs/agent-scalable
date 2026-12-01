@@ -114,6 +114,21 @@ and stop of the production agent with the jar it ran. Filters narrow it to setti
 security, the agent or the system, each with its count. The page only reads; an event never holds
 the address or a code, and a failed write is logged and never stops the action it describes.
 
+The **Holdings & Watchlist** page (`/console/holdings`, 📈 in the drawer) lists every instrument the
+price store holds a day for, tagged Holding (open units in the stored trades, or held at the last
+earnings sweep), Watch (priced, never bought) or Sold, each with its newest stored price — on a trading day the
+last one the monitor saw — and a search by name, symbol or ISIN that filters as it is typed. Chips pick the view — All,
+Holdings, Watchlist, Sold, or ★ Starred, the names starred with the star on each row; the starred
+names and the view last used are kept in that browser, and the page opens on that view. The
+prices, and an open popup, refresh every thirty seconds while the page is in view. One
+opens in a popup over the list, with its logo where a report has already cached one, its stored
+daily prices as a line with the day's observed range, over presets or a chosen
+from and to date; hovering or tapping a day on the chart or in the table shows that day's open, high, low and
+close exactly as stored. Days seeded from the broker's chart show a close only, and a suspected
+split is marked. Beside it sit the last and next report dates from the stored earnings calendar, and the report
+dates inside the range are dotted on the chart.
+It reads the database through the `holdings` package and never asks the broker.
+
 The **Transactions** page (`/console/transactions`, 💸 in the drawer) lists every stored row of
 `broker_transactions` — buys, sells, deposits, withdrawals, dividends, interest, tax and tax refunds,
 and any kind the broker adds later — newest first, grouped by day, twenty-five to a page. It filters
