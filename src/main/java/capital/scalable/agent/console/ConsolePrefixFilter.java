@@ -37,6 +37,12 @@ public class ConsolePrefixFilter extends OncePerRequestFilter {
 		return this.prefix.isEmpty() || request.getLocalPort() != this.port;
 	}
 
+	/** The error page's own links (back to the reports, Settings) need the prefix as much as any page's. */
+	@Override
+	protected boolean shouldNotFilterErrorDispatch() {
+		return false;
+	}
+
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
 			FilterChain chain) throws ServletException, IOException {

@@ -248,15 +248,15 @@
 
 	<!-- Prominent, not a footnote: a total that quietly excludes sales with no cost basis
 	     reads as complete when it is not. -->
-	<div th:if="${report.hasUnmatched()}" class="warnbox">
-		<strong th:text="${#lists.size(report.unmatched)} + ' sale(s) had no matching purchase'">0</strong>
-		— transferred in, or older than the broker's history reaches. They have no cost basis, are
-		excluded from the total above, and are never given an invented one.
+	<details th:if="${report.hasUnmatched()}" class="warnbox">
+		<summary style="cursor:pointer;"><strong th:text="${#lists.size(report.unmatched)} + ' sale(s) had no matching purchase'">0</strong></summary>
+		<p style="margin:8px 0 0;">Transferred in, or older than the broker's history reaches. They have no cost basis, are
+		excluded from the total above, and are never given an invented one.</p>
 		<ul class="note">
 			<li th:each="u : ${report.unmatched}"
 			    th:text="${u.name()} + ' — ' + ${#numbers.formatDecimal(u.quantity(), 1, 'COMMA', 0, 'POINT')} + ' units on ' + ${#temporals.format(u.when(), 'dd MMM yyyy')}"></li>
 		</ul>
-	</div>
+	</details>
 
 	<div th:unless="${report.hasSales()}" class="note">
 		No sales in the available history, so there is nothing realized to report.

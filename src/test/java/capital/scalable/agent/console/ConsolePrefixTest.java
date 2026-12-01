@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import jakarta.servlet.DispatcherType;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -19,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.web.util.WebUtils;
 
 import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.console.service.LoginCodeDeliveryService;
@@ -130,6 +134,31 @@ class ConsolePrefixTest extends BaseIT {
 		String reports = perform(get("/console/reports").session(signedIn)).getResponse()
 				.getContentAsString();
 		assertThat(reports).contains("src=\"" + PREFIX + "/console/report/\"",
+				"href=\"" + PREFIX + "/console/settings\"");
+	}
+
+	@Test
+	@DisplayName("the not-found page's buttons stay under the name instead of leaving for the host's root")
+	void errorPageLinksCarryTheName() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		MvcResult login = perform(get("/console/login").session(session));
+		perform(post("/console/login/send").session(session).param("username", "owner@example.com")
+				.param("channel", "email").param("_csrf", csrf(login)));
+		MvcResult codePage = perform(get("/console/login/code").session(session));
+		MvcResult verified = perform(post("/console/login/verify").session(session)
+				.param("token", this.codes.getLast()).param("_csrf", csrf(codePage)));
+		MockHttpSession signedIn = (MockHttpSession) verified.getRequest().getSession();
+
+		// What the container does for a 404: the same request, dispatched again to /error.
+		String page = perform(get("/error").session(signedIn).accept(MediaType.TEXT_HTML)
+				.requestAttr(WebUtils.ERROR_REQUEST_URI_ATTRIBUTE, "/console/nope")
+				.requestAttr(WebUtils.ERROR_STATUS_CODE_ATTRIBUTE, 404)
+				.with(request -> {
+					request.setDispatcherType(DispatcherType.ERROR);
+					return request;
+				})).getResponse().getContentAsString();
+
+		assertThat(page).contains("href=\"" + PREFIX + "/console/reports\"",
 				"href=\"" + PREFIX + "/console/settings\"");
 	}
 

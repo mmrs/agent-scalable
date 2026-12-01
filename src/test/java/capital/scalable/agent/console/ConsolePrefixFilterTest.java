@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.util.WebUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -54,6 +55,21 @@ class ConsolePrefixFilterTest {
 	void lookalikeIsNotThePrefix() throws Exception {
 		assertThat(seen("/agent-scalable-other/x", PORT).getRequestURI())
 				.isEqualTo("/agent-scalable/agent-scalable-other/x");
+	}
+
+	@Test
+	@DisplayName("the error page is drawn under the prefix too, so its links do not leave the console")
+	void errorDispatchGainsThePrefix() throws Exception {
+		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/error");
+		request.setServletPath("/error");
+		request.setLocalPort(PORT);
+		request.setAttribute(WebUtils.ERROR_REQUEST_URI_ATTRIBUTE, "/console/nope");
+		AtomicReference<HttpServletRequest> passed = new AtomicReference<>();
+
+		new ConsolePrefixFilter(PORT, "/agent-scalable").doFilter(request, new MockHttpServletResponse(),
+				(req, res) -> passed.set((HttpServletRequest) req));
+
+		assertThat(passed.get().getContextPath()).isEqualTo("/agent-scalable");
 	}
 
 	@Test

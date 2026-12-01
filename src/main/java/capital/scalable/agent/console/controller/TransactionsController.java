@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -22,6 +23,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import capital.scalable.agent.transactions.model.TransactionRow;
+import capital.scalable.agent.transactions.service.SaleGainService;
+import capital.scalable.agent.transactions.service.SaleGainService.Gain;
 import capital.scalable.agent.transactions.service.TransactionBrowserService;
 import capital.scalable.agent.transactions.service.TransactionBrowserService.Filter;
 import capital.scalable.agent.transactions.service.TransactionBrowserService.Found;
@@ -52,10 +55,11 @@ public class TransactionsController {
 			"TAX", new String[] { "🧾", "Tax" },
 			"TAX_RETURN", new String[] { "↩️", "Tax refund" });
 
-	/** One row as the page shows it, its figures formatted and nothing computed. */
+	/** One row as the page shows it, its figures formatted; only a sale's gain is worked out. */
 	public record Row(String time, String icon, String kind, String name, String isin, String quantity,
 			String amount, boolean credit, String tax, String taxParts, String fee, String gross,
-			String status, boolean cancelled) {
+			String status, boolean cancelled, String gain, String gainPercent, String gainBeforeTax,
+			boolean gainUp, String gainNote) {
 	}
 
 	/** The rows of one calendar day, under its heading. */
@@ -64,12 +68,16 @@ public class TransactionsController {
 
 	private final TransactionBrowserService transactions;
 
+	private final SaleGainService gains;
+
 	private final ZoneId zone;
 
 	private final Clock clock;
 
-	public TransactionsController(TransactionBrowserService transactions, ZoneId localZone, Clock clock) {
+	public TransactionsController(TransactionBrowserService transactions, SaleGainService gains,
+			ZoneId localZone, Clock clock) {
 		this.transactions = transactions;
+		this.gains = gains;
 		this.zone = localZone;
 		this.clock = clock;
 	}
@@ -91,7 +99,7 @@ public class TransactionsController {
 		int pages = (int) Math.max(1, (found.total() + PAGE - 1) / PAGE);
 		int at = found.page();
 
-		model.addAttribute("days", days(found.rows()));
+		model.addAttribute("days", days(found.rows(), gainsOf(found.rows())));
 		model.addAttribute("kinds", kinds.stream().map(each -> Map.of("value", each,
 				"label", icon(each) + " " + label(each))).toList());
 		model.addAttribute("kind", chosenKind);
@@ -108,6 +116,8 @@ public class TransactionsController {
 		model.addAttribute("shownFrom", found.rows().isEmpty() ? 0 : (long) at * PAGE + 1);
 		model.addAttribute("shownTo", (long) at * PAGE + found.rows().size());
 		model.addAttribute("zone", this.zone.getId());
+		Instant synced = this.transactions.lastSynced();
+		model.addAttribute("synced", Objects.isNull(synced) ? "" : synced.toString());
 		return "console/transactions";
 	}
 
@@ -120,13 +130,20 @@ public class TransactionsController {
 		}
 	}
 
-	private List<Day> days(List<TransactionRow> rows) {
+	/** The gain of each sale on this page that its stored purchases cover in full. */
+	private Map<String, Gain> gainsOf(List<TransactionRow> rows) {
+		return this.gains.forSales(rows.stream()
+				.filter(row -> "SELL".equals(row.kind()) && !row.cancelled())
+				.map(TransactionRow::id).toList());
+	}
+
+	private List<Day> days(List<TransactionRow> rows, Map<String, Gain> gains) {
 		LocalDate today = LocalDate.now(this.clock.withZone(this.zone));
 		Map<LocalDate, List<Row>> byDay = new LinkedHashMap<>();
 		for (TransactionRow row : rows) {
 			LocalDate day = Objects.isNull(row.occurredAt()) ? LocalDate.MIN
 					: row.occurredAt().atZone(this.zone).toLocalDate();
-			byDay.computeIfAbsent(day, ignored -> new ArrayList<>()).add(view(row));
+			byDay.computeIfAbsent(day, ignored -> new ArrayList<>()).add(view(row, gains.get(row.id())));
 		}
 		return byDay.entrySet().stream().map(day -> new Day(
 				day.getKey().equals(LocalDate.MIN) ? "Undated"
@@ -135,7 +152,7 @@ public class TransactionsController {
 				day.getValue())).toList();
 	}
 
-	private Row view(TransactionRow row) {
+	private Row view(TransactionRow row, Gain gain) {
 		String currency = Objects.requireNonNullElse(row.currency(), "EUR");
 		boolean credit = Objects.nonNull(row.amount()) && row.amount().signum() > 0;
 		return new Row(Objects.isNull(row.occurredAt()) ? "" : TIME.format(row.occurredAt().atZone(this.zone)),
@@ -145,7 +162,23 @@ public class TransactionsController {
 						: row.quantity().stripTrailingZeros().toPlainString(),
 				money(row.amount(), currency, true), credit, money(row.tax(), currency, false),
 				taxParts(row, currency), money(row.fee(), currency, false),
-				money(row.gross(), currency, false), row.status(), row.cancelled());
+				money(row.gross(), currency, false), row.status(), row.cancelled(),
+				Objects.isNull(gain) ? "" : money(gain.gain(), currency, true),
+				Objects.isNull(gain) || Objects.isNull(gain.percent()) ? ""
+						: (gain.percent().signum() > 0 ? "+" : "") + gain.percent().toPlainString() + " %",
+				Objects.isNull(gain) || Objects.isNull(gain.beforeTax()) ? ""
+						: money(gain.beforeTax(), currency, true),
+				Objects.nonNull(gain) && gain.gain().signum() >= 0, gainNote(gain));
+	}
+
+	/** Says which units a part-matched sale's gain covers; empty when the purchases cover it all. */
+	private static String gainNote(Gain gain) {
+		if (Objects.isNull(gain) || gain.matched().compareTo(gain.sold()) >= 0) {
+			return "";
+		}
+		return "On " + gain.matched().stripTrailingZeros().toPlainString() + " of "
+				+ gain.sold().stripTrailingZeros().toPlainString()
+				+ " units — no purchase on record for the rest";
 	}
 
 	/** A trade's tax as the broker itemised it, the zero parts left out; empty when not itemised. */

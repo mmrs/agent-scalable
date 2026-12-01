@@ -22,7 +22,7 @@ class ConsoleTransactionsTest extends ConsoleIT {
 
 	private static final String COLLECTION = "broker_transactions";
 
-	private static final List<String> IDS = List.of("tx-buy", "tx-sell", "tx-dep", "tx-div");
+	private static final List<String> IDS = List.of("tx-buy", "tx-sell", "tx-dep", "tx-div", "tx-lot", "tx-out", "tx-part-buy", "tx-part-sell");
 
 	@Autowired
 	private MongoTemplate mongo;
@@ -52,7 +52,7 @@ class ConsoleTransactionsTest extends ConsoleIT {
 			String amount, String quantity) {
 		Document document = new Document("_id", id).append("occurredAt", Date.from(Instant.parse(at)))
 				.append("type", type).append("kind", kind).append("status", "SETTLED").append("name", name)
-				.append("currency", "EUR").append("amount", new Decimal128(new BigDecimal(amount)));
+				.append("currency", "EUR").append("cancelled", false).append("amount", new Decimal128(new BigDecimal(amount)));
 		if (isin != null) {
 			document.append("isin", isin);
 		}
@@ -75,6 +75,45 @@ class ConsoleTransactionsTest extends ConsoleIT {
 				"<b>3,17 €</b>", "<b>26,38 €</b>", "KapESt 25,00 € · Soli 1,38 €", "<b>0,99 €</b>", "📈 Buy",
 				"💵 Dividend", "3 units");
 		assertThat(all.indexOf("+12,34 €")).as("newest first").isLessThan(all.indexOf("−1.234,50 €"));
+	}
+
+	@Test
+	@DisplayName("a sale the stored purchases cover shows its gain, after tax and before it; one they do not shows none")
+	void saleShowsItsGain() throws Exception {
+		// Two units bought for 100, one sold for 60 settled after 5 tax: cost 50, gain 10 (20 %), 15 before tax.
+		this.mongo.getCollection(COLLECTION).insertMany(List.of(
+				row("tx-lot", "2026-10-01T09:00:00Z", "SECURITY", "BUY", "Tesla", "US88160R1014", "-100", "2"),
+				row("tx-out", "2026-10-02T09:00:00Z", "SECURITY", "SELL", "Tesla", "US88160R1014", "60", "1")
+						.append("enrichedAt", new Date())
+						.append("taxTotal", new Decimal128(new BigDecimal("5")))));
+
+		String tesla = page("?q=US88160R1014");
+		assertThat(tesla).contains("+10,00 €", "(+20.0 %)", "+15,00 €");
+
+		assertThat(page("?q=US67066G1040")).as("a sale with no purchase behind it").doesNotContain("Gain</span>");
+	}
+
+	@Test
+	@DisplayName("a sale the purchases cover only in part shows the gain of those units, and says so")
+	void partlyCoveredSale() throws Exception {
+		// Three units bought for 300, seven sold for 770: the three cost 300 and fetched 330, the other four have no basis.
+		this.mongo.getCollection(COLLECTION).insertMany(List.of(
+				row("tx-part-buy", "2026-10-01T09:00:00Z", "SECURITY", "BUY", "Anthropic", "US03703U1079", "-300", "3"),
+				row("tx-part-sell", "2026-10-02T09:00:00Z", "SECURITY", "SELL", "Anthropic", "US03703U1079", "770", "7")
+						.append("enrichedAt", new Date())
+						.append("taxTotal", new Decimal128(new BigDecimal("14")))));
+
+		assertThat(page("?q=US03703U1079")).contains("+30,00 €", "On 3 of 7 units")
+				.doesNotContain("Before tax");
+	}
+
+	@Test
+	@DisplayName("the page carries when the sync last wrote, for its timer")
+	void showsTheLastSync() throws Exception {
+		this.mongo.getCollection(COLLECTION).updateOne(new Document("_id", "tx-div"),
+				new Document("$set", new Document("lastSyncedAt", Date.from(Instant.parse("2026-11-05T10:00:00Z")))));
+
+		assertThat(page("")).contains("data-synced=\"2026-11-05T10:00:00Z\"");
 	}
 
 	@Test

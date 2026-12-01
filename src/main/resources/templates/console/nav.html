@@ -111,37 +111,32 @@
 </th:block>
 
 <!-- Refreshes a page of live figures in place: the main content only, open panels kept open,
-     paused while the tab is hidden or the viewer pauses it, and to sign-in if the session ended. -->
+     paused while the tab is hidden or the viewer pauses it, and to sign-in if the session ended.
+     Two parts: this one goes outside main and stays, and liveBadge goes inside the hero, which every
+     refresh replaces — so the script looks its badge up each time and takes clicks on the document. -->
 <th:block th:fragment="live(seconds)">
 <style>
-	.live-wrap { padding-bottom:0 !important; }
-	.live-wrap + main.page { padding-top:6px; }
-	.live { display:flex; align-items:center; gap:8px; margin:0; font-size:12px; color:var(--ink2); }
-	.live .pulse { width:8px; height:8px; border-radius:50%; background:var(--up); flex:none;
-	               animation:livepulse 2s ease-in-out infinite; }
-	.live.paused .pulse { background:var(--muted); animation:none; }
-	.live button { margin-left:auto; font:inherit; font-size:12px; padding:3px 10px; border-radius:999px;
-	               border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+	.livebar { display:inline-flex; align-items:center; gap:8px; margin-left:6px; font-size:12px; color:var(--ink2);
+	           white-space:nowrap; vertical-align:middle; }
+	.livebar .pulse { width:8px; height:8px; border-radius:50%; background:var(--up); flex:none;
+	                  animation:livepulse 2s ease-in-out infinite; }
+	.livebar.paused .pulse { background:var(--muted); animation:none; }
+	.livebar button { font:inherit; font-size:12px; padding:2px 10px; border-radius:999px;
+	                  border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
 	@keyframes livepulse { 50% { opacity:.35; } }
-	@media (prefers-reduced-motion: reduce) { .live .pulse { animation:none; } }
+	@media (prefers-reduced-motion: reduce) { .livebar .pulse { animation:none; } }
 </style>
-<div class="live" id="live" th:attr="data-seconds=${seconds}">
-	<span class="pulse" aria-hidden="true"></span>
-	<span id="live-text">Live</span>
-	<button type="button" id="live-toggle">Pause</button>
-</div>
-<script>
+<script th:attr="data-seconds=${seconds}">
 (function () {
-	var box = document.getElementById('live');
-	var seconds = Number(box.getAttribute('data-seconds')) || 30;
+	var seconds = Number(document.currentScript.getAttribute('data-seconds')) || 30;
 	var paused = false;
 	var left = seconds;
-	var text = document.getElementById('live-text');
-	var toggle = document.getElementById('live-toggle');
 	function show() {
+		var box = document.getElementById('live');
+		if (!box) { return; }
 		box.classList.toggle('paused', paused);
-		toggle.textContent = paused ? 'Resume' : 'Pause';
-		text.textContent = paused ? 'Paused' : seconds === 1 ? 'Live · updating every second'
+		document.getElementById('live-toggle').textContent = paused ? 'Resume' : 'Pause';
+		document.getElementById('live-text').textContent = paused ? 'Paused' : seconds === 1 ? 'Live · every second'
 			: 'Live · next update in ' + left + ' s';
 	}
 	var busy = false;
@@ -167,10 +162,14 @@
 				var again = fresh.querySelector('details[data-key="' + CSS.escape(key) + '"]');
 				if (again) { again.open = true; }
 			});
+			// The badge came with the new main, showing its placeholder.
+			show();
 		}).catch(function () { /* offline for a moment: the next tick tries again */ })
 			.then(function () { busy = false; });
 	}
-	toggle.addEventListener('click', function () { paused = !paused; left = seconds; show(); });
+	document.addEventListener('click', function (event) {
+		if (event.target.closest && event.target.closest('#live-toggle')) { paused = !paused; left = seconds; show(); }
+	});
 	document.addEventListener('visibilitychange', function () {
 		if (document.visibilityState === 'visible' && !paused) { left = seconds; refresh(); show(); }
 	});
@@ -184,6 +183,13 @@
 })();
 </script>
 </th:block>
+
+<!-- The live line itself, at the end of a hero's description. -->
+<span class="livebar" id="live" th:fragment="liveBadge">
+	<span class="pulse" aria-hidden="true"></span>
+	<span id="live-text">Live</span>
+	<button type="button" id="live-toggle">Pause</button>
+</span>
 
 <footer class="cfoot" th:fragment="footer">
 	<span>© <span th:text="${#dates.format(#dates.createNow(), 'yyyy')}">2026</span> Scalable Portfolio Agent</span>

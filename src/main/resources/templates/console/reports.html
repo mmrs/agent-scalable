@@ -20,6 +20,8 @@
 		/* Hidden at once, not faded: going back, Chrome reloads the overlay's earlier report into it,
 		   and a fade would show that swap. */
 		.cframe.doc { opacity:0; visibility:hidden; }
+		/* The index stays unseen until it has loaded: a frame still loading paints white in dark. */
+		.cframe:not(.doc):not(.ready) { visibility:hidden; }
 		.cframe.doc.shown { opacity:1; visibility:visible; transition:opacity .18s; }
 		/* With a report open, the bar's title becomes the way back: "Home › Reports › Projection". */
 		.cbar .crumb-back { font:inherit; font-weight:600; color:var(--accent); background:none; border:0;
@@ -91,6 +93,7 @@
 		}
 		// Links inside the index open the report over it; anything else behaves as before.
 		function indexLoaded() {
+			this.classList.add('ready');
 			const page = this.contentDocument;
 			if (!page) { return; }
 			page.addEventListener('click', function (event) {

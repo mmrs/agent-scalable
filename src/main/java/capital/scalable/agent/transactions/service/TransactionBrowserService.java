@@ -1,6 +1,7 @@
 package capital.scalable.agent.transactions.service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -50,6 +51,19 @@ public class TransactionBrowserService {
 		return this.mongo.getCollection(CachedTransaction.COLLECTION)
 				.distinct("kind", String.class).into(new ArrayList<>()).stream()
 				.filter(Objects::nonNull).sorted().toList();
+	}
+
+	/**
+	 * When the sync last wrote any stored transaction, or null if none carries a stamp. Each sync
+	 * rewrites the rows in its window, so the newest stamp is the last sync that found any.
+	 */
+	public Instant lastSynced() {
+		Query query = new Query(Criteria.where("lastSyncedAt").ne(null))
+				.with(Sort.by(Sort.Direction.DESC, "lastSyncedAt")).limit(1);
+		query.fields().include("lastSyncedAt");
+		Document newest = this.mongo.findOne(query, Document.class, CachedTransaction.COLLECTION);
+		Date at = Objects.isNull(newest) ? null : newest.getDate("lastSyncedAt");
+		return Objects.isNull(at) ? null : at.toInstant();
 	}
 
 	/** One count and one read: the page is clamped to the last one there is. */

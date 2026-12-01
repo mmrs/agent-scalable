@@ -59,13 +59,13 @@
 </head>
 <body class="app">
 <th:block th:replace="~{console/nav :: drawer('Jobs')}"></th:block>
-<div class="page live-wrap"><th:block th:replace="~{console/nav :: live(1)}"></th:block></div>
+<th:block th:replace="~{console/nav :: live(1)}"></th:block>
 <main class="page">
 	<header class="hero">
 		<div class="avatar">⏱️</div>
 		<div>
 			<h1>Jobs</h1>
-			<p>Every scheduled job: when it last ran, how it went, and when it runs next.</p>
+			<p>Every scheduled job: when it last ran, how it went, and when it runs next. <th:block th:replace="~{console/nav :: liveBadge}"></th:block></p>
 		</div>
 	</header>
 

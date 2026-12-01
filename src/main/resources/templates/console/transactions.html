@@ -26,7 +26,13 @@
 		.tx-filter input[type=date]::-webkit-date-and-time-value { text-align:left; }
 		.tx-filter input[type=date]::-webkit-calendar-picker-indicator { margin:0 2px 0 6px; opacity:.6; }
 		.tx-filter .wide { grid-column:1 / -1; }
-		.tx-filter .actions { grid-column:1 / -1; display:flex; gap:8px; justify-content:flex-end; }
+		.tx-filter .actions { grid-column:1 / -1; display:flex; gap:8px; justify-content:flex-end; align-items:center; }
+		/* Beside the buttons, so it costs no row of its own. */
+		.sync { display:flex; align-items:center; gap:7px; margin:0 auto 0 0; font-size:12px; color:var(--ink2);
+		        font-variant-numeric:tabular-nums; min-width:0; }
+		.sync .pulse { width:8px; height:8px; border-radius:50%; background:var(--up); flex:none; }
+		.sync.stale .pulse { background:var(--warn); }
+		.sync.stale { color:var(--warn); }
 		@media (min-width:720px) { .tx-filter { grid-template-columns:1.2fr 1fr 1fr 1fr; }
 		                           .tx-filter .wide { grid-column:auto; } }
 
@@ -34,15 +40,16 @@
 		          color:var(--muted); margin:18px 4px 8px; }
 		.tx-list { list-style:none; margin:0; padding:0; background:var(--card); border:1px solid var(--line);
 		           border-radius:16px; overflow:hidden; }
-		.tx-item { display:flex; gap:12px; align-items:flex-start; padding:12px 14px; }
+		.tx-item { display:flex; flex-wrap:wrap; gap:0 10px; align-items:flex-start; padding:8px 12px; }
 		.tx-item + .tx-item { border-top:1px solid var(--line); }
-		.tx-ico { flex:none; width:38px; height:38px; border-radius:11px; display:flex; align-items:center;
-		          justify-content:center; font-size:18px; background:var(--accenttint); }
+		.tx-ico { flex:none; width:32px; height:32px; border-radius:10px; display:flex; align-items:center;
+		          justify-content:center; font-size:16px; background:var(--accenttint); }
 		.tx-item.credit .tx-ico { background:var(--uptint); }
 		.tx-item.debit .tx-ico { background:var(--downtint); }
 		.tx-body { flex:1; min-width:0; }
 		.tx-name { font-size:14px; font-weight:600; color:var(--ink); overflow-wrap:anywhere; line-height:1.35; }
-		.tx-sub { display:flex; flex-wrap:wrap; gap:4px 8px; margin-top:4px; font-size:12px; color:var(--ink2); }
+		.tx-sub { display:flex; flex-wrap:wrap; gap:2px 8px; margin-top:2px; font-size:12px; color:var(--ink2); }
+		.tx-sub .warn { color:var(--warn); }
 		.tx-sub code { font-family:var(--mono); font-size:11.5px; color:var(--muted); }
 		.tx-kind { font-weight:600; }
 		.tx-extra { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
@@ -53,13 +60,23 @@
 		.tx-amount { font-size:14.5px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
 		.tx-item.credit .tx-amount { color:var(--up); }
 		.tx-item.debit .tx-amount { color:var(--down); }
-		.tx-tax, .tx-fee { margin-top:4px; font-size:12.5px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+		/* Full width under the icon, so the chips share a line instead of each taking the narrow column beside the amount. */
+		.tx-more { flex:0 0 100%; box-sizing:border-box; padding-left:42px; margin-top:2px; }
+		.tx-chips { display:flex; flex-wrap:wrap; gap:3px 12px; margin-top:0; align-items:center; }
+		.tx-tax, .tx-fee { font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums; }
 		.tx-tax { display:inline-block; padding:1px 8px; border-radius:7px; color:var(--warn);
 		          background:color-mix(in srgb, var(--warn) 12%, transparent); }
 		.tx-tax span, .tx-fee span { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; opacity:.8; }
 		.tx-fee { color:var(--ink2); }
-		.tx-taxparts { margin-top:5px; font-size:12px; color:var(--warn); font-variant-numeric:tabular-nums; }
-		.tx-time { font-size:11.5px; color:var(--muted); margin-top:3px; font-variant-numeric:tabular-nums; }
+		.tx-gain { font-size:12.5px; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; }
+		/* In the body column, where it wraps; in the narrow right-hand one a long line squeezed the name away. */
+		.tx-note { margin-top:2px; font-size:11.5px; color:var(--muted); }
+		.tx-gain.up { color:var(--up); }
+		.tx-gain.down { color:var(--down); }
+		.tx-gain span { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; opacity:.8; }
+		.tx-taxline { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; }
+		.tx-taxparts { font-size:11.5px; color:var(--warn); font-variant-numeric:tabular-nums; }
+		.tx-time { font-size:11.5px; color:var(--muted); margin-top:2px; font-variant-numeric:tabular-nums; }
 		.tx-item.cancelled .tx-amount { text-decoration:line-through; opacity:.6; }
 
 		.tx-pager { display:flex; justify-content:center; align-items:center; gap:4px; flex-wrap:wrap; margin:16px 0 6px; }
@@ -109,6 +126,9 @@
 				<input type="search" name="q" th:value="${q}" maxlength="60" placeholder="Apple, US0378331005…"/>
 			</label>
 			<div class="actions">
+				<p class="sync" th:if="${!#strings.isEmpty(synced)}" th:attr="data-synced=${synced}" title="When the broker sync last wrote transactions">
+					<span class="pulse" aria-hidden="true"></span><span id="sync-text">Synced</span>
+				</p>
 				<a class="btn ghost" th:if="${filtered}" th:href="@{/console/transactions}">Clear</a>
 				<button type="submit" class="btn primary">Show</button>
 			</div>
@@ -134,19 +154,28 @@
 						<span class="tx-kind" th:text="${row.kind}">Buy</span>
 						<span th:if="${!#strings.isEmpty(row.quantity)}" th:text="${row.quantity} + ' units'">3 units</span>
 						<code th:if="${!#strings.isEmpty(row.isin)}" th:text="${row.isin}">US0378331005</code>
-					</div>
-					<div class="tx-taxparts" th:if="${!#strings.isEmpty(row.taxParts)}" th:text="${row.taxParts}">KapESt 3,00 € · Soli 0,17 €</div>
-					<div class="tx-extra" th:if="${!#strings.isEmpty(row.gross) or row.cancelled or (row.status != null and !#strings.equalsIgnoreCase(row.status, 'settled'))}">
-						<span th:if="${!#strings.isEmpty(row.gross)}" th:text="'Gross ' + ${row.gross}">Gross 12,00 €</span>
 						<span class="warn" th:if="${row.cancelled}">Cancelled</span>
 						<span class="warn" th:if="${row.status != null and !#strings.equalsIgnoreCase(row.status, 'settled')}" th:text="${#strings.toLowerCase(row.status)}">pending</span>
 					</div>
 				</div>
 				<div class="tx-right">
 					<div class="tx-amount" th:text="${row.amount}">−1.234,56 €</div>
-					<div class="tx-tax" th:if="${!#strings.isEmpty(row.tax)}"><span>Tax</span> <b th:text="${row.tax}">3,17 €</b></div>
-					<div class="tx-fee" th:if="${!#strings.isEmpty(row.fee)}"><span>Fee</span> <b th:text="${row.fee}">0,99 €</b></div>
 					<div class="tx-time" th:text="${row.time}">10:42</div>
+				</div>
+				<div class="tx-more" th:if="${!#strings.isEmpty(row.tax) or !#strings.isEmpty(row.fee) or !#strings.isEmpty(row.gain) or !#strings.isEmpty(row.gross) or !#strings.isEmpty(row.gainNote)}">
+				<div class="tx-chips" th:if="${!#strings.isEmpty(row.tax) or !#strings.isEmpty(row.fee) or !#strings.isEmpty(row.gain) or !#strings.isEmpty(row.gross)}">
+					<div class="tx-gain" th:if="${!#strings.isEmpty(row.gain)}" th:classappend="${row.gainUp ? 'up' : 'down'}"
+							title="Settled proceeds less what the oldest matching purchases cost (FIFO), after the tax withheld; fees not included.">
+						<span>Gain</span> <b th:text="${row.gain}">+12,34 €</b><b th:if="${!#strings.isEmpty(row.gainPercent)}" th:text="' (' + ${row.gainPercent} + ')'"> (+5,6 %)</b></div>
+					<div class="tx-fee" th:if="${!#strings.isEmpty(row.gainBeforeTax)}"><span>Before tax</span> <b th:text="${row.gainBeforeTax}">+15,51 €</b></div>
+					<div class="tx-taxline" th:if="${!#strings.isEmpty(row.tax)}">
+						<div class="tx-tax"><span>Tax</span> <b th:text="${row.tax}">3,17 €</b></div>
+						<span class="tx-taxparts" th:if="${!#strings.isEmpty(row.taxParts)}" th:text="${row.taxParts}">KapESt 3,00 € · Soli 0,17 €</span>
+					</div>
+					<div class="tx-fee" th:if="${!#strings.isEmpty(row.fee)}"><span>Fee</span> <b th:text="${row.fee}">0,99 €</b></div>
+					<div class="tx-fee" th:if="${!#strings.isEmpty(row.gross)}" th:text="'Gross ' + ${row.gross}">Gross 12,00 €</div>
+				</div>
+				<div class="tx-note" th:if="${!#strings.isEmpty(row.gainNote)}" th:text="${row.gainNote}">On 3 of 7 units</div>
 				</div>
 			</li>
 		</ol>
@@ -163,8 +192,27 @@
 		<a class="pg" th:if="${page + 1 < pages}" th:href="@{/console/transactions(kind=${kind},flow=${flow},q=${q},from=${from},to=${to},page=${page + 1})}" aria-label="Older">›</a>
 		<span class="pg off" th:unless="${page + 1 < pages}" aria-hidden="true">›</span>
 	</nav>
-	<p class="muted small">Times are <span th:text="${zone}">Europe/Berlin</span>. Figures are as stored from the broker; nothing here is computed.</p>
+	<p class="muted small">Times are <span th:text="${zone}">Europe/Berlin</span>. Figures are as stored from the broker, except a sale's gain: its proceeds less the oldest matching purchases (FIFO), after tax and before order fees, and, where the stored purchases cover only some of the units, the gain of those units alone.</p>
 </main>
+<script>
+	// Counts up from the last sync's own instant. Looked up on every tick, not held: a search or a
+	// page swaps the main in place, and the element it replaced would otherwise stop counting.
+	(function () {
+		function tick() {
+			const el = document.querySelector('[data-synced]');
+			const label = el && el.querySelector('#sync-text');
+			const at = el ? Date.parse(el.getAttribute('data-synced')) : NaN;
+			if (!label || isNaN(at)) { return; }
+			const s = Math.max(0, Math.round((Date.now() - at) / 1000));
+			label.textContent = 'Synced ' + (s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + ' min ' + (s % 60) + 's'
+					: Math.floor(s / 3600) + ' h ' + Math.floor(s % 3600 / 60) + ' min') + ' ago';
+			// Syncs run every few minutes; well past that, say so.
+			el.classList.toggle('stale', s > 1200);
+		}
+		tick();
+		setInterval(tick, 1000);
+	})();
+</script>
 <footer th:replace="~{console/nav :: footer}"></footer>
 </body>
 </html>

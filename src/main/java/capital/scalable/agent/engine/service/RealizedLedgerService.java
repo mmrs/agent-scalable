@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -130,6 +131,21 @@ public class RealizedLedgerService {
 	 *     stays tax-unknown, never tax-zero.
 	 */
 	public Report compute(List<Trade> trades, String currency, Map<Trade, BigDecimal> taxByTrade) {
+		return run(trades, currency, taxByTrade, null);
+	}
+
+	/**
+	 * Each sale's own match, keyed by the sell trade instance. A sale matched only in part appears
+	 * with just the quantity that was; the caller compares it with what was sold.
+	 */
+	public Map<Trade, Sale> matchEach(List<Trade> trades, Map<Trade, BigDecimal> taxByTrade) {
+		Map<Trade, Sale> each = new IdentityHashMap<>();
+		run(trades, null, taxByTrade, each);
+		return each;
+	}
+
+	private Report run(List<Trade> trades, String currency, Map<Trade, BigDecimal> taxByTrade,
+			Map<Trade, Sale> each) {
 		Map<String, Deque<Lot>> open = new HashMap<>();
 		List<Sale> sales = new ArrayList<>();
 		List<Unmatched> unmatched = new ArrayList<>();
@@ -144,7 +160,11 @@ public class RealizedLedgerService {
 						.addLast(new Lot(trade.quantity(), pricePerShare));
 				continue;
 			}
+			int before = sales.size();
 			consume(open, trade, pricePerShare, taxByTrade.get(trade), sales, unmatched);
+			if (Objects.nonNull(each) && sales.size() > before) {
+				each.put(trade, sales.getLast());
+			}
 		}
 
 		sales.sort(Comparator.comparing(Sale::when));

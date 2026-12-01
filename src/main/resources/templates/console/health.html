@@ -36,13 +36,13 @@
 </head>
 <body class="app">
 <th:block th:replace="~{console/nav :: drawer('Health')}"></th:block>
-<div class="page live-wrap"><th:block th:replace="~{console/nav :: live(1)}"></th:block></div>
+<th:block th:replace="~{console/nav :: live(1)}"></th:block>
 <main class="page">
 	<header class="hero">
 		<div class="avatar">🩺</div>
 		<div>
 			<h1>System health</h1>
-			<p>This server, its host, its database, the settings sync, the jobs and the power.</p>
+			<p>This server, its host, its database, the settings sync, the jobs and the power. <th:block th:replace="~{console/nav :: liveBadge}"></th:block></p>
 		</div>
 	</header>
 
