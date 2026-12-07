@@ -128,11 +128,15 @@ public class ConsoleRememberMeServices extends PersistentTokenBasedRememberMeSer
 					ago.map(each -> "the last one, replaced " + each.toSeconds() + " s ago")
 							.orElse("older than the last one"), described(request));
 			if (ago.isPresent()) {
-				// The token just before the current one is what a browser that lost the last
-				// renewal's cookie sends; that ends this device's sign-in, not every device's.
+				// What a browser that lost the last renewal's cookie sends. The same kind of
+				// device is renewed; another kind is signed out, and an older token is theft.
+				if (SignInService.deviceOf(request.getHeader("User-Agent")).equals(device)) {
+					return recovered(request, response, series, presented, token);
+				}
 				this.signIns.end(token.getUsername(), series);
 				this.activity.record(Kind.REPLAYED_TOKEN, "A replaced sign-in token was presented again "
-						+ "on " + device + ", so that device was signed out", "system");
+						+ "from another kind of device than " + device + ", so that device was signed out",
+						"system");
 				throw new RememberMeAuthenticationException("The last replaced token was presented again");
 			}
 			this.signIns.removeUserTokens(token.getUsername());
@@ -159,6 +163,28 @@ public class ConsoleRememberMeServices extends PersistentTokenBasedRememberMeSer
 		if (rotated) {
 			log.info("Console sign-in {} on {} renewed by {}", tag(series),
 					this.signIns.device(series).orElse("an unnamed device"), described(request));
+			setCookie(new String[] { series, next }, getTokenValiditySeconds(), request, response);
+		}
+		else {
+			request.getSession().setAttribute(SERIES, series);
+		}
+		return getUserDetailsService().loadUserByUsername(token.getUsername());
+	}
+
+	/** Renews a sign-in whose browser lost the last renewal's cookie, and lets the request through. */
+	private UserDetails recovered(HttpServletRequest request, HttpServletResponse response, String series,
+			String presented, PersistentRememberMeToken token) {
+		String next = generateTokenData();
+		boolean recovered;
+		try {
+			recovered = this.signIns.recover(series, presented, token.getTokenValue(), next);
+		}
+		catch (RuntimeException ex) {
+			throw new RememberMeAuthenticationException("The sign-in could not be renewed");
+		}
+		if (recovered) {
+			log.info("Console sign-in {} on {} renewed again after the browser lost the last cookie, by {}",
+					tag(series), this.signIns.device(series).orElse("an unnamed device"), described(request));
 			setCookie(new String[] { series, next }, getTokenValiditySeconds(), request, response);
 		}
 		else {

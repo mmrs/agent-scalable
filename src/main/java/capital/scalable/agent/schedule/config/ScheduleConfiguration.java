@@ -52,6 +52,7 @@ import capital.scalable.agent.push.service.BrowserPushService;
 import capital.scalable.agent.platform.service.PowerSourceService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.portfolio.service.AccountValueCaptureService;
+import capital.scalable.agent.portfolio.service.PositionCaptureService;
 import capital.scalable.agent.portfolio.service.PriceCaptureService;
 import capital.scalable.agent.portfolio.service.PriceWindowService;
 import capital.scalable.agent.reports.repository.AlertJournalDocumentRepository;
@@ -270,7 +271,8 @@ public class ScheduleConfiguration {
 	MonitorScheduleService monitorSchedule(MonitorCycleService cycle, PortfolioService portfolio,
 			AlertDeliveryService delivery, Clock clock, ZoneId localZone,
 			AlertJournalRepository journal, Supplier<AgentProperties> properties,
-			PriceCaptureService prices, AccountValueCaptureService accountValue) {
+			PriceCaptureService prices, AccountValueCaptureService accountValue,
+			PositionCaptureService positions) {
 		// Zoned, because the journal stamps a civil date on every entry. Everything else here reads
 		// instants, which a zone cannot change.
 		MonitorScheduleService schedule = new MonitorScheduleService(cycle, portfolio, delivery,
@@ -283,6 +285,7 @@ public class ScheduleConfiguration {
 		// already made, so it belongs to whoever owns that snapshot's lifetime.
 		schedule.setPrices(prices);
 		schedule.setAccountValue(accountValue);
+		schedule.setPositions(positions);
 		return schedule;
 	}
 

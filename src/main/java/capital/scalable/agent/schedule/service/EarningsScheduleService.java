@@ -1,6 +1,7 @@
 package capital.scalable.agent.schedule.service;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -18,6 +19,7 @@ import capital.scalable.agent.config.EarningsReactionProperties;
 import capital.scalable.agent.market.service.EarningsCalendarSweepService;
 import capital.scalable.agent.reports.model.EarningsReactionReport;
 import capital.scalable.agent.reports.service.EarningsReactionService;
+import capital.scalable.agent.schedule.model.EarningsHit;
 import capital.scalable.agent.schedule.model.EarningsReaction;
 
 import org.springframework.scheduling.annotation.Scheduled;
@@ -196,6 +198,7 @@ public class EarningsScheduleService {
 		}
 		if (pass.hits().isEmpty()) {
 			deliverReactionsIfFirst(due);
+			deliverYesterdayIfFirst(due, now.toLocalDate());
 			AlertDeliveryService.Result none = this.delivery.deliverNoEarnings(pass.horizon(),
 					pass.candidates());
 			log.info("Earnings digest: nothing reporting {} · {} candidate(s) checked · {} · "
@@ -204,6 +207,7 @@ public class EarningsScheduleService {
 			return true;
 		}
 		deliverReactionsIfFirst(due);
+		deliverYesterdayIfFirst(due, now.toLocalDate());
 		AlertDeliveryService.Result result = this.delivery.deliverEarnings(pass.hits());
 		log.info("Earnings digest: {} reporting {} · {} sent, {} failed", pass.hits().size(),
 				pass.horizon(), result.sent(), result.failed());
@@ -216,9 +220,7 @@ public class EarningsScheduleService {
 	 * <p>A failure here is logged and costs nothing else: the cards are the digest, this is extra.
 	 */
 	private void deliverReactionsIfFirst(ZonedDateTime due) {
-		LocalTime first = this.properties.get().times().stream().min(LocalTime::compareTo).orElse(null);
-		if (Objects.isNull(first) || !first.withSecond(0).withNano(0).equals(due.toLocalTime())
-				|| this.reactionSettings.get().digestWindows().isEmpty()) {
+		if (!isFirstSlot(due) || this.reactionSettings.get().digestWindows().isEmpty()) {
 			return;
 		}
 		try {
@@ -234,6 +236,36 @@ public class EarningsScheduleService {
 		}
 		catch (RuntimeException ex) {
 			log.warn("Earnings reaction block skipped: {}: {}", ex.getClass().getSimpleName(),
+					ex.getMessage());
+		}
+	}
+
+	private boolean isFirstSlot(ZonedDateTime due) {
+		LocalTime first = this.properties.get().times().stream().min(LocalTime::compareTo).orElse(null);
+		return Objects.nonNull(first) && first.withSecond(0).withNano(0).equals(due.toLocalTime());
+	}
+
+	/**
+	 * Cards for names that reported on the last trading day, in the day's earliest slot only.
+	 *
+	 * <p>Catches a company whose stored date was a day off, so it never carded as reporting. A
+	 * failure is logged and costs nothing else.
+	 */
+	private void deliverYesterdayIfFirst(ZonedDateTime due, LocalDate today) {
+		if (!isFirstSlot(due)) {
+			return;
+		}
+		try {
+			List<EarningsHit> reported = this.digest.reportedSince(today);
+			if (reported.isEmpty()) {
+				return;
+			}
+			AlertDeliveryService.Result result = this.delivery.deliverEarnings(reported);
+			log.info("Earnings reported since the last digest day: {} · {} sent, {} failed",
+					reported.size(), result.sent(), result.failed());
+		}
+		catch (RuntimeException ex) {
+			log.warn("Earnings catch-up skipped: {}: {}", ex.getClass().getSimpleName(),
 					ex.getMessage());
 		}
 	}

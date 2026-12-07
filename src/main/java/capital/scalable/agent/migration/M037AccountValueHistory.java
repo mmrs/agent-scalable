@@ -10,7 +10,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 
 /**
  * Creates {@code account_value_history}. {@code lifetime_pnl}, which M036 made and nothing writes
- * any more, is left in place.
+ * any more, was left in place here and dropped by M038.
  */
 @ChangeUnit(id = "accountValueHistory-037", order = "037", author = "system")
 public class M037AccountValueHistory {

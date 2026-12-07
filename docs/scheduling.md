@@ -143,8 +143,8 @@ shows the change after 1, 5, 10, 20, 30 and 90 trading days, all from the close 
 before the reporting date. It is one rolling file, not one per day, since every build holds the
 whole history. Held and watched come from the last full calendar sweep, which records them from the
 portfolio read it already makes.
-The morning digest repeats the 1- and 5-day windows that closed at the last session; see
-[earnings.md](earnings.md).
+The morning digest repeats the 1- and 5-day windows that closed at the last session, and cards
+yesterday's reporters; see [earnings.md](earnings.md).
 
 The P&L is generated through the day rather than once at the end of it: realized P/L moves
 whenever a sale settles. It costs no broker call at all — the trades come from the store the

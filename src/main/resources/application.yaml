@@ -225,8 +225,9 @@ agent:
       requests-per-window: 20
       window: "10m"
       # How long a device stays signed in, across deploys, however often it is used.
-      # Its token rotates on every use. The one replaced last, sent again, ends that device's
-      # sign-in (a lost cookie); an older one ends every sign-in.
+      # Its token rotates on every use. The one replaced last, sent again by the same kind of
+      # device (a lost cookie), is given a new token; from another kind it ends that device's
+      # sign-in. An older one ends every sign-in.
       remember-for: "14d"
       # How long the token from before a rotation still counts, so two requests in flight
       # together (restored tabs, a reload after a deploy) are not taken for a stolen token.
@@ -485,7 +486,7 @@ agent:
         # CLI's file token store; `/use antigravity` then works with no restart.
         cli: "antigravity"
         command: "agy"
-        model: "gemini-3.8-flash"
+        model: "gemini-4-hydrogen"
         # Effort as a flag, matching the claude entry above rather than the `-low` model
         # alias `agy models` also offers: the same setting is then named the same way for
         # both providers. This CLI requires it — a bare model name is refused with

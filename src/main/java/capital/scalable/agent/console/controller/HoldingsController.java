@@ -1,6 +1,7 @@
 package capital.scalable.agent.console.controller;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 
+import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.holdings.model.FollowedInstrument;
 import capital.scalable.agent.holdings.model.FollowedInstrument.Tag;
 import capital.scalable.agent.holdings.model.ReportDate;
@@ -41,11 +43,15 @@ public class HoldingsController {
 
 	/** One list row as the page shows it; every row is sent, and one the filter excludes is hidden. */
 	public record Entry(String isin, String name, String symbol, String tag, String tagClass, boolean shown,
-			String price, String priceDay) {
+			String price, String priceDay, String gain, String gainPercent, String gainClass) {
 	}
 
 	/** One report date, its figures formatted; empty strings where nothing is stored. */
 	public record Report(String date, String when, String eps, String status) {
+	}
+
+	/** A report day marked on the chart; a figure is empty where none is stored. */
+	public record ReportDay(String date, String estimate, String actual, String currency, String result) {
 	}
 
 	private final HoldingsBrowserService holdings;
@@ -68,16 +74,19 @@ public class HoldingsController {
 		Tag wanted = tagOf(tag);
 		List<FollowedInstrument> all = this.holdings.list();
 		Map<String, HoldingsBrowserService.Latest> latest = this.holdings.latest();
+		Map<String, Holding> held = this.holdings.positions();
 		LocalDate today = LocalDate.now(this.clock.withZone(this.zone));
 		List<Entry> entries = all.stream()
 				.map(each -> {
 					HoldingsBrowserService.Latest price = latest.get(each.isin());
+					String[] gain = gain(held.get(each.isin()));
 					return new Entry(each.isin(), each.name(), Objects.requireNonNullElse(each.symbol(), ""),
 							each.tag().label(), each.tag().name().toLowerCase(Locale.ROOT),
 							(Objects.isNull(wanted) || each.tag() == wanted) && matches(each, needle),
 							Objects.isNull(price) ? "" : plain(price.price())
 									+ (Objects.isNull(price.currency()) ? "" : " " + price.currency()),
-							Objects.isNull(price) ? "" : price.date().equals(today) ? "Today" : SHORT.format(price.date()));
+							Objects.isNull(price) ? "" : price.date().equals(today) ? "Today" : SHORT.format(price.date()),
+							gain[0], gain[1], gain[2]);
 				})
 				.toList();
 		model.addAttribute("entries", entries);
@@ -90,9 +99,36 @@ public class HoldingsController {
 		return "console/holdings";
 	}
 
+	/**
+	 * Gain or loss on the open position as the broker's cost and the last cycle's price give it:
+	 * amount, percent and a class, all empty when the broker gave no cost or no price.
+	 */
+	private static String[] gain(Holding held) {
+		String[] none = { "", "", "" };
+		if (Objects.isNull(held)) {
+			return none;
+		}
+		BigDecimal change = held.unrealizedAbsolute();
+		BigDecimal percent = held.unrealizedPercent();
+		if (Objects.isNull(change) || Objects.isNull(percent)) {
+			return none;
+		}
+		String sign = change.signum() > 0 ? "+" : change.signum() < 0 ? "−" : "";
+		String money = change.abs().setScale(2, RoundingMode.HALF_UP).toPlainString();
+		String currency = Objects.requireNonNullElse(held.currency(), "");
+		String shown = switch (currency) {
+			case "EUR" -> sign + "€" + money;
+			case "USD" -> sign + "$" + money;
+			case "GBP" -> sign + "£" + money;
+			default -> sign + money + (currency.isEmpty() ? "" : " " + currency);
+		};
+		return new String[] { shown, sign + percent.abs().setScale(2, RoundingMode.HALF_UP).toPlainString() + "%",
+				change.signum() > 0 ? "up" : change.signum() < 0 ? "down" : "flat" };
+	}
+
 	/** One instrument's popup, as the page's script draws it: stored strings, nothing computed. */
 	public record Detail(String name, String isin, String symbol, String tag, String tagClass, String currency,
-			List<List<String>> bars, List<String> reportDays, boolean reports, Report last, Report next) {
+			List<List<String>> bars, List<ReportDay> reportDays, boolean reports, Report last, Report next) {
 	}
 
 	@GetMapping("/console/holdings/detail")
@@ -110,9 +146,9 @@ public class HoldingsController {
 			rows.add(List.of(bar.date().toString(), plain(bar.open()), plain(bar.high()), plain(bar.low()),
 					plain(bar.close()), note(bar)));
 		}
-		List<String> reportDays = bars.isEmpty() ? List.of()
-				: this.holdings.reportDays(instrument.isin(), bars.get(0).date(), today.plusYears(1)).stream()
-						.map(LocalDate::toString).toList();
+		List<ReportDay> reportDays = bars.isEmpty() ? List.of()
+				: this.holdings.reportDates(instrument.isin(), bars.get(0).date(), today.plusYears(1)).stream()
+						.map(HoldingsController::reportDay).toList();
 		return ResponseEntity.ok(new Detail(instrument.name(), instrument.isin(),
 				Objects.requireNonNullElse(instrument.symbol(), ""), instrument.tag().label(),
 				instrument.tag().name().toLowerCase(Locale.ROOT),
@@ -165,6 +201,16 @@ public class HoldingsController {
 			return "split?";
 		}
 		return bar.isSeeded() ? "close only" : "";
+	}
+
+	private static ReportDay reportDay(ReportDate date) {
+		String result = "";
+		if (Objects.nonNull(date.epsEstimate()) && Objects.nonNull(date.epsActual())) {
+			int against = date.epsActual().compareTo(date.epsEstimate());
+			result = against > 0 ? "up" : against < 0 ? "down" : "";
+		}
+		return new ReportDay(date.date().toString(), plain(date.epsEstimate()), plain(date.epsActual()),
+				Objects.requireNonNullElse(date.epsCurrency(), ""), result);
 	}
 
 	private static Report report(ReportDate date) {

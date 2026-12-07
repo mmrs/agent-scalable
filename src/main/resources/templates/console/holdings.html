@@ -67,10 +67,15 @@
 		.hw-list a:hover { background:var(--accenttint); }
 		.hw-name { flex:1; min-width:0; font-size:14px; font-weight:600; overflow-wrap:anywhere; }
 		.hw-sub { display:block; font-size:11.5px; font-weight:400; color:var(--muted); margin-top:1px; }
+		/* Price, gain and tag stacked on the right, so the name keeps the row's width on a phone. */
+		.hw-right { flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:3px; }
+		.hw-right .tag { font-size:9px; padding:0 5px; letter-spacing:.03em; }
 		.hw-price { flex:none; text-align:right; font-variant-numeric:tabular-nums; line-height:1.2; }
-		.hw-price b { display:block; font-size:14.5px; font-weight:700; white-space:nowrap; }
+		.hw-price b { display:block; font-size:16px; font-weight:700; white-space:nowrap; }
 		.hw-price small { font-size:11px; color:var(--muted); }
-		.hw-price small.today { color:var(--up); font-weight:600; }
+				.hw-gain { display:flex; justify-content:flex-end; gap:6px; font-size:13px; font-weight:600; margin-top:1px; }
+		.hw-gain i { font-style:normal; border-radius:6px; padding:0 3px; }
+		.hw-gain.up { color:var(--up); } .hw-gain.down { color:var(--down); } .hw-gain.flat { color:var(--muted); }
 		/* The letter sits underneath and shows when there is no logo, or it fails to load. */
 		.hw-logo { position:relative; flex:none; width:36px; height:36px; border-radius:10px; border:1px solid var(--line);
 		           background:var(--accenttint); display:flex; align-items:center; justify-content:center;
@@ -157,14 +162,29 @@
 		                padding:3px 10px; border-radius:8px; white-space:nowrap; }
 		.hw-read .chip { padding:3px 9px; border-radius:8px; background:var(--bg); border:1px solid var(--line); white-space:nowrap; }
 		.hw-read .chip.flag { color:var(--warn); border-color:var(--warnline); }
-		.hw-read .chip.rep { color:var(--amber); border-color:color-mix(in srgb, var(--amber) 50%, var(--line)); }
+		/* A report day's EPS sits on the same line: estimate over actual, no taller than the prices beside it. */
+		.hw-read .eps { display:inline-grid; grid-template-columns:auto auto; gap:0 5px; padding:0 7px; line-height:15px;
+		                border:1px solid var(--amber); border-radius:8px; white-space:nowrap; }
+		.hw-read .eps .k { font-size:11px; font-weight:700; color:var(--amber); }
+		.hw-read .eps .v { font-size:12px; font-weight:700; color:var(--ink); }
+		.hw-read .eps .v.up { color:var(--up); } .hw-read .eps .v.down { color:var(--down); }
+		/* On a phone the date takes two short lines, which leaves the EPS room on the row. */
+		.hw-read .day .short { display:none; }
+		@media (max-width:520px) {
+			.hw-read { column-gap:5px; }
+			.hw-read .day { padding:1px 5px; font-size:11.5px; line-height:15px; text-align:center; }
+			.hw-read .day .iso { display:none; } .hw-read .day .short { display:block; }
+			.hw-read .eps { gap:0 3px; padding:0 4px; }
+			.hw-read .eps .k .rest { display:none; }
+			.hw-read .eps .v { font-size:11.5px; }
+		}
 		/* The day's four prices in one row, each label over its figure. */
 		.hw-read .ohlc { display:inline-grid; grid-template-columns:repeat(4, auto); gap:0 16px; align-items:end; }
 		.hw-read .ohlc > span { display:flex; flex-direction:column; line-height:1.2; }
 		.hw-read .ohlc .k { font-size:11px; color:var(--muted); }
 		.hw-read .ohlc .v { font-size:14px; font-weight:700; color:var(--ink); white-space:nowrap; }
 		.hw-read .ohlc .h .v { color:var(--up); } .hw-read .ohlc .l .v { color:var(--down); }
-		@media (max-width:520px) { .hw-read .ohlc { gap:0 12px; } .hw-read .ohlc .v { font-size:13.5px; } }
+		@media (max-width:520px) { .hw-read .ohlc { gap:0 7px; } .hw-read .ohlc .v { font-size:12.5px; } }
 		.hw-chart svg { width:100%; height:auto; display:block; touch-action:pan-y; cursor:crosshair; }
 		.hw-chart .axis { fill:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
 		.hw-chart .grid { stroke:var(--grid); stroke-width:1; }
@@ -252,16 +272,17 @@
 						th:src="@{/console/holdings/logo(isin=${e.isin})}" alt="" loading="lazy" onerror="this.remove()"/></span>
 				<span class="hw-name"><span th:text="${e.name}">Apple Inc.</span>
 					<span class="hw-sub"><span class="isin" th:text="${e.isin}">US0378331005</span><span class="sym" th:if="${!#strings.isEmpty(e.symbol)}" th:text="${e.symbol}">AAPL</span></span></span>
+				<span class="hw-right">
 				<span class="hw-price" th:if="${!#strings.isEmpty(e.price)}"
 						th:title="'The last price the agent stored, on ' + ${e.priceDay}"><b th:text="${e.price}">283.15 USD</b><small
-						th:classappend="${e.priceDay == 'Today'} ? 'today'" th:text="${e.priceDay}">Today</small></span>
+						th:if="${e.priceDay != 'Today'}" th:text="${e.priceDay}">01 Dec</small>
+					<span class="hw-gain" th:if="${!#strings.isEmpty(e.gain)}" th:classappend="${e.gainClass}"
+							title="Against the broker's average cost, as of the last monitor cycle."><i th:text="${e.gain}">+12.00 EUR</i><i th:text="${e.gainPercent}">+4.2%</i></span></span>
 				<span class="tag" th:classappend="${e.tagClass}" th:text="${e.tag}">Holding</span>
+				</span>
 			</a>
 		</li>
 	</ul>
-	<p class="muted small">★ Starred keeps the names you star, in this browser; the page opens on the view you used last.
-		The price is the last one the agent stored: on a trading day, what the monitor saw on its latest check.
-		Holding: open units in the stored trades, or held at the last earnings sweep. Watch: priced but never bought. Sold: traded, nothing left.</p>
 </main>
 
 <dialog class="hw-dialog" id="dialog" aria-labelledby="d-name">
@@ -351,7 +372,7 @@
 	// Drawn at the box's own pixel size, so a phone gets a taller chart with type at its real size.
 	let W = 900, H = 380;
 	const R = 14, T = 18, B = 28;
-	let bars = [], reportDays = new Set(), previous = new Map(), currency = '', first = '', last = '';
+	let bars = [], reportDays = new Map(), previous = new Map(), currency = '', first = '', last = '';
 	let from = '', to = '', shown = [], chosen = null, sort = { col: 0, dir: -1 };
 
 	function logoInto(box, isin, name) {
@@ -408,7 +429,12 @@
 		const read = $('read');
 		read.replaceChildren();
 		if (!bar) { read.textContent = note || ''; return; }
-		read.appendChild(span(bar[0], 'day'));
+		const day = span('', 'day');
+		day.appendChild(span(bar[0], 'iso'));
+		day.appendChild(span(dayLabel(bar[0]), 'short'));
+		day.lastChild.appendChild(document.createElement('br'));
+		day.lastChild.appendChild(document.createTextNode(bar[0].slice(0, 4)));
+		read.appendChild(day);
 		// One row of four, labels over figures; the currency is said once, in the cards above.
 		const grid = span('', 'ohlc');
 		[ ['Open', bar[1], ''], ['High', bar[2], 'h'], ['Low', bar[3], 'l'], ['Close', bar[4], 'c'] ].forEach(function (p) {
@@ -418,8 +444,22 @@
 			grid.appendChild(cell);
 		});
 		read.appendChild(grid);
+		if (reportDays.has(bar[0])) { read.appendChild(epsCell(reportDays.get(bar[0]))); }
 		if (bar[5]) { read.appendChild(span(bar[5] === 'split?' ? 'Split?' : 'Close only', 'chip flag')); }
-		if (reportDays.has(bar[0])) { read.appendChild(span('Report date', 'chip rep')); }
+	}
+	function epsCell(report) {
+		const cell = span('', 'eps');
+		cell.title = 'Report date: EPS estimate and actual';
+		const sign = SIGNS[report.currency] || (report.currency ? report.currency + ' ' : '');
+		// A phone keeps only each label's first letter.
+		[ ['E', 'st', report.estimate, ''], ['A', 'ct', report.actual, report.result] ].forEach(function (p) {
+			const label = span(p[0], 'k');
+			label.appendChild(span(p[1], 'rest'));
+			cell.appendChild(label);
+			const minus = p[2].charAt(0) === '-';
+			cell.appendChild(span(p[2] === '' ? '–' : (minus ? '−' : '') + sign + (minus ? p[2].slice(1) : p[2]), 'v ' + p[3]));
+		});
+		return cell;
 	}
 	function choose(date) {
 		const hit = bars.find(function (b) { return b[0] === date; });
@@ -625,7 +665,7 @@
 			.then(function (r) { if (!r.ok) { throw new Error('missing'); } return r.json(); })
 			.then(function (d) {
 				document.documentElement.classList.remove('loading');
-				bars = d.bars; currency = d.currency; reportDays = new Set(d.reportDays); chosen = null;
+				bars = d.bars; currency = d.currency; reportDays = new Map(d.reportDays.map(function (r) { return [r.date, r]; })); chosen = null;
 				previous = new Map(bars.map(function (b, i) { return [b[0], i === 0 ? undefined : bars[i - 1][4]]; }));
 				first = bars.length ? bars[0][0] : ''; last = bars.length ? bars[bars.length - 1][0] : '';
 				logoInto($('d-logo'), d.isin, d.name);
@@ -762,15 +802,18 @@
 
 	// Live: the list's prices and an open popup follow what the monitor stores, keeping the reader's
 	// filter, period and chosen day. The list is patched in place, so typing is never interrupted.
-	const EVERY = 30;
+	// The store changes once a monitor cycle; reading it is a database read, so a short gap costs nothing.
+	const EVERY = 10;
 	let paused = false, left = EVERY, busy = false;
+	// A request a phone leaves hanging (network switch, sleep) must not hold `busy` for good and end every later refresh.
+	function timeout() { return window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined; }
 	function showLive() {
 		$('live').classList.toggle('paused', paused);
 		$('live-toggle').textContent = paused ? 'Resume' : 'Pause';
 		$('live-text').textContent = paused ? 'Paused' : 'Live · update in ' + left + ' s';
 	}
 	function refreshList() {
-		return fetch(main.dataset.pageUrl, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+		return fetch(main.dataset.pageUrl, { credentials: 'same-origin', cache: 'no-store', signal: timeout() }).then(function (r) {
 			if (r.redirected && r.url.indexOf('/console/login') >= 0) { location.reload(); return null; }
 			return r.ok ? r.text() : null;
 		}).then(function (html) {
@@ -780,23 +823,36 @@
 				const here = document.querySelector('.hw-list a[data-isin="' + CSS.escape(a.dataset.isin) + '"]');
 				if (!here) { return; }
 				const now = a.querySelector('.hw-price'), was = here.querySelector('.hw-price');
-				if (now && was) { was.replaceWith(document.importNode(now, true)); }
-				else if (now) { here.querySelector('.tag').before(document.importNode(now, true)); }
+				if (now && was) {
+					const moved = was.querySelector('b').textContent !== now.querySelector('b').textContent;
+					const before = was.querySelector('b').textContent, after = now.querySelector('b').textContent;
+					const next = document.importNode(now, true);
+					const gainsWas = Array.from(was.querySelectorAll('.hw-gain i')).map(function (i) { return i.textContent; });
+					was.replaceWith(next);
+					if (moved) { rollFigure(next.querySelector('b'), before, after); }
+					next.querySelectorAll('.hw-gain i').forEach(function (i, n) {
+						if (gainsWas[n] !== undefined) { rollFigure(i, gainsWas[n], i.textContent); }
+					});
+				}
+				else if (now) { here.querySelector('.hw-right').prepend(document.importNode(now, true)); }
 			});
 		});
 	}
 	function refreshDetail() {
 		const isin = current;
 		if (!dialog.open || !isin) { return Promise.resolve(); }
-		return fetch(main.dataset.detail + '?isin=' + encodeURIComponent(isin), { credentials: 'same-origin', cache: 'no-store' })
+		return fetch(main.dataset.detail + '?isin=' + encodeURIComponent(isin), { credentials: 'same-origin', cache: 'no-store', signal: timeout() })
 			.then(function (r) { return r.ok ? r.json() : null; })
 			.then(function (d) {
 				if (!d || !dialog.open || current !== isin || !d.bars.length) { return; }
 				const followsLatest = to === last;
-				bars = d.bars; reportDays = new Set(d.reportDays);
+				bars = d.bars; reportDays = new Map(d.reportDays.map(function (r) { return [r.date, r]; }));
 				previous = new Map(bars.map(function (b, i) { return [b[0], i === 0 ? undefined : bars[i - 1][4]]; }));
 				first = bars[0][0]; last = bars[bars.length - 1][0];
-				figure($('s-close'), bars[bars.length - 1][4]);
+				const shownClose = $('s-close').querySelector('.n'), newClose = bars[bars.length - 1][4];
+				const wasClose = shownClose ? shownClose.textContent : '';
+				figure($('s-close'), newClose);
+				if (wasClose) { rollFigure($('s-close').querySelector('.n'), wasClose, newClose === '' ? '–' : newClose); }
 				$('s-close-d').textContent = last;
 				['from', 'to'].forEach(function (id) { $(id).min = first; $(id).max = last; });
 				setRange(from < first ? first : from, followsLatest ? last : to, false);
@@ -824,6 +880,7 @@
 	showLive();
 })();
 </script>
+<th:block th:replace="~{fragments/counter :: counter}"></th:block>
 <footer th:replace="~{console/nav :: footer}"></footer>
 </body>
 </html>

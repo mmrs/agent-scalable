@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -133,6 +134,9 @@ abstract class ConsoleIT extends BaseIT {
 
 	Browser browser = Browser.fresh();
 
+	/** The User-Agent every request sends, or none; set to play a different kind of device. */
+	String agent;
+
 	@DynamicPropertySource
 	static void console(DynamicPropertyRegistry registry) {
 		registry.add("agent.console.port", () -> CONSOLE_PORT);
@@ -204,6 +208,9 @@ abstract class ConsoleIT extends BaseIT {
 				.method(method, body)
 				.header("Content-Type", contentType)
 				.header("Accept", "application/json, text/event-stream, text/html");
+		if (Objects.nonNull(this.agent)) {
+			request.header("User-Agent", this.agent);
+		}
 		if (token) {
 			request.header("Authorization", "Bearer " + TOKEN);
 		}

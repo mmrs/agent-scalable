@@ -108,6 +108,13 @@
 			setTimeout(function () { el.textContent = to; }, 1000);
 		};
 	}
+	// For a page that patches a figure in place instead of reloading: the element already holds the
+	// new text, and rolls from the old text to it.
+	window.rollFigure = function (el, from, to) {
+		if (still || !el || from === to) { return; }
+		const start = roll(el, from, to);
+		setTimeout(start, 80);
+	};
 	const starts = [];
 	marked.forEach(function (el) {
 		const was = seen[el.getAttribute('data-count')];

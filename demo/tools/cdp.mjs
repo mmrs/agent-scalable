@@ -33,7 +33,9 @@ for (const spec of pages) {
 	await send('Emulation.setDeviceMetricsOverride', { width: Number(w), height: Number(h), deviceScaleFactor: 2, mobile });
 	await send('Page.navigate', { url: path.startsWith('file:') ? path : 'http://127.0.0.1:7180' + path });
 	await sleep(3500);
-	if (scrollTo) { await send('Runtime.evaluate', { expression: scrollTo }); await sleep(800); }
+	if (scrollTo) { const ran = await send('Runtime.evaluate', { expression: scrollTo, returnByValue: true });
+		if (ran.result.exceptionDetails) { console.log('expression failed:', ran.result.exceptionDetails.exception?.description); }
+		await sleep(2500); }
 	const shot = await send('Page.captureScreenshot', { format: 'png' });
 	writeFileSync(`${outDir}/${name}.png`, Buffer.from(shot.result.data, 'base64'));
 	console.log('captured', name);

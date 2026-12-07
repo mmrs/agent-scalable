@@ -35,7 +35,7 @@ credential file behind it.
 | Chat transcript — full Q&A, and each scheduled report's model run | MongoDB (`chat_audit`) | **Yes**, when the database is hosted — kept 90 days, then deleted by TTL |
 | Trade history — settled transactions, with prices and amounts | MongoDB (`trade_history`) | **Yes**, when the database is hosted — no TTL; the ledger needs the full history |
 | Income history — distributions, interest, tax bookings | MongoDB (`income_history`) | **Yes**, when the database is hosted — no TTL; it is the record |
-| Account value history — the broker's total and cash per day, as the monitor read it, an archived report printed it, or a rebuild from trades and stored closes | MongoDB (`account_value_history`; one earlier day in `lifetime_pnl`, no longer written) | **Yes**, when the database is hosted — no TTL; a day the monitor did not keep can only come from an archived report or a rebuild |
+| Account value history — the broker's total and cash per day, as the monitor read it, an archived report printed it, or a rebuild from trades and stored closes | MongoDB (`account_value_history`; the earlier `lifetime_pnl` was dropped by M038) | **Yes**, when the database is hosted — no TTL; a day the monitor did not keep can only come from an archived report or a rebuild |
 | Price history — the observed daily bar per instrument | MongoDB (`price_history`) | **Yes**, when the database is hosted — no TTL; an unobserved day cannot be re-fetched |
 | Reminders — your own note, verbatim | MongoDB (`reminders`) | **Yes**, when the database is hosted — no TTL; it is deleted when you stop it |
 | Instrument table — mutes, per-name lines, market-data symbols | MongoDB (`instruments`) | **Yes**, when the database is hosted — settings, not readings |

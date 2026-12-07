@@ -78,6 +78,18 @@ class SignInServiceTest {
 	}
 
 	@Test
+	@DisplayName("a lost renewal is recovered only if the sign-in is still as it was read")
+	void recoveryIsConditional() {
+		when(this.repository.recover(org.mockito.ArgumentMatchers.eq("s"), org.mockito.ArgumentMatchers.eq("old"),
+				org.mockito.ArgumentMatchers.eq("cur"), org.mockito.ArgumentMatchers.anyString(),
+				org.mockito.ArgumentMatchers.any())).thenReturn(1L, 0L);
+		SignInService service = at(NOW);
+
+		assertThat(service.recover("s", "old", "cur", "next")).isTrue();
+		assertThat(service.recover("s", "old", "cur", "other")).as("the second of two racing requests").isFalse();
+	}
+
+	@Test
 	@DisplayName("signing out everywhere marks each sign-in ended, even one the live check had cached")
 	void endAllOverridesTheCache() {
 		stored(NOW);

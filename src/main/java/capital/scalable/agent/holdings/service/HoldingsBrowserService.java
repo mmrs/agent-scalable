@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 
 import org.bson.Document;
 import org.bson.types.Decimal128;
@@ -27,6 +28,7 @@ import org.springframework.util.StringUtils;
 
 import capital.scalable.agent.broker.entity.CachedTransaction;
 import capital.scalable.agent.config.entity.InstrumentEntity;
+import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.config.repository.InstrumentRepository;
 import capital.scalable.agent.holdings.model.FollowedInstrument;
 import capital.scalable.agent.holdings.model.FollowedInstrument.Tag;
@@ -35,7 +37,10 @@ import capital.scalable.agent.market.client.LogoCache;
 import capital.scalable.agent.market.entity.EarningsCalendarEntity;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import capital.scalable.agent.portfolio.entity.PriceHistoryEntity;
+import capital.scalable.agent.portfolio.entity.PositionEntity;
 import capital.scalable.agent.portfolio.model.PriceBar;
+import capital.scalable.agent.portfolio.repository.PositionRepository;
+import capital.scalable.agent.portfolio.service.PositionCaptureService;
 import capital.scalable.agent.portfolio.repository.PriceHistoryRepository;
 
 /**
@@ -54,6 +59,8 @@ public class HoldingsBrowserService {
 
 	private final PriceHistoryRepository prices;
 
+	private final PositionRepository positions;
+
 	private final EarningsCalendarRepository calendar;
 
 	/** Null-valued when logos are off, or in a fixture run. */
@@ -71,12 +78,13 @@ public class HoldingsBrowserService {
 	}
 
 	public HoldingsBrowserService(MongoTemplate mongo, InstrumentRepository instruments,
-			PriceHistoryRepository prices, EarningsCalendarRepository calendar,
-			ObjectProvider<LogoCache> logos) {
+			PriceHistoryRepository prices, PositionRepository positions,
+			EarningsCalendarRepository calendar, ObjectProvider<LogoCache> logos) {
 		this.logos = logos;
 		this.mongo = mongo;
 		this.instruments = instruments;
 		this.prices = prices;
+		this.positions = positions;
 		this.calendar = calendar;
 	}
 
@@ -86,6 +94,8 @@ public class HoldingsBrowserService {
 				.distinct("isin", String.class).into(new ArrayList<>()));
 		Map<String, BigDecimal> units = netUnits();
 		Set<String> heldAtSweep = heldAtLastSweep();
+		// The monitor stores open positions every cycle; the trade cache only follows on its own tick.
+		Set<String> open = positions().keySet();
 		Map<String, String> names = storedNames();
 		List<FollowedInstrument> found = new ArrayList<>();
 		for (InstrumentEntity instrument : this.instruments.all()) {
@@ -94,11 +104,11 @@ public class HoldingsBrowserService {
 			}
 			String name = StringUtils.hasText(instrument.name()) ? instrument.name()
 					: names.getOrDefault(instrument.isin(), instrument.financeSymbol());
-			found.add(followed(instrument.isin(), name, instrument.financeSymbol(), units, heldAtSweep));
+			found.add(followed(instrument.isin(), name, instrument.financeSymbol(), units, heldAtSweep, open));
 		}
 		// A priced instrument the table has no row for still lists, under the best name stored for it.
 		for (String isin : priced) {
-			found.add(followed(isin, names.get(isin), null, units, heldAtSweep));
+			found.add(followed(isin, names.get(isin), null, units, heldAtSweep, open));
 		}
 		found.sort(Comparator.comparing((FollowedInstrument each) -> each.tag().ordinal())
 				.thenComparing(each -> Objects.requireNonNullElse(each.name(), each.isin())
@@ -145,9 +155,15 @@ public class HoldingsBrowserService {
 	}
 
 	/** Every stored report date of the instrument from a day to a day, both inclusive. */
-	public List<LocalDate> reportDays(String isin, LocalDate from, LocalDate to) {
-		return this.calendar.inRange(from, to).stream().filter(entry -> isin.equals(entry.isin()))
-				.map(EarningsCalendarRepository.Entry::date).distinct().sorted().toList();
+	public List<ReportDate> reportDates(String isin, LocalDate from, LocalDate to) {
+		Map<LocalDate, ReportDate> days = new TreeMap<>();
+		for (EarningsCalendarRepository.Entry entry : this.calendar.inRange(from, to)) {
+			if (isin.equals(entry.isin())) {
+				// Two entries for a day: the one with an actual figure wins.
+				days.merge(entry.date(), report(entry), (kept, other) -> kept.reported() ? kept : other);
+			}
+		}
+		return List.copyOf(days.values());
 	}
 
 	/** Whether the instrument is one that reports earnings at all; funds are marked not to. */
@@ -172,10 +188,10 @@ public class HoldingsBrowserService {
 	}
 
 	private static FollowedInstrument followed(String isin, String name, String symbol,
-			Map<String, BigDecimal> units, Set<String> heldAtSweep) {
+			Map<String, BigDecimal> units, Set<String> heldAtSweep, Set<String> open) {
 		BigDecimal net = units.get(isin);
 		Tag tag;
-		if ((Objects.nonNull(net) && net.signum() > 0)
+		if (open.contains(isin) || (Objects.nonNull(net) && net.signum() > 0)
 				|| (Objects.nonNull(symbol) && heldAtSweep.contains(symbol))) {
 			tag = Tag.HOLDING;
 		}
@@ -210,6 +226,15 @@ public class HoldingsBrowserService {
 			}
 		}
 		return names;
+	}
+
+	/** The broker's open positions as the last monitor cycle stored them, keyed by ISIN. */
+	public Map<String, Holding> positions() {
+		Map<String, Holding> held = new HashMap<>();
+		for (PositionEntity stored : this.positions.findAll()) {
+			held.put(stored.isin(), PositionCaptureService.holdingOf(stored));
+		}
+		return held;
 	}
 
 	/** Units bought less units sold per instrument across stored, uncancelled trades. */

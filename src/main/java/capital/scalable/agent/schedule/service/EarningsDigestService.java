@@ -1,6 +1,7 @@
 package capital.scalable.agent.schedule.service;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -124,16 +125,37 @@ public class EarningsDigestService {
 					"no holding or watchlist name maps to a finance symbol");
 		}
 
-		BigDecimal threshold = this.earnings.get().moveAlertPct();
-
 		// One database read for the whole day rather than a provider request per candidate —
 		// ninety of them behind a 1100ms pacer on every scheduled pass. The sweep pays that cost
 		// once, off the critical path; a pass reads what it left.
-		Map<String, EarningsCalendarRepository.Entry> reporting = new HashMap<>();
-		for (EarningsCalendarRepository.Entry stored : this.calendar.inRange(target, target)) {
-			reporting.put(stored.symbol(), stored);
-		}
+		List<EarningsHit> hits = hitsFor(candidates, this.calendar.inRange(target, target), horizon);
+		return new Pass(hits, candidates.size(), horizon, "ok");
+	}
 
+	/**
+	 * Names that reported on the last trading day and have results out, for the day's first slot.
+	 *
+	 * <p>A stored date can be a day late until the company has reported — Snowflake stood at the
+	 * 3rd after reporting on the 2nd — so no pass carded it. Only an actual figure counts.
+	 * A name the evening pass already carded is carded again; nothing records what was sent.
+	 */
+	public List<EarningsHit> reportedSince(LocalDate today) {
+		if (this.calendar.readRefresh().isEmpty()) {
+			return List.of();
+		}
+		LocalDate from = today.minusDays(DayOfWeek.MONDAY.equals(today.getDayOfWeek()) ? 3 : 1);
+		List<EarningsCalendarRepository.Entry> out = this.calendar.inRange(from, today.minusDays(1))
+				.stream().filter(EarningsCalendarRepository.Entry::reported).toList();
+		return hitsFor(candidates(this.portfolio.snapshot()), out, "yesterday");
+	}
+
+	private List<EarningsHit> hitsFor(List<Candidate> candidates,
+			List<EarningsCalendarRepository.Entry> stored, String horizon) {
+		BigDecimal threshold = this.earnings.get().moveAlertPct();
+		Map<String, EarningsCalendarRepository.Entry> reporting = new HashMap<>();
+		for (EarningsCalendarRepository.Entry entry : stored) {
+			reporting.put(entry.symbol(), entry);
+		}
 		List<EarningsHit> hits = new ArrayList<>();
 		for (Candidate candidate : candidates) {
 			EarningsCalendarRepository.Entry entry = reporting.get(candidate.symbol());
@@ -160,7 +182,7 @@ public class EarningsDigestService {
 							? candidate.unrealizedPercent() : null,
 					candidate.held()));
 		}
-		return new Pass(List.copyOf(hits), candidates.size(), horizon, "ok");
+		return List.copyOf(hits);
 	}
 
 	/**

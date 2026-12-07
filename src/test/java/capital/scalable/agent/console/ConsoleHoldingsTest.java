@@ -119,7 +119,8 @@ class ConsoleHoldingsTest extends ConsoleIT {
 		assertThat(detail).contains("Holdco Inc.", "\"181.20\"", "\"183.55\"", "close only", "2026-09-02",
 				"\"tagClass\":\"holding\"", this.today.minusDays(10).toString(), this.today.plusDays(30).toString(),
 				DAY.format(this.today.minusDays(10)), DAY.format(this.today.plusDays(30)),
-				"EPS estimate 1.25", "actual 1.40", "Reported", "after the close");
+				"EPS estimate 1.25", "actual 1.40", "Reported", "after the close",
+				"\"estimate\":\"1.50\",\"actual\":\"\"");
 	}
 
 	@Test

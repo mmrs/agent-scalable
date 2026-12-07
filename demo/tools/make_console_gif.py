@@ -11,9 +11,11 @@ TITLE, TEXT = ImageFont.truetype(BOLD, 26), ImageFont.truetype(REGULAR, 19)
 
 PAGES = [
     ('console-login', 'Sign in', 'No password: a six-digit code by Telegram or email'),
-    ('console-drawer', 'Every page, one menu away', 'Reports, transactions, settings, health, session, jobs, activity'),
+    ('console-drawer', 'Every page, one menu away', 'Reports, holdings, transactions, settings, health, session, jobs, activity'),
     ('console-reports', 'Reports', 'Every brief and report the agent wrote, newest first'),
     ('console-report-open', 'A report, inside the console', 'Opens over the list; back returns to where you were'),
+    ('console-holdings', 'Holdings & Watchlist', 'Every instrument with stored prices, tagged and searchable'),
+    ('console-holdings-detail', 'A holding\'s history', 'A popup: price history, a day\'s open, high, low, close, report dates'),
     ('console-settings', 'Settings', 'Every threshold, changed from the phone behind a Telegram code'),
     ('console-settings-dark', 'Live, or at the next start', 'Each change says when it applies; restart from here too'),
     ('console-transactions', 'Transactions', 'Every buy, sell, deposit, dividend and tax row, filtered'),

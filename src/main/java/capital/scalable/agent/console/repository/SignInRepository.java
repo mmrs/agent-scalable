@@ -25,4 +25,15 @@ public interface SignInRepository extends MongoRepository<SignInEntity, String> 
 	@Query("{ '_id': ?0, 'tokenHash': ?1 }")
 	@Update("{ '$set': { 'tokenHash': ?2, 'previousTokenHash': ?1, 'lastUsedAt': ?3 } }")
 	long rotate(String series, String presentedHash, String nextHash, Instant at);
+
+	/**
+	 * Replaces a token the browser never received, only if the sign-in is still exactly as it was
+	 * read: the replaced token presented, and the current one it never saw still in place. Of two
+	 * requests recovering at once, one wins and the other leaves its cookie in force.
+	 *
+	 * @return 1 when this call recovered it, 0 when another got there first
+	 */
+	@Query("{ '_id': ?0, 'previousTokenHash': ?1, 'tokenHash': ?2 }")
+	@Update("{ '$set': { 'tokenHash': ?3, 'lastUsedAt': ?4 } }")
+	long recover(String series, String presentedHash, String currentHash, String nextHash, Instant at);
 }

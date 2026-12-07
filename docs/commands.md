@@ -1,7 +1,7 @@
 # Tools
 
-There is no command line any more. The agent exposes **thirty-one MCP tools and one
-prompt**, and you reach them by asking — in Claude, or over Telegram.
+There is no command line any more. The agent exposes **thirty-two MCP tools and six
+prompts**, and you reach them by asking — in Claude, or over Telegram.
 
 That is the substantive change, not a cosmetic one. A CLI subcommand is a string a
 model assembles and a shell interprets; a tool is a typed call with named parameters
@@ -235,6 +235,22 @@ broker stated. The rebuild leaves out order fees, which are not stored, and skip
 with a holding no stored close covers rather than undercount it. Returns the days written and the
 rebuild's average and largest gap to the reports. Idempotent, and never over a kept day.
 
+### `portfolio_cash_flow`
+
+Money paid into and taken out of the account over a period: deposits and withdrawals, not
+dividends or interest, which are income. Takes `from` and `to` as inclusive ISO dates and refuses
+an inverted range rather than answering a confident zero. Two totals always — *settled*, what the
+broker has cleared, and *allStatuses*, which adds a deposit it has confirmed but not yet settled.
+They are different facts and the answer never picks one. Reads the cache the sync fills; run
+`portfolio_backfill_cash` once for movements older than it.
+
+### `portfolio_backfill_cash`
+
+Fetches the account's cash movements, deposits and withdrawals, over the whole history in one
+filtered broker call. Needed once: the ordinary sync carries movements from the day it started
+and never asks for anything older. Upserts by the broker's transaction id, so running it twice is
+harmless. Returns what it fetched, wrote and already held.
+
 ### `portfolio_backfill_income`
 
 Fetches income reaching back over the whole account history, in one filtered broker call.
@@ -423,13 +439,16 @@ those are edited by hand, deliberately.
 
 ---
 
-## The prompt
+## The prompts
 
 ### `daily_market_brief`
 
 Not a tool — a prompt the server serves to its host, telling it exactly what to gather
 for a market report and in what shape to hand it back. It lives next to the tool it
 feeds so the instructions and the renderer cannot drift apart.
+
+The other five are one per playbook (`playbooks/*.md`), served under the playbook's name, so a
+host that asks for MCP prompts gets the same instructions `playbook_get` returns.
 
 ---
 

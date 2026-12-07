@@ -27,6 +27,13 @@ with the change since the close before its report. The figures come from the sam
 the earnings reaction report (`output/reports/Earnings Reaction/`), which holds 10, 20, 30 and 90 days as
 well. A morning with nothing closed sends no block, and later slots never repeat it.
 
+The same first slot also cards **yesterday's reporters**: each followed name dated on the last
+trading day (Friday through Sunday, on a Monday) that already has its actual EPS comes as a
+"Reported yesterday" card. The stored date can be a day late until the company has reported — on
+02.12.2026 Snowflake stood at the 3rd after reporting on the 2nd, so no pass carded it — and this
+is what still tells you. A name whose date merely passed, with no actual, stays quiet. A name the
+evening slot already carded is carded again; nothing records what was sent.
+
 The calendar now stores when in the day each report lands (`bmo`, `dmh`, `amc` from the
 provider's `hour` field, or unknown). That decides which session counts as day 1.
 

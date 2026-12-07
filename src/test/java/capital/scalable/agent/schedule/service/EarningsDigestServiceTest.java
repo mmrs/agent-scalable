@@ -354,4 +354,50 @@ class EarningsDigestServiceTest {
 		assertThat(pass.candidates()).isZero();
 		assertThat(pass.hits()).isEmpty();
 	}
+
+	/** A calendar whose one entry is dated {@code date}, with the actual EPS or none. */
+	private static EarningsCalendarRepository calendarDated(LocalDate date, String actual) {
+		EarningsCalendarRepository calendar = mock(EarningsCalendarRepository.class);
+		when(calendar.readRefresh()).thenReturn(Optional.of(
+				new EarningsCalendarRepository.Refresh(Instant.parse("2026-08-19T06:00:00Z"), 1, 0,
+						List.of(), List.of(), null, List.of())));
+		when(calendar.inRange(any(), any())).thenAnswer(call -> {
+			LocalDate from = call.getArgument(0);
+			LocalDate to = call.getArgument(1);
+			return date.isBefore(from) || date.isAfter(to) ? List.of()
+					: List.of(new EarningsCalendarRepository.Entry("AAPL", "ISIN-AAPL", "AAPL", date,
+							new BigDecimal("1.5"), actual == null ? null : new BigDecimal(actual),
+							Instant.parse("2026-08-19T06:00:00Z")));
+		});
+		return calendar;
+	}
+
+	@Test
+	@DisplayName("a name that reported the day before with results out is carded as yesterday's")
+	void reportedYesterdayIsCarded() {
+		EarningsDigestService digest = new EarningsDigestService(
+				new ScriptedPortfolio(List.of(holding("US1", "AAPL", "110", "100", "80")),
+						List.of()),
+				new ScriptedFinance(Map.of()), properties(), settings(true, "0", true),
+				calendarDated(MONDAY.minusDays(3), "1.8"));
+
+		// Monday looks back over the weekend to Friday.
+		assertThat(digest.reportedSince(MONDAY)).singleElement().satisfies(hit -> {
+			assertThat(hit.horizon()).isEqualTo("yesterday");
+			assertThat(hit.reported()).isTrue();
+			assertThat(hit.epsActual()).isEqualByComparingTo("1.8");
+		});
+	}
+
+	@Test
+	@DisplayName("a date that merely passed, with no actual figure, is not carded as reported")
+	void passedWithoutResultsStaysQuiet() {
+		EarningsDigestService digest = new EarningsDigestService(
+				new ScriptedPortfolio(List.of(holding("US1", "AAPL", "110", "100", "80")),
+						List.of()),
+				new ScriptedFinance(Map.of()), properties(), settings(true, "0", true),
+				calendarDated(MONDAY.minusDays(3), null));
+
+		assertThat(digest.reportedSince(MONDAY)).isEmpty();
+	}
 }

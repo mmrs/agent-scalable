@@ -123,12 +123,19 @@ class EarningsScheduleServiceTest {
 
 		private final List<EarningsHit> hits;
 
+		private List<EarningsHit> yesterday = List.of();
+
 		CountingDigest(List<EarningsHit> hits) {
 			super(null, null, null, null, null);
 			this.hits = hits;
 		}
 
 		private int failuresToThrow;
+
+		@Override
+		public List<EarningsHit> reportedSince(LocalDate today) {
+			return this.yesterday;
+		}
 
 		@Override
 		public Pass run(LocalDate today, LocalTime now) {
@@ -476,6 +483,23 @@ class EarningsScheduleServiceTest {
 			this.lastHorizon = horizon;
 			return new Pass(List.of(), 0, horizon, "ok");
 		}
+	}
+
+	@Test
+	@DisplayName("names that reported the day before are carded in the first slot only")
+	void yesterdayCardedInFirstSlotOnly() {
+		CountingDigest digest = new CountingDigest(List.of());
+		digest.yesterday = List.of(hit());
+		CapturingDelivery delivery = new CapturingDelivery();
+		EarningsScheduleService schedule = schedule(digest, delivery,
+				settings(true, List.of(LocalTime.of(7, 30), LocalTime.of(15, 15)),
+						List.of(DayOfWeek.MONDAY)));
+
+		schedule.runIfDue(at("2026-08-10", 7, 30, 0));
+		assertThat(delivery.delivered).hasSize(1);
+
+		schedule.runIfDue(at("2026-08-10", 15, 15, 0));
+		assertThat(delivery.delivered).hasSize(1);
 	}
 
 	@Test

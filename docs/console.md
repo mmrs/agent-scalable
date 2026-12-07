@@ -13,7 +13,9 @@ email (when a sender is configured) or to the authorised Telegram chat. A code w
 minutes, and dies after a few wrong tries; codes are capped per hour. Every request gets the same
 answer whatever the address, so the page never tells a stranger which address is the real one. A
 sign-in is remembered per browser, survives a deploy, and can be ended from the profile page, one
-device or all of them.
+device or all of them. Its token rotates on every use. A browser that never stored the last renewal's
+cookie sends the token before it, and is renewed again if it is the same kind of device; from another
+kind, that device's sign-in ends, and a token older than that ends every sign-in.
 
 ## Pages
 

@@ -139,8 +139,8 @@ class ConsoleSessionsTest extends ConsoleIT {
 	}
 
 	@Test
-	@DisplayName("a replayed token ends its own sign-in, owner included")
-	void replayEndsEverything() throws Exception {
+	@DisplayName("a replayed token from the same kind of device gets in once, and the owner's next use ends everything")
+	void replayIsCaughtOnTheOwnersNextUse() throws Exception {
 		signIn();
 		Browser owner = this.browser;
 		String stolen = owner.cookie(REMEMBER);
@@ -149,18 +149,21 @@ class ConsoleSessionsTest extends ConsoleIT {
 		owner.forget(SESSION);
 		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
 
+		// The thief's token is the one replaced last, which a browser that lost a renewal also sends.
 		this.browser = Browser.fresh();
 		this.browser.plant(REMEMBER, stolen, CONSOLE_PORT);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(302);
+		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
 
+		// The owner's token was replaced by that recovery, so it is now the one presented late.
 		this.browser = owner;
+		owner.forget(SESSION);
 		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(302);
 		assertThat(this.signIns.findByUsernameOrderByStartedAtDesc(USER)).isEmpty();
 	}
 
 	@Test
-	@DisplayName("the token replaced last, as a browser that lost a renewal sends it, ends only that device")
-	void lastReplacedEndsOneDevice() throws Exception {
+	@DisplayName("the token replaced last, from the same kind of device, is renewed instead of signed out")
+	void lastReplacedIsRecoveredOnTheSameDevice() throws Exception {
 		Browser phone = this.browser;
 		signIn();
 		String lost = phone.cookie(REMEMBER);
@@ -170,10 +173,41 @@ class ConsoleSessionsTest extends ConsoleIT {
 		Browser laptop = this.browser;
 		signIn();
 
+		// The phone never stored the renewal's cookie, so it still sends the token before it.
+		String series = seriesOf(phone);
+		String before = this.signIns.findById(series).orElseThrow().tokenHash();
+		this.browser = Browser.fresh();
+		this.browser.plant(REMEMBER, lost, CONSOLE_PORT);
+		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(this.signIns.findById(series).orElseThrow().tokenHash())
+				.as("the token the browser never received is replaced").isNotEqualTo(before);
+
+		this.browser = laptop;
+		laptop.forget(SESSION);
+		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(this.signIns.findByUsernameOrderByStartedAtDesc(USER)).hasSize(2);
+	}
+
+	@Test
+	@DisplayName("the token replaced last, from another kind of device, ends only that device")
+	void lastReplacedFromAnotherDeviceEndsOneDevice() throws Exception {
+		Browser phone = this.browser;
+		this.agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1";
+		signIn();
+		String lost = phone.cookie(REMEMBER);
+		phone.forget(SESSION);
+		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		this.browser = Browser.fresh();
+		Browser laptop = this.browser;
+		this.agent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130.0 Safari/537.36";
+		signIn();
+
+		this.agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36";
 		this.browser = Browser.fresh();
 		this.browser.plant(REMEMBER, lost, CONSOLE_PORT);
 		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(302);
 
+		this.agent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130.0 Safari/537.36";
 		this.browser = laptop;
 		laptop.forget(SESSION);
 		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);

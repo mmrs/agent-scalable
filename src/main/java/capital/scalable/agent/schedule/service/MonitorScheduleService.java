@@ -16,6 +16,7 @@ import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.engine.service.WatchBandService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.portfolio.service.AccountValueCaptureService;
+import capital.scalable.agent.portfolio.service.PositionCaptureService;
 import capital.scalable.agent.portfolio.service.PriceCaptureService;
 import capital.scalable.agent.reports.service.AlertArchiveService;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
@@ -69,6 +70,26 @@ public class MonitorScheduleService {
 
 	public void setAccountValue(AccountValueCaptureService accountValue) {
 		this.accountValue = accountValue;
+	}
+
+	/** Optional, as the price bars are: unset, a cycle keeps no positions. */
+	private PositionCaptureService positions;
+
+	public void setPositions(PositionCaptureService positions) {
+		this.positions = positions;
+	}
+
+	/** The cycle's holdings as the broker gave them, kept for readers that must not ask the broker. */
+	private void capturePositions(PortfolioService.Snapshot snapshot) {
+		if (Objects.isNull(this.positions)) {
+			return;
+		}
+		try {
+			this.positions.capture(snapshot.holdings(), snapshot.issues().isEmpty(), this.clock.instant());
+		}
+		catch (RuntimeException ex) {
+			log.warn("Position capture skipped: {}", ex.getMessage());
+		}
 	}
 
 	/** The day's total and cash, from the same snapshot the bars come from. */
@@ -219,6 +240,7 @@ public class MonitorScheduleService {
 		// cycle that announces nothing still saw the day.
 		capturePrices(snapshot);
 		captureAccountValue(snapshot);
+		capturePositions(snapshot);
 
 		// Collected across both callbacks and written once. The cycle announces verdicts and
 		// watchlist moves through separate consumers, and journalling from each produced two

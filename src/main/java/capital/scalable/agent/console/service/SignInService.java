@@ -99,6 +99,16 @@ public class SignInService implements PersistentTokenRepository {
 		return this.signIns.rotate(series, presentedHash, hash(nextToken), this.clock.instant()) > 0;
 	}
 
+	/**
+	 * Gives a browser that never received the last renewal a token it will keep. It presented the
+	 * token before the current one, so it still holds that; the current one is replaced, since no
+	 * browser has it. False when another request recovered first, which leaves that one's cookie.
+	 */
+	public boolean recover(String series, String presentedHash, String currentHash, String nextToken) {
+		return this.signIns.recover(series, presentedHash, currentHash, hash(nextToken),
+				this.clock.instant()) > 0;
+	}
+
 	/** Whether a sign-in is still live; ended and expired ones are not. */
 	public boolean isLive(String series) {
 		Instant now = this.clock.instant();

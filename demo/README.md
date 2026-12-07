@@ -97,6 +97,8 @@ phone's home screen. Each image shows the desktop page at 1280 px beside the sam
 | ![The menu](console/console-drawer.png) | **The menu** (`console-drawer.png`). Every page in one drawer: Browse, Manage and System, the signed-in address and sign-out at its foot. |
 | ![A report in the console](console/console-report-open.png) | **A report, inside the console** (`console-report-open.png`). Opened from the list, over it; back returns to the list where it was. |
 | ![Reports](console/console-reports.png) | **Reports** (`console-reports.png`). The archive above, in the console's frame. A report opens over the index, so going back returns to the list where it was. |
+| ![Holdings and watchlist](console/console-holdings.png) | **Holdings & Watchlist** (`console-holdings.png`). Every instrument with stored prices, tagged holding, watch or sold, searchable and starrable, refreshed every ten seconds. Stored figures only. |
+| ![A holding's history](console/console-holdings-detail.png) | **A holding's history** (`console-holdings-detail.png`). One opens in a popup with its logo: the daily closes over a chosen range, a day's open, high, low and close, and its last and next report dates. |
 | ![Transactions](console/console-transactions.png) | **Transactions** (`console-transactions.png`). Every stored deposit, withdrawal, dividend, interest and tax row, filtered by type, direction, name or ISIN, and dates. Stored figures only — the page never asks the broker. |
 | ![Settings](console/console-settings.png) | **Settings** (`console-settings.png`). Every tunable, grouped. ⚡ live keys apply at once, the rest at the next start; each change waits for a code sent to Telegram, and **Restart the agent** applies the waiting ones. |
 | ![Settings, dark](console/console-settings-dark.png) | **Dark mode** (`console-settings-dark.png`). Every page follows the system theme. |
@@ -138,7 +140,7 @@ Rules, each learned by getting it wrong once:
 
 ```bash
 ./mvnw package -DskipTests
-docker run -d --rm -p 27017:27017 --name demo-mongo mongo:7.0.28
+docker run -d --rm -p 27017:27017 --name agent-dev-mongo mongo:7.0.28
 java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
   --spring.profiles.active=dev \
   --agent.broker.fixtures=demo/fixtures \
@@ -193,9 +195,10 @@ enrichment fills tax by writing that cache. The figures are in the fixtures rega
 settled sale has its own `broker-transaction-details-transaction-id-*.json`, including a
 negative loss-pot refund. They are simply not read on this path.
 
-The simulated account now runs to 20 November 2026 (`END` in `generate.py`); the report
-screenshots above were captured on its October run, so their figures and dates are a month behind
-until they are recaptured through the recipe below.
+The simulated account runs to 20 November 2026 (`END` in `generate.py`). The brief, P&L, volume,
+projection, cash flow and archive index pictures and every console picture were recaptured on
+03.12.2026 through the recipe below. The daily market report is still the October capture: it
+carries researched, sourced figures a fixture run cannot make.
 
 Run `python3 demo/fixtures/generate.py` if the fixtures need rebuilding (it is seeded, so the
 same account comes out every time). Then call `portfolio_backfill_cash` and
