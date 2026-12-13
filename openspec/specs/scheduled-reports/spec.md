@@ -196,8 +196,10 @@ and SHALL NOT be sent to the chat or anywhere else.
 
 ### Requirement: Model-backed runs stay inside the chat provider's existing permissions
 
-A token-costing scheduled report SHALL run through the configured default chat provider under
-the same named-tool allow-list chat uses. The schedule SHALL NOT widen that allow-list, and a run
+A token-costing scheduled report SHALL run through the chat provider named by
+`agent.scheduled-reports.model-provider`, or the default chat provider when that is blank, under the
+same named-tool allow-list chat uses with that provider. Chat's own provider choice SHALL NOT
+change it. The schedule SHALL NOT widen that allow-list, and a run
 SHALL NOT be able to place, cancel or modify an order, or sign in or out.
 
 #### Scenario: The allow-list is unchanged

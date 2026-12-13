@@ -142,7 +142,7 @@ The **Jobs** page (`/console/jobs`, ⏱️) lists every scheduled job from Sprin
 one fixed order so a refresh never moves a card, and each scheduled report as a job of its own
 right after the report tick that runs it: its schedule, its next run, and its last ten runs, each
 with its length and outcome, and how many of the last day's ran clean, warned or failed. Every run
-is stored in `job_runs` and removed `agent.jobs.keep-runs-for` after it started (a setting, default
+is stored in `job_runs` and removed `agent.jobs.keep-runs-for` after it started (set in `application.yaml`,
 seven days: every job together writes about thirteen thousand rows a day), so the history survives
 a restart; the last day's runs are also held in memory, loaded on a scheduler thread as runs
 finish, so the page reads no database at all and refreshes every second even while it is
@@ -245,7 +245,9 @@ database and every log line would still read as success.
 
 Every value below is a key under `agent:`. The tunables live in the `settings` collection, seeded
 from `settings-seed.yaml` and changed on the console's settings page; only the protected ones
-(chat, security, the console, secrets, host paths) stay in `application.yaml`, which wins over the
+(chat, security, the console, secrets, host paths, the TTL windows, and the plumbing: broker
+timeouts, retries and cache windows, the calendar sweep's pacing, price-backfill batches, internal
+tick schedules, logo fetching) stay in `application.yaml`, which wins over the
 database, so a tunable copied there is locked against the console.
 
 ### `verdict` — what turns a holding into a signal
@@ -547,8 +549,11 @@ placeholder — no literal in code) and applied by migration `M001`: `@EnableMon
 Usage events, the chat transcript and the alert journal are the three collections that grow
 without bound, so their windows are what decide how large the database gets. The journal's is
 `agent.reports.journal-retention`, a year — it is the smallest of the three, since a silent
-cycle writes nothing, and the one most worth reading months later. Editing either after first deployment
+cycle writes nothing, and the one most worth reading months later. Editing any of them after first deployment
 requires a new `M00N` migration, because a live index cannot be re-created with different options.
+So all three, with the earnings calendar's `agent.earnings.calendar.retention`, are protected and
+live in `application.yaml`, not on the console: an edit there saved a value that reached no index.
+M040 removed their copies from the `settings` collection.
 
 ### `chat.audit-retention` — how long the transcript is kept
 
@@ -625,15 +630,10 @@ recovering it would cost one quote call per name — roughly ninety extra reads 
 seconds on this account. The price store answers it for nothing instead, so there is nothing
 to gate and the column is always rendered. See `prices` below.
 
-### `account-value`
-
-```yaml
-account-value:
-  enabled: true
-```
+### Account value (no setting)
 
 The account's total and cash per day, for the projection report's *Lifetime P/L over time*
-chart. Like the price bars it costs **no** broker call: it keeps the broker total and cash the
+chart, always kept. Like the price bars it costs **no** broker call: it keeps the broker total and cash the
 monitor cycle's snapshot already read. Every cycle overwrites the day's row, so a day keeps the
 last total read — one small write a minute, far inside the free tier's 100 operations a second.
 There is no session gate: an after-hours move is the account's real value, and a closed market's
@@ -652,7 +652,6 @@ reports.
 
 ```yaml
 prices:
-  enabled: true
   implausible-move-pct: 35
   split-ratio-tolerance: 0.03
   change-windows: [1, 7, 30, 90, 180, 365]
@@ -994,7 +993,8 @@ notifications:
 
 How a desktop banner is raised. *Whether* it is, and for which kinds, is `alerts.desktop-kinds`,
 which ships empty — off, at the user's request, since Telegram already carries the same kinds.
-Every key here but `timeout` is macOS only: the Linux notifier takes none of them. See [Alerts](alerts.md).
+Every key here is protected and set in `application.yaml`. Every one but `timeout` is macOS only:
+the Linux notifier takes none of them. See [Alerts](alerts.md).
 
 ```yaml
 reports:
@@ -1105,6 +1105,12 @@ scheduled-reports:
     cron:
       - "0 45 7 * * MON-FRI"
       - "0 5 23 * * MON-FRI"
+  model-provider: "antigravity"
+  model-effort: "LOW"
+  # application.yaml only, protected, shaped like agent.chat.providers:
+  providers:
+    claude:      { model: "claude-sonnet-5-5" }
+    antigravity: { model: "gemini-4-hydrogen" }
 ```
 
 Which reports write themselves. Every cron is Berlin wall time, following summer and winter
@@ -1155,6 +1161,14 @@ spends no tokens and reads no portfolio — the session badge comes from the cac
 keeps warm — and runs every quarter hour instead of once a day. Bounded to market hours because
 that is when alerts fire. The quarter past is what makes the round cron safe: the 23:00 cycle
 still journals, and 23:15 is what renders the day with it.
+
+The model-backed kinds — the researched brief and the market brief — run on their own provider,
+apart from chat. `model-provider` names one of `agent.chat.providers` (blank: chat's default
+provider), `model-effort` is `LOW`, `MEDIUM`, `HIGH` or `XHIGH`; both are console settings read at
+each run, and Telegram's `/use` moves neither. The model comes from `providers.<name>.model` in
+`application.yaml`, protected, so it is never edited from the console; every chat provider needs an
+entry, or startup fails naming it. The CLI, its allow-list and permissions are still the chat
+entry's.
 
 A firing missed while the host is off is not caught up, and a report already written after
 its firing time is not generated again. See [Scheduling](scheduling.md#scheduled-reports).

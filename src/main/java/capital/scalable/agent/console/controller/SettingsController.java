@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.config.SettingsCatalogue;
 import capital.scalable.agent.config.SettingsStore;
 import capital.scalable.agent.config.repository.SettingAuditRepository;
@@ -60,14 +62,50 @@ public class SettingsController {
 			String fallback, boolean changed, boolean live, boolean pending, String running,
 			String heldBy, Widget widget) {
 
+		/** The part of its section a nested key belongs to — {@code calendar} — or "" for the whole. */
+		public String part() {
+			String[] segments = this.name.split("\\.");
+			return segments.length > 2 ? segments[1] : "";
+		}
+
 		/** The first sentence, shown before the rest is opened. */
 		public String summary() {
 			return SettingsController.summary(this.description);
 		}
 	}
 
+	/** One part of a section under its own small heading; a null title shows none. */
+	public record Part(String title, List<Row> rows) {
+	}
+
 	/** A group of settings under one heading, with what in it needs attention. */
 	public record Section(String id, String title, String icon, String description, List<Row> rows) {
+
+		/**
+		 * The rows in their parts, in order. A section with no nested keys is one untitled part;
+		 * otherwise its section-wide settings come first under their own title, so a part's
+		 * settings never read as the section's, nor one part's as the next one's.
+		 */
+		public List<Part> parts() {
+			boolean nested = this.rows.stream().anyMatch(row -> !row.part().isEmpty());
+			List<Part> parts = new ArrayList<>();
+			String current = null;
+			List<Row> members = new ArrayList<>();
+			for (Row row : this.rows) {
+				if (!row.part().equals(current)) {
+					if (Objects.nonNull(current)) {
+						parts.add(new Part(partTitle(this.id, current, nested), List.copyOf(members)));
+					}
+					current = row.part();
+					members = new ArrayList<>();
+				}
+				members.add(row);
+			}
+			if (Objects.nonNull(current)) {
+				parts.add(new Part(partTitle(this.id, current, nested), List.copyOf(members)));
+			}
+			return List.copyOf(parts);
+		}
 
 		public long changed() {
 			return this.rows.stream().filter(Row::changed).count();
@@ -86,21 +124,81 @@ public class SettingsController {
 	public record Group(String title, String icon, List<Section> sections) {
 	}
 
-	/** Which group each section belongs to; anything unnamed goes to System. */
+	/**
+	 * Which group each section belongs to, in page order; anything unnamed goes to System. What
+	 * fires an alert apart from where it goes, the market data apart from the account.
+	 */
 	private static final List<Map.Entry<String, List<String>>> GROUPS = List.of(
-			Map.entry("🔔 Alerts", List.of("alerts", "notifications", "verdict", "watch", "pnl-notice",
-					"power")),
+			Map.entry("🔔 Alerts", List.of("verdict", "watch", "pnl-notice", "power")),
+			Map.entry("📣 Where alerts go", List.of("alerts")),
 			Map.entry("📅 Earnings & reminders", List.of("earnings", "reminders")),
-			Map.entry("📊 Reports & data", List.of("reports", "scheduled-reports", "prices",
-					"projection")));
+			Map.entry("📊 Reports", List.of("scheduled-reports")),
+			Map.entry("💹 Market data", List.of("monitor", "market-hours")),
+			Map.entry("📈 Account", List.of("projection")));
 
 	/** A friendlier name where the key's own reads like code. */
 	private static final Map<String, String> TITLES = Map.ofEntries(
 			Map.entry("alerts", "Notification channels"), Map.entry("verdict", "Sell & buy lines"),
 			Map.entry("watch", "Watchlist moves"), Map.entry("pnl-notice", "Daily P/L notice"),
-			Map.entry("power", "Power warning"), Map.entry("notifications", "Desktop banner switch"),
-			Map.entry("scheduled-reports", "Scheduled reports"),
-			Map.entry("market-hours", "Market hours"), Map.entry("instrument-table", "Instrument table"));
+			Map.entry("power", "Power warning"),
+			Map.entry("scheduled-reports", "Reports"),
+			Map.entry("market-hours", "Market hours"));
+
+	/** The title over a section's own settings where it also has parts; else "General". */
+	private static final Map<String, String> SECTION_WIDE = Map.of(
+			"scheduled-reports", "All reports", "earnings", "Digest", "verdict", "Lines",
+			"broker", "Connection");
+
+	/** A part's title where its key would read like code, by section and part. */
+	private static final Map<String, String> PART_TITLES = Map.ofEntries(
+			Map.entry("scheduled-reports.market", "Market brief"),
+			Map.entry("scheduled-reports.portfolio", "Portfolio brief"),
+			Map.entry("scheduled-reports.pnl", "Realized P/L"),
+			Map.entry("scheduled-reports.volume", "Trading volume"),
+			Map.entry("scheduled-reports.alerts", "Alert journal"),
+			Map.entry("verdict.realert", "Re-alert"),
+			Map.entry("broker.session-expiry", "Sign-in expiry"));
+
+	/**
+	 * Where a key is shown, by its name without {@code agent.}: a report's file name and its
+	 * measuring settings beside its switch and schedule, the files' common settings with the
+	 * reports'. Only the page moves; the key and its stored value are untouched.
+	 */
+	static String shownAs(String name) {
+		if (name.startsWith("reports.")) {
+			String leaf = name.substring("reports.".length());
+			if (leaf.endsWith("-filename")) {
+				return "scheduled-reports." + leaf.substring(0, leaf.length() - "-filename".length())
+						+ ".filename";
+			}
+			return "scheduled-reports." + switch (leaf) {
+				case "max-news-per-instrument" -> "portfolio." + leaf;
+				default -> leaf;
+			};
+		}
+		if (name.equals("prices.change-windows") || name.equals("prices.default-columns")) {
+			return "scheduled-reports." + name.substring("prices.".length());
+		}
+		if (name.startsWith("earnings.reaction.") && !name.endsWith(".digest-windows")) {
+			return "scheduled-reports.earnings-reaction." + name.substring("earnings.reaction.".length());
+		}
+		return name;
+	}
+
+	/** A nested key's name below its part's heading: {@code calendar.sweep} reads "Sweep". */
+	static String withinPart(String leaf) {
+		return leaf.contains(".") ? leaf.substring(leaf.indexOf('.') + 1) : leaf;
+	}
+
+	static String partTitle(String section, String part, boolean nested) {
+		if (!nested) {
+			return null;
+		}
+		if (part.isEmpty()) {
+			return SECTION_WIDE.getOrDefault(section, "General");
+		}
+		return PART_TITLES.getOrDefault(section + "." + part, title(part));
+	}
 
 	/** A row's name where the key's leaf would read like code. */
 	private static final Map<String, String> LABELS = Map.of(
@@ -116,13 +214,11 @@ public class SettingsController {
 	/** A face for each section; anything unnamed gets the gear. */
 	private static final Map<String, String> ICONS = Map.ofEntries(
 			Map.entry("alerts", "📣"), Map.entry("watch", "👀"), Map.entry("verdict", "⚖️"),
-			Map.entry("monitor", "📡"), Map.entry("earnings", "📅"), Map.entry("prices", "💶"),
+			Map.entry("monitor", "📡"), Map.entry("earnings", "📅"),
 			Map.entry("projection", "📈"), Map.entry("reports", "📄"),
 			Map.entry("scheduled-reports", "🗓️"), Map.entry("reminders", "⏰"),
 			Map.entry("pnl-notice", "💰"), Map.entry("power", "🔌"), Map.entry("broker", "🏦"),
-			Map.entry("notifications", "💬"), Map.entry("market", "🌐"),
-			Map.entry("market-hours", "🕘"), Map.entry("schedule", "🕒"), Map.entry("usage", "📊"),
-			Map.entry("instrument-table", "🗂️"), Map.entry("currency", "💱"));
+			Map.entry("market-hours", "🕘"), Map.entry("usage", "📊"));
 
 	/** Up to the first full stop that ends a sentence; the whole text when there is none. */
 	static String summary(String text) {
@@ -133,11 +229,23 @@ public class SettingsController {
 		return end.find() ? text.substring(0, end.start() + 1) : text;
 	}
 
-	/** A section's on/off switch first, then the rest in key order. */
-	private static List<Row> switchFirst(List<Row> rows) {
-		return rows.stream().sorted(Comparator.comparing(
-				(Row row) -> !row.name().endsWith(".enabled") || row.name().chars()
-						.filter(c -> c == '.').count() > 1)).toList();
+	/**
+	 * A section's on/off switch first, then what applies to the whole section, then each part's
+	 * own, each in key order: the reports' model provider listed among the market brief's keys
+	 * read as the market brief's alone.
+	 */
+	static List<Row> switchFirst(List<Row> rows) {
+		return rows.stream().sorted(Comparator.comparingInt(SettingsController::rank)
+				.thenComparing(Row::part)
+				.thenComparing(row -> !row.name().endsWith(".enabled"))).toList();
+	}
+
+	private static int rank(Row row) {
+		boolean sectionWide = row.name().chars().filter(c -> c == '.').count() <= 1;
+		if (!sectionWide) {
+			return 2;
+		}
+		return row.name().endsWith(".enabled") ? 0 : 1;
 	}
 
 	/** The sections under their headings, in the order the headings are listed; the rest last. */
@@ -307,14 +415,34 @@ public class SettingsController {
 
 	private final ZoneId zone;
 
+	/** The providers {@code agent.chat.providers} declares, which the reports' provider picks from. */
+	private final List<String> providers;
+
 	public SettingsController(SettingsService settings, SettingChangeService changes,
 			RestartRequestService restarts,
-			SettingAuditRepository audit, ZoneId localZone) {
+			SettingAuditRepository audit, ZoneId localZone, ChatProperties chat) {
 		this.settings = settings;
 		this.changes = changes;
 		this.restarts = restarts;
 		this.audit = audit;
 		this.zone = localZone;
+		this.providers = List.copyOf(new TreeSet<>(chat.providers().keySet()));
+	}
+
+	/** Names a chat provider, so it is picked from the ones configured rather than typed. */
+	static final String REPORT_PROVIDER = "agent.scheduled-reports.model-provider";
+
+	/**
+	 * A choice of the configured providers. A value naming none of them — blank, or one since
+	 * removed — stays listed first, so the page shows what is set rather than the first option.
+	 */
+	static Widget providerChoice(List<String> providers, Object value) {
+		String current = Objects.toString(value, "").strip();
+		List<String> options = new ArrayList<>(providers);
+		if (!options.contains(current)) {
+			options.addFirst(current);
+		}
+		return new Widget("choice", List.copyOf(options), Set.of(current), "", "", "1", 0);
 	}
 
 	/** The latest changes shown on the page; the whole history is on the Activity page. */
@@ -327,19 +455,21 @@ public class SettingsController {
 		Map<String, String> seedText = SettingsStore.descriptions();
 		Map<String, List<Row>> grouped = new TreeMap<>();
 		this.settings.values().forEach((key, value) -> {
-			String name = key.startsWith("agent.") ? key.substring("agent.".length()) : key;
+			String name = shownAs(key.startsWith("agent.") ? key.substring("agent.".length()) : key);
 			String section = name.contains(".") ? name.substring(0, name.indexOf('.')) : name;
 			String leaf = name.equals(section) ? name : name.substring(section.length() + 1);
 			Object fallback = this.settings.defaultOf(key);
 			grouped.computeIfAbsent(section, ignored -> new ArrayList<>()).add(new Row(key,
-					name, LABELS.getOrDefault(key, title(leaf)), descriptions.get(key), SettingsService.display(value),
+					name, LABELS.getOrDefault(key, title(withinPart(leaf))), descriptions.get(key),
+					SettingsService.display(value),
 					SettingsService.display(fallback),
 					Objects.nonNull(fallback) && !Objects.equals(fallback, value),
 					SettingsCatalogue.isLive(key), pending.contains(key),
 					pending.contains(key) ? this.settings.startedValue(key).map(SettingsService::display)
 							.orElse("(not set)") : null,
 					this.settings.heldAbove(key).orElse(null),
-					widget(key, this.settings.typeOf(key), value)));
+					REPORT_PROVIDER.equals(key) ? providerChoice(this.providers, value)
+							: widget(key, this.settings.typeOf(key), value)));
 		});
 		List<Section> sections = grouped.entrySet().stream()
 				.map(entry -> new Section(entry.getKey(),

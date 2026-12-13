@@ -28,7 +28,7 @@ class PriceAnomalyServiceTest {
 	private static final BigDecimal PREVIOUS = new BigDecimal("1000");
 
 	private final PriceAnomalyService service = new PriceAnomalyService(
-			new PriceProperties(true, new BigDecimal("35"), new BigDecimal("0.03"),
+			new PriceProperties(new BigDecimal("35"), new BigDecimal("0.03"),
 				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90")));
 
 	private Optional<PriceAnomalyService.Classification> classify(String price) {
@@ -134,7 +134,7 @@ class PriceAnomalyServiceTest {
 	@DisplayName("a tighter tolerance narrows what counts as a split, from configuration alone")
 	void toleranceComesFromConfiguration() {
 		PriceAnomalyService strict = new PriceAnomalyService(
-				new PriceProperties(true, new BigDecimal("35"), new BigDecimal("0.001"),
+				new PriceProperties(new BigDecimal("35"), new BigDecimal("0.001"),
 				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90")));
 
 		assertThat(strict.classify(PREVIOUS, new BigDecimal("505"))).get()

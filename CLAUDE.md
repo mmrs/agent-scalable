@@ -106,7 +106,9 @@ scheduled reports and the Telegram chat bridge running in-process.
   `SettingsService` re-reads the collection every 15 minutes, and at once after a console save. Most tunables are live — read at
   the moment of use, listed in `SettingsCatalogue.LIVE` (the scheduled-report switches and times among them);
   other crons, intervals, the other job switches, zones and connection settings apply at the next start. Chat, security,
-  the console, `power.shutdown-after`, the sign-in, secrets and host paths stay in the yaml,
+  the console, `power.shutdown-after`, the sign-in, secrets, host paths, the TTL windows
+  (a migration builds each into its index once), the macOS-only banner options and the plumbing
+  (timeouts, retries, caches, pacing, internal tick schedules) stay in the yaml,
   which wins over the database; `SettingsSeedTest` fails the build if one reaches the seed. No
   threshold, cooldown or window is hardcoded; `ThresholdsAreNeverHardcodedTest` fails the build
   if one appears. Per-instrument settings — mutes, per-name sell/buy lines, market-data
@@ -139,10 +141,15 @@ scheduled reports and the Telegram chat bridge running in-process.
   copied back.
 - **`schedule/service/ReportScheduleService`** writes the reports on their own crons
   (`agent.scheduled-reports`, Berlin time, no Telegram). The researched brief and the market
-  brief run through the default chat provider, so they **share chat's account limit** — a
-  spent limit fails them, with the reason in `background_status`. That child reaches the
-  server through `.mcp.json`, which names prod's port: a model-backed run cannot be tested
-  on the dev profile without prod writing the file.
+  brief run on the chat provider named by `agent.scheduled-reports.model-provider` (blank: chat's
+  default), on that provider's model in the yaml's `agent.scheduled-reports.providers.<name>.model`
+  (protected, shaped like `agent.chat.providers`, whose model chat alone reads), at `agent.scheduled-reports.model-effort` (always
+  named, never "the provider's own"); provider and effort are live console settings that `/use`
+  never moves and chat never reads; they **share that provider's
+  account limit** — a spent limit fails them, with the reason in `background_status`. That
+  child reaches the server through `.mcp.json` (claude) or its own home's registration
+  (antigravity), which name prod's port: a model-backed run cannot be tested on the dev
+  profile without prod writing the file.
 - **`console/`** is the browser-facing part: a second Tomcat connector on `127.0.0.1:7100`
   beside MCP's `127.0.0.1:8721`, one JVM. Each port has its own security chain and answers only
   its own paths: `/mcp` on 8721, `/console/**` on 7100. Tailscale Funnel publishes 7100 at the

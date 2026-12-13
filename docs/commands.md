@@ -210,7 +210,7 @@ server's own figures and computes none.
 
 *Lifetime P/L over time* draws broker total and net contribution in one panel and lifetime P/L
 below them, by day, week, month or year, with the From–To filter the other reports have. The report
-only reads it: the totals are kept by the monitor (`agent.account-value`), so a projection switched
+only reads it: the totals are kept by the monitor, so a projection switched
 off leaves no gap. Net contribution is recomputed per day from the cash history, and lifetime P/L
 is that day's total less it. Days before capture come from `portfolio_backfill_account_value` and
 say so: an archived report's figure is the broker's own, a rebuild is drawn dashed, and the note

@@ -99,4 +99,31 @@ public interface AnswerBackendService {
 	 *     message to the user rather than a silence
 	 */
 	Answer answer(String question, String resumeId);
+
+	/**
+	 * What a caller runs differently from the provider's configured chat: another model, another
+	 * reasoning effort. Null or blank keeps the configured one.
+	 *
+	 * @param effort {@code low}, {@code medium}, {@code high} or {@code xhigh}
+	 */
+	record Overrides(String model, String effort) {
+
+		public static final Overrides NONE = new Overrides(null, null);
+
+		public boolean isEmpty() {
+			return blank(this.model) && blank(this.effort);
+		}
+
+		private static boolean blank(String text) {
+			return Objects.isNull(text) || text.isBlank();
+		}
+	}
+
+	/** The same, with the overrides given. */
+	default Answer answer(String question, String resumeId, Overrides overrides) {
+		if (Objects.isNull(overrides) || overrides.isEmpty()) {
+			return answer(question, resumeId);
+		}
+		throw new BackendException("this backend cannot override its model or effort");
+	}
 }

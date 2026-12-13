@@ -171,11 +171,11 @@ class SettingsServiceTest extends BaseIT {
 	@Test
 	@DisplayName("every settings record is served as last synced")
 	void recordsAreServedAsSynced() {
-		store("agent.prices.implausible-move-pct", 40);
+		store("agent.prices.default-columns", 3);
 
 		this.settings.syncNow();
 
-		assertThat(this.live.get(PriceProperties.class).implausibleMovePct()).isEqualByComparingTo("40");
+		assertThat(this.live.get(PriceProperties.class).defaultColumns()).isEqualTo(3);
 	}
 
 	@Test
@@ -535,10 +535,10 @@ class SettingsServiceTest extends BaseIT {
 	@Test
 	@DisplayName("a decimal setting stored as a whole number still takes a fraction")
 	void decimalTakesAFraction() {
-		store("agent.prices.implausible-move-pct", 35);
+		store("agent.verdict.min-abs-gain", 35);
 		this.settings.syncNow();
 
-		assertThat(this.settings.prepare("agent.prices.implausible-move-pct", "37.5")).isEqualTo(37.5);
-		assertThat(this.settings.prepare("agent.prices.implausible-move-pct", "40")).isEqualTo(40);
+		assertThat(this.settings.prepare("agent.verdict.min-abs-gain", "37.5")).isEqualTo(37.5);
+		assertThat(this.settings.prepare("agent.verdict.min-abs-gain", "40")).isEqualTo(40);
 	}
 }

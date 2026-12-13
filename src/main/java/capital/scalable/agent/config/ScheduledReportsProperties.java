@@ -4,6 +4,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -55,7 +57,45 @@ public record ScheduledReportsProperties(
 
 		/** Price change after each earnings report, from stored calendar and bars; no tokens. */
 		@Valid @NotNull(message = "agent.scheduled-reports.earnings-reaction is required")
-		Schedule earningsReaction) implements Supplier<ScheduledReportsProperties> {
+		Schedule earningsReaction,
+
+		/**
+		 * The chat provider the model-backed kinds run on, by its name under
+		 * {@code agent.chat.providers}; blank follows {@code agent.chat.default-provider}.
+		 */
+		String modelProvider,
+
+		/**
+		 * The reasoning effort of those runs, always named: a "provider's own" choice read as a
+		 * value on the console while meaning whatever the yaml said. Null only in tests.
+		 */
+		Effort modelEffort,
+
+		/**
+		 * What these reports run on through each chat provider, keyed by the provider's name.
+		 * Protected, so it comes from the yaml only; chat never reads it.
+		 */
+		Map<String, ReportProvider> providers) implements Supplier<ScheduledReportsProperties> {
+
+	/** One chat provider as the reports use it. */
+	public record ReportProvider(String model) {
+	}
+
+	/** The report model for a provider, or null where none is named. */
+	public String modelFor(String provider) {
+		ReportProvider entry = this.providers.get(provider);
+		return Objects.isNull(entry) || !StringUtils.hasText(entry.model()) ? null : entry.model();
+	}
+
+	/** The efforts both chat CLIs accept. */
+	public enum Effort {
+		LOW, MEDIUM, HIGH, XHIGH;
+
+		/** The CLI's spelling. */
+		public String flag() {
+			return name().toLowerCase(Locale.ROOT);
+		}
+	}
 
 	/** A record is its own fixed supplier: a test passes one where a reader takes live settings. */
 	@Override
@@ -65,6 +105,7 @@ public record ScheduledReportsProperties(
 
 
 	public ScheduledReportsProperties {
+		providers = Objects.isNull(providers) ? Map.of() : Map.copyOf(providers);
 		if (StringUtils.hasText(tick) && !Scheduled.CRON_DISABLED.equals(tick)) {
 			requireCron("agent.scheduled-reports.tick", tick);
 		}

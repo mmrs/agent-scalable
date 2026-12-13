@@ -39,6 +39,7 @@ import capital.scalable.agent.reports.service.ReportArchiveService.Kind;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
+import org.springframework.util.StringUtils;
 
 /**
  * Generates the reports whose cron has come round, one at a time.
@@ -51,7 +52,8 @@ import org.springframework.scheduling.support.CronExpression;
  * from being caught up at boot — and makes the boot tick harmless.
  *
  * <p>Token-free kinds call the report tools themselves, so a scheduled report is exactly the
- * manual one. Model-backed kinds run through the default chat provider under its own allow-list.
+ * manual one. Model-backed kinds run on {@code agent.scheduled-reports.model-provider}, else the default
+ * chat provider, under that provider's own allow-list.
  */
 @Slf4j
 public class ReportScheduleService {
@@ -190,6 +192,13 @@ public class ReportScheduleService {
 		this.zone = zone;
 		this.lastChecked = ZonedDateTime.now(clock).withZoneSameInstant(zone);
 		this.ticking = !Scheduled.CRON_DISABLED.equals(properties.get().tick());
+		// At startup, naming the provider: found at the first model run it would be a failed brief.
+		List<String> unmodelled = providers.names().stream()
+				.filter(name -> Objects.isNull(properties.get().modelFor(name))).toList();
+		if (!unmodelled.isEmpty()) {
+			throw new IllegalStateException("agent.scheduled-reports.providers names no model for "
+					+ String.join(", ", unmodelled) + "; every agent.chat.providers entry needs one");
+		}
 	}
 
 	/**
@@ -393,7 +402,7 @@ public class ReportScheduleService {
 	}
 
 	/**
-	 * One fresh, one-shot answer from the default provider.
+	 * One fresh, one-shot answer from the reports' provider.
 	 *
 	 * <p>Success is the file on disk, not the model's word for it: a run that says it wrote the
 	 * report and did not is exactly the failure worth catching.
@@ -401,11 +410,16 @@ public class ReportScheduleService {
 	 * @return empty when the report was written, else why not
 	 */
 	private Optional<String> modelRun(Kind kind, String prompt) {
-		ChatProviderRegistryService.Provider provider = this.providers.defaultProvider();
-		Optional<String> unavailable = this.providers.unavailableReason(provider.name());
+		String name = providerName();
+		Optional<String> unavailable = this.providers.unavailableReason(name);
 		if (unavailable.isPresent()) {
-			return Optional.of("the " + provider.name() + " provider is unavailable: "
-					+ unavailable.get());
+			return Optional.of("the " + name + " provider is unavailable: " + unavailable.get());
+		}
+		ChatProviderRegistryService.Provider provider = this.providers.find(name).orElseThrow();
+		String model = this.properties.get().modelFor(name);
+		if (Objects.isNull(model)) {
+			return Optional.of("no report model for the " + name
+					+ " provider under agent.scheduled-reports.providers");
 		}
 
 		Instant started = this.clock.instant();
@@ -418,7 +432,8 @@ public class ReportScheduleService {
 		AnswerBackendService.Usage usage = AnswerBackendService.Usage.NONE;
 		try {
 			// Null resume id: a scheduled run must never continue, or pollute, the chat's own.
-			AnswerBackendService.Answer answer = provider.backend().answer(prompt, null);
+			AnswerBackendService.Answer answer = provider.backend().answer(prompt, null,
+					new AnswerBackendService.Overrides(model, effort()));
 			text = answer.text();
 			usage = answer.usage();
 			sessionId = answer.resumeId();
@@ -440,7 +455,7 @@ public class ReportScheduleService {
 				"scheduled-" + label(kind) + "-" + DAY.format(today()), true, null, prompt, text,
 				mode(), error, sessionId, degraded,
 				(System.nanoTime() - startedNanos) / 1_000_000, usage, refusals),
-				new ChatAuditService.Attribution(provider.name(), provider.model()));
+				new ChatAuditService.Attribution(provider.name(), model));
 
 		if (writtenSince(kind, started)) {
 			return Optional.empty();
@@ -451,6 +466,18 @@ public class ReportScheduleService {
 		return Optional.of(refusals.isEmpty()
 				? "the run ended without writing the report"
 				: "the run ended without writing the report; refused " + String.join(", ", refusals));
+	}
+
+	/** The effort for reports, read at each run; null, only in tests, keeps the provider's own. */
+	String effort() {
+		ScheduledReportsProperties.Effort effort = this.properties.get().modelEffort();
+		return Objects.isNull(effort) ? null : effort.flag();
+	}
+
+	/** The provider named for reports, read at each run; blank follows chat's default. */
+	String providerName() {
+		String configured = this.properties.get().modelProvider();
+		return StringUtils.hasText(configured) ? configured.strip() : this.providers.defaultName();
 	}
 
 	/** Whether today's brief carries the template's research-omitted notice. */

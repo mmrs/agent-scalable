@@ -136,6 +136,11 @@ systemctl --user enable --now agent-scalable claude-remote
 loginctl enable-linger "$USER"      # so they start at boot with nobody logged in
 ```
 
+Chat and the model-backed reports can run on a long-lived Claude Code token: put
+`CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) in `secret/prod.yaml`, which `run-prod.sh`
+exports. Nothing else gets it: the remote session needs the stored login (`claude auth login`)
+for Remote Control, and the token would take precedence over it.
+
 A symlinked unit file is ordinary to systemd, but it does mean **moving or deleting this
 repository breaks both**, along with the absolute paths inside them.
 

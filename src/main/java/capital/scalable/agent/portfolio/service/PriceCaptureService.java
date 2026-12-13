@@ -92,9 +92,6 @@ public class PriceCaptureService {
 	 * @return how many instruments were recorded; zero when the observation falls outside a session
 	 */
 	public int capture(List<Holding> holdings, List<WatchItem> watchlist, Instant at) {
-		if (!Boolean.TRUE.equals(this.properties.get().enabled())) {
-			return 0;
-		}
 		MarketHoursService.Decision session = this.hours.decide(at);
 		if (!session.shouldRun()) {
 			// Nothing written, and nothing already written for today disturbed — an out-of-session

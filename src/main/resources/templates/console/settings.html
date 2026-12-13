@@ -119,7 +119,9 @@
 			<span class="chev" aria-hidden="true">›</span>
 		</summary>
 		<p class="sabout" th:if="${section.description}" th:text="${section.description}">About this section.</p>
-		<div class="setting" th:each="row : ${section.rows}" th:id="${'set-' + row.key}"
+		<div class="part" th:each="part : ${section.parts}">
+		<h3 class="ptitle" th:if="${part.title}" th:text="${part.title}">Calendar</h3>
+		<div class="setting" th:each="row : ${part.rows}" th:id="${'set-' + row.key}"
 				th:classappend="${row.key == focus or (held != null and row.key == held.key)} ? 'focus'" th:attr="data-search=${#strings.toLowerCase(row.key + ' ' + row.label + ' ' + (row.description ?: ''))}">
 			<div class="shead">
 				<div>
@@ -169,7 +171,7 @@
 
 				<select th:if="${w.kind == 'bool' or w.kind == 'choice'}" name="value" th:aria-label="${row.key}">
 					<option th:each="option : ${w.options}" th:value="${option}" th:selected="${w.selected.contains(option)}"
-							th:text="${option == 'true'} ? '✅ On' : (${option == 'false'} ? '⛔ Off' : ${option})">true</option>
+							th:text="${option == 'true'} ? '✅ On' : (${option == 'false'} ? '⛔ Off' : (${option == ''} ? '(chat default)' : ${option}))">true</option>
 				</select>
 
 				<div th:if="${w.kind == 'choices'}" class="chips">
@@ -220,6 +222,7 @@
 					<button type="submit" class="btn link">↩︎ Reset to default</button>
 				</form>
 			</div>
+		</div>
 		</div>
 	</details>
 	</div>
@@ -334,6 +337,9 @@
 				var match = !query || row.dataset.search.indexOf(query) >= 0;
 				row.hidden = !match;
 				if (match) { shown++; }
+			});
+			section.querySelectorAll('.part').forEach(function (part) {
+				part.hidden = !part.querySelector('.setting:not([hidden])');
 			});
 			section.hidden = shown === 0;
 			section.open = query !== '' && shown > 0;

@@ -42,7 +42,7 @@ class ScheduledReportsPropertiesTest {
 						true),
 				new ScheduledReportsProperties.Schedule(false, marketCron),
 				new ScheduledReportsProperties.Schedule(true, List.of("0 0/30 6-23 * * MON-FRI")),
-				new ScheduledReportsProperties.Schedule(false, null));
+				new ScheduledReportsProperties.Schedule(false, null), null, null, null);
 	}
 
 	@Test

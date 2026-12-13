@@ -147,7 +147,7 @@ class PriceBackfillServiceTest {
 
 	private static PriceProperties properties() {
 		// Zero pause: the delay is real in production and pure wall-clock here.
-		return new PriceProperties(true, new BigDecimal("35"), new BigDecimal("0.03"),
+		return new PriceProperties(new BigDecimal("35"), new BigDecimal("0.03"),
 				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90"));
 	}
 

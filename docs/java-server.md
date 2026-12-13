@@ -42,7 +42,7 @@ holds; see [Settings in the database](configuration.md#settings-in-the-database)
 application.yaml   protected settings and host paths
                    + every secret declared as ${VARIABLE}, no values
 settings-seed.yaml defaults for every other agent.* key — the agent section's
-                   38 bound keys among them — seeded into the `settings`
+                   37 bound keys among them — seeded into the `settings`
                    collection, which is what binds
 M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
                    and changed after that only through instrument_override

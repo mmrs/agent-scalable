@@ -67,13 +67,13 @@ class SettingsStoreTest {
 		SettingsStore.seedMissing(this.settings, seed, NOW);
 		this.settings.updateOne(Filters.eq("_id", "agent.monitor.cron"),
 				Updates.set("value", "0 */5 * * * *"));
-		this.settings.deleteOne(Filters.eq("_id", "agent.currency"));
+		this.settings.deleteOne(Filters.eq("_id", "agent.earnings.tomorrow-from"));
 
 		assertThat(SettingsStore.seedMissing(this.settings, seed, NOW))
-				.containsExactly("agent.currency");
+				.containsExactly("agent.earnings.tomorrow-from");
 		assertThat(SettingsStore.read(this.settings))
 				.containsEntry("agent.monitor.cron", "0 */5 * * * *")
-				.containsEntry("agent.currency", "EUR");
+				.containsEntry("agent.earnings.tomorrow-from", "23:45");
 	}
 
 	@Test
@@ -116,12 +116,11 @@ class SettingsStoreTest {
 	void descriptionsComeFromTheSeedComments() {
 		var descriptions = SettingsStore.descriptions();
 
-		assertThat(descriptions.get("agent.currency"))
-				.isEqualTo("The account's currency. Every figure the engine reports is in it.");
-		assertThat(descriptions.get("agent.broker.session-mode-ttl"))
-				.startsWith("How long a session-mode answer is reused before asking again.\n\n");
-		assertThat(descriptions).as("a decorative header is not a description")
-				.doesNotContainKey("agent.schedule");
+		assertThat(descriptions.get("agent.earnings.watchlist"))
+				.isEqualTo("Include watchlist names, not only held ones.");
+		assertThat(descriptions.get("agent.prices.default-columns"))
+				.startsWith("How many of them a reader sees before choosing anything")
+				.contains("\n\n");
 		assertThat(descriptions.values()).noneMatch(text -> text.contains("──"));
 	}
 
@@ -129,15 +128,15 @@ class SettingsStoreTest {
 	@DisplayName("describing writes the description and never a value, and is idempotent")
 	void describingNeverTouchesAValue() {
 		SettingsStore.seedMissing(this.settings, SettingsStore.seed(), NOW);
-		this.settings.updateOne(new Document("_id", "agent.currency"),
-				new Document("$set", new Document("value", "USD")));
+		this.settings.updateOne(new Document("_id", "agent.earnings.tomorrow-from"),
+				new Document("$set", new Document("value", "00:00")));
 
 		int first = SettingsStore.describe(this.settings, SettingsStore.descriptions());
 		int second = SettingsStore.describe(this.settings, SettingsStore.descriptions());
 
-		Document currency = this.settings.find(new Document("_id", "agent.currency")).first();
-		assertThat(currency.getString("value")).isEqualTo("USD");
-		assertThat(currency.getString("description")).startsWith("The account's currency.");
+		Document boundary = this.settings.find(new Document("_id", "agent.earnings.tomorrow-from")).first();
+		assertThat(boundary.getString("value")).isEqualTo("00:00");
+		assertThat(boundary.getString("description")).startsWith("Berlin local");
 		assertThat(first).isPositive();
 		assertThat(second).isZero();
 	}
@@ -185,6 +184,10 @@ class SettingsStoreTest {
 				"agent.chat.providers.x.extra-args", "agent.no-such-key");
 		assertThat(SettingsCatalogue.isProtected("agent.C-HAT.Enabled")).isTrue();
 		assertThat(SettingsCatalogue.isProtected("agent.watchlist")).isFalse();
+		assertThat(SettingsCatalogue.isProtected("agent.scheduled-reports.providers.claude.model"))
+				.as("the reports' models are the yaml's").isTrue();
+		assertThat(SettingsCatalogue.isProtected("agent.scheduled-reports.model-provider"))
+				.as("but which provider they use is the console's").isFalse();
 	}
 
 	@Test

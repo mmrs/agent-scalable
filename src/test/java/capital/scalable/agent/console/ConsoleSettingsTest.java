@@ -208,12 +208,12 @@ class ConsoleSettingsTest extends ConsoleIT {
 	@Test
 	@DisplayName("a restart change is saved and listed as pending, not applied")
 	void restartChangeIsPending() throws Exception {
-		save("agent.instrument-table.refresh", "45s");
+		save("agent.power.poll", "45s");
 		confirm(lastCode());
 
-		assertThat(this.settings.values()).containsEntry("agent.instrument-table.refresh", "45s");
-		assertThat(this.settings.pendingRestart()).containsExactly("agent.instrument-table.refresh");
-		Object running = this.settings.startedValue("agent.instrument-table.refresh").orElseThrow();
+		assertThat(this.settings.values()).containsEntry("agent.power.poll", "45s");
+		assertThat(this.settings.pendingRestart()).containsExactly("agent.power.poll");
+		Object running = this.settings.startedValue("agent.power.poll").orElseThrow();
 		assertThat(page()).contains("⏳ pending")
 				.as("the row says what is saved and what still runs")
 				.contains("Saved as <strong>45s</strong>")
@@ -232,16 +232,36 @@ class ConsoleSettingsTest extends ConsoleIT {
 		assertThat(page).as("a ladder as one field per entry").contains("class=\"item\"", "＋ Add",
 				"onclick=\"removeItem(this)\"");
 		assertThat(page).as("what a setting means, from its description")
-				.contains("The account&#39;s currency.");
+				.contains("Include watchlist names, not only held ones.");
+		assertThat(page).as("the reports' provider picked from the configured ones")
+				.containsPattern("aria-label=\"agent\\.scheduled-reports\\.model-provider\"[^>]*>\\s*"
+						+ "<option value=\"antigravity\" selected=\"selected\">antigravity</option>\\s*"
+						+ "<option value=\"claude\">claude</option>");
+		assertThat(page).as("the reports' effort as a choice, always a named one")
+				.containsPattern("aria-label=\"agent\\.scheduled-reports\\.model-effort\"[^>]*>\\s*"
+						+ "<option value=\"LOW\" selected=\"selected\">LOW</option>\\s*"
+						+ "<option value=\"MEDIUM\">MEDIUM</option>");
+		String effort = "aria-label=\"agent.scheduled-reports.model-effort\"";
+		String between = page.substring(page.indexOf(effort) + effort.length(),
+				page.indexOf("aria-label=\"agent.scheduled-reports.model-provider\""));
+		assertThat(between).as("the reports' effort and provider listed side by side")
+				.doesNotContain("aria-label=\"agent.");
+		assertThat(page.indexOf("aria-label=\"agent.scheduled-reports.model-provider\""))
+				.as("section-wide, so ahead of every report's own settings")
+				.isLessThan(page.indexOf("aria-label=\"agent.scheduled-reports.alerts.enabled\""));
+		// A report's file name sits with its switch, not in a section of its own.
+		int market = page.indexOf("aria-label=\"agent.scheduled-reports.market.enabled\"");
+		assertThat(page.indexOf("aria-label=\"agent.reports.market-filename\"")).isGreaterThan(market)
+				.isLessThan(page.indexOf("aria-label=\"agent.scheduled-reports.pnl.enabled\""));
 	}
 
 	@Test
 	@DisplayName("a duration posted as amount and unit, and kinds posted as boxes, are applied")
 	void controlsPostTheirValues() throws Exception {
-		form(CONSOLE_PORT, "/console/settings/propose", Map.of("key", "agent.instrument-table.refresh",
+		form(CONSOLE_PORT, "/console/settings/propose", Map.of("key", "agent.power.poll",
 				"amount", "45", "unit", "s", "_csrf", csrf("/console/settings")));
 		confirm(lastCode());
-		assertThat(this.settings.values()).containsEntry("agent.instrument-table.refresh", "45s");
+		assertThat(this.settings.values()).containsEntry("agent.power.poll", "45s");
 
 		String csrf = csrf("/console/settings");
 		send("key=agent.alerts.telegram-kinds&value=SELL&value=WATCH&_csrf=" + csrf);

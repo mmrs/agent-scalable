@@ -39,7 +39,6 @@ import capital.scalable.agent.config.JobsProperties;
 import capital.scalable.agent.config.LiveSettings;
 import capital.scalable.agent.config.PnlNoticeProperties;
 import capital.scalable.agent.config.PowerProperties;
-import capital.scalable.agent.config.AccountValueProperties;
 import capital.scalable.agent.config.PriceProperties;
 import capital.scalable.agent.config.ProjectionProperties;
 import capital.scalable.agent.config.ReminderProperties;
@@ -92,8 +91,7 @@ import java.util.regex.Pattern;
 public class SettingsService implements LiveSettings {
 
 	/** The records the database feeds; protected ones are bound from yaml and not checked here. */
-	private static final List<Class<?>> RECORDS = List.of(AccountValueProperties.class,
-			AgentProperties.class,
+	private static final List<Class<?>> RECORDS = List.of(AgentProperties.class,
 			AlertsProperties.class, EarningsProperties.class, EarningsReactionProperties.class,
 			PnlNoticeProperties.class, PowerProperties.class, PriceProperties.class,
 			ProjectionProperties.class, ReminderProperties.class, ScheduledReportsProperties.class,

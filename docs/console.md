@@ -46,6 +46,11 @@ kind, that device's sign-in ends, and a token older than that ends every sign-in
 - **Saving a setting** happens in place: the row asks for its Telegram code and updates, and the
   rest of the page stays where it was. A change that needs a start reads
   "⏳ Saved as … ; the agent still runs … until it next starts" until the agent restarts.
+- **Finding a setting.** The Settings page groups sections by purpose, and a section with parts
+  shows each under its own small heading. Everything about one report is under its heading in
+  *Reports*: its switch and schedule, its file name, and for the earnings reaction the windows it
+  measures. Only the page places them so; each row still shows its real key, which is what search
+  and the yaml use.
 - **Restarting** from the Settings page opens a short explanation first: what takes effect, that
   for about a minute nothing runs, and what stays (the jar, the broker session, your sign-ins and
   the stored data). Then a Telegram code confirms it.

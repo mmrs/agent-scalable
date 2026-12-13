@@ -36,4 +36,23 @@ class SettingsWidgetTest {
 		assertThat(SettingsController.widget("agent.other", typeOf("closes"), List.of()).options())
 				.contains("DAY");
 	}
+
+	@Test
+	@DisplayName("the reports' provider is picked from the configured providers")
+	void reportProviderIsAChoice() {
+		SettingsController.Widget widget =
+				SettingsController.providerChoice(List.of("antigravity", "claude"), "antigravity");
+		assertThat(widget.kind()).isEqualTo("choice");
+		assertThat(widget.options()).containsExactly("antigravity", "claude");
+		assertThat(widget.selected()).containsExactly("antigravity");
+	}
+
+	@Test
+	@DisplayName("a provider value naming none configured stays shown, never the first option")
+	void unknownProviderStaysShown() {
+		assertThat(SettingsController.providerChoice(List.of("antigravity", "claude"), "")
+				.options()).containsExactly("", "antigravity", "claude");
+		assertThat(SettingsController.providerChoice(List.of("antigravity", "claude"), "gemini")
+				.selected()).containsExactly("gemini");
+	}
 }

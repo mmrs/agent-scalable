@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.Optional;
 
@@ -46,8 +47,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.support.CronExpression;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
@@ -66,6 +69,11 @@ import static org.mockito.Mockito.when;
 class ReportScheduleServiceTest {
 
 	private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
+
+	/** Each provider's report model, unlike its chat model, so a test can tell which one ran. */
+	private static final Map<String, ScheduledReportsProperties.ReportProvider> MODELS = Map.of(
+			"claude", new ScheduledReportsProperties.ReportProvider("claude-sonnet-5"),
+			"antigravity", new ScheduledReportsProperties.ReportProvider("gemini-pro"));
 
 	/** A Monday. */
 	private static final LocalDate DAY = LocalDate.of(2026, 9, 28);
@@ -106,8 +114,9 @@ class ReportScheduleServiceTest {
 		this.reactions = mock(EarningsReactionReportService.class);
 		this.backend = mock(AnswerBackendService.class);
 		this.providers = mock(ChatProviderRegistryService.class);
-		when(this.providers.defaultProvider()).thenReturn(new ChatProviderRegistryService.Provider(
-				"claude", "claude", "claude-sonnet-5", this.backend, () -> { }));
+		when(this.providers.defaultName()).thenReturn("claude");
+		when(this.providers.find("claude")).thenReturn(Optional.of(new ChatProviderRegistryService
+				.Provider("claude", "claude", "claude-sonnet-5", this.backend, () -> { })));
 		when(this.providers.unavailableReason("claude")).thenReturn(Optional.empty());
 		this.audit = mock(ChatAuditService.class);
 		this.alerts = mock(AlertJournalReportService.class);
@@ -131,7 +140,7 @@ class ReportScheduleServiceTest {
 				// Off in the shared fixture: every existing case asserts the three that were here
 				// first, and a fourth kind firing inside their windows would change their counts.
 				new ScheduledReportsProperties.Schedule(false, List.of("0 0/30 6-23 * * MON-FRI")),
-				new ScheduledReportsProperties.Schedule(false, null));
+				new ScheduledReportsProperties.Schedule(false, null), null, null, MODELS);
 	}
 
 	/** The P&L and the volume report on their shipped 23:15, everything else off. */
@@ -156,7 +165,7 @@ class ReportScheduleServiceTest {
 				new ScheduledReportsProperties.PortfolioSchedule(false, null, false),
 				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null),
-				new ScheduledReportsProperties.Schedule(false, null));
+				new ScheduledReportsProperties.Schedule(false, null), null, null, MODELS);
 	}
 
 	/** Constructed at {@code boot}: the schedule's window opens there. */
@@ -202,7 +211,8 @@ class ReportScheduleServiceTest {
 		ScheduledReportsProperties nine = new ScheduledReportsProperties(eight.tick(), eight.pnl(),
 				eight.volume(), eight.projection(), eight.cashFlow(),
 				new ScheduledReportsProperties.PortfolioSchedule(true, List.of("0 0 9 * * MON-FRI"), false),
-				eight.market(), eight.alerts(), eight.earningsReaction());
+				eight.market(), eight.alerts(), eight.earningsReaction(), eight.modelProvider(), eight.modelEffort(),
+				eight.providers());
 		AtomicReference<ScheduledReportsProperties> synced = new AtomicReference<>(eight);
 		ReportScheduleService service = new ReportScheduleService(this.reports, this.cashFlow,
 				this.reactions, this.archive, this.alerts, synced::get, this.providers, this.audit,
@@ -260,9 +270,9 @@ class ReportScheduleServiceTest {
 						List.of("0 30 22 * * MON-FRI"), true),
 				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null),
-				new ScheduledReportsProperties.Schedule(false, null));
+				new ScheduledReportsProperties.Schedule(false, null), null, null, MODELS);
 		ReportScheduleService service = service(properties, at(22, 29, 0));
-		when(this.backend.answer(anyString(), isNull())).thenAnswer(invocation -> {
+		when(this.backend.answer(anyString(), isNull(), any())).thenAnswer(invocation -> {
 			written(Kind.PORTFOLIO, at(22, 29, 0));
 			return new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, null,
 					false);
@@ -271,7 +281,7 @@ class ReportScheduleServiceTest {
 		assertThat(service.runDue(at(22, 30, 0))).containsExactly(Kind.PNL, Kind.PORTFOLIO);
 		InOrder order = inOrder(this.reports, this.backend);
 		order.verify(this.reports).buildPnlReport();
-		order.verify(this.backend).answer(anyString(), isNull());
+		order.verify(this.backend).answer(anyString(), isNull(), any());
 	}
 
 	@Test
@@ -389,7 +399,7 @@ class ReportScheduleServiceTest {
 				new ScheduledReportsProperties.PortfolioSchedule(false, null, false),
 				new ScheduledReportsProperties.Schedule(false, null),
 				new ScheduledReportsProperties.Schedule(false, null),
-				new ScheduledReportsProperties.Schedule(on, List.of("0 5 23 * * MON-FRI")));
+				new ScheduledReportsProperties.Schedule(on, List.of("0 5 23 * * MON-FRI")), null, null, MODELS);
 	}
 
 	@Test
@@ -509,7 +519,7 @@ class ReportScheduleServiceTest {
 	// --- model-backed runs ---
 
 	private void marketRunWrites(ZonedDateTime when) {
-		when(this.backend.answer(anyString(), isNull())).thenAnswer(invocation -> {
+		when(this.backend.answer(anyString(), isNull(), any())).thenAnswer(invocation -> {
 			written(Kind.MARKET, when);
 			return new AnswerBackendService.Answer("wrote it", AnswerBackendService.Usage.NONE,
 					"session-1", false);
@@ -541,14 +551,14 @@ class ReportScheduleServiceTest {
 		assertThat(entry.getValue().chatId()).isNull();
 		assertThat(entry.getValue().question()).contains("report_market")
 				.contains("Do not call report_send");
-		verify(this.backend).answer(anyString(), isNull());
+		verify(this.backend).answer(anyString(), isNull(), any());
 	}
 
 	@Test
 	@DisplayName("a market run that writes nothing fails, and no substitute is written")
 	void marketRunWithoutAFileFails() {
 		ReportScheduleService service = marketAt2229();
-		when(this.backend.answer(anyString(), isNull())).thenReturn(new AnswerBackendService.Answer(
+		when(this.backend.answer(anyString(), isNull(), any())).thenReturn(new AnswerBackendService.Answer(
 				"done!", AnswerBackendService.Usage.NONE, null, false, List.of("WebSearch")));
 
 		service.runDue(at(22, 30, 0));
@@ -563,7 +573,7 @@ class ReportScheduleServiceTest {
 	@DisplayName("a backend failure is recorded as the market brief's outcome")
 	void backendFailureIsRecorded() {
 		ReportScheduleService service = marketAt2229();
-		when(this.backend.answer(anyString(), isNull()))
+		when(this.backend.answer(anyString(), isNull(), any()))
 				.thenThrow(new BackendException("timed out after 10m"));
 
 		service.runDue(at(22, 30, 0));
@@ -583,6 +593,104 @@ class ReportScheduleServiceTest {
 		assertThat(lastOutcome(service, "market"))
 				.isEqualTo("failed: the claude provider is unavailable: not signed in");
 		verifyNoInteractions(this.backend, this.audit);
+	}
+
+	/** The market brief at 22:30 with the reports' provider named. */
+	private ReportScheduleService marketOn(String provider) {
+		return marketOn(provider, null);
+	}
+
+	private ReportScheduleService marketOn(String provider, ScheduledReportsProperties.Effort effort) {
+		ScheduledReportsProperties market = schedule(false, false, false, true);
+		return service(new ScheduledReportsProperties(market.tick(), market.pnl(), market.volume(),
+				market.projection(), market.cashFlow(), market.portfolio(), market.market(),
+				market.alerts(), market.earningsReaction(), provider, effort, MODELS), at(22, 29, 0));
+	}
+
+	@Test
+	@DisplayName("the reports' effort reaches the run")
+	void effortReachesTheRun() {
+		when(this.backend.answer(anyString(), isNull(), any())).thenAnswer(invocation -> {
+			written(Kind.MARKET, at(22, 29, 0));
+			return new AnswerBackendService.Answer("wrote it", AnswerBackendService.Usage.NONE,
+					null, false);
+		});
+		ReportScheduleService service = marketOn(null, ScheduledReportsProperties.Effort.HIGH);
+
+		service.runDue(at(22, 30, 0));
+
+		assertThat(lastOutcome(service, "market")).isEqualTo("generated");
+		verify(this.backend).answer(anyString(), isNull(),
+				eq(new AnswerBackendService.Overrides("claude-sonnet-5", "high")));
+	}
+
+	@Test
+	@DisplayName("a named reports provider writes the brief, not chat's default")
+	void namedProviderRunsTheBrief() {
+		AnswerBackendService other = mock(AnswerBackendService.class);
+		when(this.providers.unavailableReason("antigravity")).thenReturn(Optional.empty());
+		when(this.providers.find("antigravity")).thenReturn(Optional.of(new ChatProviderRegistryService
+				.Provider("antigravity", "antigravity", "gemini", other, () -> { })));
+		when(other.answer(anyString(), isNull(), any())).thenAnswer(invocation -> {
+			written(Kind.MARKET, at(22, 29, 0));
+			return new AnswerBackendService.Answer("wrote it", AnswerBackendService.Usage.NONE,
+					null, false);
+		});
+		ReportScheduleService service = marketOn(" antigravity ");
+
+		service.runDue(at(22, 30, 0));
+
+		assertThat(lastOutcome(service, "market")).isEqualTo("generated");
+		verify(other).answer(anyString(), isNull(), any());
+		verifyNoInteractions(this.backend);
+		ArgumentCaptor<ChatAuditService.Attribution> by =
+				ArgumentCaptor.forClass(ChatAuditService.Attribution.class);
+		verify(this.audit).record(any(), by.capture());
+		assertThat(by.getValue().backend()).isEqualTo("antigravity");
+		assertThat(by.getValue().model()).as("the report model, not chat's").isEqualTo("gemini-pro");
+		verify(other).answer(anyString(), isNull(),
+				eq(new AnswerBackendService.Overrides("gemini-pro", null)));
+	}
+
+	@Test
+	@DisplayName("a reports provider that is not configured fails the run and names it")
+	void unknownProviderFailsMarket() {
+		when(this.providers.unavailableReason("gemni"))
+				.thenReturn(Optional.of("no provider named \"gemni\" is configured"));
+		ReportScheduleService service = marketOn("gemni");
+
+		service.runDue(at(22, 30, 0));
+
+		assertThat(lastOutcome(service, "market")).isEqualTo(
+				"failed: the gemni provider is unavailable: no provider named \"gemni\" is configured");
+		verifyNoInteractions(this.backend, this.audit);
+	}
+
+	@Test
+	@DisplayName("a provider with no report model fails the run, naming the key")
+	void unmodelledProviderFailsMarket() {
+		ScheduledReportsProperties market = schedule(false, false, false, true);
+		ReportScheduleService service = service(new ScheduledReportsProperties(market.tick(),
+				market.pnl(), market.volume(), market.projection(), market.cashFlow(),
+				market.portfolio(), market.market(), market.alerts(), market.earningsReaction(),
+				null, null, Map.of("antigravity", new ScheduledReportsProperties.ReportProvider(
+						"gemini-pro"))), at(22, 29, 0));
+
+		service.runDue(at(22, 30, 0));
+
+		assertThat(lastOutcome(service, "market")).isEqualTo("failed: no report model for the "
+				+ "claude provider under agent.scheduled-reports.providers");
+		verifyNoInteractions(this.backend, this.audit);
+	}
+
+	@Test
+	@DisplayName("startup refuses a configured provider that has no report model")
+	void startupNamesTheUnmodelledProvider() {
+		when(this.providers.names()).thenReturn(List.of("antigravity", "claude", "codex"));
+
+		assertThatThrownBy(() -> service(schedule(false, false, false, true), at(22, 29, 0)))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("names no model for codex;");
 	}
 
 	@Test
@@ -605,7 +713,7 @@ class ReportScheduleServiceTest {
 	void portfolioResearchSucceeds() {
 		ReportScheduleService service = service(schedule(false, true, true, false),
 				at(7, 59, 0));
-		when(this.backend.answer(anyString(), isNull())).thenAnswer(invocation -> {
+		when(this.backend.answer(anyString(), isNull(), any())).thenAnswer(invocation -> {
 			written(Kind.PORTFOLIO, at(7, 59, 0));
 			return new AnswerBackendService.Answer("ok", AnswerBackendService.Usage.NONE, null,
 					false);
@@ -628,7 +736,7 @@ class ReportScheduleServiceTest {
 				new ScheduledReportsProperties.PortfolioSchedule(false, null, false),
 				new ScheduledReportsProperties.Schedule(true, List.of("0 30 22 * * MON-FRI")),
 				new ScheduledReportsProperties.Schedule(false, null),
-				new ScheduledReportsProperties.Schedule(false, null));
+				new ScheduledReportsProperties.Schedule(false, null), null, null, MODELS);
 		ReportScheduleService service = service(properties, at(22, 29, 0));
 		when(this.reports.buildPnlReport()).thenThrow(new IllegalStateException("broker down"));
 		marketRunWrites(at(22, 29, 0));
@@ -660,7 +768,7 @@ class ReportScheduleServiceTest {
 	@DisplayName("status can be read while a model run holds the tick")
 	void statusIsNotBlockedByAModelRun() {
 		ReportScheduleService service = marketAt2229();
-		when(this.backend.answer(anyString(), isNull())).thenAnswer(invocation -> {
+		when(this.backend.answer(anyString(), isNull(), any())).thenAnswer(invocation -> {
 			// Another thread, as the background_status tool would be: it must not wait for us.
 			var read = java.util.concurrent.CompletableFuture
 					.supplyAsync(() -> service.lines(at(22, 30, 30)));
@@ -680,7 +788,7 @@ class ReportScheduleServiceTest {
 	void researchedRunWithoutResearchSaysSo() {
 		ReportScheduleService service = service(schedule(false, true, true, false),
 				at(7, 59, 0));
-		when(this.backend.answer(anyString(), isNull())).thenAnswer(invocation -> {
+		when(this.backend.answer(anyString(), isNull(), any())).thenAnswer(invocation -> {
 			Path file = this.archive.write(Kind.PORTFOLIO, DAY,
 					"<div class=\"omitted\">No research was supplied</div>");
 			Files.setLastModifiedTime(file, FileTime.from(at(7, 59, 0).toInstant()));

@@ -69,8 +69,8 @@ class ProfileFilesLoadTest {
 		assertThat(application.getProperty("agent.instruments[0].isin")).isNull();
 		assertThat(application.getProperty("spring.config.import[0]")).isNull();
 		assertThat(load("settings-seed.yaml").getProperty("agent.instruments[0].isin")).isNull();
-		assertThat(load("settings-seed.yaml").getProperty("agent.instrument-table.refresh"))
-				.as("the table's refresh window is a tunable and must be declared, not defaulted")
+		assertThat(application.getProperty("agent.instrument-table.refresh"))
+				.as("the table's refresh window must be declared, not defaulted")
 				.isNotNull();
 	}
 

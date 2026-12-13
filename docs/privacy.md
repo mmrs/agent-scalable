@@ -165,8 +165,8 @@ stop that; the P&L and a research-free brief never reach a model.
 
 `LogoCache` fetches company logo images from the CDN named in
 `agent.reports.logo-url-template` — currently `https://assets.parqet.com/logos/isin/{isin}`.
-Both it and the `agent.reports.logos-enabled` switch live in the `settings` collection with
-the other report settings.
+The address is set in `application.yaml`; the `agent.reports.logos-enabled` switch lives in the
+`settings` collection with the other report settings.
 
 **The ISIN is what is sent**, one request per instrument the first time it appears in a
 report. An ISIN identifies a specific security, so each request tells that CDN one thing

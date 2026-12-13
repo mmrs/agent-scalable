@@ -27,9 +27,6 @@ import capital.scalable.agent.portfolio.service.PriceBackfillService;
 @ConfigurationProperties(prefix = "agent.prices")
 public record PriceProperties(
 
-		@NotNull(message = "agent.prices.enabled is required")
-		Boolean enabled,
-
 		/**
 		 * The day-over-day move, in percent, beyond which a gap is classified rather than believed.
 		 *

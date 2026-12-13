@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PricePropertiesTest {
 
 	private static PriceProperties with(List<Integer> windows, int defaults) {
-		return new PriceProperties(true, new BigDecimal("35"), new BigDecimal("0.03"),
+		return new PriceProperties(new BigDecimal("35"), new BigDecimal("0.03"),
 				windows, defaults, Duration.ZERO, "6m", 2, new BigDecimal("90"));
 	}
 

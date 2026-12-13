@@ -102,7 +102,9 @@ brew install terminal-notifier
 ```
 
 `agent.notifications.prefer-terminal-notifier` must be `true` (the default)
-for this to take effect.
+for this to take effect. `sound`, `sender` and `prefer-terminal-notifier` are set in
+`application.yaml`, not on the console: the Linux host reads none of them, so a console edit
+saved a value that changed nothing. `timeout` is set there too.
 
 ---
 

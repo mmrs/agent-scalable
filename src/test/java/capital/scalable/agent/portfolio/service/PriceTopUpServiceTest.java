@@ -21,7 +21,7 @@ import static org.mockito.Mockito.mock;
 class PriceTopUpServiceTest {
 
 	private static PriceProperties with(String timeframe) {
-		return new PriceProperties(true, new BigDecimal("35"), new BigDecimal("0.03"),
+		return new PriceProperties(new BigDecimal("35"), new BigDecimal("0.03"),
 				List.of(1, 7), 2, Duration.ZERO, timeframe, 5, new BigDecimal("90"));
 	}
 

@@ -66,7 +66,7 @@ class PriceWindowServiceTest {
 		history = new MongoPriceHistoryRepository(
 				mongo.repository(PriceHistoryDocumentRepository.class), mongo.template());
 		windows = new PriceWindowService(history, marketHours(),
-				new PriceProperties(true, new BigDecimal("35"), new BigDecimal("0.03"),
+				new PriceProperties(new BigDecimal("35"), new BigDecimal("0.03"),
 						List.of(1, 7, 30, 365), 2, Duration.ZERO, "6m", 2, new BigDecimal("90")));
 	}
 

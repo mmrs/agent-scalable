@@ -125,6 +125,10 @@
 	.about[open] summary { color:var(--ink); }
 	.about p { margin:6px 0 0; white-space:pre-line; }
 	.sabout { margin:0; padding:0 14px 10px; font-size:12.5px; color:var(--ink2); white-space:pre-line; }
+	/* A part of a section, so a nested key reads as belonging to it, not to the setting above. */
+	h3.ptitle { font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
+	            color:var(--muted); margin:0; padding:12px 14px 4px; border-top:1px solid var(--line); }
+	h3.ptitle + .setting { border-top:0; }
 
 	.timeline { list-style:none; margin:0; padding:0; }
 	.timeline li { display:flex; gap:12px; padding:10px 0; border-bottom:1px dashed var(--line); }

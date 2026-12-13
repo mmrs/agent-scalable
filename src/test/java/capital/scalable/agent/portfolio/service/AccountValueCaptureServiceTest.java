@@ -13,7 +13,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.MongoTestSupport;
-import capital.scalable.agent.config.AccountValueProperties;
 import capital.scalable.agent.portfolio.entity.AccountValueEntity;
 import capital.scalable.agent.portfolio.entity.AccountValueEntity.Source;
 import capital.scalable.agent.portfolio.repository.AccountValueRepository;
@@ -33,8 +32,6 @@ class AccountValueCaptureServiceTest {
 
 	private static AccountValueRepository repository;
 
-	private Boolean enabled;
-
 	private AccountValueCaptureService capture;
 
 	@BeforeAll
@@ -53,9 +50,7 @@ class AccountValueCaptureServiceTest {
 	@BeforeEach
 	void setUp() {
 		mongo.dropDatabase();
-		this.enabled = true;
-		this.capture = new AccountValueCaptureService(repository, BERLIN,
-				() -> new AccountValueProperties(this.enabled));
+		this.capture = new AccountValueCaptureService(repository, BERLIN);
 	}
 
 	private static Instant at(LocalDate day, int hour, int minute) {
@@ -94,11 +89,9 @@ class AccountValueCaptureServiceTest {
 	}
 
 	@Test
-	@DisplayName("no total from the broker, or switched off, writes nothing")
+	@DisplayName("no total from the broker writes nothing")
 	void nothingToKeep() {
 		assertThat(this.capture.capture("EUR", null, null, at(DAY, 10, 0))).isFalse();
-		this.enabled = false;
-		assertThat(see("100", at(DAY, 10, 0))).isFalse();
 
 		assertThat(repository.count()).isZero();
 	}

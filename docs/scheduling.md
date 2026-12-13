@@ -167,9 +167,10 @@ The alert journal was inlined in `index.html` before, which is rewritten only wh
 is written — so the alert table stood still from one model-written report to the next,
 the hours it is the only thing on that page that changes.
 
-The P&L and a research-free brief call the report tools in-process and spend no tokens. Portfolio research and the market brief run through the default chat
-provider, fresh and never resuming the chat's conversation, under the same allow-list chat
-uses; each run is recorded in `chat_audit` as `scheduled-<kind>-<date>`. A run only counts if
+The P&L and a research-free brief call the report tools in-process and spend no tokens. Portfolio research and the market brief run through the chat
+provider named by `agent.scheduled-reports.model-provider`, on its report model and the reports'
+own effort (see [Configuration](configuration.md#scheduled-reports)), fresh and never resuming the
+chat's conversation, under the same allow-list chat uses with that provider; each run is recorded in `chat_audit` as `scheduled-<kind>-<date>`. A run only counts if
 the file appears — a failed research run falls back to the research-free brief, a failed
 market brief writes nothing. Nothing is sent to chat: each file lands in its kind's folder
 under `output/reports/` (`output/reports/Cash Flow/`, `output/reports/Realized P&L/` …) and on the root's

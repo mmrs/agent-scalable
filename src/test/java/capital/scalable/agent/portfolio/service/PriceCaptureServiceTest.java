@@ -84,7 +84,7 @@ class PriceCaptureServiceTest {
 
 	private static PriceCaptureService captureWith(LocalTime open, LocalTime close) {
 		PriceProperties prices =
-				new PriceProperties(true, new BigDecimal("35"), new BigDecimal("0.03"),
+				new PriceProperties(new BigDecimal("35"), new BigDecimal("0.03"),
 				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90"));
 		return new PriceCaptureService(history, new PriceAnomalyService(prices),
 				marketHours(open, close), BERLIN, prices);
@@ -296,7 +296,7 @@ class PriceCaptureServiceTest {
 		// Berlin's 07:30-23:00 never crosses the UTC date line, so the rule is proven where it can
 		// actually bite: a market west of UTC, whose evening is already tomorrow in UTC.
 		PriceProperties prices =
-				new PriceProperties(true, new BigDecimal("35"), new BigDecimal("0.03"),
+				new PriceProperties(new BigDecimal("35"), new BigDecimal("0.03"),
 				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90"));
 		ZoneId newYork = ZoneId.of("America/New_York");
 		PriceCaptureService us = new PriceCaptureService(history, new PriceAnomalyService(prices),
@@ -381,21 +381,6 @@ class PriceCaptureServiceTest {
 		assertThat(history.on(ISIN, monday)).get()
 				.extracting(PriceBar::anomaly)
 				.isEqualTo(PriceAnomaly.SUSPECTED_SPLIT);
-	}
-
-	@Test
-	@DisplayName("capture switched off writes nothing")
-	void disabledCaptureIsInert() {
-		PriceProperties off =
-				new PriceProperties(false, new BigDecimal("35"), new BigDecimal("0.03"),
-				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90"));
-		PriceCaptureService disabled = new PriceCaptureService(history,
-				new PriceAnomalyService(off), marketHours(LocalTime.of(7, 30), LocalTime.of(23, 0)),
-				BERLIN, off);
-
-		assertThat(disabled.capture(List.of(held("100")), List.of(), berlin(WEDNESDAY, 12, 0)))
-				.isZero();
-		assertThat(history.on(ISIN, WEDNESDAY)).isEmpty();
 	}
 
 	@Test

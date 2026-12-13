@@ -15,6 +15,7 @@ Wants=agent-scalable.service
 [Service]
 Type=forking
 Environment=PATH=/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+# No CLAUDE_CODE_OAUTH_TOKEN: Remote Control needs the stored login, and the token wins over it.
 # claude survives a failed Remote Control registration instead of exiting, so
 # Restart never fires for it; the unit must therefore not start before DNS
 # works. Loop capped under the start timeout — if the network stays down, the

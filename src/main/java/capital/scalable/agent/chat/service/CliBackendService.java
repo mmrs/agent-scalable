@@ -12,7 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -112,8 +114,14 @@ public abstract class CliBackendService implements AnswerBackendService {
 
 	@Override
 	public Answer answer(String question, String resumeId) {
+		return answer(question, resumeId, Overrides.NONE);
+	}
+
+	@Override
+	public Answer answer(String question, String resumeId, Overrides overrides) {
+		Overrides given = Objects.requireNonNullElse(overrides, Overrides.NONE);
 		try {
-			return run(question, resumeId);
+			return run(question, resumeId, given);
 		}
 		catch (ResumeFailedException ex) {
 			// The conversation is gone — pruned store, upgraded CLI, a foreign id. The user asked
@@ -124,7 +132,7 @@ public abstract class CliBackendService implements AnswerBackendService {
 			log.warn("Resuming session failed ({}); answering fresh.", ex.getMessage());
 			Answer fresh;
 			try {
-				fresh = run(question, null);
+				fresh = run(question, null, given);
 			}
 			catch (BackendException retryFailure) {
 				// The answer is lost either way, but the refusal still happened: say so, or the
@@ -156,7 +164,57 @@ public abstract class CliBackendService implements AnswerBackendService {
 	 */
 	public static final String DENIAL_LOG = "AGENT_DENIAL_LOG";
 
-	private Answer run(String question, String resumeId) {
+	/** Effort values a caller may set; the CLIs take more, but these are the ones both share. */
+	private static final Set<String> EFFORTS = Set.of("low", "medium", "high", "xhigh");
+
+	/**
+	 * The argv with its {@code --effort} value replaced in place, so it keeps its position ahead
+	 * of a variadic {@code --allowedTools}; inserted before that flag where none is configured.
+	 */
+	static List<String> withEffort(List<String> argv, String effort) {
+		if (Objects.isNull(effort) || effort.isBlank()) {
+			return argv;
+		}
+		if (!EFFORTS.contains(effort)) {
+			throw new BackendException("unknown reasoning effort \"" + effort + "\"");
+		}
+		List<String> changed = new ArrayList<>(argv);
+		int flag = changed.indexOf("--effort");
+		if (flag >= 0 && flag + 1 < changed.size()) {
+			changed.set(flag + 1, effort);
+			return changed;
+		}
+		int tools = changed.indexOf("--allowedTools");
+		int at = tools >= 0 ? tools : changed.size();
+		changed.add(at, effort);
+		changed.add(at, "--effort");
+		return changed;
+	}
+
+	/** A model name as the CLIs spell them, {@code [1m]} suffix included; never a flag or two tokens. */
+	private static final Pattern MODEL = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._:-]*(\\[[A-Za-z0-9]+])?$");
+
+	/** The argv with its {@code --model} value replaced; every CLI here names one. */
+	static List<String> withModel(List<String> argv, String model) {
+		if (Objects.isNull(model) || model.isBlank()) {
+			return argv;
+		}
+		if (!MODEL.matcher(model).matches()) {
+			throw new BackendException("not a model name: \"" + model + "\"");
+		}
+		int flag = argv.indexOf("--model");
+		if (flag < 0 || flag + 1 >= argv.size()) {
+			throw new BackendException("the command names no --model to replace");
+		}
+		List<String> changed = new ArrayList<>(argv);
+		changed.set(flag + 1, model);
+		return changed;
+	}
+
+	private Answer run(String question, String resumeId, Overrides overrides) {
+		// Booked under the model that ran, not the chat model, when a caller replaced it.
+		String ran = Objects.isNull(overrides.model()) || overrides.model().isBlank() ? this.model
+				: overrides.model();
 		Path out = null;
 		Path err = null;
 		Path in = null;
@@ -168,7 +226,8 @@ public abstract class CliBackendService implements AnswerBackendService {
 			denials = Files.createTempFile("agent-chat-", ".denied");
 			// Launched directly, so the process the JVM waits on is the CLI itself and destroying
 			// it on timeout kills the model run rather than an orphaned shell.
-			List<String> argv = command(question, resumeId);
+			List<String> argv = withModel(withEffort(command(question, resumeId), overrides.effort()),
+					overrides.model());
 			argv.set(0, this.environment.executable().toString());
 			Optional<String> input = stdin(question);
 			if (input.isPresent()) {
@@ -215,7 +274,7 @@ public abstract class CliBackendService implements AnswerBackendService {
 				// never reached the model, and booking it would fake a day of answers.
 				Map<String, Number> burned = figuresOf(parsed.usage());
 				if (!burned.isEmpty()) {
-					this.usage.record(UsageKind.API, this.model, "chat", burned);
+					this.usage.record(UsageKind.API, ran, "chat", burned);
 				}
 				String stderr = read(err).strip();
 				String detail = parsed.isError() && !parsed.text().isEmpty() ? parsed.text()
@@ -231,7 +290,7 @@ public abstract class CliBackendService implements AnswerBackendService {
 			}
 			// The figures travel with the count. An answer without accounting still counts —
 			// the model spoke, whatever its envelope forgot to say.
-			this.usage.record(UsageKind.API, this.model, "chat", figuresOf(parsed.usage()));
+			this.usage.record(UsageKind.API, ran, "chat", figuresOf(parsed.usage()));
 			// Read on the success path too. A CLI that refuses a tool and still exits 0 says so
 			// here or in the envelope; a clean run that wrote to stderr is worth a line in the log.
 			String stderr = read(err).strip();
