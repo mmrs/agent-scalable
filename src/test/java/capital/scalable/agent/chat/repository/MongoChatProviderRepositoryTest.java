@@ -10,7 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.MongoTestSupport;
-import capital.scalable.agent.chat.entity.ChatProviderEntity;
+import capital.scalable.agent.chat.entity.ChatStateEntity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,7 +33,7 @@ class MongoChatProviderRepositoryTest {
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
 		selections = new MongoChatProviderRepository(
-				mongo.repository(ChatProviderDocumentRepository.class));
+				mongo.repository(ChatStateDocumentRepository.class));
 	}
 
 	@AfterAll
@@ -61,7 +61,7 @@ class MongoChatProviderRepositoryTest {
 		selections.write(CHAT, "antigravity");
 
 		assertThat(selections.read(CHAT)).contains("antigravity");
-		assertThat(mongo.template().getCollection(ChatProviderEntity.COLLECTION).countDocuments())
+		assertThat(mongo.template().getCollection(ChatStateEntity.COLLECTION).countDocuments())
 				.isEqualTo(1);
 	}
 
@@ -76,7 +76,7 @@ class MongoChatProviderRepositoryTest {
 	@Test
 	@DisplayName("a document without a name reads as no choice")
 	void blankDocumentMeansNoChoice() {
-		mongo.template().getCollection(ChatProviderEntity.COLLECTION)
+		mongo.template().getCollection(ChatStateEntity.COLLECTION)
 				.insertOne(new Document("_id", CHAT).append("provider", ""));
 
 		assertThat(selections.read(CHAT)).isEmpty();

@@ -30,6 +30,8 @@
 		.hw-chip:has(input:checked) .ck { display:block; }
 		.hw-chip:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:2px; }
 		.hw-chip .n { font-weight:500; opacity:.75; }
+		.hw-sortlabel { align-self:center; font-size:12px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); margin-right:2px; }
+		.hw-chip .dir { font-size:11px; }
 
 		/* A star per row: a starred name joins the Starred view, kept in this browser. */
 		.hw-list li { display:flex; align-items:center; }
@@ -255,6 +257,13 @@
 						th:value="${c}" th:checked="${tag == c}"/><svg class="ck" viewBox="0 0 24 24" aria-hidden="true"><path
 						d="M5 12l5 5L20 7"/></svg><span th:text="${c == '' ? 'All' : c == 'HOLDING' ? 'Holdings' : c == 'WATCH' ? 'Watchlist' : 'Sold'}">All</span></label>
 			</fieldset>
+			<fieldset class="hw-chips" id="hw-sort" aria-label="Sort by">
+				<span class="hw-sortlabel">Sort</span>
+				<label class="hw-chip" th:each="c : ${ {'name', 'gainpct', 'gain'} }"><input type="radio" name="sort"
+						th:value="${c}" th:checked="${c == 'name'}"/><svg class="ck" viewBox="0 0 24 24" aria-hidden="true"><path
+						d="M5 12l5 5L20 7"/></svg><span th:text="${c == 'name' ? 'Name' : c == 'gainpct' ? 'Gain %' : 'Gain'}">Name</span><span
+						class="dir" aria-hidden="true"></span></label>
+			</fieldset>
 			<span class="hw-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input
 					type="search" name="q" id="hw-q" th:value="${q}" maxlength="60" placeholder="Search name, symbol or ISIN"
 					autocomplete="off" aria-label="Name, symbol or ISIN"/></span>
@@ -265,7 +274,7 @@
 	<div class="panel hw-empty" id="hw-nostar" hidden>Nothing starred yet. Tap ☆ beside any name to keep it in this view.</div>
 	<ul class="hw-list" th:unless="${#lists.isEmpty(entries)}">
 		<li th:each="e : ${entries}" th:hidden="${!e.shown}"
-				th:attr="data-search=${#strings.toLowerCase(e.name + ' ' + e.isin + ' ' + e.symbol)},data-tag=${#strings.toUpperCase(e.tagClass)},data-isin=${e.isin}">
+				th:attr="data-search=${#strings.toLowerCase(e.name + ' ' + e.isin + ' ' + e.symbol)},data-tag=${#strings.toUpperCase(e.tagClass)},data-isin=${e.isin},data-name=${#strings.toLowerCase(e.name)},data-gain=${e.gainSortValue},data-gainpct=${e.gainPercentSortValue}">
 			<button type="button" class="hw-star" aria-pressed="false" th:attr="aria-label='Star ' + ${e.name}">☆</button>
 			<a th:href="@{/console/holdings(isin=${e.isin})}" th:attr="data-isin=${e.isin}">
 				<span class="hw-logo"><span th:text="${#strings.toUpperCase(#strings.substring(e.name, 0, 1))}">A</span><img
@@ -720,6 +729,40 @@
 		}
 		$('star-count').textContent = starred.size ? String(starred.size) : '';
 	}
+	// The order: Name starts at A, a gain with the best; tapping the chosen chip flips it.
+	// A row with no figure goes last whichever way, so a watched name never leads a gain sort.
+	const sorter = $('hw-sort');
+	const BY = ['name', 'gainpct', 'gain'];
+	let order = load('holdings.order', { by: 'name', dir: 1 });
+	if (BY.indexOf(order.by) < 0) { order = { by: 'name', dir: 1 }; }
+	function sortList() {
+		const list = document.querySelector('.hw-list');
+		if (!list) { return; }
+		const key = order.by;
+		const rows = Array.from(list.children);
+		rows.sort(function (a, b) {
+			const x = a.dataset[key], y = b.dataset[key];
+			if (order.by === 'name') { return order.dir * x.localeCompare(y); }
+			const nx = x ? Number(x) : NaN, ny = y ? Number(y) : NaN;
+			if (isNaN(nx) || isNaN(ny)) { return isNaN(nx) && isNaN(ny) ? a.dataset.name.localeCompare(b.dataset.name) : isNaN(nx) ? 1 : -1; }
+			return nx === ny ? a.dataset.name.localeCompare(b.dataset.name) : order.dir * (nx - ny) * -1;
+		});
+		rows.forEach(function (row) { list.appendChild(row); });
+		sorter.querySelectorAll('.hw-chip').forEach(function (chip) {
+			const input = chip.querySelector('input'), on = input.value === order.by;
+			input.checked = on;
+			// The arrow names what the top of the list is: A first or Z first, best first or worst first.
+			chip.querySelector('.dir').textContent = !on ? '' : order.by === 'name' ? (order.dir > 0 ? ' A→Z' : ' Z→A') : (order.dir > 0 ? ' ↓' : ' ↑');
+		});
+	}
+	sorter.querySelectorAll('.hw-chip').forEach(function (chip) {
+		chip.querySelector('input').addEventListener('click', function (event) {
+			const by = event.target.value;
+			order = by === order.by ? { by: by, dir: -order.dir } : { by: by, dir: 1 };
+			save('holdings.order', order);
+			sortList();
+		});
+	});
 	function toggleStar(isin) {
 		if (starred.has(isin)) { starred.delete(isin); } else { starred.add(isin); }
 		save('holdings.starred', Array.from(starred));
@@ -759,6 +802,7 @@
 		const radio = kind.querySelector('input[value="' + CSS.escape(view) + '"]');
 		if (radio) { radio.checked = true; }
 		paintStars();
+		sortList();
 		filter();
 	})();
 	query.form.addEventListener('submit', function (event) { event.preventDefault(); filter(); });
@@ -822,6 +866,7 @@
 			fresh.querySelectorAll('.hw-list a[data-isin]').forEach(function (a) {
 				const here = document.querySelector('.hw-list a[data-isin="' + CSS.escape(a.dataset.isin) + '"]');
 				if (!here) { return; }
+				['gain', 'gainpct'].forEach(function (k) { here.closest('li').dataset[k] = a.closest('li').dataset[k] || ''; });
 				const now = a.querySelector('.hw-price'), was = here.querySelector('.hw-price');
 				if (now && was) {
 					const moved = was.querySelector('b').textContent !== now.querySelector('b').textContent;
@@ -836,6 +881,7 @@
 				}
 				else if (now) { here.querySelector('.hw-right').prepend(document.importNode(now, true)); }
 			});
+			sortList();
 		});
 	}
 	function refreshDetail() {

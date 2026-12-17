@@ -93,7 +93,6 @@ public class HoldingsBrowserService {
 		Set<String> priced = new HashSet<>(this.mongo.getCollection(PriceHistoryEntity.COLLECTION)
 				.distinct("isin", String.class).into(new ArrayList<>()));
 		Map<String, BigDecimal> units = netUnits();
-		Set<String> heldAtSweep = heldAtLastSweep();
 		// The monitor stores open positions every cycle; the trade cache only follows on its own tick.
 		Set<String> open = positions().keySet();
 		Map<String, String> names = storedNames();
@@ -104,11 +103,11 @@ public class HoldingsBrowserService {
 			}
 			String name = StringUtils.hasText(instrument.name()) ? instrument.name()
 					: names.getOrDefault(instrument.isin(), instrument.financeSymbol());
-			found.add(followed(instrument.isin(), name, instrument.financeSymbol(), units, heldAtSweep, open));
+			found.add(followed(instrument.isin(), name, instrument.financeSymbol(), units, open));
 		}
 		// A priced instrument the table has no row for still lists, under the best name stored for it.
 		for (String isin : priced) {
-			found.add(followed(isin, names.get(isin), null, units, heldAtSweep, open));
+			found.add(followed(isin, names.get(isin), null, units, open));
 		}
 		found.sort(Comparator.comparing((FollowedInstrument each) -> each.tag().ordinal())
 				.thenComparing(each -> Objects.requireNonNullElse(each.name(), each.isin())
@@ -188,11 +187,10 @@ public class HoldingsBrowserService {
 	}
 
 	private static FollowedInstrument followed(String isin, String name, String symbol,
-			Map<String, BigDecimal> units, Set<String> heldAtSweep, Set<String> open) {
+			Map<String, BigDecimal> units, Set<String> open) {
 		BigDecimal net = units.get(isin);
 		Tag tag;
-		if (open.contains(isin) || (Objects.nonNull(net) && net.signum() > 0)
-				|| (Objects.nonNull(symbol) && heldAtSweep.contains(symbol))) {
+		if (open.contains(isin) || (Objects.nonNull(net) && net.signum() > 0)) {
 			tag = Tag.HOLDING;
 		}
 		else {
@@ -256,11 +254,5 @@ public class HoldingsBrowserService {
 		// A sale's rounding residue is not a position.
 		units.replaceAll((isin, net) -> net.abs().compareTo(new BigDecimal("0.000001")) < 0 ? BigDecimal.ZERO : net);
 		return units;
-	}
-
-	/** Symbols the last earnings sweep recorded as held; empty when the record predates the list. */
-	private Set<String> heldAtLastSweep() {
-		return this.calendar.readRefresh().filter(EarningsCalendarRepository.Refresh::knowsHeld)
-				.map(refresh -> (Set<String>) new HashSet<>(refresh.heldSymbols())).orElseGet(Set::of);
 	}
 }

@@ -3,7 +3,7 @@ package capital.scalable.agent.chat.repository;
 import java.util.Objects;
 import java.util.Optional;
 
-import capital.scalable.agent.chat.entity.ChatConversationEntity;
+import capital.scalable.agent.chat.entity.ChatStateEntity;
 
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
@@ -21,32 +21,36 @@ import org.springframework.util.StringUtils;
 @Repository
 public class MongoChatConversationRepository implements ChatConversationRepository {
 
-	private final ChatConversationDocumentRepository documentRepository;
+	private final ChatStateDocumentRepository documentRepository;
 
-	public MongoChatConversationRepository(ChatConversationDocumentRepository documentRepository) {
+	public MongoChatConversationRepository(ChatStateDocumentRepository documentRepository) {
 		this.documentRepository = documentRepository;
 	}
 
 	@Override
 	public Optional<Conversation> read(String chatId) {
-		ChatConversationEntity stored = this.documentRepository.findById(chatId).orElse(null);
+		ChatStateEntity stored = this.documentRepository.findById(chatId).orElse(null);
 		if (Objects.isNull(stored) || !StringUtils.hasText(stored.resumeId())
 				|| Objects.isNull(stored.completedAt()) || Objects.isNull(stored.redacted())
-				|| !StringUtils.hasText(stored.provider())) {
+				|| !StringUtils.hasText(stored.resumeProvider())) {
 			return Optional.empty();
 		}
 		return Optional.of(new Conversation(stored.resumeId(), stored.completedAt(),
-				stored.redacted(), stored.provider()));
+				stored.redacted(), stored.resumeProvider()));
 	}
 
 	@Override
 	public void write(String chatId, Conversation conversation) {
-		this.documentRepository.save(ChatConversationEntity.of(chatId, conversation.resumeId(),
+		ChatStateEntity state = this.documentRepository.findById(chatId)
+				.orElseGet(() -> ChatStateEntity.empty(chatId));
+		this.documentRepository.save(state.withConversation(conversation.resumeId(),
 				conversation.completedAt(), conversation.redacted(), conversation.provider()));
 	}
 
+	/** Clears the conversation's fields only: the chat's provider choice is not the CLI's to refuse. */
 	@Override
 	public void clear(String chatId) {
-		this.documentRepository.deleteById(chatId);
+		this.documentRepository.findById(chatId)
+				.ifPresent(state -> this.documentRepository.save(state.withoutConversation()));
 	}
 }

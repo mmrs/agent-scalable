@@ -43,7 +43,8 @@ public class HoldingsController {
 
 	/** One list row as the page shows it; every row is sent, and one the filter excludes is hidden. */
 	public record Entry(String isin, String name, String symbol, String tag, String tagClass, boolean shown,
-			String price, String priceDay, String gain, String gainPercent, String gainClass) {
+			String price, String priceDay, String gain, String gainPercent, String gainClass,
+			String gainSortValue, String gainPercentSortValue) {
 	}
 
 	/** One report date, its figures formatted; empty strings where nothing is stored. */
@@ -86,7 +87,7 @@ public class HoldingsController {
 							Objects.isNull(price) ? "" : plain(price.price())
 									+ (Objects.isNull(price.currency()) ? "" : " " + price.currency()),
 							Objects.isNull(price) ? "" : price.date().equals(today) ? "Today" : SHORT.format(price.date()),
-							gain[0], gain[1], gain[2]);
+							gain[0], gain[1], gain[2], gain[3], gain[4]);
 				})
 				.toList();
 		model.addAttribute("entries", entries);
@@ -101,10 +102,11 @@ public class HoldingsController {
 
 	/**
 	 * Gain or loss on the open position as the broker's cost and the last cycle's price give it:
-	 * amount, percent and a class, all empty when the broker gave no cost or no price.
+	 * amount, percent and a class, then the same two figures unrounded for the list's sort; all
+	 * empty when the broker gave no cost or no price.
 	 */
 	private static String[] gain(Holding held) {
-		String[] none = { "", "", "" };
+		String[] none = { "", "", "", "", "" };
 		if (Objects.isNull(held)) {
 			return none;
 		}
@@ -123,7 +125,8 @@ public class HoldingsController {
 			default -> sign + money + (currency.isEmpty() ? "" : " " + currency);
 		};
 		return new String[] { shown, sign + percent.abs().setScale(2, RoundingMode.HALF_UP).toPlainString() + "%",
-				change.signum() > 0 ? "up" : change.signum() < 0 ? "down" : "flat" };
+				change.signum() > 0 ? "up" : change.signum() < 0 ? "down" : "flat", change.toPlainString(),
+				percent.toPlainString() };
 	}
 
 	/** One instrument's popup, as the page's script draws it: stored strings, nothing computed. */

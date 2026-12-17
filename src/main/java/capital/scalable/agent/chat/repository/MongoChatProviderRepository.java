@@ -2,13 +2,13 @@ package capital.scalable.agent.chat.repository;
 
 import java.util.Optional;
 
-import capital.scalable.agent.chat.entity.ChatProviderEntity;
+import capital.scalable.agent.chat.entity.ChatStateEntity;
 
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
 
 /**
- * The chat's provider choice, in MongoDB.
+ * The chat's provider choice, in MongoDB, on the chat's state document beside its conversation.
  *
  * <p>A document without a name reads as no choice, which is the default provider — the same
  * safe state a fresh install is in.
@@ -16,21 +16,23 @@ import org.springframework.util.StringUtils;
 @Repository
 public class MongoChatProviderRepository implements ChatProviderRepository {
 
-	private final ChatProviderDocumentRepository documents;
+	private final ChatStateDocumentRepository documents;
 
-	public MongoChatProviderRepository(ChatProviderDocumentRepository documents) {
+	public MongoChatProviderRepository(ChatStateDocumentRepository documents) {
 		this.documents = documents;
 	}
 
 	@Override
 	public Optional<String> read(String chatId) {
 		return this.documents.findById(chatId)
-				.map(ChatProviderEntity::provider)
+				.map(ChatStateEntity::provider)
 				.filter(StringUtils::hasText);
 	}
 
 	@Override
 	public void write(String chatId, String provider) {
-		this.documents.save(ChatProviderEntity.of(chatId, provider));
+		ChatStateEntity state = this.documents.findById(chatId)
+				.orElseGet(() -> ChatStateEntity.empty(chatId));
+		this.documents.save(state.withProvider(provider));
 	}
 }

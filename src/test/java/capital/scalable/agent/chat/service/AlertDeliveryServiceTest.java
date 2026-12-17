@@ -454,7 +454,7 @@ class AlertDeliveryServiceTest {
 			}
 
 			@Override
-			public CompletableFuture<Integer> notify(AlertKind kind, String title, String body, String tag) {
+			public CompletableFuture<Integer> notify(AlertKind kind, String title, String body, String tag, String isin) {
 				this.pushed.add(title + "|" + body);
 				return CompletableFuture.completedFuture(1);
 			}

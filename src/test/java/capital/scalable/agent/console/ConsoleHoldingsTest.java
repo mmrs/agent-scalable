@@ -112,6 +112,49 @@ class ConsoleHoldingsTest extends ConsoleIT {
 	}
 
 	@Test
+	@DisplayName("a sibling listing sharing a held name's symbol stays a watch, not a holding")
+	void siblingListingIsNotHeld() throws Exception {
+		String ordinary = "ZZ0000000033";
+		String adr = "ZZ0000000044";
+		var kept = this.calendar.readRefresh();
+		try {
+			this.mongo.getCollection("instruments").insertMany(List.of(
+					new Document("_id", ordinary).append("name", "Shareco").append("financeSymbol", "SHR"),
+					new Document("_id", adr).append("name", "Shareco ADR").append("financeSymbol", "SHR")));
+			this.mongo.getCollection("broker_transactions").insertOne(new Document("_id", "share-buy")
+					.append("occurredAt", Date.from(Instant.parse("2026-09-01T09:00:00Z"))).append("type", "SECURITY")
+					.append("kind", "BUY").append("status", "SETTLED").append("cancelled", false).append("isin", ordinary)
+					.append("quantity", new Decimal128(new BigDecimal("2"))));
+			this.prices.seed(ordinary, Map.of(LocalDate.of(2026, 9, 1), new BigDecimal("5")), "EUR", Instant.now(), "1y");
+			this.prices.seed(adr, Map.of(LocalDate.of(2026, 9, 1), new BigDecimal("6")), "USD", Instant.now(), "1y");
+			this.calendar.writeRefresh(new EarningsCalendarRepository.Refresh(Instant.now(), 1, 0, List.of(),
+					List.of("SHR"), today.plusDays(30), List.of(), List.of("SHR")));
+
+			assertThat(get(CONSOLE_PORT, "/console/holdings/detail?isin=" + ordinary, false).body())
+					.contains("\"tagClass\":\"holding\"");
+			assertThat(get(CONSOLE_PORT, "/console/holdings/detail?isin=" + adr, false).body())
+					.contains("\"tagClass\":\"watch\"");
+		}
+		finally {
+			this.mongo.getCollection("instruments").deleteMany(new Document("_id", new Document("$in", List.of(ordinary, adr))));
+			this.mongo.getCollection("broker_transactions").deleteMany(new Document("_id", "share-buy"));
+			this.mongo.getCollection("price_history").deleteMany(new Document("isin", new Document("$in", List.of(ordinary, adr))));
+			kept.ifPresent(this.calendar::writeRefresh);
+		}
+	}
+
+	@Test
+	@DisplayName("the list offers Name, Gain % and Gain as sorts, and each row carries the keys they sort on")
+	void listIsSortable() throws Exception {
+		String all = page("");
+
+		assertThat(all).contains("id=\"hw-sort\"", "value=\"name\"", "value=\"gainpct\"", "value=\"gain\"",
+				"data-name=\"holdco inc.\"", "data-name=\"watchco inc.\"");
+		assertThat(all).as("a row with no cost carries no gain key, so it sorts last")
+				.doesNotContainPattern("data-gain(pct)?=\"[-0-9]");
+	}
+
+	@Test
 	@DisplayName("a popup's data carries the stored closes, marked close only, the report days and both report dates")
 	void detailCarriesHistoryAndReports() throws Exception {
 		String detail = get(CONSOLE_PORT, "/console/holdings/detail?isin=" + HELD, false).body();

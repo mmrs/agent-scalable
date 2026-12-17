@@ -30,7 +30,11 @@ public final class LocalAlertTextService {
 	 * every SELL collapse onto a single banner, so the second holding to alert replaced the first
 	 * instead of appearing beside it.
 	 */
-	public record Banner(String title, String body, String group) {
+	public record Banner(String title, String body, String group, String isin) {
+
+		public Banner(String title, String body, String group) {
+			this(title, body, group, "");
+		}
 
 		public Banner(String title, String body) {
 			this(title, body, "");
@@ -101,7 +105,7 @@ public final class LocalAlertTextService {
 			}
 			body.append('.');
 		}
-		return new Banner(title, body.toString(), banner.group());
+		return new Banner(title, body.toString(), banner.group(), Objects.toString(verdict.isin(), ""));
 	}
 
 	/** A watch move for the browser: the price in the title, the move and the price it left below. */
@@ -113,7 +117,7 @@ public final class LocalAlertTextService {
 		String body = "Change " + signedPercent(move.movePercent()) + "%"
 				+ (Objects.isNull(move.anchor()) ? "" : ", Previous " + symbol + money(move.anchor()))
 				+ ".";
-		return new Banner(title, body, banner.group());
+		return new Banner(title, body, banner.group(), Objects.toString(move.isin(), ""));
 	}
 
 	/** "€" for EUR, "$" for USD; any other code as itself and a space. */
@@ -167,7 +171,7 @@ public final class LocalAlertTextService {
 			body.append("\nPortfolio ").append(signedPercent(hit.portfolioPnlPercent())).append('%');
 		}
 		return new Banner("📅 " + hit.subject() + " — " + verb + " " + hit.horizon() + " " + status,
-				body.toString(), group("earnings", hit.ticker(), hit.name()));
+				body.toString(), group("earnings", hit.ticker(), hit.name()), Objects.toString(hit.isin(), ""));
 	}
 
 	private static String money(BigDecimal value) {

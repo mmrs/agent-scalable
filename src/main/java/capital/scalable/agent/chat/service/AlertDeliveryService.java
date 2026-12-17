@@ -196,7 +196,7 @@ public class AlertDeliveryService {
 			return false;
 		}
 		try {
-			this.browser.notify(kind, banner.title(), banner.body(), banner.group());
+			this.browser.notify(kind, banner.title(), banner.body(), banner.group(), banner.isin());
 			return true;
 		}
 		catch (RuntimeException ex) {
@@ -252,7 +252,7 @@ public class AlertDeliveryService {
 		LocalAlertTextService.Banner remote = LocalAlertTextService.forBrowser(verdict, this.currency,
 				previousPercent);
 		notifyBrowser(null, new LocalAlertTextService.Banner(TEST_MARKER + " · " + remote.title(),
-				remote.body(), remote.group() + ".test"));
+				remote.body(), remote.group() + ".test", remote.isin()));
 
 		if (this.offline || !this.telegram.isConfigured()
 				|| !this.authorisation.decide(this.chatId).authorised()) {

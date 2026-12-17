@@ -11,7 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.MongoTestSupport;
-import capital.scalable.agent.chat.entity.ChatConversationEntity;
+import capital.scalable.agent.chat.entity.ChatStateEntity;
 import capital.scalable.agent.chat.repository.ChatConversationRepository.Conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,7 +38,7 @@ class MongoChatConversationRepositoryTest {
 	static void connect() {
 		mongo = MongoTestSupport.connectTo(DATABASE);
 		conversations = new MongoChatConversationRepository(
-				mongo.repository(ChatConversationDocumentRepository.class));
+				mongo.repository(ChatStateDocumentRepository.class));
 	}
 
 	@AfterAll
@@ -77,7 +77,7 @@ class MongoChatConversationRepositoryTest {
 		conversations.write(CHAT,
 				new Conversation("resume-new", Instant.parse("2026-08-18T15:00:00Z"), false, "claude"));
 
-		assertThat(mongo.template().getCollection(ChatConversationEntity.COLLECTION)
+		assertThat(mongo.template().getCollection(ChatStateEntity.COLLECTION)
 				.countDocuments()).isEqualTo(1);
 		assertThat(conversations.read(CHAT).orElseThrow().resumeId()).isEqualTo("resume-new");
 	}
@@ -102,9 +102,37 @@ class MongoChatConversationRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("clearing the conversation leaves the chat's provider choice standing")
+	void clearKeepsTheProviderChoice() {
+		new MongoChatProviderRepository(mongo.repository(ChatStateDocumentRepository.class))
+				.write(CHAT, "antigravity");
+		conversations.write(CHAT,
+				new Conversation("resume-dead", Instant.parse("2026-08-18T15:00:00Z"), false, "claude"));
+		conversations.clear(CHAT);
+
+		assertThat(conversations.read(CHAT)).isEmpty();
+		assertThat(new MongoChatProviderRepository(mongo.repository(ChatStateDocumentRepository.class))
+				.read(CHAT)).contains("antigravity");
+	}
+
+	@Test
+	@DisplayName("choosing a provider leaves the stored conversation standing")
+	void choosingKeepsTheConversation() {
+		Conversation stored = new Conversation("resume-1", Instant.parse("2026-08-18T15:00:00Z"),
+				false, "claude");
+		conversations.write(CHAT, stored);
+		new MongoChatProviderRepository(mongo.repository(ChatStateDocumentRepository.class))
+				.write(CHAT, "antigravity");
+
+		assertThat(conversations.read(CHAT)).contains(stored);
+		assertThat(mongo.template().getCollection(ChatStateEntity.COLLECTION).countDocuments())
+				.isEqualTo(1);
+	}
+
+	@Test
 	@DisplayName("a half-written document degrades to no conversation")
 	void partialDocumentMeansNoConversation() {
-		mongo.template().getCollection(ChatConversationEntity.COLLECTION).insertOne(
+		mongo.template().getCollection(ChatStateEntity.COLLECTION).insertOne(
 				new Document("_id", CHAT).append("resumeId", "resume-torn"));
 
 		assertThat(conversations.read(CHAT)).isEmpty();
@@ -113,7 +141,7 @@ class MongoChatConversationRepositoryTest {
 	@Test
 	@DisplayName("a document naming no provider is unresumable — it cannot be shown safe to present")
 	void unattributedDocumentMeansNoConversation() {
-		mongo.template().getCollection(ChatConversationEntity.COLLECTION).insertOne(
+		mongo.template().getCollection(ChatStateEntity.COLLECTION).insertOne(
 				new Document("_id", CHAT).append("resumeId", "resume-old")
 						.append("completedAt", java.util.Date.from(Instant.parse("2026-08-18T15:00:00Z")))
 						.append("redacted", false));

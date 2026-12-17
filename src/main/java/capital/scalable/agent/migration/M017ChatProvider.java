@@ -6,9 +6,6 @@ import io.mongock.api.annotations.Execution;
 import io.mongock.api.annotations.RollbackExecution;
 import lombok.extern.slf4j.Slf4j;
 
-import capital.scalable.agent.chat.entity.ChatConversationEntity;
-import capital.scalable.agent.chat.entity.ChatProviderEntity;
-
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -35,12 +32,12 @@ public class M017ChatProvider {
 
 	@Execution
 	public void apply() {
-		if (!this.mongo.collectionExists(ChatProviderEntity.COLLECTION)) {
-			this.mongo.createCollection(ChatProviderEntity.COLLECTION);
+		if (!this.mongo.collectionExists("chat_provider")) {
+			this.mongo.createCollection("chat_provider");
 		}
 		DeleteResult gone = this.mongo.remove(
 				Query.query(Criteria.where("provider").exists(false)),
-				ChatConversationEntity.COLLECTION);
+				"chat_conversation");
 		log.info("Chat provider collection ready; {} unattributed conversation(s) dropped.",
 				gone.getDeletedCount());
 	}

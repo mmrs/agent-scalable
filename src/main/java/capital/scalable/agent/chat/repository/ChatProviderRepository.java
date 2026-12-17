@@ -8,8 +8,8 @@ import java.util.Optional;
  * <p>Durable, because a switch is a deliberate act: reverting it at the next deploy would make
  * the provider that answers depend on when the last restart happened.
  *
- * <p>Kept apart from the conversation pointer, which is forgotten whenever the CLI refuses it —
- * a choice stored beside it would vanish with it.
+ * <p>Stored beside the conversation pointer but on its own fields: the pointer is forgotten
+ * whenever the CLI refuses it, and clearing it leaves the choice standing.
  */
 public interface ChatProviderRepository {
 

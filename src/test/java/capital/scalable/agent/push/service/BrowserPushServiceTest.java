@@ -106,6 +106,19 @@ class BrowserPushServiceTest {
 	}
 
 	@Test
+	@DisplayName("the payload carries the instrument's ISIN so a tap can open its detail")
+	void payloadCarriesTheIsin() {
+		when(this.repository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(stored()));
+		org.mockito.ArgumentCaptor<byte[]> sent = org.mockito.ArgumentCaptor.forClass(byte[].class);
+		when(this.client.send(any(), sent.capture())).thenReturn(CompletableFuture.completedFuture(Outcome.DELIVERED));
+
+		this.push.notify(AlertKind.SELL, "sell", "", "sell.AAPL", "US0378331005").join();
+
+		assertThat(new String(sent.getValue(), java.nio.charset.StandardCharsets.UTF_8))
+				.contains("\"isin\":\"US0378331005\"");
+	}
+
+	@Test
 	@DisplayName("a browser narrowed to some kinds, or paused, is skipped; the rest still get the alert")
 	void kindsAndPauseNarrow() {
 		PushSubscriptionEntity all = new PushSubscriptionEntity("all", ENDPOINT + "a", browserKey(), AUTH,

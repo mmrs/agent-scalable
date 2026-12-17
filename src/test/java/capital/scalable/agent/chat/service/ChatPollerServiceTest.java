@@ -29,11 +29,10 @@ import capital.scalable.agent.chat.repository.ChatOffsetRepository;
 import capital.scalable.agent.chat.service.ChatProviderRegistryService.Provider;
 import capital.scalable.agent.chat.repository.MongoChatProviderRepository;
 import capital.scalable.agent.chat.repository.ChatProviderRepository;
-import capital.scalable.agent.chat.repository.ChatProviderDocumentRepository;
+import capital.scalable.agent.chat.repository.ChatStateDocumentRepository;
 import capital.scalable.agent.chat.entity.ChatAuditEntity;
 import capital.scalable.agent.chat.repository.DiscardingChatAuditRepository;
 import capital.scalable.agent.MongoTestSupport;
-import capital.scalable.agent.chat.repository.ChatConversationDocumentRepository;
 import capital.scalable.agent.chat.repository.ChatConversationRepository;
 import capital.scalable.agent.chat.repository.ChatOffsetDocumentRepository;
 import capital.scalable.agent.chat.repository.MongoChatConversationRepository;
@@ -76,9 +75,9 @@ class ChatPollerServiceTest {
 		offsets = new MongoChatOffsetRepository(
 				mongo.repository(ChatOffsetDocumentRepository.class));
 		conversations = new MongoChatConversationRepository(
-				mongo.repository(ChatConversationDocumentRepository.class));
+				mongo.repository(ChatStateDocumentRepository.class));
 		selections = new MongoChatProviderRepository(
-				mongo.repository(ChatProviderDocumentRepository.class));
+				mongo.repository(ChatStateDocumentRepository.class));
 	}
 
 	@AfterAll

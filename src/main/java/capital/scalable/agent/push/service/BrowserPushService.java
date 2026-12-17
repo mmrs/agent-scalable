@@ -133,17 +133,23 @@ public class BrowserPushService {
 	 * @return how many push services took it, once all have answered
 	 */
 	public CompletableFuture<Integer> notify(AlertKind kind, String title, String body, String tag) {
+		return notify(kind, title, body, tag, "");
+	}
+
+	/** As above; a tap opens that instrument's detail in the console, or the reports without one. */
+	public CompletableFuture<Integer> notify(AlertKind kind, String title, String body, String tag,
+			String isin) {
 		Instant now = this.clock.instant();
-		return send(row -> row.takes(kind, now), title, body, tag);
+		return send(row -> row.takes(kind, now), title, body, tag, isin);
 	}
 
 	/** A test to one browser, paused or not; to every browser when the id is blank. */
 	public CompletableFuture<Integer> test(String id, String title, String body) {
-		return send(row -> isBlank(id) || row.id().equals(id), title, body, "test");
+		return send(row -> isBlank(id) || row.id().equals(id), title, body, "test", "");
 	}
 
 	private CompletableFuture<Integer> send(Predicate<PushSubscriptionEntity> to, String title,
-			String body, String tag) {
+			String body, String tag, String isin) {
 		if (!isConfigured()) {
 			return CompletableFuture.completedFuture(0);
 		}
@@ -155,6 +161,7 @@ public class BrowserPushService {
 			message.put("title", Objects.toString(title, ""));
 			message.put("body", Objects.toString(body, ""));
 			message.put("tag", Objects.toString(tag, ""));
+			message.put("isin", Objects.toString(isin, ""));
 			payload = MAPPER.writeValueAsBytes(message);
 		}
 		catch (RuntimeException ex) {
