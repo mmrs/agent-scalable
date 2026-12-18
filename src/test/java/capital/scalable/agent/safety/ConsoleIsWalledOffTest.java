@@ -56,6 +56,7 @@ class ConsoleIsWalledOffTest {
 			"POST /console/profile/end-all",
 			"GET /console/settings",
 			"GET /console/transactions",
+			"GET /console/calendar",
 			"GET /console/holdings",
 			"GET /console/holdings/detail",
 			"GET /console/holdings/logo",

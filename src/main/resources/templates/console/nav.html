@@ -75,6 +75,8 @@
 			th:attr="aria-current=${active == 'Transactions'} ? 'page'"><span class="ico">💸</span>Transactions</a>
 	<a th:href="@{/console/holdings}" th:classappend="${active == 'Holdings & Watchlist'} ? 'on'"
 			th:attr="aria-current=${active == 'Holdings & Watchlist'} ? 'page'"><span class="ico">📈</span>Holdings &amp; Watchlist</a>
+	<a th:href="@{/console/calendar}" th:classappend="${active == 'Earnings Calendar'} ? 'on'"
+			th:attr="aria-current=${active == 'Earnings Calendar'} ? 'page'"><span class="ico">📅</span>Earnings Calendar</a>
 	<div class="label">Manage</div>
 	<a th:href="@{/console/settings}" th:classappend="${active == 'Settings'} ? 'on'"
 			th:attr="aria-current=${active == 'Settings'} ? 'page'"><span class="ico">⚙️</span>Settings</a>

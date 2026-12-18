@@ -165,6 +165,27 @@ public class HoldingsBrowserService {
 		return List.copyOf(days.values());
 	}
 
+	/** One stored report date with who reports it; tag is null for a name that is not followed. */
+	public record Dated(String isin, String name, String symbol, Tag tag, ReportDate report) {
+	}
+
+	/** Every stored report date from a day to a day, both inclusive, oldest first then by name. */
+	public List<Dated> reportsBetween(LocalDate from, LocalDate to) {
+		Map<String, FollowedInstrument> followed = new HashMap<>();
+		list().forEach(each -> followed.put(each.isin(), each));
+		List<Dated> found = new ArrayList<>();
+		for (EarningsCalendarRepository.Entry entry : this.calendar.inRange(from, to)) {
+			FollowedInstrument known = Objects.isNull(entry.isin()) ? null : followed.get(entry.isin());
+			String name = Objects.nonNull(known) ? known.name()
+					: StringUtils.hasText(entry.name()) ? entry.name() : entry.symbol();
+			found.add(new Dated(entry.isin(), name, entry.symbol(),
+					Objects.isNull(known) ? null : known.tag(), report(entry)));
+		}
+		found.sort(Comparator.comparing((Dated each) -> each.report().date())
+				.thenComparing(each -> each.name().toLowerCase(Locale.ROOT)));
+		return found;
+	}
+
 	/** Whether the instrument is one that reports earnings at all; funds are marked not to. */
 	public boolean reportsEarnings(String isin) {
 		return this.instruments.find(isin).map(each -> !Boolean.FALSE.equals(each.reportsEarnings()))
