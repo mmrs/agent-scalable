@@ -76,7 +76,7 @@ class BrowserPushServiceTest {
 	@DisplayName("subscribing the same browser again keeps one row and its first date")
 	void resubscribeKeepsOneRow() {
 		PushSubscriptionEntity first = new PushSubscriptionEntity(BrowserPushService.idOf(ENDPOINT), ENDPOINT,
-				browserKey(), AUTH, "Windows · Edge", Instant.parse("2026-11-01T00:00:00Z"), null);
+				browserKey(), AUTH, "Windows · Edge", Instant.parse("2026-11-01T00:00:00Z"), Instant.parse("2026-11-02T00:00:00Z"));
 		when(this.repository.findById(first.id())).thenReturn(Optional.of(first));
 		when(this.repository.save(any())).thenAnswer(call -> call.getArgument(0));
 
@@ -85,6 +85,7 @@ class BrowserPushServiceTest {
 
 		assertThat(saved.id()).isEqualTo(first.id());
 		assertThat(saved.createdAt()).isEqualTo(first.createdAt());
+		assertThat(saved.lastDeliveredAt()).isEqualTo(first.lastDeliveredAt());
 	}
 
 	@Test
@@ -102,7 +103,8 @@ class BrowserPushServiceTest {
 
 		assertThat(delivered).isEqualTo(1);
 		verify(this.repository).deleteById(gone.id());
-		verify(this.repository).save(live.delivered(CLOCK.instant()));
+		verify(this.repository).markDelivered(live.id(), CLOCK.instant());
+		verify(this.repository, never()).save(any());
 	}
 
 	@Test
@@ -162,8 +164,11 @@ class BrowserPushServiceTest {
 		assertThat(saved.kinds()).containsExactly(AlertKind.BUY);
 		assertThat(saved.pausedUntil()).isEqualTo(first.pausedUntil());
 
+		when(this.repository.setKinds(first.id(), null)).thenReturn(1L, 0L);
 		assertThat(this.push.setKinds(first.id(), EnumSet.allOf(AlertKind.class))).isEqualTo("Windows · Edge");
-		verify(this.repository).save(first.withKinds(null));
+		when(this.repository.existsById(first.id())).thenReturn(true, false);
+		assertThat(this.push.setKinds(first.id(), null)).as("saved unchanged").isEqualTo("Windows · Edge");
+		assertThat(this.push.setKinds(first.id(), null)).as("removed between the read and the write").isNull();
 	}
 
 	@Test
@@ -171,11 +176,10 @@ class BrowserPushServiceTest {
 	void emptyTakesNone() {
 		PushSubscriptionEntity first = stored();
 		when(this.repository.findById(first.id())).thenReturn(Optional.of(first));
-		when(this.repository.save(any())).thenAnswer(call -> call.getArgument(0));
 
 		this.push.setKinds(first.id(), EnumSet.noneOf(AlertKind.class));
 
-		verify(this.repository).save(first.withKinds(Set.of()));
+		verify(this.repository).setKinds(first.id(), Set.of());
 		PushSubscriptionEntity none = first.withKinds(Set.of());
 		for (AlertKind kind : AlertKind.values()) {
 			assertThat(none.takes(kind, CLOCK.instant())).as(kind.name()).isFalse();
@@ -219,5 +223,17 @@ class BrowserPushServiceTest {
 			int length = Math.min(raw.length, 32);
 			System.arraycopy(raw, raw.length - length, out, at + 32 - length, length);
 		}
+	}
+
+	@Test
+	@DisplayName("a long note is cut to fit one push message rather than lost")
+	void longBodyIsCut() {
+		when(this.repository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(stored()));
+		org.mockito.ArgumentCaptor<byte[]> sent = org.mockito.ArgumentCaptor.forClass(byte[].class);
+		when(this.client.send(any(), sent.capture())).thenReturn(CompletableFuture.completedFuture(Outcome.DELIVERED));
+
+		this.push.notify(AlertKind.REMINDER, "note", "😀".repeat(5000), "r").join();
+
+		assertThat(sent.getValue().length).isLessThan(4000);
 	}
 }

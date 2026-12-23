@@ -1,5 +1,6 @@
 package capital.scalable.agent.portfolio.repository;
 
+import capital.scalable.agent.platform.model.StoredDecimal;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -11,7 +12,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import org.bson.Document;
 import org.bson.types.Decimal128;
 
 import capital.scalable.agent.portfolio.entity.PriceHistoryEntity;
@@ -133,7 +133,7 @@ public class MongoPriceHistoryRepository implements PriceHistoryRepository {
 			// the one whose short history is already stored, so its oldest row is never an
 			// insert, and a stamp that only lands on insert would never land at all.
 			if (day.getKey().equals(oldest)) {
-				update.set("seededFrom", timeframe);
+				update.set("seededFrom", timeframe).set("askedAt", at);
 			}
 			bulk.upsert(Query.query(Criteria.where("_id")
 					.is(PriceHistoryEntity.idFor(isin, day.getKey()))), update);
@@ -211,11 +211,12 @@ public class MongoPriceHistoryRepository implements PriceHistoryRepository {
 								.when(Criteria.where("date").gte(from)).then(1).otherwise(0))
 						.as("rows")
 						.first("date").as("earliest")
-						.first("seededFrom").as("seededFrom"));
+						.first("seededFrom").as("seededFrom")
+						.first("askedAt").as("askedAt"));
 		Map<String, Coverage> out = new LinkedHashMap<>();
 		for (CoverageRow row : this.mongo
 				.aggregate(aggregation, PriceHistoryEntity.class, CoverageRow.class)) {
-			out.put(row.id(), new Coverage(row.rows(), row.earliest(), row.seededFrom()));
+			out.put(row.id(), new Coverage(row.rows(), row.earliest(), row.seededFrom(), row.askedAt()));
 		}
 		return Map.copyOf(out);
 	}
@@ -230,11 +231,11 @@ public class MongoPriceHistoryRepository implements PriceHistoryRepository {
 	 * <p>{@code id} rather than {@code isin}: the group key is {@code _id}, and that is the
 	 * property name the mapper resolves it to.
 	 */
-	private record CoverageRow(String id, int rows, LocalDate earliest, String seededFrom) {
+	private record CoverageRow(String id, int rows, LocalDate earliest, String seededFrom, Instant askedAt) {
 	}
 
 	@Override
-	public boolean markAsked(String isin, String timeframe) {
+	public boolean markAsked(String isin, String timeframe, Instant at) {
 		Query oldest = Query.query(Criteria.where("isin").is(isin))
 				.with(org.springframework.data.domain.Sort.by("date"))
 				.limit(1);
@@ -243,7 +244,7 @@ public class MongoPriceHistoryRepository implements PriceHistoryRepository {
 			return false;
 		}
 		this.mongo.updateFirst(Query.query(Criteria.where("_id").is(row.id())),
-				new Update().set("seededFrom", timeframe), PriceHistoryEntity.class);
+				new Update().set("seededFrom", timeframe).set("askedAt", at), PriceHistoryEntity.class);
 		return true;
 	}
 
@@ -315,14 +316,10 @@ public class MongoPriceHistoryRepository implements PriceHistoryRepository {
 
 	private static PriceBar toBar(PriceHistoryEntity entity) {
 		return new PriceBar(entity.isin(), entity.date(),
-				decimal(entity.open()), decimal(entity.high()), decimal(entity.low()),
-				decimal(entity.close()), entity.currency(),
-				anomaly(entity.anomaly()), decimal(entity.ratio()), source(entity.source()),
+				StoredDecimal.read(entity.open()), StoredDecimal.read(entity.high()), StoredDecimal.read(entity.low()),
+				StoredDecimal.read(entity.close()), entity.currency(),
+				anomaly(entity.anomaly()), StoredDecimal.read(entity.ratio()), source(entity.source()),
 				entity.seededFrom());
-	}
-
-	private static BigDecimal decimal(Decimal128 value) {
-		return Objects.isNull(value) ? null : value.bigDecimalValue();
 	}
 
 	/** Null reads as observed: every row written before seeding existed is one the monitor saw. */

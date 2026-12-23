@@ -64,7 +64,7 @@ class ReminderEvaluationServiceTest {
 		return new MarketHoursService(new AgentProperties(
 				new VerdictProperties(new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 						TestGates.realert("0.7", "0.5", "1.5", "3.0")),
-				new AgentProperties.MonitorProperties("0 * * * * *", Duration.ofMinutes(15)),
+				new AgentProperties.MonitorProperties(Duration.ofMinutes(15)), AgentProperties.IngestProperties.every("0 * * * * *"),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin", LocalTime.of(7, 30),
 						LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
@@ -72,7 +72,7 @@ class ReminderEvaluationServiceTest {
 				null,
 				new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")),
 						List.of(new BigDecimal("3")), TestGates.RETRACE),
-				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "'Earnings Reaction.html'",
+				new AgentProperties.ReportProperties("output",
 						2, 25, Duration.ofDays(365)),
 				new AgentProperties.UsageProperties(Duration.ofDays(90))));
 	}
@@ -111,6 +111,9 @@ class ReminderEvaluationServiceTest {
 
 		ReminderRepository reminders = Mockito.mock(ReminderRepository.class);
 		Mockito.when(reminders.pending()).thenReturn(List.of(pending));
+		for (ReminderEntity each : pending) {
+			Mockito.when(reminders.find(each.id())).thenReturn(Optional.of(each));
+		}
 
 		ReminderDelivery delivery = Mockito.mock(ReminderDelivery.class);
 		Mockito.when(delivery.deliver(Mockito.any()))
@@ -118,7 +121,7 @@ class ReminderEvaluationServiceTest {
 
 		Clock clock = Clock.fixed(now, ZoneOffset.UTC);
 		return new Fixture(new ReminderEvaluationService(reminders,
-				new ReminderResolverService(calendar, marketHours(), BERLIN, clock),
+				new ReminderResolverService(calendar, marketHours(), settings(), BERLIN, clock),
 				delivery, settings(), BERLIN, clock), reminders, delivery);
 	}
 
@@ -296,5 +299,33 @@ class ReminderEvaluationServiceTest {
 		assertThat(fixture.evaluation().evaluate())
 				.as("the pass completes rather than propagating")
 				.isEqualTo(new ReminderEvaluationService.Pass(0, 0));
+	}
+
+	@Test
+	@DisplayName("a report-day reminder unsent at midnight is still sent late, then recorded as missed")
+	void yesterdaysReportIsStillOwed() {
+		ReminderEntity evening = new ReminderEntity("r1", ISIN, "on the day", AnchorKind.BEFORE_EARNINGS,
+				null, 0, LocalTime.of(21, 0), null, 0, null, null, ReminderState.PENDING,
+				Instant.parse("2026-08-27T06:00:00Z"), "test", null, null);
+		LocalDate next = LocalDate.of(2027, 3, 2);
+		Instant midnight = REPORT.plusDays(1).atStartOfDay(BERLIN).toInstant();
+
+		Fixture late = alsoReported(midnight.plus(Duration.ofMinutes(10)), next, REPORT, evening);
+		assertThat(late.evaluation().evaluate().delivered()).isEqualTo(1);
+
+		for (int hours : new int[] { 7, 9, 60 }) {
+			Fixture tooLate = alsoReported(midnight.plus(Duration.ofHours(hours)), next, REPORT, evening);
+			assertThat(tooLate.evaluation().evaluate().missed()).as("%d h on", hours).isEqualTo(1);
+		}
+	}
+
+	@Test
+	@DisplayName("a reminder stopped while the pass was running is not sent")
+	void aReminderStoppedMeanwhileIsNotSent() {
+		Fixture fixture = at(DUE, REPORT, reminder(null, 0, null));
+		Mockito.when(fixture.reminders().find("r1")).thenReturn(Optional.empty());
+
+		assertThat(fixture.evaluation().evaluate().delivered()).isZero();
+		Mockito.verify(fixture.delivery(), Mockito.never()).deliver(Mockito.any());
 	}
 }

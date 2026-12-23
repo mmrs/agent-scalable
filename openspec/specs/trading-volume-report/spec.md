@@ -84,19 +84,21 @@ plot the same rounded figures.
 
 ### Requirement: The report is built without the broker
 
-The report SHALL be built from the stored trade history, making no broker call beyond the session
-check every report makes, and SHALL carry the session mode and agent mode like every report.
+The report SHALL be built from the stored trade history and the stored session mode, making no
+broker call, and SHALL carry the session mode and agent mode like every report.
 
 #### Scenario: Built while the broker is rate-limited
 
-- **WHEN** the broker refuses calls and the report is generated
-- **THEN** the report is written from the stored trades and states the session mode as checked
+- **WHEN** the broker refuses calls and the volume page is opened
+- **THEN** the page is built from the stored trades and states the stored session mode with the
+  time it was checked
 
 ### Requirement: Volume figures are available on request
 
-The system SHALL offer a tool that writes the volume report and returns Volume, Bought, Sold and the
-trade count for today, this week, this month and this year. A period with no trades SHALL be
-returned as absent, not as zero volume. The returned figures SHALL be the ones the report renders.
+The system SHALL offer a tool that returns Volume, Bought, Sold and the trade count for today, this
+week, this month and this year, built from stored trades. A period with no trades SHALL be returned
+as absent, not as zero volume. The returned figures SHALL be the ones the console page shows. The
+tool SHALL write no file.
 
 #### Scenario: Asked in chat how much was traded this week
 
@@ -106,7 +108,8 @@ returned as absent, not as zero volume. The returned figures SHALL be the ones t
 #### Scenario: Asked in chat for the report
 
 - **WHEN** the user asks in chat for the volume report
-- **THEN** the report file is sent — today's existing one if it exists, otherwise a fresh build
+- **THEN** the answer gives the figures from the tool, names the console's volume page, and sends
+  no file
 
 #### Scenario: Nothing traded today
 

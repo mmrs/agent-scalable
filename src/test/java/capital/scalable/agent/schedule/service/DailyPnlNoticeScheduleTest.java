@@ -1,5 +1,7 @@
 package capital.scalable.agent.schedule.service;
 
+import capital.scalable.agent.schedule.repository.CycleStateRepository;
+import java.util.Optional;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -12,7 +14,6 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.config.PnlNoticeProperties;
@@ -41,11 +42,14 @@ class DailyPnlNoticeScheduleTest {
 
 	private final TradeNormaliserService trades = mock(TradeNormaliserService.class);
 
-	private final ScClient client = mock(ScClient.class);
+	private final CycleStateRepository stamps = mock(CycleStateRepository.class);
+
+	private static final String CRON = "0 15 23 * * *";
+
 
 	/** Every day announced, amounts on, no sales in the ledger — the gates are what is under test. */
 	private DailyPnlNoticeService service() {
-		when(this.trades.cachedForLedger(this.client))
+		when(this.trades.cachedForLedger())
 				.thenReturn(new TradeNormaliserService.CachedLedger(List.of(), Map.of(), 0));
 		when(this.delivery.notifyOperationalHtml(anyString()))
 				.thenReturn(new AlertDeliveryService.Result(1, 0));
@@ -54,10 +58,10 @@ class DailyPnlNoticeScheduleTest {
 				List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 						DayOfWeek.THURSDAY, DayOfWeek.FRIDAY),
 				true, true, List.of(), Granularity.MONTH);
-		return new DailyPnlNoticeService(this.trades, this.client, new RealizedLedgerService(),
+		return new DailyPnlNoticeService(this.trades, new RealizedLedgerService(),
 				this.delivery, properties,
 				Clock.fixed(Instant.parse("2026-09-22T21:15:00Z"), ZoneId.of("UTC")), BERLIN,
-				LocalTime.of(23, 0), "EUR");
+				LocalTime.of(23, 0), "EUR", this.stamps, CRON);
 	}
 
 	private static ZonedDateTime at(String berlinLocal) {
@@ -122,10 +126,10 @@ class DailyPnlNoticeScheduleTest {
 	void refusesWhenDisabled() {
 		PnlNoticeProperties off = new PnlNoticeProperties(false, List.of(DayOfWeek.TUESDAY),
 				true, true, List.of(), Granularity.MONTH);
-		DailyPnlNoticeService service = new DailyPnlNoticeService(this.trades, this.client,
+		DailyPnlNoticeService service = new DailyPnlNoticeService(this.trades,
 				new RealizedLedgerService(), this.delivery, off,
 				Clock.fixed(Instant.parse("2026-09-22T21:15:00Z"), ZoneId.of("UTC")), BERLIN,
-				LocalTime.of(23, 0), "EUR");
+				LocalTime.of(23, 0), "EUR", this.stamps, CRON);
 
 		assertThat(service.runIfDue(at("2026-09-22T23:15:00+02:00"))).isFalse();
 
@@ -138,10 +142,10 @@ class DailyPnlNoticeScheduleTest {
 		service();
 		var current = new java.util.concurrent.atomic.AtomicReference<>(new PnlNoticeProperties(true,
 				List.of(DayOfWeek.FRIDAY), true, true, List.of(), Granularity.MONTH));
-		DailyPnlNoticeService service = new DailyPnlNoticeService(this.trades, this.client,
+		DailyPnlNoticeService service = new DailyPnlNoticeService(this.trades,
 				new RealizedLedgerService(), this.delivery, current::get,
 				Clock.fixed(Instant.parse("2026-09-22T21:15:00Z"), ZoneId.of("UTC")), BERLIN,
-				() -> LocalTime.of(23, 0), "EUR");
+				() -> LocalTime.of(23, 0), "EUR", this.stamps, CRON);
 
 		assertThat(service.runIfDue(at("2026-09-22T23:15:00+02:00"))).as("Tuesday, not listed").isFalse();
 		current.set(new PnlNoticeProperties(true, List.of(DayOfWeek.TUESDAY), true, true, List.of(),
@@ -156,14 +160,25 @@ class DailyPnlNoticeScheduleTest {
 		when(this.delivery.notifyOperationalHtml(anyString()))
 				.thenReturn(new AlertDeliveryService.Result(1, 0));
 		var close = new java.util.concurrent.atomic.AtomicReference<>(LocalTime.of(23, 0));
-		DailyPnlNoticeService service = new DailyPnlNoticeService(this.trades, this.client,
+		DailyPnlNoticeService service = new DailyPnlNoticeService(this.trades,
 				new RealizedLedgerService(), this.delivery, () -> new PnlNoticeProperties(true,
 						List.of(DayOfWeek.TUESDAY), true, true, List.of(), Granularity.MONTH),
 				Clock.fixed(Instant.parse("2026-09-22T20:30:00Z"), ZoneId.of("UTC")), BERLIN, close::get,
-				"EUR");
+				"EUR", this.stamps, "0 30 22 * * *");
 
 		assertThat(service.runIfDue(at("2026-09-22T22:30:00+02:00"))).as("before the 23:00 close").isFalse();
 		close.set(LocalTime.of(22, 0));
 		assertThat(service.runIfDue(at("2026-09-22T22:30:00+02:00"))).as("after the moved close").isTrue();
+	}
+
+	@Test
+	@DisplayName("a start after the close waits for the notice's own time, and one after it was sent repeats nothing")
+	void aLateRestartNeitherHurriesNorRepeats() {
+		assertThat(service().runIfDue(at("2026-09-22T23:02:00+02:00"))).as("before the last sync").isFalse();
+		assertThat(service().runIfDue(at("2026-09-22T23:15:00+02:00"))).isTrue();
+		verify(this.stamps).recordPnlNotice(Instant.parse("2026-09-22T21:15:00Z"));
+
+		when(this.stamps.lastPnlNotice()).thenReturn(Optional.of(Instant.parse("2026-09-22T21:15:00Z")));
+		assertThat(service().runIfDue(at("2026-09-22T23:40:00+02:00"))).as("a new process, same evening").isFalse();
 	}
 }

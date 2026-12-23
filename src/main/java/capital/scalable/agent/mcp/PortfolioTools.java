@@ -1,5 +1,7 @@
 package capital.scalable.agent.mcp;
 
+import capital.scalable.agent.ingest.service.IngestStateService;
+import capital.scalable.agent.ingest.model.IngestDataset;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Clock;
@@ -20,12 +22,12 @@ import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.RealertLadderService;
-import capital.scalable.agent.portfolio.service.AccountValueBackfillService;
-import capital.scalable.agent.portfolio.service.PriceBackfillService;
-import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.cash.service.CashFlowBackfillService;
+import capital.scalable.agent.ingest.service.AccountValueBackfillService;
+import capital.scalable.agent.ingest.service.PriceBackfillService;
+import capital.scalable.agent.ingest.service.CashFlowBackfillService;
 import capital.scalable.agent.cash.service.CashFlowService;
-import capital.scalable.agent.income.service.IncomeBackfillService;
+import capital.scalable.agent.ingest.service.IncomeBackfillService;
+import capital.scalable.agent.ingest.service.IngestBackfillService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.schedule.repository.AlertStateRepository;
 import capital.scalable.agent.schedule.service.MonitoringCoverageService;
@@ -73,7 +75,9 @@ public class PortfolioTools {
 
 	private final AccountValueBackfillService accountValueBackfill;
 
-	private final ScClient client;
+	private final IngestBackfillService backfills;
+
+	private final IngestStateService ingest;
 
 	/** What a seed run did. */
 	public record BackfillResult(int instruments, int daysWritten, int alreadyHeld, int failed,
@@ -116,10 +120,14 @@ public class PortfolioTools {
 
 		PriceBackfillService.Seeded seeded = this.backfill.seed(isins, wanted,
 				snapshot.currency(), Boolean.TRUE.equals(force));
+		int notAsked = isins.size() - seeded.instruments() - seeded.failed() - seeded.skipped();
+		String asked = notAsked > 0
+				? "; stopped early with " + notAsked + " instrument(s) not reached, so run it again later"
+				: Boolean.TRUE.equals(force) ? "; every instrument was asked for"
+				: "; instruments that already hold history were not asked for";
 		return new BackfillResult(seeded.instruments(), seeded.daysWritten(), seeded.skipped(),
 				seeded.failed(),
-				"Seeded from " + wanted + "; instruments that already hold history were not "
-						+ "asked for, and days already held were left alone.",
+				"Seeded from " + wanted + asked + ", and days already held were left alone.",
 				seeded.problems());
 	}
 
@@ -138,7 +146,7 @@ public class PortfolioTools {
 					+ "NOT fetched here — they arrive per record from the enrichment that runs "
 					+ "with each sync tick.")
 	public IncomeBackfillResult backfillIncomeHistory() {
-		IncomeBackfillService.Seeded seeded = this.incomeBackfill.seed(this.client);
+		IncomeBackfillService.Seeded seeded = this.backfills.seedIncome();
 		return new IncomeBackfillResult(seeded.fetched(), seeded.written(), seeded.alreadyHeld(),
 				seeded.kinds(),
 				seeded.written() == 0 && seeded.fetched() > 0
@@ -156,10 +164,11 @@ public class PortfolioTools {
 			String description) {
 	}
 
-	/** A period's cash flow, on both bases, with what it covered. */
+	/** A period's cash flow, on both bases, with what it covered and when the broker was last read. */
 	public record CashFlowResult(String from, String to, String currency, CashTotals settled,
 			CashTotals allStatuses, boolean basesAgree, boolean coversWholePeriod,
-			String earliestHeld, long foreignCurrency, List<CashMovement> movements, String note) {
+			String earliestHeld, long foreignCurrency, List<CashMovement> movements, String note,
+			String dataAsOf) {
 	}
 
 	@McpTool(name = "portfolio_cash_flow",
@@ -197,7 +206,7 @@ public class PortfolioTools {
 								movement.amount().toPlainString(), movement.status(),
 								movement.description()))
 						.toList(),
-				note(period));
+				note(period), this.ingest.asOf(IngestDataset.TRANSACTIONS));
 	}
 
 	private static CashTotals totals(CashFlowService.Totals totals) {
@@ -207,23 +216,23 @@ public class PortfolioTools {
 
 	/** Says what the figures do not cover, rather than leaving a partial total to read as whole. */
 	private static String note(CashFlowService.Period period) {
-		if (!period.coversWholePeriod()) {
-			return Objects.isNull(period.earliestHeld())
-					? "No cash movements are cached at all; run portfolio_backfill_cash."
-					: "The cache starts " + period.earliestHeld().toLocalDate()
-							+ ", after the period asked for — these totals cover part of it. "
-							+ "Run portfolio_backfill_cash for the rest.";
+		if (Objects.isNull(period.earliestHeld())) {
+			return "No cash movements are cached at all; run portfolio_backfill_cash.";
 		}
+		String coverage = period.coversWholePeriod() ? ""
+				: "The first movement held is from " + period.earliestHeld().toLocalDate()
+						+ ", after the start asked for. The totals are complete if "
+						+ "portfolio_backfill_cash has run since the account was opened; otherwise run it once. ";
 		// An empty period must say so. basesAgree() is vacuously true over no movements, and
 		// asserting settlement about movements that do not exist is a confident wrong answer.
 		String basis = period.allStatuses().movements() == 0
-				? "No cash moved in this period."
+				? "No stored movement falls in this period."
 				: period.basesAgree()
-						? "Every movement in the period is settled, so both totals agree."
+						? "Every stored movement in the period is settled, so both totals agree."
 						: "Settled and all-status differ: the period holds money sent but not "
 								+ "yet cleared.";
-		return period.foreignCurrency() == 0 ? basis
-				: basis + " " + period.foreignCurrency() + " movement(s) in another currency are "
+		return period.foreignCurrency() == 0 ? coverage + basis
+				: coverage + basis + " " + period.foreignCurrency() + " movement(s) in another currency are "
 						+ "left out of both totals — they are never converted.";
 	}
 
@@ -239,7 +248,7 @@ public class PortfolioTools {
 					+ "asks for anything older. Upserts by the broker's transaction id, so running "
 					+ "it twice is harmless.")
 	public CashBackfillResult backfillCashHistory() {
-		CashFlowBackfillService.Seeded seeded = this.cashBackfill.seed(this.client);
+		CashFlowBackfillService.Seeded seeded = this.backfills.seedCash();
 		return new CashBackfillResult(seeded.fetched(), seeded.written(), seeded.alreadyHeld(),
 				seeded.kinds(),
 				seeded.written() == 0 && seeded.fetched() > 0
@@ -250,12 +259,11 @@ public class PortfolioTools {
 	@McpTool(name = "portfolio_backfill_account_value",
 			description = "Fills the account's daily total for the days before the monitor began "
 					+ "keeping it, for the projection report's lifetime P/L chart. NO broker call. "
-					+ "Two sources, stored apart: the broker's own total as each archived Portfolio "
-					+ "Brief or Projection printed it, and a REBUILD — holdings from the trade "
-					+ "history at stored closing prices, plus cash walked back from the newest "
-					+ "broker-stated cash (order fees are not stored, so not in it). A weekday with "
-					+ "a holding no stored close covers is skipped, never undercounted. Returns how "
-					+ "far the rebuild is from the reports on the days both exist. Idempotent; "
+					+ "Rebuilds each weekday: holdings from the trade history at stored closing "
+					+ "prices, plus cash walked back from the newest broker-stated cash (order fees "
+					+ "are not stored, so not in it). A weekday with a holding no stored close "
+					+ "covers is skipped, never undercounted. Returns how far the rebuild is from "
+					+ "any total already stored for the same day. Idempotent; "
 					+ "never touches a day the monitor kept.")
 	public AccountValueBackfillService.Result backfillAccountValue() {
 		return this.accountValueBackfill.backfill();
@@ -373,6 +381,7 @@ public class PortfolioTools {
 	 *     this reads as reassurance when the monitor has been dead for days
 	 * @param monitoringSummary the same fact in a sentence, so a caller cannot report the verdicts
 	 *     without also being handed how current they are
+	 * @param dataAsOf when the holdings and prices were last read from the broker
 	 */
 	public record PortfolioStatus(
 			String sessionMode,
@@ -383,7 +392,8 @@ public class PortfolioTools {
 			List<WatchedInstrument> watchlist,
 			List<String> issues,
 			boolean monitoringCurrent,
-			String monitoringSummary) {
+			String monitoringSummary,
+			String dataAsOf) {
 	}
 
 	@McpTool(name = "portfolio_status",
@@ -408,19 +418,28 @@ public class PortfolioTools {
 						.toList(),
 				snapshot.issues(),
 				cover.current(),
-				cover.summary());
+				cover.summary(),
+				this.ingest.asOf(IngestDataset.SNAPSHOT));
+	}
+
+	/** @param dataAsOf when the price behind it was last read from the broker */
+	public record ExplainedVerdict(HoldingVerdict verdict, String dataAsOf) {
 	}
 
 	@McpTool(name = "portfolio_explain_verdict",
 			description = "Why one holding is SELL, BUY or HOLD: its cost basis, current price, "
 					+ "the thresholds that applied, and how far it is from the line that matters.")
-	public HoldingVerdict explainVerdict(
-			@McpToolParam(description = "ISIN, ticker, or part of the instrument name",
+	public ExplainedVerdict explainVerdict(
+			@McpToolParam(description = "ISIN, ticker, or whole words of the instrument name",
 					required = true) String instrument) {
-		return this.portfolio.snapshot().find(instrument)
-				.map(verdict -> describe(verdict, this.alertState.load()))
+		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
+		return snapshot.find(instrument, verdict -> researchSymbol(verdict.isin(), verdict.ticker()),
+				isin -> researchSymbol(isin, null))
+				.map(verdict -> new ExplainedVerdict(describe(verdict, this.alertState.load()),
+						this.ingest.asOf(IngestDataset.SNAPSHOT)))
 				// Not found is stated, never answered with a guess about a different holding.
 				.orElseThrow(() -> new IllegalArgumentException(
-						"Nothing held matching '" + instrument + "'."));
+						snapshot.whyNoVerdict(instrument, isin -> researchSymbol(isin, null)).map(why -> "No verdict: " + why)
+								.orElse("Nothing held matching '" + instrument + "'.")));
 	}
 }

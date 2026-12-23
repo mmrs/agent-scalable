@@ -1,5 +1,6 @@
 package capital.scalable.agent.schedule.service;
 
+import java.util.function.BooleanSupplier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -10,12 +11,12 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import lombok.RequiredArgsConstructor;
 
-import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.broker.service.SessionModeDetectorService;
+import capital.scalable.agent.health.service.StoredSessionModeService;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.client.TelegramClient;
 import capital.scalable.agent.chat.service.ChatBridgeStatusService;
@@ -27,7 +28,6 @@ import capital.scalable.agent.platform.model.PowerSource;
 import capital.scalable.agent.platform.service.PowerSourceService;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import capital.scalable.agent.reminders.repository.ReminderRepository;
-import capital.scalable.agent.reports.service.ReportArchiveService;
 
 import org.springframework.beans.factory.ObjectProvider;
 import java.util.Comparator;
@@ -39,9 +39,6 @@ import java.util.Comparator;
  * asking the same object is the point: a start-up message claiming a component is fine while the
  * tool reports it broken would make both untrustworthy, and the two were written a month apart.
  *
- * <p>Hand-wired rather than {@code @Service} (convention 7's derived-argument case): the report root
- * is a value {@link ReportArchiveService} computes, and injecting that service instead would drag its
- * {@code AgentProperties} into every test of a status string.
  */
 @RequiredArgsConstructor
 public class BackgroundStatusService {
@@ -68,7 +65,6 @@ public class BackgroundStatusService {
 
 	private final ObjectProvider<EarningsScheduleService> earningsSchedule;
 
-	private final Path reportRoot;
 
 	private final boolean monitorEnabled;
 
@@ -76,11 +72,10 @@ public class BackgroundStatusService {
 
 	private final EarningsCalendarRepository calendar;
 
-	private final Duration historySyncInterval;
+	/** Read at each use: the cadence is a live setting. */
+	private final Supplier<Duration> historySyncInterval;
 
-	private final ObjectProvider<SessionModeDetectorService> modes;
-
-	private final ObjectProvider<ScClient> client;
+	private final ObjectProvider<StoredSessionModeService> modes;
 
 	private final ObjectProvider<ReminderScheduleService> reminderSchedule;
 
@@ -91,9 +86,11 @@ public class BackgroundStatusService {
 	private final PowerSourceService powerSource;
 
 	/** Null until set; unset, the schedule has no line at all. */
-	private ObjectProvider<ReportScheduleService> reportSchedule;
+	private ObjectProvider<ResearchScheduleService> reportSchedule;
 
 	private Clock zonedClock;
+
+	private BooleanSupplier checking = () -> true;
 
 	/** Null until set; unset, there is no settings line. */
 	private ObjectProvider<SettingsService> settings;
@@ -102,9 +99,14 @@ public class BackgroundStatusService {
 	 * The report schedule's line, set after construction like the archive's journal: every test
 	 * of the other lines would otherwise have to build a schedule it does not read.
 	 */
-	public void setReportSchedule(ObjectProvider<ReportScheduleService> schedule, Clock zoned) {
+	public void setReportSchedule(ObjectProvider<ResearchScheduleService> schedule, Clock zoned) {
 		this.reportSchedule = schedule;
 		this.zonedClock = zoned;
+	}
+
+	/** Whether the price checks have a cadence, set after construction likewise; unset, they do. */
+	public void setChecking(BooleanSupplier checking) {
+		this.checking = checking;
 	}
 
 	/** The settings sync's line, set after construction for the same reason as the schedule's. */
@@ -119,22 +121,12 @@ public class BackgroundStatusService {
 	 * session is configured perfectly and cannot do a single thing, and reporting it operational is
 	 * what let a deploy announce "all services operational" beside its own NOT LOGGED IN stamp.
 	 *
-	 * <p>Cheap: the detector behind this is cached for {@code agent.broker.session-mode-ttl}. A
-	 * detector or client that is absent answers usable — this must never invent a fault.
+	 * <p>Cheap: the stored check, no broker call. A store that is absent answers UNKNOWN, which is
+	 * usable — this must never invent a fault.
 	 */
 	private SessionMode sessionMode() {
-		SessionModeDetectorService detector = this.modes.getIfAvailable();
-		ScClient sc = this.client.getIfAvailable();
-		if (Objects.isNull(detector) || Objects.isNull(sc)) {
-			return SessionMode.UNKNOWN;
-		}
-		try {
-			return detector.detect(sc).session();
-		}
-		catch (RuntimeException ex) {
-			// A status read must not fail because the status is bad.
-			return SessionMode.UNKNOWN;
-		}
+		StoredSessionModeService stored = this.modes.getIfAvailable();
+		return Objects.isNull(stored) ? SessionMode.UNKNOWN : stored.mode();
 	}
 
 	public List<Component> components() {
@@ -152,15 +144,16 @@ public class BackgroundStatusService {
 				+ ", so nothing can be read from the account until it is renewed";
 
 		List<Component> components = new ArrayList<>(List.of(
-				new Component("monitor", this.monitorEnabled, broker,
+				new Component("monitor", this.monitorEnabled && this.checking.getAsBoolean(), broker,
 						!broker ? sessionFault
+								: !this.checking.getAsBoolean() ? "price checks are switched off in the settings, so no alert can fire"
 								: this.monitorEnabled
 										? "runs on the configured interval during market hours"
-										: "disabled by configuration; nothing else is affected"),
+										: "disabled by configuration; the portfolio is then read only "
+												+ "when ingest_refresh asks"),
 				new Component("earnings", earningsScheduled, this.finance.isAvailable(),
 						earningsDetail(earningsScheduled)),
-				new Component("reports", true, Files.isWritable(this.reportRoot),
-						reportsDetail()),
+				new Component("reports", true, true, reportsDetail()),
 				new Component("chat", chatRunning, this.telegram.isConfigured(),
 						chatDetail(poller, chatRunning)),
 				new Component("market-data", this.finance.isAvailable(), this.finance.isAvailable(),
@@ -170,7 +163,7 @@ public class BackgroundStatusService {
 								// "an API key is configured" invited the reader to hear "working".
 								? "a key is set; whether it is accepted is not known until a request"
 								: "no API key, so earnings and quotes are unavailable"),
-				new Component("trade-history", true, caching && broker,
+				new Component("trade-history", !this.historySyncInterval.get().isZero(), caching && broker,
 						broker ? tradeHistoryDetail(caching) : sessionFault),
 				reminders(),
 				earningsCoverage(),
@@ -194,21 +187,21 @@ public class BackgroundStatusService {
 	 * scheduled in this context. Times only — the weekday is in the cron, and a date is noise.
 	 */
 	public List<ReportTime> reportTimes() {
-		ReportScheduleService schedule = Objects.isNull(this.reportSchedule) ? null
+		ResearchScheduleService schedule = Objects.isNull(this.reportSchedule) ? null
 				: this.reportSchedule.getIfAvailable();
 		if (Objects.isNull(schedule) || !schedule.isTicking()) {
 			return List.of();
 		}
-		List<ReportScheduleService.Line> lines = new ArrayList<>(
+		List<ResearchScheduleService.Line> lines = new ArrayList<>(
 				schedule.lines(ZonedDateTime.now(this.zonedClock)));
-		lines.sort(Comparator.comparing((ReportScheduleService.Line line) ->
+		lines.sort(Comparator.comparing((ResearchScheduleService.Line line) ->
 				Objects.isNull(line.next()) ? "99:99" : TIME.format(line.next())));
 		return lines.stream().map(line -> new ReportTime(reportLabel(line.kind()), time(line)))
 				.toList();
 	}
 
 	/** "next" where the kind fires again within the day, so a cadence does not read as a slot. */
-	private static String time(ReportScheduleService.Line line) {
+	private static String time(ResearchScheduleService.Line line) {
 		if (Objects.isNull(line.next())) {
 			return "off";
 		}
@@ -228,7 +221,7 @@ public class BackgroundStatusService {
 
 	/** Scheduled runs that did not go to plan; a success is silent. */
 	private List<String> reportProblems() {
-		ReportScheduleService schedule = Objects.isNull(this.reportSchedule) ? null
+		ResearchScheduleService schedule = Objects.isNull(this.reportSchedule) ? null
 				: this.reportSchedule.getIfAvailable();
 		if (Objects.isNull(schedule)) {
 			return List.of();
@@ -237,7 +230,7 @@ public class BackgroundStatusService {
 				.filter(line -> Objects.nonNull(line.last()))
 				.filter(line -> line.last().text().startsWith("failed")
 						|| line.last().text().startsWith("fell back")
-						|| line.last().text().startsWith("generated without"))
+						|| line.last().text().startsWith("stored without"))
 				.map(line -> reportLabel(line.kind()) + " " + line.last().text())
 				.toList();
 	}
@@ -357,13 +350,15 @@ public class BackgroundStatusService {
 
 	/**
 	 * A report reads only what this last wrote — see {@code TradeHistorySyncScheduleService}. Off
-	 * is a real, supported mode, not a failure: {@code report_pnl} pages the broker itself
-	 * instead, the same as before this schedule existed.
+	 * is a real, supported mode, not a failure, but then no trade is stored to report on.
 	 */
 	private String tradeHistoryDetail(boolean caching) {
+		if (caching && this.historySyncInterval.get().isZero()) {
+			return "the trade sync is switched off in the settings, so the reports stop at its last run";
+		}
 		return caching
-				? "ticks every " + humanize(this.historySyncInterval) + " to keep the trade cache warm"
-				: "history-cache is 0; caching is off, so the report pages the full history itself";
+				? "ticks every " + humanize(this.historySyncInterval.get()) + " to keep the trade cache warm"
+				: "history-cache is 0; caching is off, so no trades are stored and the P/L and volume reports are empty";
 	}
 
 	/**
@@ -402,17 +397,9 @@ public class BackgroundStatusService {
 				: "scheduled, but with no market-data key the calendar is always empty";
 	}
 
-	/**
-	 * Writability, not existence.
-	 *
-	 * <p>The archive creates its directory on demand, so the failure worth reporting is a root that
-	 * cannot be written — which surfaces as a report that renders and then cannot be found.
-	 */
+	/** Where the briefs go and when they run: stored in the database, nothing is written to a file. */
 	private String reportsDetail() {
-		if (!Files.isWritable(this.reportRoot)) {
-			return this.reportRoot + " is not writable, so a rendered report has nowhere to land";
-		}
-		StringBuilder detail = new StringBuilder("writing to " + this.reportRoot);
+		StringBuilder detail = new StringBuilder("briefs are stored in the database");
 		List<ReportTime> times = reportTimes();
 		if (!times.isEmpty()) {
 			detail.append(" · auto: ").append(String.join(", ", times.stream()

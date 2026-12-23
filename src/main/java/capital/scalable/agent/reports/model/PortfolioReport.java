@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -17,7 +18,6 @@ import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.market.model.ReportTime;
 import capital.scalable.agent.portfolio.model.PriceWindow;
-import capital.scalable.agent.portfolio.model.WindowChange;
 
 /**
  * Everything one portfolio brief renders from.
@@ -95,7 +95,28 @@ public record PortfolioReport(
 		 */
 		Integer calendarDays,
 		/** Why the stored calendar may be missing names, or null when its last sweep saw them all. */
-		String calendarCaveat) {
+		String calendarCaveat,
+		/**
+		 * When the stored research was written, or null for a brief with none behind it. The figures
+		 * are read as the page opens, so this and {@link #generatedAt} are two different moments.
+		 */
+		LocalDateTime researchedAt) {
+
+	/** The brief as it was before the research time was carried: nothing says when it was written. */
+	public PortfolioReport(LocalDate date, String currency, SessionMode sessionMode, String agentMode,
+			BigDecimal totalValue, BigDecimal cash, BigDecimal unrealisedAbsolute,
+			BigDecimal unrealisedPercent, List<Verdict> actionable, List<Verdict> holdings,
+			List<String> issues, ReportFindings findings, boolean researchOmitted,
+			LocalTime generatedAt, long brokerCalls, BigDecimal dayChangeAbsolute,
+			BigDecimal dayChangePercent, List<WatchItem> watchlist,
+			Map<String, InstrumentPrices> prices, List<PriceWindow> windows,
+			List<String> defaultColumns, List<UpcomingEarnings> calendar, Integer calendarDays,
+			String calendarCaveat) {
+		this(date, currency, sessionMode, agentMode, totalValue, cash, unrealisedAbsolute,
+				unrealisedPercent, actionable, holdings, issues, findings, researchOmitted,
+				generatedAt, brokerCalls, dayChangeAbsolute, dayChangePercent, watchlist, prices,
+				windows, defaultColumns, calendar, calendarDays, calendarCaveat, null);
+	}
 
 	/** A brief with no stored calendar behind it — research dates only. */
 	public PortfolioReport(LocalDate date, String currency, SessionMode sessionMode, String agentMode,
@@ -109,7 +130,7 @@ public record PortfolioReport(
 		this(date, currency, sessionMode, agentMode, totalValue, cash, unrealisedAbsolute,
 				unrealisedPercent, actionable, holdings, issues, findings, researchOmitted,
 				generatedAt, brokerCalls, dayChangeAbsolute, dayChangePercent, watchlist, prices,
-				windows, defaultColumns, List.of(), null, null);
+				windows, defaultColumns, List.of(), null, null, null);
 	}
 
 	public PortfolioReport {
@@ -281,137 +302,13 @@ public record PortfolioReport(
 		return this.windows;
 	}
 
-	/** The column keys shown before a reader chooses, as the picker's starting state. */
-	public String defaultColumnKeys() {
-		return String.join(",", this.defaultColumns);
-	}
-
-	/** Whether a column starts visible, so the markup can say so without waiting for script. */
+	/** Whether a column starts visible, as the brief's settings say. */
 	public boolean isDefaultColumn(String key) {
 		return this.defaultColumns.contains(key);
 	}
 
 	/**
-	 * The rules that make the column picker work without any script at all.
-	 *
-	 * <p>Written because the reports have to survive being read as an attachment: Telegram's viewer
-	 * strips {@code <script>}, so a picker built on JavaScript renders its checkboxes and does
-	 * nothing when they are ticked.
-	 *
-	 * <p>Layered rather than replacing the server's default. A viewer without {@code :has()} falls
-	 * back to the rendered state and is no worse than before; one with it gets a working picker.
-	 *
-	 * <p>Attribute values are unquoted on purpose. A {@code <style>} element is raw text, so an
-	 * escaped quote would arrive as {@code &quot;} and break the selector — and every key here is
-	 * machine-made ({@code D30}, {@code YTD}), so it is a valid identifier by construction.
-	 */
-	public String columnCss() {
-		StringBuilder css = new StringBuilder();
-		for (PriceWindow window : this.windows) {
-			String key = window.key();
-			css.append("body:has(#col-").append(key).append(":checked) [data-col=").append(key)
-					.append("]{display:table-cell}\n");
-			css.append("body:has(#col-").append(key).append(":not(:checked)) [data-col=")
-					.append(key).append("]{display:none}\n");
-		}
-		css.append("body:has(#col-range:checked) .rng{display:block}\n");
-		return css.toString();
-	}
-
-	/**
-	 * What an unticked column does where the table has been laid out as a grid to be sorted.
-	 *
-	 * <p>Not {@code display:none}. A grid has a fixed number of tracks, and removing some cells
-	 * slides every later one into the wrong column — which is why these two tables could be
-	 * re-sorted or have a column picker, but not both.
-	 *
-	 * <p>Collapsed instead: the cell stays a grid item, so the track count holds, and it takes no
-	 * width because {@code overflow:hidden} lets an {@code auto} track shrink to nothing.
-	 *
-	 * <p>More specific than the rules above on purpose — it has to beat the {@code display:none}
-	 * they set — and confined to the no-script path, where a browser's own toggle never runs.
-	 */
-	public String collapsedColumnCss() {
-		StringBuilder css = new StringBuilder();
-		for (PriceWindow window : this.windows) {
-			css.append("html:not(.js) body:has(#col-").append(window.key())
-					.append(":not(:checked)) table.csssort [data-col=").append(window.key())
-					.append("]{display:block;width:0;min-width:0;padding-left:0;padding-right:0;")
-					.append("border-left:0;border-right:0;overflow:hidden;visibility:hidden}\n");
-		}
-		return css.toString();
-	}
-
-
-	/**
-	 * The two tables, and the order each opens on — which is the order the server renders them in,
-	 * so a reader who touches nothing sees what the engine chose.
-	 */
-	public List<SortableTable> sortableTables() {
-		// Instrument, Qty, Avg cost, Price, P/L, the windows, Verdict — P/L descending, nulls
-		// last, which is what holdingsByProfit() already produced.
-		return List.of(new SortableTable("hold", holdingColumns(), 5, true),
-				new SortableTable("watch", watchlistColumns(), 0, false));
-	}
-
-	/** How many columns the holdings table has, which the window list decides. */
-	public int holdingColumns() {
-		return 6 + this.windows.size() + 1;
-	}
-
-	/** How many columns the watchlist table has. */
-	public int watchlistColumns() {
-		return 2 + this.windows.size();
-	}
-
-	/** Ranks for the holdings table, aligned to {@link #holdingsByProfit()}. */
-	public List<String> holdingRanks() {
-		List<Comparator<Verdict>> columns = new ArrayList<>(List.of(
-				ColumnRanks.byName(Verdict::name),
-				ColumnRanks.byFigure(Verdict::quantity),
-				ColumnRanks.byFigure(Verdict::averageCost),
-				ColumnRanks.byFigure(Verdict::price),
-				ColumnRanks.byFigure(Verdict::value),
-				ColumnRanks.byFigure(Verdict::profitLossPercent)));
-		for (PriceWindow window : this.windows) {
-			columns.add(ColumnRanks.byFigure(verdict -> windowPercent(verdict.isin(), window)));
-		}
-		columns.add(ColumnRanks.byName(verdict -> String.valueOf(verdict.action())));
-		return ColumnRanks.of(holdingsByProfit(), columns);
-	}
-
-	/** Ranks for the watchlist table, aligned to {@link #watchlistByName()}. */
-	public List<String> watchlistRanks() {
-		List<Comparator<WatchItem>> columns = new ArrayList<>(List.of(
-				ColumnRanks.byName(item -> Objects.isNull(item.name()) ? "" : item.name()),
-				ColumnRanks.byFigure(WatchItem::price)));
-		for (PriceWindow window : this.windows) {
-			columns.add(ColumnRanks.byFigure(item -> windowPercent(item.isin(), window)));
-		}
-		return ColumnRanks.of(watchlistByName(), columns);
-	}
-
-	/**
-	 * One window's move for one name, or null where the store has nothing to say.
-	 *
-	 * <p>Null rather than zero: a window with no baseline has not moved by nothing, and sorting
-	 * it among the flat names would claim a figure nobody measured.
-	 */
-	private BigDecimal windowPercent(String isin, PriceWindow window) {
-		WindowChange change = pricesFor(isin).change(window.key());
-		return Objects.isNull(change) || !change.available() ? null : change.percent();
-	}
-
-	/** The rules that let a reader re-sort these tables without any script. */
-	public String sortCss() {
-		return SortableTable.rules(sortableTables());
-	}
-
-	/**
 	 * Holdings ordered by profit, best first.
-	 *
-	 * <p>Sorted here rather than by the page's script, because most readings of this brief happen
-	 * where no script runs. An order imposed on load is one only a laptop ever sees.
 	 *
 	 * <p>A holding with no cost basis has no percentage and sorts last — not as zero, which would
 	 * file it among the flat ones and claim something nobody measured.
@@ -450,11 +347,6 @@ public record PortfolioReport(
 			case "GBP" -> "£";
 			default -> this.currency;
 		};
-	}
-
-	/** The badge text, exactly as the detector determined it. */
-	public String sessionBadge() {
-		return this.sessionMode.label();
 	}
 
 	public boolean hasIssues() {
@@ -499,11 +391,12 @@ public record PortfolioReport(
 		return Objects.nonNull(this.dayChangeAbsolute);
 	}
 
-	/** "generated 16:17 · 4 CLI calls · 24 holdings" — the same line the previous system printed. */
+	/** "researched 21.12.2026 16:30 · 24 holdings": the figures are read as the page opens, the research was not. */
 	public String dateline() {
-		return "generated %02d:%02d · %d CLI calls · %d holdings".formatted(
-				this.generatedAt.getHour(), this.generatedAt.getMinute(), this.brokerCalls,
-				this.holdings.size());
+		String holdings = "%d holdings".formatted(this.holdings.size());
+		return Objects.isNull(this.researchedAt) ? holdings
+				: "researched %s %02d:%02d · %s".formatted(ReportStamps.day(this.researchedAt.toLocalDate()),
+						this.researchedAt.getHour(), this.researchedAt.getMinute(), holdings);
 	}
 
 	public ReportFindings.InstrumentFindings findingsFor(String isin) {

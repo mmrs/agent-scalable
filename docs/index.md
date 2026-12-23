@@ -27,7 +27,7 @@ most it starts a read-only sign-in you asked for, which you finish yourself.
 | [The console](console.md) | The web console: sign-in, every page, and the walls that keep it from the broker |
 | [Alerts](alerts.md) | Telegram, browser notifications, desktop banners, and what each may carry |
 | [Telegram bot](bot.md) | Two-way questions in Telegram, answered by Claude under the project's rules |
-| [Commands](commands.md) | The 32 MCP tools and what each answers |
+| [Commands](commands.md) | The 31 MCP tools and what each answers |
 | [Earnings digest](earnings.md) | Who reports today and tomorrow, and how the last report moved the price |
 
 ### Configure
@@ -41,7 +41,7 @@ most it starts a read-only sign-in you asked for, which you finish yourself.
 
 | Document | What it covers |
 |---|---|
-| [Scheduling](scheduling.md) | The in-process schedules, the scheduled reports, and how the server is supervised |
+| [Scheduling](scheduling.md) | The in-process schedules, the scheduled briefs, and how the server is supervised |
 | [Usage stats](usage.md) | The per-day tally of CLI, API and HTTP calls the agent makes |
 | [The Java MCP server](java-server.md) | What the server exposes and how it is configured |
 
@@ -93,6 +93,7 @@ baselines.
 ```
 src/main/java/…/agent/
   broker/         the only code that runs `sc`; allow-listed reads and the read-only sign-in
+  ingest/         the only layer that asks it: each dataset read on its cadence and stored
   engine/         the pure, deterministic rule engine and the FIFO ledger
   portfolio/      the snapshot and the daily price store
   income/         distributions, interest and tax bookings
@@ -101,7 +102,8 @@ src/main/java/…/agent/
   reminders/      what you asked to be told, and when
   chat/           Telegram, both directions
   mcp/            the tools a host can call
-  reports/        the rendered reports and their archive
+  reports/        the reports, built from the stores as documents the console draws
+  research/       the market and portfolio briefs a model wrote, one record per run
   schedule/       the in-process schedules
   console/        the web console and its sign-in
   push/           browser notifications (Web Push)
@@ -115,6 +117,7 @@ src/main/java/…/agent/
   security/       bearer token, loopback guard, prod database guard
   config/         every tunable, bound and validated; the settings store
   migration/      Mongock change units
+frontend/                     the console's Angular front end, built into the jar
 src/main/resources/
   application.yaml            protected settings, host paths, every declared secret variable
   settings-seed.yaml          defaults for every other tunable; the `settings` collection rules
@@ -126,11 +129,10 @@ systemd/                      the user units and every host customisation
 tests/fixtures/               recorded broker envelopes; no real data
 tests/baselines/              frozen outputs the engine is held to
 output/                       everything generated, git-ignored:
-  reports/                      index.html, and each report kind in its own folder
   logs/                         daily server logs (prod)
   logos/                        the company logo cache
   deploy/                       published jars and the pointer prod runs
 ```
 
-Java 25 or newer (SDKMAN; `bin/common.sh` pins the version) and Maven via the wrapper. The `sc` CLI is the only
-external binary the agent needs, and it shells out to it for reads alone.
+Java 25 or newer (SDKMAN; `bin/common.sh` pins the version) and Maven via the wrapper. The `sc` CLI
+is the only external binary the agent needs, and it shells out to it for reads alone.

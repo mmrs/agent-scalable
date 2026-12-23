@@ -58,7 +58,7 @@ public class InstrumentTools {
 
 	@McpTool(name = "instrument_override",
 			description = "Mute or unmute one holding or watched name, give it its own sell/buy "
-					+ "threshold, or correct the symbol its earnings and news are looked up under. "
+					+ "threshold or return it to the global one, or correct the symbol its earnings and news are looked up under. "
 					+ "Stored, so it applies on every machine and needs no restart. Takes effect on "
 					+ "the next monitor cycle. Cannot change global thresholds or any safety "
 					+ "setting — those are edited by hand, deliberately.")
@@ -88,10 +88,29 @@ public class InstrumentTools {
 			@McpToolParam(description = "The version last reported for this instrument. Pass it to be "
 					+ "told when the other machine changed the same row in between.",
 					required = false)
-			Long expectedVersion) {
+			Long expectedVersion,
+
+			@McpToolParam(description = "true removes this one's own sell and buy lines, so it follows "
+					+ "the global ones again", required = false)
+			Boolean useGlobalLines) {
 
 		String key = requireIsin(isin);
 		String why = requireReason(reason);
+
+		if (Objects.nonNull(sellProfitPct) && sellProfitPct.signum() < 0) {
+			throw new IllegalArgumentException("sellProfitPct is the gain a SELL starts at, so it is zero or "
+					+ "more. Nothing was changed.");
+		}
+		if (Objects.nonNull(buyDipPct) && buyDipPct.signum() >= 0) {
+			throw new IllegalArgumentException("buyDipPct is the loss a BUY starts at, so it is below zero, "
+					+ "such as -10. Nothing was changed.");
+		}
+
+		boolean global = Boolean.TRUE.equals(useGlobalLines);
+		if (global && (Objects.nonNull(sellProfitPct) || Objects.nonNull(buyDipPct))) {
+			throw new IllegalArgumentException("useGlobalLines removes this instrument's own lines, so it cannot "
+					+ "come with a new one. Nothing was changed.");
+		}
 
 		InstrumentEntity current = this.instruments.find(key).orElse(null);
 		List<InstrumentEntity.Change> changes = new ArrayList<>();
@@ -101,15 +120,15 @@ public class InstrumentTools {
 			changes.add(change(now, why, "muted", text(Objects.isNull(current) ? null : current.muted()),
 					muted.toString()));
 		}
-		if (Objects.nonNull(sellProfitPct)) {
+		if (Objects.nonNull(sellProfitPct) || global) {
 			changes.add(change(now, why, "verdictSellProfitPct",
 					text(Objects.isNull(current) ? null : current.verdictSellProfitPct()),
-					sellProfitPct.toPlainString()));
+					global ? null : sellProfitPct.toPlainString()));
 		}
-		if (Objects.nonNull(buyDipPct)) {
+		if (Objects.nonNull(buyDipPct) || global) {
 			changes.add(change(now, why, "verdictBuyDipPct",
 					text(Objects.isNull(current) ? null : current.verdictBuyDipPct()),
-					buyDipPct.toPlainString()));
+					global ? null : buyDipPct.toPlainString()));
 		}
 		if (Objects.nonNull(financeSymbol)) {
 			changes.add(change(now, why, "financeSymbol",
@@ -118,7 +137,7 @@ public class InstrumentTools {
 
 		if (changes.isEmpty()) {
 			throw new IllegalArgumentException("Nothing to change: name at least one of muted, "
-					+ "sellProfitPct, buyDipPct or financeSymbol. Nothing was changed.");
+					+ "sellProfitPct, buyDipPct, financeSymbol or useGlobalLines. Nothing was changed.");
 		}
 
 		InstrumentEntity stored = this.instruments.apply(key, changes, expectedVersion);
@@ -130,7 +149,7 @@ public class InstrumentTools {
 		AgentProperties.InstrumentProperties effective = this.table.forIsin(key);
 		this.activity.record(Kind.OVERRIDE_CHANGED, effective.name() + " (" + key + "): "
 				+ changes.stream().map(change -> change.field() + " " + Objects.toString(change.from(), "–") + " → "
-						+ change.to())
+						+ Objects.toString(change.to(), "the global line"))
 				.collect(Collectors.joining("; ")) + " — “" + why + "”", "agent · instruct");
 		return new OverrideApplied(key, effective.name(), effective.isMuted(),
 				effective.verdictSellProfitPct(), effective.verdictBuyDipPct(),

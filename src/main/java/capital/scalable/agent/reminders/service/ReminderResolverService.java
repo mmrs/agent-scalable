@@ -1,5 +1,7 @@
 package capital.scalable.agent.reminders.service;
 
+import capital.scalable.agent.config.ReminderProperties;
+import java.util.function.Supplier;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -35,14 +37,18 @@ public class ReminderResolverService {
 
 	private final MarketHoursService hours;
 
+	/** Read at each use, so a changed grace applies to the next pass. */
+	private final Supplier<ReminderProperties> settings;
+
 	private final ZoneId localZone;
 
 	private final Clock clock;
 
 	public ReminderResolverService(EarningsCalendarRepository calendar, MarketHoursService hours,
-			ZoneId localZone, Clock clock) {
+			Supplier<ReminderProperties> settings, ZoneId localZone, Clock clock) {
 		this.calendar = calendar;
 		this.hours = hours;
+		this.settings = settings;
 		this.localZone = localZone;
 		this.clock = clock;
 	}
@@ -73,26 +79,50 @@ public class ReminderResolverService {
 			return Optional.empty();
 		}
 		LocalDate today = LocalDate.ofInstant(this.clock.instant(), this.localZone);
-		return this.calendar.earliestAfter(reminder.isin(), today)
-				.flatMap(entry -> owedAt(entry.date(), reminder)
-						.map(due -> new ResolvedDue(entry.date(), due)));
+		return stillOwed(reminder, today).or(() -> this.calendar.earliestAfter(reminder.isin(), today)
+				// Sent or missed already: the one it is owed for is the next, if the calendar holds it.
+				.flatMap(entry -> reminder.hasSettled(entry.date())
+						? this.calendar.earliestAfter(reminder.isin(), entry.date().plusDays(1))
+						: Optional.of(entry))
+				.flatMap(entry -> due(entry.date(), reminder)));
+	}
+
+	/** The last report, when nothing was sent or recorded for it or for one after: owed late, or a miss. */
+	private Optional<ResolvedDue> stillOwed(ReminderEntity reminder, LocalDate today) {
+		return this.calendar.latestOnOrBefore(reminder.isin(), today.minusDays(1))
+				.filter(entry -> isBefore(reminder.lastFiredFor(), entry.date())
+						&& isBefore(reminder.lastMissedFor(), entry.date()))
+				.flatMap(entry -> due(entry.date(), reminder))
+				.filter(due -> Objects.nonNull(reminder.createdAt())
+						&& reminder.createdAt().isBefore(due.dueAt()));
+	}
+
+	private static boolean isBefore(LocalDate settled, LocalDate report) {
+		return Objects.isNull(settled) || settled.isBefore(report);
+	}
+
+	private Optional<ResolvedDue> due(LocalDate report, ReminderEntity reminder) {
+		return owedAt(report, reminder).map(due -> new ResolvedDue(report, due));
+	}
+
+	/** Whether it is too late to send this one at all. */
+	public boolean lapsed(ResolvedDue due) {
+		return this.clock.instant().isAfter(due.dueAt().plus(this.settings.get().grace()));
 	}
 
 	/**
-	 * Whether the instrument actually reported on a date, as opposed to having been due to.
+	 * Whether the calendar still holds this report date, as opposed to it having been withdrawn.
 	 *
 	 * <p>What separates a postponed report from the following quarter's. Both leave a reminder
 	 * having spoken for a date it is no longer pointed at, and both dates are in the past by the
 	 * time the next card is owed, so "has it passed?" cannot tell them apart.
 	 *
-	 * <p>Answerable because the sweep keeps a row that carries an actual whatever its date, while
-	 * an unconfirmed forward date is deleted when it is rewritten. A date with an actual happened;
-	 * a date with no row at all was withdrawn.
+	 * <p>Answerable because the sweep deletes an unconfirmed date when it is rewritten, so a date with
+	 * no row was withdrawn. One without an actual may have happened: some listings never get one.
 	 */
-	public boolean reportedOn(String isin, LocalDate date) {
+	public boolean stillDatedOn(String isin, LocalDate date) {
 		return this.calendar.latestOnOrBefore(isin, date)
 				.filter(entry -> entry.date().equals(date))
-				.filter(EarningsCalendarRepository.Entry::reported)
 				.isPresent();
 	}
 

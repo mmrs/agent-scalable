@@ -67,7 +67,7 @@ class PriceWindowServiceTest {
 				mongo.repository(PriceHistoryDocumentRepository.class), mongo.template());
 		windows = new PriceWindowService(history, marketHours(),
 				new PriceProperties(new BigDecimal("35"), new BigDecimal("0.03"),
-						List.of(1, 7, 30, 365), 2, Duration.ZERO, "6m", 2, new BigDecimal("90")));
+						List.of(1, 7, 30, 365), 2, Duration.ZERO, "6m", 2, new BigDecimal("90"), Duration.ofDays(30)));
 	}
 
 	@AfterAll
@@ -81,7 +81,7 @@ class PriceWindowServiceTest {
 		return new MarketHoursService(new AgentProperties(
 				new VerdictProperties(new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 						TestGates.realert("0.7", "0.5", "1.5", "3.0")),
-				new AgentProperties.MonitorProperties("0 * * * * *", Duration.ofMinutes(15)),
+				new AgentProperties.MonitorProperties(Duration.ofMinutes(15)), AgentProperties.IngestProperties.every("0 * * * * *"),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin", LocalTime.of(7, 30),
 						LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
@@ -89,7 +89,7 @@ class PriceWindowServiceTest {
 				null,
 				new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")),
 						List.of(new BigDecimal("3")), TestGates.RETRACE),
-				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "'Earnings Reaction.html'",
+				new AgentProperties.ReportProperties("output",
 						2, 25, Duration.ofDays(365)),
 				new AgentProperties.UsageProperties(Duration.ofDays(90))));
 	}
@@ -517,5 +517,81 @@ class PriceWindowServiceTest {
 		assertThat(view.changesFor("NL0010273215")).hasSize(4 + 1);
 		assertThat(view.previousCloses()).containsKeys(ISIN, "NL0010273215");
 		assertThat(view.changesFor("UNKNOWN")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("before the day's first price, the day change is the last session's move and not zero")
+	void beforeTheFirstPriceTheLastSessionCounts() {
+		store(TODAY.minusDays(2), "100");
+		store(TODAY.minusDays(1), PRICE.toPlainString());
+
+		assertThat(windows.viewFor(Map.of(ISIN, PRICE), TODAY).previousCloses())
+				.containsEntry(ISIN, new BigDecimal("100"));
+	}
+
+	@Test
+	@DisplayName("a last session that closed flat stays flat on the weekend, and once today has a price")
+	void aFlatSessionStaysFlat() {
+		LocalDate saturday = TODAY.plusDays(3);
+		store(saturday.minusDays(3), "100");
+		store(saturday.minusDays(2), PRICE.toPlainString());
+		store(saturday.minusDays(1), PRICE.toPlainString());
+
+		assertThat(windows.viewFor(Map.of(ISIN, PRICE), saturday).previousCloses())
+				.containsEntry(ISIN, PRICE);
+	}
+
+	@Test
+	@DisplayName("on a weekend, and before the day's first price, one day's change is the last session's")
+	void oneDayIsTheLastSession() {
+		LocalDate friday = TODAY.plusDays(2);
+		store(friday.minusDays(1), "100");
+		store(friday, PRICE.toPlainString());
+
+		for (LocalDate day : List.of(friday, friday.plusDays(1), friday.plusDays(3))) {
+			assertThat(windows.viewFor(Map.of(ISIN, PRICE), day).changesFor(ISIN).get(0).baselineOn())
+					.as("asked on %s", day).isEqualTo(friday.minusDays(1));
+		}
+	}
+
+	@Test
+	@DisplayName("a weekday holiday counts as no session, on the weekend after it and before Monday's first price")
+	void aHolidayIsNoSession() {
+		LocalDate thursday = LocalDate.of(2026, 12, 24);
+		store(thursday.minusDays(1), "100");
+		store(thursday, PRICE.toPlainString());
+
+		for (LocalDate day : List.of(thursday.plusDays(1), thursday.plusDays(2), thursday.plusDays(4))) {
+			var view = windows.viewFor(Map.of(ISIN, PRICE), day);
+			assertThat(view.changesFor(ISIN).get(0).baselineOn()).as("asked on %s", day)
+					.isEqualTo(thursday.minusDays(1));
+			assertThat(view.previousCloses()).containsEntry(ISIN, new BigDecimal("100"));
+		}
+	}
+
+	@Test
+	@DisplayName("before a new year's first price, year-to-date starts at the old year's last close")
+	void yearToDateStartsWithTheYear() {
+		store(LocalDate.of(2025, 12, 31), "50");
+		store(LocalDate.of(2026, 12, 31), PRICE.toPlainString());
+
+		assertThat(windows.viewFor(Map.of(ISIN, PRICE), LocalDate.of(2027, 1, 1)).changesFor(ISIN))
+				.filteredOn(change -> change.window().isYearToDate()).singleElement()
+				.satisfies(change -> assertThat(change.baselineOn()).isEqualTo(LocalDate.of(2026, 12, 31)));
+	}
+
+	@Test
+	@DisplayName("a quote frozen for weeks shows no day change, however well it matches its last bar")
+	void aFrozenQuoteHasNoDayChange() {
+		store(TODAY.minusDays(22), "100");
+		store(TODAY.minusDays(21), PRICE.toPlainString());
+		history.capture(List.of(new PriceHistoryRepository.Observation(
+				"NL0010273215", new BigDecimal("50"), "EUR")),
+				TODAY.minusDays(1), Instant.parse("2026-08-18T12:00:00Z"));
+
+		assertThat(windows.viewFor(Map.of(ISIN, PRICE, "NL0010273215", new BigDecimal("50")), TODAY)
+				.previousCloses()).doesNotContainKey(ISIN);
+		assertThat(windows.viewFor(Map.of(ISIN, PRICE), TODAY).previousCloses())
+				.as("nor when nothing else is asked about").doesNotContainKey(ISIN);
 	}
 }

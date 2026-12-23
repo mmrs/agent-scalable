@@ -71,7 +71,7 @@ abstract class ConsoleIT extends BaseIT {
 
 	private static final Path CONFIGURED_ROOT = tempDirectory();
 
-	private static final Pattern CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
+	private static final Pattern CSRF = Pattern.compile("(?:name=\"_csrf\" value=|\"csrf\":)\"([^\"]+)\"");
 
 	/** Every code handed to delivery, newest last. */
 	final List<String> codes = new ArrayList<>();
@@ -215,14 +215,6 @@ abstract class ConsoleIT extends BaseIT {
 			request.header("Authorization", "Bearer " + TOKEN);
 		}
 		return this.browser.client().send(request.build(), HttpResponse.BodyHandlers.ofString());
-	}
-
-	static Path archiveRoot(Path root) throws IOException {
-		Files.createDirectories(root.resolve("Portfolio Brief"));
-		Files.writeString(root.resolve("index.html"), "<a href=\"Portfolio%20Brief/brief.html\">brief</a>");
-		Files.writeString(root.resolve("Portfolio Brief/brief.html"), "the brief");
-		Files.writeString(root.resolveSibling("outside.txt"), "outside the archive");
-		return root;
 	}
 
 	private static int freePort() {

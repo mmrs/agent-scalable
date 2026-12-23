@@ -119,7 +119,6 @@ class MongoReminderRepositoryTest {
 				.allSatisfy(found -> {
 					assertThat(found.lastMissedFor()).isEqualTo(LocalDate.of(2026, 11, 30));
 					assertThat(found.deliveries()).isZero();
-					assertThat(found.hasDeliveriesLeft()).isTrue();
 				});
 	}
 }

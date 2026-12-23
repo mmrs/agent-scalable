@@ -1,5 +1,6 @@
 package capital.scalable.agent.broker.repository;
 
+import java.util.Set;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -63,6 +64,9 @@ public interface TradeHistoryRepository {
 	void replaceWindow(LocalDateTime from, List<ObservedTrade> trades, Instant at,
 			RetractionCheck check);
 
+	/** Drops the records with these ids, trade, income or cash alike: they share one collection. */
+	void remove(Set<String> ids);
+
 	/**
 	 * Whether a trade the fresh window did not mention has genuinely gone from the broker.
 	 *
@@ -92,6 +96,18 @@ public interface TradeHistoryRepository {
 	 * list. A sale is what the ledger needs tax for; buys carry none.
 	 */
 	List<String> unenrichedSettledSales(int limit);
+
+	/**
+	 * Executed buys and sales whose price is not stored yet, newest first, at most {@code limit}.
+	 * Newest first because the page they are for opens there.
+	 */
+	List<String> unpriced(int limit);
+
+	/**
+	 * Attaches the price the broker executed one cached trade at, and its fee where one is stated.
+	 * Never the enrichment stamp: a sale still owes its tax.
+	 */
+	void price(String id, BigDecimal averagePrice, BigDecimal fee);
 
 	/**
 	 * Attaches the detail record's figures to one cached trade. A field the broker reported

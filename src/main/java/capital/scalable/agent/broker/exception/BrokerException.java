@@ -57,6 +57,32 @@ public class BrokerException extends RuntimeException {
 		public RateLimited(String detail) {
 			super("Scalable rate-limited the request. " + detail);
 		}
+
+		/** Whether the broker itself refused, which is what starts the pause. */
+		public boolean isRefusal() {
+			return true;
+		}
+	}
+
+	/** Not asked at all, because the pause after a refusal is still running. */
+	public static class Paused extends RateLimited {
+
+		private final String said;
+
+		public Paused(String said) {
+			super("");
+			this.said = said;
+		}
+
+		@Override
+		public String getMessage() {
+			return this.said;
+		}
+
+		@Override
+		public boolean isRefusal() {
+			return false;
+		}
 	}
 
 	/**

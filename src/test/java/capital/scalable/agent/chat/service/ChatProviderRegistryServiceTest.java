@@ -114,7 +114,7 @@ class ChatProviderRegistryServiceTest {
 	}
 
 	@Test
-	@DisplayName("a startup that fails names why, and is retried until it succeeds — then never again")
+	@DisplayName("a startup that fails names why, and is retried until it succeeds — then looked at again each time")
 	void failedStartupIsRetried() {
 		AtomicInteger attempts = new AtomicInteger();
 		Runnable flaky = () -> {
@@ -129,7 +129,7 @@ class ChatProviderRegistryServiceTest {
 		assertThat(registry.unavailableReason("antigravity")).contains("no sign-in file yet");
 		assertThat(registry.unavailableReason("antigravity")).as("the sign-in arrived").isEmpty();
 		assertThat(registry.unavailableReason("antigravity")).isEmpty();
-		assertThat(attempts).as("a started provider is not started again").hasValue(2);
+		assertThat(attempts).as("a started provider's files are checked again").hasValue(3);
 		assertThat(registry.unavailableReason("nope").orElseThrow())
 				.contains("no provider named \"nope\"");
 	}

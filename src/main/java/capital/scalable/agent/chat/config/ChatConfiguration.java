@@ -10,10 +10,11 @@ import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 
+import capital.scalable.agent.health.service.StoredSessionModeService;
+import capital.scalable.agent.ingest.service.SessionIngestService;
 import capital.scalable.agent.activity.entity.ActivityEventEntity;
 import capital.scalable.agent.activity.service.ActivityService;
 import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.SessionFileModeService;
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.chat.client.TelegramClient;
@@ -191,15 +192,14 @@ public class ChatConfiguration {
 	ChatPollerService chatPoller(ChatProperties properties, TelegramClient telegram,
 			ChatProviderRegistryService providers, ChatOffsetRepository offsets,
 			ChatConversationRepository conversations, ChatProviderRepository selections,
-			ChatAuditService audit, Clock clock, ObjectProvider<ScClient> client,
-			ObjectProvider<SessionModeDetectorService> modes,
+			ChatAuditService audit, Clock clock, StoredSessionModeService modes,
 			ObjectProvider<ChatSignInService> signIn,
 			@Value("${agent.broker.fixtures:}") String fixtures) {
 		ChatPollerService poller = new ChatPollerService(properties, telegram,
 				new ChatAuthorisationService(properties.id()),
 				providers, offsets, conversations, selections, audit,
 				new ReplyExpiryService(telegram, properties.expireRepliesAfter(), clock),
-				() -> detect(client, modes), FixtureRun.isFixtureRun(fixtures), clock);
+				modes::mode, FixtureRun.isFixtureRun(fixtures), clock);
 		// /login, wired only where every part of the sign-in exists.
 		ChatSignInService readOnly = signIn.getIfAvailable();
 		if (Objects.nonNull(readOnly)) {
@@ -219,7 +219,7 @@ public class ChatConfiguration {
 			ObjectProvider<AlertDeliveryService> delivery,
 			ObjectProvider<SessionExpiryService> expiry, Clock clock,
 			ObjectProvider<SessionExpiryScheduleService> expirySchedule,
-			ObjectProvider<ActivityService> activity,
+			ObjectProvider<ActivityService> activity, ObjectProvider<SessionIngestService> sessionIngest,
 			@Value("${agent.broker.sign-in.timeout}") Duration signInTimeout) {
 		ScClient broker = client.getIfAvailable();
 		SessionFileModeService reader = sessionFile.getIfAvailable();
@@ -238,19 +238,11 @@ public class ChatConfiguration {
 					message.replaceAll("<[^>]+>", ""), "agent"));
 			if (!end.timedOut() && Objects.equals(end.exitCode(), 0)) {
 				expirySchedule.ifAvailable(SessionExpiryScheduleService::tick);
+				// Every reader answers from the stored mode, which an expired session left at NOT LOGGED IN.
+				sessionIngest.ifAvailable(SessionIngestService::ingest);
 			}
 		});
 		return signIn;
-	}
-
-	private static SessionMode detect(ObjectProvider<ScClient> client,
-			ObjectProvider<SessionModeDetectorService> modes) {
-		ScClient broker = client.getIfAvailable();
-		SessionModeDetectorService detector = modes.getIfAvailable();
-		if (Objects.isNull(broker) || Objects.isNull(detector)) {
-			return SessionMode.UNKNOWN;
-		}
-		return detector.detect(broker).session();
 	}
 
 	/**

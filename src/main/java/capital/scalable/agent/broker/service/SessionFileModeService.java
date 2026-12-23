@@ -60,15 +60,29 @@ public class SessionFileModeService {
 		}
 		try {
 			JsonNode root = MAPPER.readTree(Files.readString(this.sessionFile));
-			JsonNode mode = Objects.isNull(root) || !root.isObject() ? null : root.get("mode");
-			return Objects.nonNull(mode) && mode.isString()
-					? mode.asString().toLowerCase(Locale.ROOT) : "";
+			return modeOf(root);
 		}
 		catch (IOException | RuntimeException ex) {
 			// Deliberately silent, exception included: anything said about this file risks saying
 			// it with a token in hand. An unreadable session file is not an error worth that.
 			return "";
 		}
+	}
+
+	private static String modeOf(JsonNode root) {
+		JsonNode mode = Objects.isNull(root) || !root.isObject() ? null : root.get("mode");
+		return Objects.nonNull(mode) && mode.isString() ? mode.asString().toLowerCase(Locale.ROOT) : "";
+	}
+
+	private static final SignIn NONE = new SignIn("", "");
+
+	/** @param mode what this very sign-in declares; empty means it declares none */
+	public record SignIn(String fingerprint, String mode) {
+	}
+
+	/** The sign-in and its mode from one read, so a file rewritten between two never mixes them. */
+	public SignIn signIn() {
+		return read();
 	}
 
 	/**
@@ -81,31 +95,35 @@ public class SessionFileModeService {
 	 * this method. Empty, silently, on every failure, as {@link #declaredMode()} is.
 	 */
 	public String sessionFingerprint() {
+		return signIn().fingerprint();
+	}
+
+	private SignIn read() {
 		if (Objects.isNull(this.sessionFile) || !Files.isReadable(this.sessionFile)) {
-			return "";
+			return NONE;
 		}
 		try {
 			JsonNode root = MAPPER.readTree(Files.readString(this.sessionFile));
 			JsonNode token = Objects.isNull(root) ? null : root.at("/session/access_token");
 			if (Objects.isNull(token) || !token.isString()) {
-				return "";
+				return NONE;
 			}
 			String[] parts = token.asString().split("\\.");
 			if (parts.length < 2) {
-				return "";
+				return NONE;
 			}
 			JsonNode claims = MAPPER.readTree(Base64.getUrlDecoder().decode(parts[1]));
 			JsonNode id = Objects.isNull(claims) ? null : claims.get(SESSION_ID_CLAIM);
 			if (Objects.isNull(id) || !id.isString() || id.asString().isBlank()) {
-				return "";
+				return NONE;
 			}
 			byte[] digest = MessageDigest.getInstance("SHA-256")
 					.digest(id.asString().getBytes(StandardCharsets.UTF_8));
-			return HexFormat.of().formatHex(digest);
+			return new SignIn(HexFormat.of().formatHex(digest), modeOf(root));
 		}
 		catch (IOException | NoSuchAlgorithmException | RuntimeException ex) {
 			// Silent for the reason declaredMode gives.
-			return "";
+			return NONE;
 		}
 	}
 }

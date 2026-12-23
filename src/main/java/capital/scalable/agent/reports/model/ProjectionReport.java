@@ -2,7 +2,6 @@ package capital.scalable.agent.reports.model;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.IsoFields;
@@ -15,7 +14,6 @@ import java.util.Map;
 import java.util.Objects;
 
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.cash.service.ProjectionCalculatorService.Basis;
 import capital.scalable.agent.cash.service.ProjectionCalculatorService.HorizonValue;
 import capital.scalable.agent.cash.service.ProjectionCalculatorService.Projection;
 import capital.scalable.agent.cash.service.ProjectionCalculatorService.Scenario;
@@ -24,14 +22,11 @@ import capital.scalable.agent.portfolio.service.AccountValueHistoryService.Compa
 import capital.scalable.agent.portfolio.service.AccountValueHistoryService.Point;
 
 /**
- * Net contribution and the projection, ready to render.
- *
- * <p>The chart is drawn here, so the page is whole where script is stripped, as in Telegram's
- * viewer. The hover script only looks up the server's monthly values; it computes nothing.
+ * Net contribution and the projection. Every value a chart shows is worked out here; the app only
+ * looks them up.
  *
  * @param history the account's value per kept day, oldest first; empty before the first one
  * @param check the reconstruction against the reports' own totals, or null with no overlap
- * @param writtenAt when the page was rendered; the age line counts from it, never from the file
  */
 public record ProjectionReport(
 		LocalDate date,
@@ -41,8 +36,7 @@ public record ProjectionReport(
 		Projection projection,
 		long brokerCalls,
 		List<Point> history,
-		Comparison check,
-		Instant writtenAt) {
+		Comparison check) {
 
 	private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("yyyy-MM");
 
@@ -54,17 +48,9 @@ public record ProjectionReport(
 		return Objects.isNull(this.projection.unavailable());
 	}
 
-	public String sessionBadge() {
-		return this.sessionMode.label();
-	}
-
-	/** "generated 23:15 · 3 CLI calls · 127 cash movement(s)". */
+	/** "127 cash movement(s)". */
 	public String dateline() {
-		String when = Objects.isNull(this.generatedAt) ? ""
-				: "generated %02d:%02d · ".formatted(this.generatedAt.getHour(),
-						this.generatedAt.getMinute());
-		String cost = this.brokerCalls <= 0 ? "" : "%d CLI calls · ".formatted(this.brokerCalls);
-		return when + cost + "%d cash movement(s)".formatted(
+		return "%d cash movement(s)".formatted(
 				this.projection.contribution().allStatuses().movements()
 						+ this.projection.contribution().excluded().size());
 	}
@@ -116,28 +102,6 @@ public record ProjectionReport(
 		return rows;
 	}
 
-	/** Every scenario month by month to the longest horizon, drawn on the server. */
-	public String chart() {
-		if (this.projection.scenarios().isEmpty()) {
-			return "<p class=\"note\">Nothing to project.</p>";
-		}
-		List<String> keys = months();
-		List<Column> columns = columns();
-		List<PeriodChart.Series> series = new ArrayList<>();
-		// Zero first, so the scenarios that grow are drawn over the flat line they leave behind.
-		for (int pass = 0; pass < 2; pass++) {
-			for (int i = 0; i < this.projection.scenarios().size(); i++) {
-				Scenario scenario = this.projection.scenarios().get(i);
-				if ((scenario.basis() == Basis.ZERO) == (pass == 0)) {
-					series.add(new PeriodChart.Series(columns.get(i).cssClass(),
-							scenario.monthly()));
-				}
-			}
-		}
-		return PeriodChart.lines(keys, series, "Projected account value per month, per scenario",
-				"Nothing to project.");
-	}
-
 	/** The chart's x axis: this month, then one key per month to the longest horizon. */
 	public List<String> months() {
 		if (this.projection.scenarios().isEmpty()) {
@@ -151,11 +115,11 @@ public record ProjectionReport(
 		return keys;
 	}
 
-	/** One scenario as the hover reads it: the server's own monthly values, already rounded. */
+	/** One scenario as the chart reads it: the server's own monthly values, already rounded. */
 	public record Line(String label, String cssClass, List<BigDecimal> values) {
 	}
 
-	/** What the tooltip shows. It looks values up by month; it never derives one. */
+	/** The chart's lines, looked up by month and never derived. */
 	public List<Line> lines() {
 		List<Column> columns = columns();
 		List<Line> lines = new ArrayList<>();
@@ -183,11 +147,7 @@ public record ProjectionReport(
 		return !charted().isEmpty();
 	}
 
-	/** The first charted day, and the first the broker itself stated rather than a rebuild. */
-	public String valueFrom() {
-		return charted().isEmpty() ? null : charted().get(0).date().toString();
-	}
-
+	/** The first charted day the broker itself stated rather than a rebuild. */
 	public String statedFrom() {
 		return charted().stream()
 				.filter(point -> point.source() != Source.RECONSTRUCTED)
@@ -222,25 +182,8 @@ public record ProjectionReport(
 		return grains;
 	}
 
-	/** The daily chart for a page without script; a browser redraws it per grain and range. */
-	public String valueChart() {
-		List<Level> days = levels().get("day");
-		return PeriodChart.stacked(days.stream().map(Level::key).toList(),
-				List.of(new PeriodChart.Series("totalline", days.stream().map(Level::total).toList()),
-						new PeriodChart.Series("contribline",
-								days.stream().map(Level::contribution).toList())),
-				List.of(new PeriodChart.Series("lifetimeline",
-						days.stream().map(Level::lifetime).toList())),
-				"Broker total and net contribution", "Lifetime P/L",
-				"Broker total, net contribution and lifetime P/L per kept day", "No day kept yet.");
-	}
-
 	private static BigDecimal cents(BigDecimal value) {
 		return Objects.isNull(value) ? null : value.setScale(2, RoundingMode.HALF_UP);
-	}
-
-	public boolean hasMeasured() {
-		return this.projection.scenario(Basis.MEASURED).isPresent();
 	}
 
 	/** A part of lifetime P/L: its sign always shown, since the parts are read as a sum. */

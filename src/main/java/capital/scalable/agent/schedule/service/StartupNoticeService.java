@@ -1,13 +1,16 @@
 package capital.scalable.agent.schedule.service;
 
+import java.util.Objects;
+import java.time.Instant;
+import java.time.Clock;
+import capital.scalable.agent.chat.client.TelegramMarkup;
+import java.util.ArrayList;
 import java.util.List;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.broker.service.SessionModeDetectorService;
+import capital.scalable.agent.health.service.StoredSessionModeService;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.chat.service.ChatHeaderService;
 import capital.scalable.agent.schedule.service.BackgroundStatusService.Component;
@@ -26,8 +29,10 @@ import org.springframework.stereotype.Service;
 @Slf4j
 @Service
 @Profile("prod")
-@RequiredArgsConstructor
 public class StartupNoticeService {
+
+	/** What fits beside the names on a phone; "watching your holdings" fills it. */
+	private static final int CELL_WIDTH = 22;
 
 	/** The report column's narrowest width, which keeps the table inside a phone's. */
 	private static final int REPORT_LABEL_WIDTH = 7;
@@ -36,9 +41,17 @@ public class StartupNoticeService {
 
 	private final AlertDeliveryService delivery;
 
-	private final SessionModeDetectorService modes;
+	private final StoredSessionModeService modes;
 
-	private final ScClient client;
+	private final Instant started;
+
+	public StartupNoticeService(BackgroundStatusService status, AlertDeliveryService delivery,
+			StoredSessionModeService modes, Clock clock) {
+		this.status = status;
+		this.delivery = delivery;
+		this.modes = modes;
+		this.started = clock.instant();
+	}
 
 	/**
 	 * Returns the text as well as sending it, so a test can read what would arrive.
@@ -61,12 +74,14 @@ public class StartupNoticeService {
 	}
 
 	/**
-	 * Checked, never assumed — and the one broker read at start-up doubles as proof the CLI works at
-	 * all. A check that throws reports UNKNOWN, because an unproven session is exactly that.
+	 * The check the boot ingest has just made; UNKNOWN when it reached no answer, because an older
+	 * check proves nothing about the session now.
 	 */
 	private SessionMode sessionMode() {
 		try {
-			return this.modes.detect(this.client).session();
+			return this.modes.current().filter(checked -> Objects.nonNull(checked.checkedAt())
+					&& !checked.checkedAt().isBefore(this.started))
+					.map(StoredSessionModeService.Checked::mode).orElse(SessionMode.UNKNOWN);
 		}
 		catch (RuntimeException ex) {
 			log.warn("Session mode could not be determined at start-up: {}", ex.getMessage());
@@ -91,8 +106,8 @@ public class StartupNoticeService {
 		List<Component> down = components.stream().filter(c -> !c.isOperational()).toList();
 
 		StringBuilder text = new StringBuilder(down.isEmpty()
-				? "🚀 Agent deployed — all services operational"
-				: "🚀 Agent deployed — %d of %d services need attention"
+				? "🚀 Agent deployed\nall services operational"
+				: "🚀 Agent deployed\n%d of %d services need attention"
 						.formatted(down.size(), components.size()));
 
 		// The line every chat reply opens with. A deploy notice asserting nothing about the session
@@ -104,18 +119,18 @@ public class StartupNoticeService {
 			String indent = " ".repeat(3 + width + 2);
 			text.append("\n<pre>");
 			for (Component component : up) {
-				List<String> cells = cells(component, reportTimes);
-				text.append("✅ ").append(escape(pad(label(component.name()), width))).append("  ")
-						.append(escape(cells.getFirst()));
+				List<String> cells = cells(component, reportTimes).stream().flatMap(cell -> wrap(cell).stream()).toList();
+				text.append("✅ ").append(TelegramMarkup.escape(pad(label(component.name()), width))).append("  ")
+						.append(TelegramMarkup.escape(cells.getFirst()));
 				cells.stream().skip(1).forEach(cell ->
-						text.append('\n').append(indent).append(escape(cell)));
+						text.append('\n').append(indent).append(TelegramMarkup.escape(cell)));
 				text.append('\n');
 			}
 			text.setLength(text.length() - 1);
 			text.append("</pre>");
 		}
-		down.forEach(component -> text.append("\n⚠️ ").append(escape(component.name()))
-				.append(" — ").append(escape(component.detail())));
+		down.forEach(component -> text.append("\n⚠️ ").append(TelegramMarkup.escape(component.name()))
+				.append(" — ").append(TelegramMarkup.escape(component.detail())));
 		return text.toString();
 	}
 
@@ -140,8 +155,23 @@ public class StartupNoticeService {
 			case "reminders" -> List.of("your reminders are on");
 			case "earnings-coverage" -> List.of("every name has a date");
 			case "power" -> List.of("warns if power is lost");
+			case "settings" -> List.of(component.detail().contains(";") ? "saved; some apply at the next start"
+					: "up to date");
 			default -> List.of(component.detail());
 		};
+	}
+
+	/** Breaks a long cell at its spaces, so it continues under its own column and not at the line's start. */
+	private static List<String> wrap(String cell) {
+		List<String> lines = new ArrayList<>();
+		String rest = cell;
+		while (rest.length() > CELL_WIDTH && rest.lastIndexOf(' ', CELL_WIDTH) > 0) {
+			int at = rest.lastIndexOf(' ', CELL_WIDTH);
+			lines.add(rest.substring(0, at));
+			rest = rest.substring(at + 1);
+		}
+		lines.add(rest);
+		return lines;
 	}
 
 	/** Short enough to keep the table inside a phone's width. */
@@ -165,10 +195,5 @@ public class StartupNoticeService {
 
 	private static String pad(String text, int width) {
 		return text.length() >= width ? text : text + " ".repeat(width - text.length());
-	}
-
-	/** Every figure and diagnostic is user data to Telegram's HTML parser — P&L included. */
-	private static String escape(String text) {
-		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 }

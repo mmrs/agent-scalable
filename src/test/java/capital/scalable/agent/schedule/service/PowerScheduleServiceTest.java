@@ -231,6 +231,17 @@ class PowerScheduleServiceTest {
 		source.reading = new PowerReading(PowerSource.MAINS, 81);
 		up[0] = true;
 		watch.tick();
-		assertThat(delivered).as("the second warning never arrived, so no all-clear for it").hasSize(1);
+		assertThat(delivered).as("the first outage's all-clear, still owed").hasSize(2);
+		assertThat(delivered.get(1)).contains("MAIN POWER RESTORED");
+
+		up[0] = false;
+		source.reading = new PowerReading(PowerSource.BATTERY, 79);
+		watch.tick();
+		clock.advance(6);
+		watch.tick();
+		source.reading = new PowerReading(PowerSource.MAINS, 81);
+		up[0] = true;
+		watch.tick();
+		assertThat(delivered).as("this warning never arrived, so no all-clear for it").hasSize(2);
 	}
 }

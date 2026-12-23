@@ -20,6 +20,8 @@ public class MonitorHealthService {
 
 	private String lastReason = "";
 
+	private String owedRecovery;
+
 	/**
 	 * @return the message to send, or empty when this failure is already known
 	 */
@@ -37,14 +39,27 @@ public class MonitorHealthService {
 				+ "Reason: " + detail);
 	}
 
+	/** The notice just returned reached nobody: the next failure is announced as if it were the first. */
+	public void downNotDelivered() {
+		this.broken = false;
+	}
+
+	/** The recovery just returned reached nobody: the next success says it again. */
+	public void recoveryNotDelivered(String text) {
+		this.owedRecovery = text;
+	}
+
 	/**
 	 * @return the recovery message, or empty when nothing was wrong
 	 */
 	public Optional<String> observeSuccess() {
 		if (!this.broken) {
-			return Optional.empty();
+			Optional<String> again = Optional.ofNullable(this.owedRecovery);
+			this.owedRecovery = null;
+			return again;
 		}
 		this.broken = false;
+		this.owedRecovery = null;
 		String was = this.lastReason;
 		this.lastReason = "";
 		// Recovery is announced too. Without it the last thing the user heard is that monitoring

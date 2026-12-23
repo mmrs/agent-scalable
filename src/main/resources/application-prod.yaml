@@ -33,7 +33,8 @@ spring:
 # agent generates, gitignored: reports, logs, the logo cache and the published jars.
 #
 # One file per day, rolled at midnight: agent.log is always today, dated files are
-# history. Prod only — dev reads its console and tests must not write files.
+# history. For a host with no disk worth keeping (a container, a cloud runner) start with
+# LOGGING_FILE_NAME= (empty) and the log goes to stdout alone. Prod only — dev reads its console and tests must not write files.
 logging:
   file:
     name: "output/logs/agent.log"
@@ -44,3 +45,6 @@ logging:
       # a bounded file, not the disk. History is capped by age, not recounted here.
       max-file-size: "50MB"
       max-history: 60
+      # Whatever the history and file size allow, the folder as a whole never passes this, so
+      # logs cannot grow without bound on a host with a small disk.
+      total-size-cap: "2GB"

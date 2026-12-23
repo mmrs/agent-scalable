@@ -6,7 +6,6 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -15,6 +14,10 @@ import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.market.model.ReportTime;
 import capital.scalable.agent.reports.model.EarningsReactionReport;
+import capital.scalable.agent.reports.model.ReportDocument;
+import capital.scalable.agent.reports.model.ReportDocument.Column;
+import capital.scalable.agent.reports.model.ReportDocument.Row;
+import capital.scalable.agent.reports.model.ReportDocument.Table;
 import capital.scalable.agent.reports.model.EarningsReactionReport.Coverage;
 import capital.scalable.agent.reports.model.EarningsReactionReport.EpsCheck;
 import capital.scalable.agent.reports.model.EarningsReactionReport.Event;
@@ -22,7 +25,7 @@ import capital.scalable.agent.reports.model.EarningsReactionReport.InstrumentHis
 import capital.scalable.agent.reports.model.EarningsReactionReport.State;
 import capital.scalable.agent.reports.model.EarningsReactionReport.Tag;
 import capital.scalable.agent.reports.model.EarningsReactionReport.Window;
-import capital.scalable.agent.reports.service.ReportRendererService;
+import capital.scalable.agent.reports.service.ReportDocumentService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -36,7 +39,7 @@ class EarningsReactionReportRendererTest extends BaseIT {
 	private static final List<Integer> WINDOWS = List.of(1, 5, 10, 20, 30, 90);
 
 	@Autowired
-	private ReportRendererService renderer;
+	private ReportDocumentService documents;
 
 	private static Window measured(int days, String percent) {
 		return new Window(days, TODAY, State.MEASURED, new BigDecimal(percent));
@@ -74,19 +77,22 @@ class EarningsReactionReportRendererTest extends BaseIT {
 	}
 
 	private String full() {
-		return this.renderer.render(report(SessionMode.READ_ONLY, List.of(active()),
+		return ReportText.of(document());
+	}
+
+	private ReportDocument document() {
+		return this.documents.of(report(SessionMode.READ_ONLY, List.of(active()),
 				List.of(new InstrumentHistory("US2", "Taiwan Semiconductor", "2330.TW",
 						Tag.NOT_FOLLOWED, null, List.of(completed()))),
 				LocalDateTime.of(2026, 10, 23, 9, 1)));
 	}
 
 	@Test
-	@DisplayName("the session and agent modes are stamped, UNKNOWN as UNKNOWN")
+	@DisplayName("the page carries no mode badges: the console shows the session")
 	void stampsModes() {
-		String html = this.renderer.render(report(SessionMode.UNKNOWN, List.of(), List.of(), null));
+		String text = ReportText.of(this.documents.of(report(SessionMode.UNKNOWN, List.of(), List.of(), null)));
 
-		assertThat(html).contains("SC SESSION UNKNOWN").contains("AGENT MONITOR")
-				.doesNotContain("SC SESSION READ-ONLY");
+		assertThat(text).doesNotContain("SC SESSION").doesNotContain("AGENT MONITOR");
 	}
 
 	@Test
@@ -100,21 +106,22 @@ class EarningsReactionReportRendererTest extends BaseIT {
 	@Test
 	@DisplayName("without a recorded split the tags are said to be unknown")
 	void tagsUnknown() {
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, List.of(active()),
-				List.of(), null));
+		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, List.of(active()),
+				List.of(), null)));
 
-		assertThat(html).contains("Held and watched are not known yet");
+		assertThat(text).contains("Held and watched are not known yet");
 	}
 
 	@Test
 	@DisplayName("every window state reads as itself, and none is blank")
 	void everyStateLabelled() {
-		String html = full();
+		String text = full();
 
-		assertThat(html).contains(">+5.0%<").contains(">-2.0%<").contains(">+0.0%<")
-				.contains(">not yet<").contains(">suspected split in this window<")
-				.contains(">no bar on the window&#39;s last day<").contains(">no bar at the base close<");
-		assertThat(html).doesNotContainPattern("<td[^>]*>\\s*</td>");
+		assertThat(text).contains("+5.0%").contains("-2.0%").contains("+0.0%")
+				.contains("not yet").contains("suspected split in this window")
+				.contains("no bar on the window's last day").contains("no bar at the base close");
+		assertThat(ReportText.table(document(), "Reported").rows().getFirst().cells())
+				.allMatch(cell -> !cell.text().isBlank());
 	}
 
 	@Test
@@ -122,8 +129,8 @@ class EarningsReactionReportRendererTest extends BaseIT {
 	void rowMarkers() {
 		assertThat(full()).contains("after close").contains("timing unknown")
 				.contains("1 day spans 2 sessions").contains("not comparable")
-				.contains("148.9434").contains(">held<").contains(">no longer followed<")
-				.contains("1 report(s) with too few earlier quarters held to check against");
+				.contains("148.9434").contains("held").contains("no longer followed")
+				.contains("reports with too few earlier quarters held to check against\n1");
 	}
 
 	@Test
@@ -138,9 +145,9 @@ class EarningsReactionReportRendererTest extends BaseIT {
 						state(20, State.NOT_YET), state(30, State.NOT_YET), state(90, State.NOT_YET)),
 				LocalDate.of(2026, 10, 30));
 
-		assertThat(this.renderer.render(report(SessionMode.READ_ONLY, List.of(pending), List.of(),
-				null))).contains("not published · date unconfirmed");
-		assertThat(full()).doesNotContain("date unconfirmed<");
+		assertThat(ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, List.of(pending), List.of(),
+				null)))).contains("not published · date unconfirmed");
+		assertThat(full()).doesNotContain("not published");
 	}
 
 	@Test
@@ -156,15 +163,15 @@ class EarningsReactionReportRendererTest extends BaseIT {
 	@Test
 	@DisplayName("an empty record says there is nothing to measure")
 	void emptyRecord() {
-		assertThat(this.renderer.render(report(SessionMode.READ_ONLY, List.of(), List.of(), null)))
+		assertThat(ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, List.of(), List.of(), null))))
 				.contains("No report has passed yet");
 	}
 
 	@Test
 	@DisplayName("the next report date sits beside the status, and the 90-day column is explained")
 	void nextDateAndNinety() {
-		assertThat(full()).contains("· next 27.01.2027<").contains(">no next date held<")
-				.contains(">90 days<")
+		assertThat(full()).contains("· next 27.01.2027").contains("no next date held")
+				.contains("90 days")
 				.contains("The 90-day column is longer than a quarter, so it can span the next "
 						+ "report as well.")
 				.contains("Reports whose 30-day window has not closed yet");
@@ -173,24 +180,19 @@ class EarningsReactionReportRendererTest extends BaseIT {
 	@Test
 	@DisplayName("Active stops at its 30-day limit, and the 90-day column is History's alone")
 	void ninetyOnlyInHistory() {
-		String html = full();
-		String active = html.substring(html.indexOf("<table class=\"active\">"),
-				html.indexOf("</table>", html.indexOf("<table class=\"active\">")));
-		String history = html.substring(html.indexOf("<table class=\"history\">"));
+		Table active = ReportText.table(document(), "Instrument");
+		Table history = ReportText.table(document(), "Reported");
 
-		assertThat(active).contains(">30 days<").doesNotContain(">90 days<");
-		assertThat(active.split("<td").length - 1).isEqualTo(4 + 5);
-		assertThat(history).contains(">90 days<");
+		assertThat(active.columns()).extracting(Column::label).contains("30 days").doesNotContain("90 days")
+				.hasSize(4 + 5);
+		assertThat(history.columns()).extracting(Column::label).contains("90 days");
 	}
 
 	@Test
-	@DisplayName("a logo sits beside the name where one is cached, and nothing where none is")
+	@DisplayName("a row and a folded history name their instrument, for its logo")
 	void logos() {
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, List.of(active()),
-				List.of(), null), Map.of("US1", "data:image/png;base64,AAAA"));
-
-		assertThat(html).contains("<img src=\"data:image/png;base64,AAAA\" class=\"logo\"");
-		assertThat(full()).doesNotContain("class=\"logo\" alt");
+		assertThat(ReportText.table(document(), "Instrument").rows()).extracting(Row::isin).containsExactly("US1");
+		assertThat(ReportText.table(document(), "Reported").isin()).isEqualTo("US2");
 	}
 
 	@Test

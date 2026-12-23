@@ -110,4 +110,29 @@ class MonitorHealthServiceTest {
 
 		assertThat(message.get()).contains("no holding is being watched");
 	}
+
+	@Test
+	@DisplayName("an outage notice that reached nobody is owed again, and earns no recovery message")
+	void undeliveredNoticeIsOwedAgain() {
+		MonitorHealthService health = new MonitorHealthService();
+		health.observeFailure("network");
+		health.downNotDelivered();
+
+		assertThat(health.observeSuccess()).isEmpty();
+		assertThat(health.observeFailure("session expired")).isPresent();
+	}
+
+	@Test
+	@DisplayName("a recovery notice that reached nobody is said again, through an outage nobody was told of")
+	void anUndeliveredRecoveryIsOwedAgain() {
+		MonitorHealthService health = new MonitorHealthService();
+		health.observeFailure("network");
+		String recovered = health.observeSuccess().orElseThrow();
+		health.recoveryNotDelivered(recovered);
+
+		health.observeFailure("network");
+		health.downNotDelivered();
+		assertThat(health.observeSuccess()).contains(recovered);
+		assertThat(health.observeSuccess()).isEmpty();
+	}
 }

@@ -1,7 +1,6 @@
 package capital.scalable.agent.reports;
 
 import java.math.BigDecimal;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -14,7 +13,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
 import capital.scalable.agent.market.model.ReportTime;
@@ -25,15 +23,14 @@ import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.reports.model.MarketReport;
 import capital.scalable.agent.reports.model.UpcomingEarnings;
-import capital.scalable.agent.reports.service.ReportArchiveService;
-import capital.scalable.agent.reports.service.ReportRendererService;
+import capital.scalable.agent.reports.ResearchStoreStub;
+import capital.scalable.agent.reports.service.ReportDocumentService;
 
+import static org.mockito.Mockito.never;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -54,22 +51,23 @@ class MarketEarningsFromCalendarTest {
 
 	private static MarketReport build(Optional<Refresh> refresh, List<Entry> stored,
 			PortfolioService portfolio) {
-		ReportRendererService renderer = mock(ReportRendererService.class);
-		when(renderer.render(any(MarketReport.class))).thenReturn("<html></html>");
-		ReportArchiveService archive = mock(ReportArchiveService.class);
-		when(archive.write(any(), any(LocalDate.class), any())).thenReturn(Path.of("target", "m.html"));
+		ReportDocumentService documents = mock(ReportDocumentService.class);
 		EarningsCalendarRepository calendar = mock(EarningsCalendarRepository.class);
 		when(calendar.readRefresh()).thenReturn(refresh);
 		when(calendar.inRange(TODAY, TODAY.plusDays(21))).thenReturn(stored);
 
-		ReportTools tools = new ReportTools(portfolio, renderer, archive, FIXED,
-				mock(ScClient.class), mock(TradeNormaliserService.class),
-				mock(RealizedLedgerService.class));
+		ReportTools tools = new ReportTools(portfolio, documents, () -> 2, FIXED,
+				mock(TradeNormaliserService.class), mock(RealizedLedgerService.class));
+		ResearchStoreStub.Stub store = ResearchStoreStub.create("2026-11-10");
+		tools.setResearch(store.service());
 		tools.setCalendar(calendar, Duration.ofDays(21));
+		when(portfolio.stamp()).thenReturn(new PortfolioService.Stamp(
+				capital.scalable.agent.broker.model.SessionMode.READ_ONLY, "MONITOR", "EUR"));
 		tools.buildMarketReport(List.of(), List.of(), List.of(), List.of(), "tone", null);
+		tools.market(store.last());
 
 		ArgumentCaptor<MarketReport> captured = ArgumentCaptor.forClass(MarketReport.class);
-		verify(renderer).render(captured.capture());
+		verify(documents).of(captured.capture());
 		return captured.getValue();
 	}
 
@@ -93,7 +91,7 @@ class MarketEarningsFromCalendarTest {
 						tuple("Name WCH", false, "before open"));
 		assertThat(report.earningsDays()).isEqualTo(21);
 		assertThat(report.earningsCaveat()).isNull();
-		verifyNoInteractions(portfolio);
+		verify(portfolio, never()).snapshot();
 	}
 
 	@Test
@@ -114,5 +112,16 @@ class MarketEarningsFromCalendarTest {
 						true)), 21, null);
 
 		assertThat(report.isEmpty()).isTrue();
+	}
+
+	@Test
+	@DisplayName("an older brief still lists a report that has come out since its day")
+	void olderBriefKeepsWhatWasStillToCome() {
+		Refresh refresh = new Refresh(Instant.EPOCH, 1, 0, List.of(), List.of("HLD"),
+				TODAY.plusDays(300), List.of(), List.of("HLD"), List.of());
+
+		assertThat(build(Optional.of(refresh), List.of(entry("HLD", TODAY.plusDays(2), new BigDecimal("0.5"))),
+				mock(PortfolioService.class)).upcomingEarnings())
+				.extracting(UpcomingEarnings::name).containsExactly("Name HLD");
 	}
 }

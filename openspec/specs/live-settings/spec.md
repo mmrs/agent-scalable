@@ -19,12 +19,18 @@ take effect at most one sync interval later.
 ### Requirement: Schedules stay restart
 
 A job's cron, interval and enabled switch SHALL stay restart settings, and the console SHALL show
-them as such.
+them as such — except each ingest dataset's cadence, which SHALL be live: a confirmed change SHALL
+apply from that dataset's next firing.
 
 #### Scenario: A cron change waits for the start
 
-- **WHEN** a job's cron is changed from the console
+- **WHEN** a job's cron other than an ingest cadence is changed from the console
 - **THEN** it is saved and shown as pending until the next start
+
+#### Scenario: An ingest cadence applies at once
+
+- **WHEN** the snapshot ingest cadence is changed from the console and confirmed
+- **THEN** the next snapshot ingest fires on the new cadence without a restart
 
 ### Requirement: Live is granted with proof
 

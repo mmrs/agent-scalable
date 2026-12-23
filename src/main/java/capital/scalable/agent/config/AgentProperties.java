@@ -1,5 +1,9 @@
 package capital.scalable.agent.config;
 
+import java.time.temporal.ChronoUnit;
+import org.springframework.scheduling.support.CronExpression;
+import org.springframework.scheduling.annotation.Scheduled;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
@@ -9,7 +13,10 @@ import jakarta.validation.constraints.Positive;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalTime;
+import java.time.ZonedDateTime;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +51,9 @@ public record AgentProperties(
 		@Valid @NotNull(message = "agent.monitor is required")
 		MonitorProperties monitor,
 
+		@Valid @NotNull(message = "agent.ingest is required")
+		IngestProperties ingest,
+
 		@Valid @NotNull(message = "agent.market-hours is required")
 		MarketHoursProperties marketHours,
 
@@ -66,11 +76,48 @@ public record AgentProperties(
 	}
 
 
-	/** When the monitor runs: its cron, and the cadence the market-hours math reads from it. */
-	public record MonitorProperties(
+	/** How often each broker dataset is read; the snapshot's gap is what the market-hours math reads. */
+	public record IngestProperties(
 
-			@NotBlank(message = "agent.monitor.cron is required")
-			String cron,
+			@Valid @NotNull(message = "agent.ingest.snapshot is required")
+			Cadence snapshot,
+
+			@Valid @NotNull(message = "agent.ingest.transactions is required")
+			Cadence transactions,
+
+			@Valid @NotNull(message = "agent.ingest.session is required")
+			Cadence session) {
+
+		/** A dataset with the cron it is read on; {@code "-"} stops it. */
+		public record Cadence(@NotBlank(message = "an agent.ingest.*.cron is required") String cron) {
+
+			/** Refused here, on save and at start: one that does not parse would stop the reads in silence. */
+			public Cadence {
+				if (StringUtils.hasText(cron) && !Scheduled.CRON_DISABLED.equals(cron)
+						&& !CronExpression.isValidExpression(cron)) {
+					throw new IllegalArgumentException("agent.ingest.*.cron = \"" + cron + "\" is not a valid "
+							+ "cron expression (six fields, seconds first), nor \"-\" to stop the reads");
+				}
+			}
+
+			public boolean isOn() {
+				return !interval().isZero();
+			}
+
+			/** The gap between two reads; zero when the cron is switched off. */
+			public Duration interval() {
+				return CronCadence.of(this.cron);
+			}
+		}
+
+		/** A test's ingest with the same cron for every dataset. */
+		public static IngestProperties every(String cron) {
+			return new IngestProperties(new Cadence(cron), new Cadence(cron), new Cadence(cron));
+		}
+	}
+
+	/** The monitor's rate-limit pause; when it runs is {@code agent.ingest.snapshot}. */
+	public record MonitorProperties(
 
 			/**
 			 * How long to stop cycling once the broker has refused for rate limiting.
@@ -80,11 +127,6 @@ public record AgentProperties(
 			 */
 			@NotNull(message = "agent.monitor.rate-limit-cool-off is required")
 			Duration rateLimitCoolOff) {
-
-		/** The gap between two cycles; zero when the cron is switched off. */
-		public Duration interval() {
-			return CronCadence.of(this.cron);
-		}
 	}
 
 	/**
@@ -186,41 +228,13 @@ public record AgentProperties(
 	}
 
 	/**
-	 * Where reports are written, and under what name.
-	 *
-	 * <p>The filename patterns are {@code DateTimeFormatter} patterns, not strftime. Literal text in
-	 * them is quoted, since an unquoted letter is a field: {@code Portfolio Brief.html} would
-	 * otherwise be parsed as pattern characters.
+	 * What a report page and a brief draw on: where logos are kept beside it, how many news items a
+	 * brief may carry, and how long the alert journal lives. Nothing is written to a file any more.
 	 */
 	public record ReportProperties(
 
 			@NotNull(message = "agent.reports.output-dir is required")
 			String outputDir,
-
-			@NotNull(message = "agent.reports.portfolio-filename is required")
-			String portfolioFilename,
-
-			@NotNull(message = "agent.reports.pnl-filename is required")
-			String pnlFilename,
-
-			@NotNull(message = "agent.reports.volume-filename is required")
-			String volumeFilename,
-
-			@NotNull(message = "agent.reports.projection-filename is required")
-			String projectionFilename,
-
-			@NotNull(message = "agent.reports.cash-flow-filename is required")
-			String cashFlowFilename,
-
-			@NotNull(message = "agent.reports.market-filename is required")
-			String marketFilename,
-
-			@NotNull(message = "agent.reports.alerts-filename is required")
-			String alertsFilename,
-
-			/** All literal: the reaction report is one rolling file, not one per day. */
-			@NotNull(message = "agent.reports.earnings-reaction-filename is required")
-			String earningsReactionFilename,
 
 			/**
 			 * How many news items a brief may carry per instrument.
@@ -230,6 +244,7 @@ public record AgentProperties(
 			 * the number in configuration and the number in the brief were unrelated.
 			 */
 			@NotNull(message = "agent.reports.max-news-per-instrument is required")
+			@PositiveOrZero(message = "agent.reports.max-news-per-instrument cannot be negative")
 			Integer maxNewsPerInstrument,
 
 			/**
@@ -240,6 +255,7 @@ public record AgentProperties(
 			 * already make, and the reason this is presentation rather than a cap on the findings.
 			 */
 			@NotNull(message = "agent.reports.table-page-size is required")
+			@Positive(message = "agent.reports.table-page-size must be at least 1")
 			Integer tablePageSize,
 
 			/**
@@ -251,62 +267,6 @@ public record AgentProperties(
 			 */
 			@NotNull(message = "agent.reports.journal-retention is required")
 			Duration journalRetention) {
-
-		/**
-		 * Every filename pattern formats to one plain name inside the archive. A pattern decides a
-		 * path, and it is editable from the console, so a separator, a parent step or a pattern
-		 * that does not parse is refused here, before any report is written with it.
-		 */
-		@AssertTrue(message = "agent.reports.*-filename must each format to a plain file name, "
-				+ "with no slash, backslash, '..' or leading dot")
-		public boolean isEveryFilenamePlain() {
-			for (String pattern : filenamePatterns()) {
-				if (Objects.isNull(pattern)) {
-					continue;
-				}
-				String name;
-				try {
-					name = DateTimeFormatter.ofPattern(pattern)
-							.format(LocalDate.of(2026, 1, 1));
-				}
-				catch (IllegalArgumentException | DateTimeException ex) {
-					return false;   // does not parse, or names a time a date cannot give
-				}
-				// The folder comes from the pattern's literal, not the formatted name: check both.
-				for (String part : List.of(name,
-						ReportFilenames.folderName(pattern))) {
-					if (part.isBlank() || part.contains("/") || part.contains("\\")
-							|| part.contains("..") || part.startsWith(".")) {
-						return false;
-					}
-				}
-			}
-			return true;
-		}
-
-		/** Every kind's pattern, in one place for both checks. */
-		private List<String> filenamePatterns() {
-			return Arrays.asList(this.portfolioFilename, this.pnlFilename, this.volumeFilename,
-					this.projectionFilename, this.cashFlowFilename, this.marketFilename,
-					this.alertsFilename, this.earningsReactionFilename);
-		}
-
-		/**
-		 * Each kind keeps its own folder: two patterns naming one folder would list each other's
-		 * reports, and two identical ones would overwrite each other's files.
-		 */
-		@AssertTrue(message = "agent.reports.*-filename must each name a folder no other kind, and "
-				+ "not the Settings export, uses")
-		public boolean isEveryFolderOwn() {
-			List<String> patterns = filenamePatterns();
-			if (patterns.stream().anyMatch(Objects::isNull)) {
-				return true;
-			}
-			List<String> folders = patterns.stream().map(ReportFilenames::folderName)
-					.map(name -> name.toLowerCase(Locale.ROOT)).toList();
-			return folders.stream().distinct().count() == folders.size()
-					&& !folders.contains(ReportFilenames.SETTINGS_FOLDER.toLowerCase(Locale.ROOT));
-		}
 	}
 
 	/** Scheduler-wide settings: the lock ceiling. Crons are read in the market-hours zone. */
@@ -334,5 +294,19 @@ public record AgentProperties(
 
 			@NotEmpty(message = "agent.market-hours.days is required")
 			List<DayOfWeek> days) {
+
+		public MarketHoursProperties {
+			if (Objects.nonNull(open) && Objects.nonNull(close) && !open.isBefore(close)) {
+				throw new IllegalArgumentException("agent.market-hours.open (" + open
+						+ ") must be before agent.market-hours.close (" + close + ")");
+			}
+		}
+
+		/** Whether the monitor's window is open: a trading day, from the open to the close inclusive. */
+		public boolean isOpen(Instant now) {
+			ZonedDateTime local = now.atZone(ZoneId.of(this.zone));
+			return this.days.contains(local.getDayOfWeek()) && !local.toLocalTime().isBefore(this.open)
+					&& !local.toLocalTime().truncatedTo(ChronoUnit.MINUTES).isAfter(this.close);
+		}
 	}
 }

@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -306,6 +307,13 @@ public class FinanceClient {
 		try {
 			HttpResponse<String> response =
 					this.http.send(request, HttpResponse.BodyHandlers.ofString());
+			if (response.statusCode() == 401) {
+				throw new MarketDataException.RejectedKey(path);
+			}
+			if (response.statusCode() == 429 || response.statusCode() / 100 == 5) {
+				// Nothing about the symbol: read as a refusal, a provider outage announced lost coverage.
+				throw new MarketDataException.Unreachable("HTTP " + response.statusCode() + " from " + path, null);
+			}
 			if (response.statusCode() / 100 != 2) {
 				// `path`, never the full URI — the token is in the query string.
 				throw new MarketDataException("HTTP " + response.statusCode() + " from " + path);
@@ -314,6 +322,9 @@ public class FinanceClient {
 		}
 		catch (IOException ex) {
 			throw new MarketDataException.Unreachable("could not reach " + path, ex);
+		}
+		catch (JacksonException ex) {
+			throw new MarketDataException.Unreachable("no JSON came back from " + path, null);
 		}
 		catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();

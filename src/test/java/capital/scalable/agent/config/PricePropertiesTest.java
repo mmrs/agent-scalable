@@ -23,7 +23,7 @@ class PricePropertiesTest {
 
 	private static PriceProperties with(List<Integer> windows, int defaults) {
 		return new PriceProperties(new BigDecimal("35"), new BigDecimal("0.03"),
-				windows, defaults, Duration.ZERO, "6m", 2, new BigDecimal("90"));
+				windows, defaults, Duration.ZERO, "6m", 2, new BigDecimal("90"), Duration.ofDays(30));
 	}
 
 	@Test

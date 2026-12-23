@@ -1,20 +1,20 @@
 package capital.scalable.agent.portfolio.config;
 
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 
 import capital.scalable.agent.broker.client.CommandGuard;
 import capital.scalable.agent.broker.client.RetryPolicy;
 import capital.scalable.agent.broker.client.ScClient;
-import capital.scalable.agent.broker.service.CachedSessionModeService;
 import capital.scalable.agent.broker.service.SessionFileModeService;
 import capital.scalable.agent.broker.service.SessionModeDetectorService;
+import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.config.FixtureRun;
 import capital.scalable.agent.usage.model.UsageKind;
 import capital.scalable.agent.usage.service.UsageRecorderService;
 
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -56,15 +56,16 @@ public class PortfolioConfiguration {
 		return new CommandGuard(DENIED, ALLOWED, READ_ONLY_SIGN_IN);
 	}
 
-	/**
-	 * Cached: a snapshot already costs one broker call for the holdings, and re-detecting the
-	 * mode every time would double that against a rate-limited API.
-	 */
+	/** A fixture run reads its recorded trades through the offline client; production reads the store. */
 	@Bean
-	SessionModeDetectorService sessionModeDetector(
-			@Value("${agent.broker.session-mode-ttl}") Duration ttl,
-			SessionFileModeService sessionFile, Clock clock) {
-		return new CachedSessionModeService(new SessionModeDetectorService(sessionFile), ttl, clock);
+	InitializingBean fixtureLedgerReader(TradeNormaliserService trades, ScClient client) {
+		return () -> trades.readsFixturesWith(client.isOffline() ? client : null);
+	}
+
+	/** Uncached: only the session ingest asks, on its own cadence, and stores the answer. */
+	@Bean
+	SessionModeDetectorService sessionModeDetector(SessionFileModeService sessionFile) {
+		return new SessionModeDetectorService(sessionFile);
 	}
 
 	/**

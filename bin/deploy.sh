@@ -24,6 +24,15 @@ cd "$ROOT"
 }
 echo "deploy: building on $JAVA_VERSION"
 
+# The Angular front end, built here and put where the jar picks it up; tests and development
+# builds do without it. npm ci: the lockfile's versions, never newer ones a deploy happened to find.
+command -v npm >/dev/null || { echo "deploy: npm is not on the PATH; the front end needs it" >&2; exit 1; }
+echo "deploy: building the front end"
+(cd "$ROOT/frontend" && npm ci --no-audit --no-fund --loglevel=error && NG_CLI_ANALYTICS=false npm run build --silent)
+rm -rf "$ROOT/target/classes/static/console/app"
+mkdir -p "$ROOT/target/classes/static/console/app"
+cp "$ROOT"/frontend/dist/* "$ROOT/target/classes/static/console/app/"
+
 # One command, so the gate lives in the lifecycle that produces the artifact: no green
 # suite, no jar, and set -e stops before output/deploy/ is touched. Not -q — a deploy is when
 # someone should see which tests ran. Docker must be up; the database tests fail rather
@@ -49,9 +58,10 @@ cp "$BUILT" "$DEPLOY_DIR/.$NAME.partial"
 mv -T "$DEPLOY_DIR/.$NAME.partial" "$DEPLOY_DIR/$NAME"
 echo "deploy: published $NAME"
 
-# Never prune by age alone: the running JVM holds its jar open, and each kept jar is a
-# rollback target for bin/rollback.sh.
+# Each kept jar is a rollback target for bin/rollback.sh. The pointer still names the running
+# jar here; after a rollback that is an old one, and the version known to work, so it stays.
 ls -t "$DEPLOY_DIR"/$DEPLOY_JAR_GLOB 2>/dev/null | tail -n +$((DEPLOY_KEEP + 1)) | while read -r old; do
+	[ "$old" -ef "$DEPLOY_POINTER" ] && continue
 	echo "deploy: pruning $(basename "$old")"
 	rm -f "$old"
 done

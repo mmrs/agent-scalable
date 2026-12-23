@@ -1,5 +1,7 @@
 package capital.scalable.agent.safety;
 
+import capital.scalable.agent.console.service.ChatProviderRequestService;
+import capital.scalable.agent.schedule.model.EarningsHit;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.ZoneOffset;
@@ -185,6 +187,12 @@ class PushedMessageSurfaceTest {
 		// and signs in to nothing itself.
 		PUSHED.put("session not read-only — a sign-in can trade through the CLI",
 				delivery -> delivery.notifyOperationalHtml(SessionExpiryService.notReadOnlyMessage()));
+		PUSHED.put("earnings digest — who reports today",
+				delivery -> delivery.deliverEarnings(List.of(new EarningsHit("US1", "Apple Inc", "AAPL", "today",
+						false, false, new BigDecimal("3.2"), null, null, 1, null, null, null, null, true))));
+		// Sent in place of the cards, on a day whose reports all moved too little to card.
+		PUSHED.put("small movers' notice — names report, none moved enough to card",
+				delivery -> delivery.deliverNoEarnings("today", 90, 2));
 		// Follows a /login the user sent, but arrives minutes later and unannounced, when the
 		// browser sign-in finishes.
 		PUSHED.put("sign-in outcome — READ-ONLY confirmed after /login",
@@ -205,6 +213,9 @@ class PushedMessageSurfaceTest {
 		// The Session page's second factor, sent by the application before a sign-in starts.
 		PUSHED.put("console sign-in code — confirms one read-only broker sign-in from the console",
 				delivery -> delivery.notifyOperational(ConsoleSignInService.telegramText("482913",
+						Duration.ofMinutes(5))));
+		PUSHED.put("console chat provider code — confirms one switch of who answers here",
+				delivery -> delivery.notifyOperational(ChatProviderRequestService.telegramText("claude", "482913",
 						Duration.ofMinutes(5))));
 		PUSHED.put("console restart code — confirms one restart from the console",
 				delivery -> delivery.notifyOperational(RestartRequestService.telegramText("482913",
@@ -234,10 +245,7 @@ class PushedMessageSurfaceTest {
 	 * <p>Listed rather than omitted: an unsent message is invisible by nature, so the only way it
 	 * stays visible is to write it down next to the ones that work.
 	 */
-	private static final Map<String, String> OUTSTANDING = Map.of(
-			"earnings digest — who reports today",
-			"`scripts/runners/earnings.py` pushes it via `Alert.from_earnings`; the port has the "
-					+ "`earnings_calendar` tool but nothing that sends the digest unasked");
+	private static final Map<String, String> OUTSTANDING = Map.of();
 
 	/** A day with one sale in it, so the close notice has something to report. */
 	private static PnlReport closedDay() {

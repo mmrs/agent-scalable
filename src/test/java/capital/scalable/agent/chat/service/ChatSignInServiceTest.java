@@ -1,5 +1,9 @@
 package capital.scalable.agent.chat.service;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -121,5 +125,34 @@ class ChatSignInServiceTest {
 
 		assertThat(reply).contains("https://example.test/activate?user_code=AB-CD",
 				"Verify the code AB-CD", "15 minutes");
+	}
+
+	@Test
+	@DisplayName("a sign-in that ends at once is still told as begun before it is told as ended")
+	void begunComesBeforeTheEnd(@TempDir Path dir) throws Exception {
+		Path cli = dir.resolve("sc-ends");
+		Files.writeString(cli, "#!/bin/sh\nexit 3\n");
+		Files.setPosixFilePermissions(cli, PosixFilePermissions.fromString("rwxr-xr-x"));
+		ScClient client = ScClient.live(cli.toString(),
+				new CommandGuard(List.of("login"), List.of("whoami"), true), Duration.ofSeconds(5));
+		client.signInWith(Duration.ofSeconds(5), Duration.ofSeconds(10));
+		ChatSignInService service = service(client, SessionMode.READ_ONLY);
+		BlockingQueue<String> told = new LinkedBlockingQueue<>();
+		service.afterSignIn((end, message) -> told.add("ended"));
+
+		service.start(() -> told.add("begun"));
+
+		assertThat(told.poll(10, TimeUnit.SECONDS)).isEqualTo("begun");
+		assertThat(told.poll(10, TimeUnit.SECONDS)).isEqualTo("ended");
+	}
+
+	@Test
+	@DisplayName("a sign-in that cannot start is never told as begun")
+	void refusedIsNotBegun() {
+		AtomicBoolean begun = new AtomicBoolean();
+
+		service(offline(), SessionMode.READ_ONLY).start(() -> begun.set(true));
+
+		assertThat(begun).isFalse();
 	}
 }

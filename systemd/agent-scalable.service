@@ -1,6 +1,6 @@
 [Unit]
 Description=Scalable portfolio monitoring agent
-Documentation=file://%h/workspace/agent-scalable/CLAUDE.md
+Documentation=file://%h/workspace/agent-scalable/AGENTS.md
 
 # [Unit], not [Service]: systemd moved these here in v229 and silently ignores the
 # interval where it used to live, falling back to a 10s default that no restart

@@ -72,8 +72,7 @@ class UncalledToolsTest extends MonitorFixturesIT {
 		ReportTools.BuiltMarket built = this.reports.buildMarketReport(
 				List.of(), List.of(), List.of(), List.of(), "quiet session", null);
 
-		assertThat(built.path()).isNotBlank();
-		assertThat(Path.of(built.path())).exists();
+		assertThat(built.storedFor()).isNotBlank();
 	}
 
 	@Test
@@ -84,6 +83,6 @@ class UncalledToolsTest extends MonitorFixturesIT {
 		ReportTools.BuiltMarket built = this.reports.buildMarketReport(
 				List.of(), List.of(), List.of(), List.of(), "", null);
 
-		assertThat(Path.of(built.path())).exists();
+		assertThat(built.storedFor()).isNotBlank();
 	}
 }

@@ -1,0 +1,47 @@
+:host { position: fixed; inset: 0 0 0 auto; z-index: 50; width: min(620px, 100vw); box-shadow: var(--shadow); animation: slide .3s cubic-bezier(.2, .8, .2, 1); }
+.sheet { height: 100%; overflow-y: auto; overscroll-behavior: contain; outline: 0; padding: 26px 24px 40px; background: var(--card); border-left: 1px solid var(--line); }
+@keyframes slide { from { transform: translateX(40px); opacity: 0; } }
+header { display: flex; align-items: center; gap: 13px; }
+.who { flex: 1; min-width: 0; }
+h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+small { font-size: 12.5px; color: var(--muted); }
+.round { flex: none; width: 38px; height: 38px; border: 0; border-radius: 50%; background: var(--raise); box-shadow: 0 0 0 1px var(--line); font-size: 16px; color: var(--ink2); }
+.round.on { color: var(--amber); }
+.price { display: flex; align-items: baseline; gap: 7px; margin: 22px 0 16px; }
+.price b { font-size: 38px; font-weight: 700; letter-spacing: -.03em; line-height: 1.25; } .price span { font-size: 18px; font-weight: 600; color: var(--ink2); }
+.price small { margin-left: 6px; }
+.ranges { display: flex; gap: 3px; padding: 4px; border-radius: 14px; background: var(--bg); }
+.ranges button { flex: 1; padding: 8px 0; border: 0; border-radius: 10px; background: none; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.ranges .on { background: var(--accent); color: var(--accent-ink); }
+.read { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 13px; min-height: 48px; margin: 16px 0 6px; font-size: 13px; color: var(--muted); }
+.read b { color: var(--ink); font-weight: 600; } .read b.up { color: var(--up); } .read b.down { color: var(--down); } .read .day { flex-basis: 100%; }
+em { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--muted); } em.eps { color: var(--amber); }
+.dates { display: flex; gap: 10px; margin: 12px 0 0; }
+.dates label { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); }
+.dates input { width: 100%; height: 40px; margin-top: 4px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-size: 13px; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 12px; }
+.pair > div { padding: 13px 15px; border-radius: 16px; background: var(--bg); min-width: 0; }
+.pair b { display: block; margin: 2px 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; } .pair .quiet { font-size: 14px; font-weight: 500; color: var(--ink2); } .pair .next { color: var(--violet); }
+.pair small { display: block; } .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 480px) { .three { gap: 8px; } .three > div { padding: 11px 10px; } .three b { font-size: 16px; } .three small { font-size: 11.5px; } }
+h3 { margin: 26px 0 8px; font-size: 15px; font-weight: 600; }
+.table { position: relative; max-height: 380px; overflow: auto; border: 1px solid var(--line); border-radius: 16px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { position: sticky; top: 0; background: var(--card); padding: 10px 8px; font-size: 12px; font-weight: 600; color: var(--muted); text-align: right; }
+td { padding: 9px 8px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; color: var(--ink2); }
+th:first-child, td:first-child { text-align: left; padding-left: 14px; } th:last-child, td:last-child { padding-right: 14px; }
+td em { display: block; } td b { color: var(--ink); } td.up b { color: var(--up); } td.down b { color: var(--down); }
+tbody tr { cursor: pointer; } tbody tr:hover, tr.on { background: var(--accenttint); }
+.foot { font-size: 12px; line-height: 1.6; color: var(--muted); }
+.none { padding: 50px 10px; text-align: center; color: var(--ink2); } .none button { display: block; margin: 14px auto 0; padding: 9px 18px; border: 0; border-radius: 11px; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+/* The loaded sheet's own parts at their own sizes, so nothing grows or jumps when they arrive. */
+.wait i { display: block; border-radius: 14px; background: var(--bg); animation: breathe 1.4s ease-in-out infinite; }
+.wait .price { width: 55%; height: 48px; } .wait .ranges { height: 45px; } .wait .read { width: 70%; } .wait .chart { height: 340px; } .wait .dates { height: 62px; } .wait .tile { height: 86px; margin-top: 12px; }
+@keyframes breathe { 50% { opacity: .5; } }
+@media (max-width: 620px) { .wait .chart { height: 62vw; } .sheet { padding: 18px 16px 28px; } td, th { padding-inline: 5px; } }
+/* On a phone it stands on the tab bar with the page showing above it, so it reads as open over that page. */
+@media (max-width: 860px) {
+  :host { inset: max(calc(env(safe-area-inset-top) + 12px), 9dvh) 0 calc(var(--tabs) - 8px) 0; z-index: 44; width: auto; border-radius: 24px 24px 0 0; overflow: hidden; animation-name: rise; }
+  .sheet { border: 0; border-top: 1px solid var(--line); border-radius: inherit; }
+}
+@keyframes rise { from { transform: translateY(60px); opacity: 0; } }

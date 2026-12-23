@@ -90,7 +90,7 @@ public class ChatProviderRegistryService {
 	}
 
 	/**
-	 * Runs the provider's startup unless it has already succeeded.
+	 * Runs the provider's startup, which only looks when everything is already in place.
 	 *
 	 * @return empty when the provider is ready to answer, else why it is not — a sentence
 	 *     without its full stop, so a reply can continue it
@@ -100,10 +100,9 @@ public class ChatProviderRegistryService {
 		if (Objects.isNull(provider)) {
 			return Optional.of("no provider named \"" + name + "\" is configured");
 		}
-		if (this.started.contains(name)) {
-			return Optional.empty();
-		}
 		try {
+			// Every time, not once: it is a look when all is in place, and the host's own clean-up can
+			// take a child's files from under a server that has run for days.
 			provider.startup().run();
 			this.started.add(name);
 			this.lastFailure.remove(name);
@@ -112,6 +111,7 @@ public class ChatProviderRegistryService {
 		catch (RuntimeException ex) {
 			String reason = Objects.requireNonNullElse(ex.getMessage(),
 					ex.getClass().getSimpleName());
+			this.started.remove(name);
 			this.lastFailure.put(name, reason);
 			return Optional.of(reason);
 		}

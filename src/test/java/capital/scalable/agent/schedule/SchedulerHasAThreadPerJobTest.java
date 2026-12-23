@@ -11,6 +11,8 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import capital.scalable.agent.ingest.service.IngestSchedulerService;
+
 
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -73,9 +75,11 @@ class SchedulerHasAThreadPerJobTest {
 						+ "thread and they queue behind each other")
 				.isTrue();
 
+		// The ingests are triggered, not annotated, and each still needs a thread of its own.
+		int total = jobs.size() + IngestSchedulerService.LIVE_JOBS;
 		assertThat(Integer.parseInt(configured.group(1)))
-				.as("%d scheduled job(s) — %s — sharing fewer threads, so one slow job delays "
-						+ "the others", jobs.size(), jobs)
-				.isGreaterThanOrEqualTo(jobs.size());
+				.as("%d scheduled job(s) — %s plus %d live ingests — sharing fewer threads, so one "
+						+ "slow job delays the others", total, jobs, IngestSchedulerService.LIVE_JOBS)
+				.isGreaterThanOrEqualTo(total);
 	}
 }

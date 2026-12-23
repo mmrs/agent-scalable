@@ -54,15 +54,13 @@ public class TransactionBrowserService {
 	}
 
 	/**
-	 * When the sync last wrote any stored transaction, or null if none carries a stamp. Each sync
-	 * rewrites the rows in its window, so the newest stamp is the last sync that found any.
+	 * When the transactions read last succeeded, from the ingest record, or null before the first.
+	 * A read that finds nothing new still counts: the data is as fresh as that read.
 	 */
 	public Instant lastSynced() {
-		Query query = new Query(Criteria.where("lastSyncedAt").ne(null))
-				.with(Sort.by(Sort.Direction.DESC, "lastSyncedAt")).limit(1);
-		query.fields().include("lastSyncedAt");
-		Document newest = this.mongo.findOne(query, Document.class, CachedTransaction.COLLECTION);
-		Date at = Objects.isNull(newest) ? null : newest.getDate("lastSyncedAt");
+		Document state = this.mongo.findOne(new Query(Criteria.where("_id").is("TRANSACTIONS")), Document.class,
+				"ingest_state");
+		Date at = Objects.isNull(state) ? null : state.getDate("lastSuccess");
 		return Objects.isNull(at) ? null : at.toInstant();
 	}
 
@@ -118,6 +116,7 @@ public class TransactionBrowserService {
 				Objects.isNull(document.get("taxTotal")) ? decimal(document.get("taxAmount"))
 						: decimal(document.get("taxTotal")),
 				decimal(document.get("feeTotal")), decimal(document.get("grossAmount")),
+				decimal(document.get("averagePrice")),
 				decimal(document.get("capitalGainsTax")), decimal(document.get("solidarityTax")),
 				decimal(document.get("churchTax")));
 	}

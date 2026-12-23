@@ -25,6 +25,7 @@ import capital.scalable.agent.market.exception.MarketDataException;
 import capital.scalable.agent.market.model.ReportTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
@@ -333,6 +334,20 @@ class FinanceClientTest {
 		@AfterEach
 		void stopFakeProvider() {
 			this.server.stop(0);
+		}
+
+		@Test
+		@DisplayName("a refused key, a rate limit or a provider outage is unreachable, not a refusal of the symbol")
+		void outageIsNotARefusal() {
+			this.reply = "<html>Bad gateway</html>";
+			for (int each : new int[] { 401, 429, 502, 200 }) {
+				this.status = each;
+				assertThatThrownBy(() -> this.client.earnings("NVDA", LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 2)))
+						.as("status %d", each).isInstanceOf(MarketDataException.Unreachable.class);
+			}
+			this.status = 403;
+			assertThatThrownBy(() -> this.client.earnings("NVDA", LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 2)))
+					.isInstanceOf(MarketDataException.class).isNotInstanceOf(MarketDataException.Unreachable.class);
 		}
 
 		@Test

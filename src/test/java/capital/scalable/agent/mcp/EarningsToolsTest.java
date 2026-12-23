@@ -139,6 +139,10 @@ class EarningsToolsTest extends BaseIT {
 				.as("the observed edge, well short of the 300-day horizon that was asked for")
 				.isEqualTo(today().plusDays(120).toString());
 		assertThat(report.reason()).contains("beyond the stored horizon");
+
+		assertThat(this.tools.getEarningsCalendar(today().plusDays(200).toString(),
+				today().plusDays(210).toString(), null).reason())
+				.contains("whole range is beyond").doesNotContain("Nothing is scheduled");
 	}
 
 	@Test
@@ -338,7 +342,7 @@ class EarningsToolsTest extends BaseIT {
 		// A fund that simply vanished from the sweep would read as covered and quiet. Refused and
 		// never-reporting are different answers: one is actionable, the other is nothing to do.
 		this.calendar.writeRefresh(new Refresh(Instant.now(), 83, 1, List.of("6088.HK"),
-				List.of(SYMBOL), today().plusDays(300), List.of("SCWX.L")));
+				List.of(), today().plusDays(300), List.of("SCWX.L")));
 
 		EarningsTools.EarningsReport report = this.tools.getEarningsCalendar(null, null, null);
 
@@ -348,5 +352,28 @@ class EarningsToolsTest extends BaseIT {
 		assertThat(report.neverReport())
 				.as("excluded by design: a fund has no earnings, so nothing is missing")
 				.containsExactly("SCWX.L");
+		assertThat(this.tools.getLastEarningsReport("scwx.l").reason()).contains("does not report earnings");
+	}
+
+	@Test
+	@DisplayName("a report due today with no result yet is not the last report")
+	void dueTodayIsNotTheLastReport() {
+		sweptJustNow();
+		seed(today().minusDays(90), "1.10", "1.18");
+		seed(today(), "1.30", null);
+		assertThat(this.tools.getLastEarningsReport(SYMBOL).epsActual()).isEqualTo("1.18");
+
+		seed(today(), "1.30", "1.41");
+		assertThat(this.tools.getLastEarningsReport(SYMBOL).epsActual()).isEqualTo("1.41");
+	}
+
+	@Test
+	@DisplayName("a symbol the last sweep got no answer for says so, and claims nothing about its last report")
+	void unreachableSymbolIsNamedAsSuch() {
+		this.calendar.writeRefresh(new Refresh(Instant.now(), 83, 0, List.of(), List.of(SYMBOL, "NEWCO"),
+				today().plusDays(300), List.of(), List.of(), List.of("NEWCO")));
+
+		assertThat(this.tools.getLastEarningsReport("NEWCO").reason())
+				.contains("got no answer").doesNotContain("reaches back");
 	}
 }

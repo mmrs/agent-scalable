@@ -55,4 +55,11 @@ class SettingsWidgetTest {
 		assertThat(SettingsController.providerChoice(List.of("antigravity", "claude"), "gemini")
 				.selected()).containsExactly("gemini");
 	}
+
+	@Test
+	@DisplayName("choices saved over an empty list, stored as text, stay picked")
+	void choicesStoredAsTextStayPicked() {
+		assertThat(SettingsController.widget("agent.other", typeOf("closes"), "WEEK, MONTH").selected())
+				.containsExactlyInAnyOrder("WEEK", "MONTH");
+	}
 }

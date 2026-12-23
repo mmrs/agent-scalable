@@ -1,5 +1,6 @@
 package capital.scalable.agent.schedule.service;
 
+import java.time.temporal.ChronoUnit;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,15 +36,28 @@ public class MarketHoursService {
 
 	private final ZoneId zone;
 
-	/** The open, close and trading days, read at each decision; the zone and interval are fixed. */
+	/** The open, close and trading days, and the interval, read at each decision; the zone is fixed. */
 	private final Supplier<AgentProperties> properties;
 
-	private final Duration interval;
 
 	public MarketHoursService(Supplier<AgentProperties> properties) {
 		this.properties = properties;
 		this.zone = ZoneId.of(properties.get().marketHours().zone());
-		this.interval = properties.get().monitor().interval();
+	}
+
+	/** Read at each use: the snapshot's cadence is live, and a missed cycle is counted in it. */
+	private Duration interval() {
+		return this.properties.get().ingest().snapshot().interval();
+	}
+
+	/** Whether the price checks have a cadence at all; {@code "-"} switches them off. */
+	public boolean isChecking() {
+		return !interval().isZero();
+	}
+
+	/** The civil day it is on the exchange. */
+	public LocalDate dayOf(Instant now) {
+		return LocalDate.ofInstant(now, this.zone);
 	}
 
 	private LocalTime open() {
@@ -65,7 +79,8 @@ public class MarketHoursService {
 			return new Decision(false, "%s is not a trading day"
 					.formatted(local.getDayOfWeek().name().substring(0, 3).toLowerCase()));
 		}
-		LocalTime time = local.toLocalTime();
+		// Whole minutes: a 23:00 tick fires some milliseconds past it, and is still the closing minute.
+		LocalTime time = local.toLocalTime().truncatedTo(ChronoUnit.MINUTES);
 		if (time.isBefore(open())) {
 			return new Decision(false, "before the %s open".formatted(open()));
 		}
@@ -117,7 +132,7 @@ public class MarketHoursService {
 	public Optional<LocalDate> lastClosedTradingDay(Instant now, int lookBackDays) {
 		ZonedDateTime local = now.atZone(this.zone);
 		LocalDate today = local.toLocalDate();
-		if (isTradingDay(today) && local.toLocalTime().isAfter(close())) {
+		if (isTradingDay(today) && local.toLocalTime().truncatedTo(ChronoUnit.MINUTES).isAfter(close())) {
 			return Optional.of(today);
 		}
 		return previousTradingDay(today, lookBackDays);
@@ -137,7 +152,9 @@ public class MarketHoursService {
 			return 0;   // nothing was ever promised, so nothing was missed
 		}
 		Instant previous = lastRun.get();
-		if (this.interval.isZero() || !previous.isBefore(now)) {
+		// Read once: a cadence switched off part-way would make the step zero and the walk endless.
+		Duration interval = interval();
+		if (interval.isZero() || !previous.isBefore(now)) {
 			// A switched-off cron promises no cycles; a future timestamp means a clock change.
 			return 0;
 		}
@@ -148,11 +165,12 @@ public class MarketHoursService {
 		// "1 cycle(s) missed" whenever a cycle finished milliseconds later than the last.
 		//
 		// The points themselves stay put, so the market-hours window judges the same instants.
-		Duration slack = this.interval.dividedBy(2);
-		for (Instant point = previous.plus(this.interval);
+		Duration slack = interval.dividedBy(2);
+		for (Instant point = previous.plus(interval);
 				point.plus(slack).isBefore(now);
-				point = point.plus(this.interval)) {
-			if (decide(point).shouldRun()) {
+				point = point.plus(interval)) {
+			// To the second here, unlike decide(): the points are not ticks, so a late one is no owed cycle.
+			if (decide(point).shouldRun() && !point.atZone(this.zone).toLocalTime().isAfter(close())) {
 				missed++;
 			}
 			if (missed > MISSED_CEILING) {

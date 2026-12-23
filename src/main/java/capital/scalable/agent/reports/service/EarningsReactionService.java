@@ -186,7 +186,9 @@ public class EarningsReactionService {
 			return new Measured(List.of(), 0, lastClosed, refresh);
 		}
 		LocalDate today = LocalDate.ofInstant(now, this.localZone);
-		List<Entry> passed = this.calendar.inRange(earliest, today);
+		// No ISIN, no bars to measure it on.
+		List<Entry> passed = this.calendar.inRange(earliest, today).stream()
+				.filter(entry -> Objects.nonNull(entry.isin())).toList();
 
 		List<Entry> chosen = new ArrayList<>();
 		int setAside = 0;

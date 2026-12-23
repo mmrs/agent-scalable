@@ -34,7 +34,7 @@ class BotToolsTest extends BaseIT {
 	}
 
 	@Test
-	@DisplayName("a disabled monitor says so, and says nothing else is affected")
+	@DisplayName("a disabled monitor says so, and that the scheduled portfolio read stops with it")
 	void disabledMonitorIsExplained() {
 		// "off" must never be ambiguous between "switched off" and "broken".
 		assertThat(this.tools.getBackgroundStatus())
@@ -42,7 +42,7 @@ class BotToolsTest extends BaseIT {
 				.singleElement()
 				.satisfies(component -> {
 					assertThat(component.enabled()).isFalse();
-					assertThat(component.detail()).contains("disabled by configuration");
+					assertThat(component.detail()).contains("disabled by configuration").contains("ingest_refresh");
 				});
 	}
 

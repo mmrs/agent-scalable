@@ -200,4 +200,24 @@ class PowerHealthServiceTest {
 		assertThat(health.observe(BATTERY, at(14))).isEmpty();
 		assertThat(health.observe(BATTERY, at(15))).isPresent();
 	}
+
+	@Test
+	@DisplayName("an all-clear that reached nobody is said again, through an outage nobody was told of")
+	void anUndeliveredAllClearIsOwedAgain() {
+		Instant now = Instant.parse("2026-12-23T08:00:00Z");
+		PowerReading battery = new PowerReading(PowerSource.BATTERY, 70);
+		PowerReading mains = new PowerReading(PowerSource.MAINS, 70);
+		PowerHealthService health = new PowerHealthService(Duration.ZERO, Duration.ofMinutes(15));
+		health.observe(battery, now);
+
+		String allClear = health.observe(mains, now).orElseThrow();
+		health.allClearNotDelivered(allClear);
+		assertThat(health.observe(mains, now)).contains(allClear);
+		assertThat(health.observe(mains, now)).as("delivered").isEmpty();
+
+		health.allClearNotDelivered(allClear);
+		health.observe(battery, now);
+		health.warningNotDelivered();
+		assertThat(health.observe(mains, now)).as("the last word was the first warning").contains(allClear);
+	}
 }

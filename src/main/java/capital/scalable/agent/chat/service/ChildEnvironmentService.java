@@ -81,13 +81,16 @@ public class ChildEnvironmentService {
 	}
 
 	/**
-	 * Builds the private directory once, or says which executable it could not find.
+	 * Builds the private directory once, and again if part of it has gone, or says which
+	 * executable it could not find.
 	 *
 	 * @throws IllegalStateException naming the first missing executable — the caller decides
 	 *     whether that ends startup or one answer
 	 */
 	public synchronized Path prepare() {
-		if (Objects.nonNull(this.bin)) {
+		// Checked, not assumed: the host clears old files under its temp directory while this runs.
+		if (Objects.nonNull(this.bin) && this.executables.stream()
+				.allMatch(name -> Files.isSymbolicLink(this.bin.resolve(name)))) {
 			return this.bin;
 		}
 		// Resolved before anything is created. The registry retries this on every question, so a

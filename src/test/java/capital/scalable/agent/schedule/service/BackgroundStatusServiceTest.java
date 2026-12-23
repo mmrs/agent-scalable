@@ -90,8 +90,8 @@ class BackgroundStatusServiceTest {
 			EarningsCalendarRepository calendar) {
 		return new BackgroundStatusService(provider(supervisor), provider(chat), telegram(true),
 				new FinanceClient(hasKey ? "key" : "", Duration.ofSeconds(1), Duration.ZERO),
-				provider(earnings), reports, true, cachingTrades(), calendar, Duration.ofHours(1),
-				provider(null), provider(null), provider(null), noReminders(),
+				provider(earnings), true, cachingTrades(), calendar, () -> Duration.ofHours(1),
+				provider(null), provider(null), noReminders(),
 				provider(null), blindPower());
 	}
 
@@ -192,15 +192,6 @@ class BackgroundStatusServiceTest {
 	}
 
 	@Test
-	@DisplayName("reports are judged on whether the root can be written")
-	void reportsNeedAWritableRoot(@TempDir Path reports) {
-		assertThat(named(service(reports, poller(true, ""), null, true).components(), "reports")
-				.isOperational()).isTrue();
-		assertThat(named(service(reports.resolve("nope/deeper"), poller(true, ""), null, true)
-				.components(), "reports").isOperational()).isFalse();
-	}
-
-	@Test
 	@DisplayName("earnings scheduled without a market-data key is empty, and says so")
 	void earningsWithoutAKey(@TempDir Path reports) {
 		// Scheduled-and-blind sends "nothing today" every day, which reads exactly like a quiet week.
@@ -235,9 +226,8 @@ class BackgroundStatusServiceTest {
 		TradeNormaliserService uncached = new TradeNormaliserService();
 		BackgroundStatusService service = new BackgroundStatusService(provider(null),
 				provider(poller(true, "")), telegram(true),
-				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
-				reports, true, uncached, mock(EarningsCalendarRepository.class), Duration.ofHours(1),
-				provider(null), provider(null), provider(null), noReminders(),
+				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null), true, uncached, mock(EarningsCalendarRepository.class), () -> Duration.ofHours(1),
+				provider(null), provider(null), noReminders(),
 				provider(null), blindPower());
 
 		Component tradeHistory = named(service.components(), "trade-history");
@@ -262,9 +252,8 @@ class BackgroundStatusServiceTest {
 	private static String intervalDetail(Path reports, Duration interval) {
 		BackgroundStatusService service = new BackgroundStatusService(provider(null),
 				provider(poller(true, "")), telegram(true),
-				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
-				reports, true, cachingTrades(), mock(EarningsCalendarRepository.class), interval,
-				provider(null), provider(null), provider(null), noReminders(),
+				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null), true, cachingTrades(), mock(EarningsCalendarRepository.class), () -> interval,
+				provider(null), provider(null), noReminders(),
 				provider(null), blindPower());
 
 		String detail = named(service.components(), "trade-history").detail();
@@ -283,9 +272,9 @@ class BackgroundStatusServiceTest {
 		when(repository.pending()).thenReturn(java.util.Collections.nCopies(pending, null));
 		return new BackgroundStatusService(provider(null), provider(poller(true, "")),
 				telegram(true), new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO),
-				provider(null), reports, true, cachingTrades(),
-				mock(EarningsCalendarRepository.class), Duration.ofHours(1),
-				provider(null), provider(null), provider(schedule), repository,
+				provider(null), true, cachingTrades(),
+				mock(EarningsCalendarRepository.class), () -> Duration.ofHours(1),
+				provider(null), provider(schedule), repository,
 				provider(null), blindPower());
 	}
 
@@ -328,9 +317,8 @@ class BackgroundStatusServiceTest {
 		// otherwise report operational while being structurally unable to see a loss.
 		BackgroundStatusService service = new BackgroundStatusService(provider(null),
 				provider(poller(true, "")), telegram(true),
-				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null),
-				reports, true, cachingTrades(), mock(EarningsCalendarRepository.class),
-				Duration.ofHours(1), provider(null), provider(null), provider(null), noReminders(),
+				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null), true, cachingTrades(), mock(EarningsCalendarRepository.class),
+				() -> Duration.ofHours(1), provider(null), provider(null), noReminders(),
 				provider(mock(PowerScheduleService.class)), blindPower());
 
 		Component power = named(service.components(), "power");
@@ -340,9 +328,9 @@ class BackgroundStatusServiceTest {
 		assertThat(power.detail()).contains("publishes no power source");
 	}
 
-	private static ReportScheduleService scheduleWith(List<ReportScheduleService.Line> lines,
+	private static ResearchScheduleService scheduleWith(List<ResearchScheduleService.Line> lines,
 			boolean ticking) {
-		ReportScheduleService schedule = mock(ReportScheduleService.class);
+		ResearchScheduleService schedule = mock(ResearchScheduleService.class);
 		when(schedule.isTicking()).thenReturn(ticking);
 		when(schedule.lines(org.mockito.ArgumentMatchers.any())).thenReturn(lines);
 		return schedule;
@@ -355,12 +343,12 @@ class BackgroundStatusServiceTest {
 		java.time.ZonedDateTime ran = java.time.ZonedDateTime.of(2026, 9, 28, 23, 15, 0, 0, berlin);
 		BackgroundStatusService service = service(reports, poller(true, ""), null, true);
 		service.setReportSchedule(provider(scheduleWith(List.of(
-				new ReportScheduleService.Line("portfolio", true, ran.plusDays(1).withHour(8)
-						.withMinute(0), new ReportScheduleService.Outcome(ran, "generated"), false),
+				new ResearchScheduleService.Line("portfolio", true, ran.plusDays(1).withHour(8)
+						.withMinute(0), new ResearchScheduleService.Outcome(ran, "generated"), false),
 				// Recurring: it fires again within the day, so its time is a next, not a slot.
-				new ReportScheduleService.Line("pnl", true, ran.plusDays(1), null, true),
-				new ReportScheduleService.Line("market", true, ran.plusDays(1).withHour(22)
-						.withMinute(30), new ReportScheduleService.Outcome(ran,
+				new ResearchScheduleService.Line("pnl", true, ran.plusDays(1), null, true),
+				new ResearchScheduleService.Line("market", true, ran.plusDays(1).withHour(22)
+						.withMinute(30), new ResearchScheduleService.Outcome(ran,
 								"failed: session limit"), false)), true)),
 				Clock.fixed(ran.toInstant(), berlin));
 
@@ -386,7 +374,7 @@ class BackgroundStatusServiceTest {
 		java.time.ZonedDateTime ran = java.time.ZonedDateTime.of(2026, 9, 28, 23, 15, 0, 0, berlin);
 		BackgroundStatusService service = service(reports, poller(true, ""), null, true);
 		service.setReportSchedule(provider(scheduleWith(List.of(
-				new ReportScheduleService.Line("portfolio", true, ran.plusDays(1).withHour(8)
+				new ResearchScheduleService.Line("portfolio", true, ran.plusDays(1).withHour(8)
 						.withMinute(0), null, false)), true)),
 				Clock.fixed(ran.toInstant(), berlin));
 
@@ -418,5 +406,21 @@ class BackgroundStatusServiceTest {
 		assertThat(coverage.detail())
 				.contains("1 of 87 could not be reached on the last sweep", "UNH")
 				.doesNotContain("refused");
+	}
+
+	@Test
+	@DisplayName("reads switched off in the settings are named as off, not as running")
+	void switchedOffReadsAreNamed() {
+		BackgroundStatusService service = new BackgroundStatusService(provider(null), provider(null), telegram(true),
+				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(scheduled()), true,
+				cachingTrades(), mock(EarningsCalendarRepository.class), () -> Duration.ZERO, provider(null),
+				provider(null), noReminders(), provider(null), blindPower());
+		service.setChecking(() -> false);
+
+		for (String name : List.of("monitor", "trade-history")) {
+			Component off = named(service.components(), name);
+			assertThat(off.isOperational()).as(name).isFalse();
+			assertThat(off.detail()).as(name).contains("switched off");
+		}
 	}
 }

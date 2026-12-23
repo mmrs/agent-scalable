@@ -39,7 +39,28 @@ public record ConsoleProperties(
 
 		@NotNull(message = "agent.console.login is required")
 		@Valid
-		Login login) {
+		Login login,
+
+		@NotNull(message = "agent.console.events is required")
+		@Valid
+		Events events) {
+
+	/** The lines open pages listen on for what was just stored. */
+	public record Events(
+
+			/** How often a quiet line says it is alive; a page that hears nothing for longer reconnects. */
+			@NotNull(message = "agent.console.events.heartbeat is required")
+			Duration heartbeat,
+
+			/** How long one line lasts before the page opens the next, which checks the sign-in anew. */
+			@NotNull(message = "agent.console.events.lifetime is required")
+			Duration lifetime,
+
+			/** Lines open at once; a page past it reads on its own clock instead. */
+			@NotNull(message = "agent.console.events.max-connections is required")
+			@Min(value = 1, message = "agent.console.events.max-connections must be at least 1")
+			Integer maxConnections) {
+	}
 
 	/** Passwordless sign-in. Every limit here is enforced server-side. */
 	public record Login(

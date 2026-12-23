@@ -103,6 +103,8 @@ What that means, precisely:
 - The **high and low are sampled** at the monitor's cadence. A move that both begins and
   ends between two cycles leaves no trace. These are never the exchange's true daily range,
   and the brief labels them observed.
+- **The 24h, 1W and 1M charts** draw the price at each cycle, kept ten days in `price_ticks`; a week is
+  thinned to one price every five minutes, and a month to one an hour, kept forty days in `price_hours`. Until a span is covered, the chart draws the daily closes.
 - **Backfill is shallow.** `portfolio_backfill_prices` seeds closes from the broker's chart
   history (daily granularity reaches six months back at most, close only — no range), and
   observation fills forward from there. One-year change therefore takes months to become
@@ -125,17 +127,15 @@ report offers.
 
 ## The account value before capture is partly rebuilt
 
-The projection's *Lifetime P/L over time* has the broker's own total only from the day the
-monitor began keeping it, and for the days an archived Portfolio Brief or Projection printed
-one. Everything else is rebuilt — holdings from the trade history at stored closes, cash walked
-back from the broker's own — and is drawn dashed. Three limits follow:
+The projection's *Lifetime P/L over time* has the broker's own total only from the day the monitor
+began keeping it, and for the days an archived Portfolio Brief or Projection printed one, read from
+it while report files existed. Everything else is rebuilt — holdings from the trade history at
+stored closes, cash walked back from the broker's own — and is drawn dashed. Three limits follow:
 
 - **Order fees are not in the rebuild**, because they are not stored. Against the reports it
   was off by about … on average and … at most when first run, on 25.11.2026.
 - **It starts where every holding has a stored close**: 23.02.2026 on this account. Earlier
   days are left empty rather than priced with a holding missing.
-- **Reports are read as text**, the server's own layout: a label and the figure after it. A
-  report whose layout changes is listed as unreadable, never guessed at.
 
 ---
 
@@ -148,6 +148,16 @@ the Berlin timezone. It does not:
   fall on a weekday)
 - Detect early market closes or halts
 - Distinguish pre-market from regular session
+
+---
+
+## Stored data has an age
+
+Pages, chat and briefs show what was last stored, never a fresh broker read. During market hours the
+holdings are at most one `agent.ingest.snapshot.cron` gap old and trades one
+`agent.ingest.transactions.cron` gap; outside them the last snapshot stands until the next session.
+Each page states when its data was read. A broker that refuses for rate pauses every read for
+`agent.monitor.rate-limit-cool-off`, and the age grows meanwhile.
 
 ---
 
@@ -188,8 +198,8 @@ Windows is untested.
 
 `sc` reports the *scope* of a session in no command's output. The badge instead reads the scope
 the session recorded at sign-in, so `READ-ONLY` means the CLI was told to refuse writes and does
-— the token behind it is unchanged. Where nothing declares a scope, every artifact reads
-`SC SESSION UNKNOWN` rather than guessing, because a badge claiming a guarantee nobody verified
+— the token behind it is unchanged. Where nothing declares a scope, the badge reads
+`UNKNOWN` rather than guessing, because a badge claiming a guarantee nobody verified
 is worse than no badge.
 
 This is a limitation of what can be *known*, not of what is enforced: orders are blocked by

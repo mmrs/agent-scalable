@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.Filters;
@@ -39,7 +40,6 @@ import capital.scalable.agent.config.SettingsStore;
 import capital.scalable.agent.config.repository.SettingAuditRepository;
 import capital.scalable.agent.mcp.BotTools;
 import capital.scalable.agent.mcp.ThresholdTools;
-import capital.scalable.agent.reports.service.ReportArchiveService;
 import capital.scalable.agent.schedule.service.BackgroundStatusService.Component;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,9 +76,6 @@ class SettingsServiceTest extends BaseIT {
 	private ThresholdTools thresholds;
 
 	@Autowired
-	private ReportArchiveService reports;
-
-	@Autowired
 	private AlertDeliveryService delivery;
 
 	@Autowired
@@ -91,7 +88,12 @@ class SettingsServiceTest extends BaseIT {
 	private ProjectionCalculatorService projection;
 
 	private Path exports() {
-		return this.reports.root().resolve("Settings");
+		return Path.of("output/reports/Settings");
+	}
+
+	/** A sync writes no file of its own: the database is the only copy. */
+	private void assertNoExport() {
+		assertThat(exports()).as("a sync writes no settings file").doesNotExist();
 	}
 
 	private MongoCollection<Document> collection() {
@@ -140,20 +142,11 @@ class SettingsServiceTest extends BaseIT {
 			assertThat(row.key()).isEqualTo("agent.watch.enabled");
 			assertThat(row.source()).isEqualTo("sync");
 		});
-		try (var files = Files.list(exports())) {
-			assertThat(files.toList()).singleElement().satisfies(file -> assertThat(
-					Files.readString(file)).contains("agent.watch.enabled: " + !before));
-		}
+		assertNoExport();
 
 		store("agent.watch.enabled", before);
 		this.settings.syncNow();
-		try (var files = Files.list(exports())) {
-			assertThat(files.toList()).as("one file, rewritten with the latest values").singleElement()
-					.satisfies(file -> {
-						assertThat(file.getFileName().toString()).isEqualTo("Settings.txt");
-						assertThat(Files.readString(file)).contains("agent.watch.enabled: " + before);
-					});
-		}
+		assertNoExport();
 	}
 
 	@Test
@@ -216,13 +209,13 @@ class SettingsServiceTest extends BaseIT {
 	@Test
 	@DisplayName("a restart key is stored and synced, but listed as waiting for the next start")
 	void restartKeyIsPending() {
-		store("agent.monitor.cron", "0 */7 * * * *");
+		store("agent.research.tick", "0 */7 * * * *");
 
 		this.settings.syncNow();
 
-		assertThat(this.settings.pendingRestart()).containsExactly("agent.monitor.cron");
+		assertThat(this.settings.pendingRestart()).containsExactly("agent.research.tick");
 		assertThat(settingsLine().configured()).isTrue();
-		assertThat(settingsLine().detail()).contains("agent.monitor.cron");
+		assertThat(settingsLine().detail()).contains("agent.research.tick");
 	}
 
 	@Test
@@ -239,6 +232,47 @@ class SettingsServiceTest extends BaseIT {
 		assertThat(settingsLine().detail()).contains("refused");
 		assertThat(this.audit.findAll()).isEmpty();
 		assertThat(exports()).doesNotExist();
+	}
+
+	@Test
+	@DisplayName("a cadence faster than its protected floor is refused, naming both keys, and the old one stays")
+	void cadenceBelowTheFloorIsRefused() {
+		store("agent.ingest.snapshot.cron", "*/10 * * * * *");
+
+		this.settings.syncNow();
+
+		assertThat(this.settings.refusal()).isPresent();
+		assertThat(this.settings.refusal().orElseThrow().reason())
+				.contains("agent.ingest.snapshot.cron", "agent.ingest-floor.snapshot");
+		assertThat(this.settings.values().get("agent.ingest.snapshot.cron")).isEqualTo("0 * * * * *");
+	}
+
+	@Test
+	@DisplayName("a value only a start would trip over is refused when it is changed")
+	void aValueThatWouldStopTheStartIsRefused() {
+		Map.of("agent.pnl-notice.cron", "15 23 * * *", "agent.market-hours.zone", "Europe/Berln",
+				"agent.reports.upcoming-earnings-within", "30", "agent.power.poll", "0s").forEach((key, wrong) -> {
+					Object before = this.settings.values().get(key);
+					store(key, wrong);
+					this.settings.syncNow();
+					assertThat(this.settings.refusal()).as(key).isPresent();
+					assertThat(this.settings.refusal().orElseThrow().reason()).contains(key);
+					store(key, before);
+					this.settings.syncNow();
+					assertThat(this.settings.refusal()).as(key + " put back").isEmpty();
+				});
+	}
+
+	@Test
+	@DisplayName("a cadence at or above the floor is accepted and applies without a restart")
+	void cadenceAboveTheFloorApplies() {
+		store("agent.ingest.transactions.cron", "0 */5 * * * *");
+
+		this.settings.syncNow();
+
+		assertThat(this.settings.refusal()).isEmpty();
+		assertThat(this.settings.values().get("agent.ingest.transactions.cron")).isEqualTo("0 */5 * * * *");
+		assertThat(this.settings.pendingRestart()).doesNotContain("agent.ingest.transactions.cron");
 	}
 
 	@Test
@@ -262,7 +296,7 @@ class SettingsServiceTest extends BaseIT {
 		assertThat(SettingsService.readable("Config resource 'class path resource "
 				+ "[application-test.yaml]' via location 'optional:classpath:/'"))
 				.isEqualTo("application-test.yaml");
-		assertThat(this.settings.heldAbove("agent.monitor.cron")).hasValue("application-test.yaml");
+		assertThat(this.settings.heldAbove("agent.ingest.snapshot.cron")).hasValue("application-test.yaml");
 	}
 
 	@Test
@@ -316,54 +350,32 @@ class SettingsServiceTest extends BaseIT {
 	}
 
 	@Test
-	@DisplayName("market hours, report settings and the brief's research switch apply without a restart")
+	@DisplayName("market hours, report settings and the research effort apply without a restart")
 	void hoursAndReportsAreLive() {
 		var hours = this.context.getBean(capital.scalable.agent.schedule.service.MarketHoursService.class);
 		Instant evening = Instant.parse("2026-11-19T20:30:00Z");   // a Thursday, 21:30 in Berlin
 		assertThat(hours.decide(evening).shouldRun()).isTrue();
 		store("agent.market-hours.close", "21:00");
 		store("agent.reports.max-news-per-instrument", 4);
-		store("agent.scheduled-reports.portfolio.research", false);
-		store("agent.scheduled-reports.pnl.enabled", false);
+		store("agent.research.model-effort", "HIGH");
 
 		this.settings.syncNow();
 
 		assertThat(hours.decide(evening).shouldRun()).isFalse();
-		assertThat(this.reports.maxNewsPerInstrument()).isEqualTo(4);
-		Object held = org.springframework.test.util.ReflectionTestUtils.getField(this.context.getBean(
-				capital.scalable.agent.schedule.service.ReportScheduleService.class), "properties");
-		assertThat(((capital.scalable.agent.config.ScheduledReportsProperties)
-				((java.util.function.Supplier<?>) held).get()).portfolio().isResearched()).isFalse();
-		assertThat(((capital.scalable.agent.config.ScheduledReportsProperties)
-				((java.util.function.Supplier<?>) held).get()).pnl().isEnabled()).isFalse();
+		assertThat(this.settings.values().get("agent.reports.max-news-per-instrument")).isEqualTo(4);
 		assertThat(this.settings.pendingRestart()).isEmpty();
-	}
-
-	@Test
-	@DisplayName("a report filename that would leave the archive is refused, by the sync and by the console")
-	void filenamesStayInTheArchive() {
-		for (String pattern : List.of("'../x.html'", "'/etc/x'", "yyyyMMdd'/x.html'", "{{",
-				"yyyy'.'MM'.'dd'.html'")) {
-			assertThatThrownBy(() -> this.settings.check("agent.reports.pnl-filename", pattern))
-					.as(pattern).isInstanceOf(SettingsService.RefusedChangeException.class);
-		}
-		store("agent.reports.pnl-filename", "'../../x.html'");
-
-		this.settings.syncNow();
-
-		assertThat(this.settings.refusal()).isPresent();
 	}
 
 	@Test
 	@DisplayName("a ${...} placeholder is refused, so no value can print a secret")
 	void placeholdersAreRefused() {
-		assertThatThrownBy(() -> this.settings.check("agent.reports.pnl-filename", "'${AGENT_TOKEN}'"))
+		assertThatThrownBy(() -> this.settings.check("agent.research.model-effort", "'${AGENT_TOKEN}'"))
 				.isInstanceOf(SettingsService.RefusedChangeException.class);
-		store("agent.reports.pnl-filename", "'${AGENT_TOKEN}'.html");
+		store("agent.research.model-effort", "'${AGENT_TOKEN}'");
 
 		this.settings.syncNow();
 
-		assertThat(this.settings.values().get("agent.reports.pnl-filename")).asString()
+		assertThat(this.settings.values().get("agent.research.model-effort")).asString()
 				.doesNotContain("${");
 	}
 
@@ -392,13 +404,13 @@ class SettingsServiceTest extends BaseIT {
 	@Test
 	@DisplayName("a placeholder document can be repaired by writing the default back over it")
 	void placeholderCanBeRepaired() {
-		Object fallback = SettingsStore.seed().get("agent.reports.pnl-filename");
-		store("agent.reports.pnl-filename", "'${HOME}'.html");
+		Object fallback = SettingsStore.seed().get("agent.research.model-effort");
+		store("agent.research.model-effort", "'${HOME}'");
 		this.settings.syncNow();
 
-		this.settings.apply("agent.reports.pnl-filename", fallback, "console");
+		this.settings.apply("agent.research.model-effort", fallback, "console");
 
-		assertThat(collection().find(new org.bson.Document("_id", "agent.reports.pnl-filename"))
+		assertThat(collection().find(new org.bson.Document("_id", "agent.research.model-effort"))
 				.first().get("value")).isEqualTo(fallback);
 	}
 
@@ -421,25 +433,6 @@ class SettingsServiceTest extends BaseIT {
 
 		assertThat(this.settings.apply("agent.watch.down", down, "console")).isEmpty();
 		assertThat(this.settings.refusal()).isEmpty();
-	}
-
-	@Test
-	@DisplayName("two report kinds may not share a folder, so neither lists nor overwrites the other")
-	void reportFoldersStayApart() {
-		Object portfolio = this.settings.values().get("agent.reports.portfolio-filename");
-
-		assertThatThrownBy(() -> this.settings.check("agent.reports.pnl-filename", portfolio))
-				.isInstanceOf(SettingsService.RefusedChangeException.class);
-	}
-
-	@Test
-	@DisplayName("a value that would break a stored set that binds today is refused before any code")
-	void aClashWithTheStoredSetIsRefused() {
-		store("agent.reports.pnl-filename", "yyyyMMdd' - Elsewhere.html'");
-
-		assertThatThrownBy(() -> this.settings.check("agent.reports.volume-filename",
-				"yyyyMMdd' - Elsewhere.txt'"))
-				.isInstanceOf(SettingsService.RefusedChangeException.class);
 	}
 
 	@Test
@@ -466,10 +459,8 @@ class SettingsServiceTest extends BaseIT {
 		Object down = this.settings.values().get("agent.watch.down");
 		store("agent.watch.up", List.of(-1.0));
 		store("agent.watch.down", List.of(-2.0));
-		store("agent.reports.pnl-filename", "yyyyMMdd' - Elsewhere.html'");
 
-		assertThatThrownBy(() -> this.settings.check("agent.reports.volume-filename",
-				"yyyyMMdd' - Elsewhere.txt'"))
+		assertThatThrownBy(() -> this.settings.check("agent.watch.enabled", "not-a-flag"))
 				.isInstanceOf(SettingsService.RefusedChangeException.class);
 		assertThatCode(() -> this.settings.check("agent.watch.down", down)).doesNotThrowAnyException();
 	}

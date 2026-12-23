@@ -60,7 +60,7 @@ public record MarketReport(
 	}
 
 	/**
-	 * When this was put together.
+	 * When this was researched: it is stored once, so unlike the other reports its hour matters.
 	 *
 	 * <p>A market report goes stale in minutes, so the hour is the part that matters — a reader
 	 * looking at it after lunch needs to know whether it was made before the open. Omitted rather
@@ -68,7 +68,7 @@ public record MarketReport(
 	 */
 	public String dateline() {
 		String when = Objects.isNull(this.generatedAt) ? "market snapshot"
-				: "generated %02d:%02d".formatted(this.generatedAt.getHour(),
+				: "researched %02d:%02d".formatted(this.generatedAt.getHour(),
 						this.generatedAt.getMinute());
 		// Sources rather than broker calls, because this report makes none: every figure in it was
 		// researched and cited, and none of it came from the account. Counting what it is built
@@ -77,8 +77,8 @@ public record MarketReport(
 				.concat(this.movingMarkets.stream(), this.watchlistNews.stream())
 				.filter(card -> StringUtils.hasText(card.url()))
 				.count();
-		return sources == 0 ? when + " · no broker reads"
-				: "%s · %d source(s) · no broker reads".formatted(when, sources);
+		return sources == 0 ? when
+				: "%s · %d source(s)".formatted(when, sources);
 	}
 
 	private static <T> List<T> safe(List<T> value) {

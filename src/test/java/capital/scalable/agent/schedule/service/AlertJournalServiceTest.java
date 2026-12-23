@@ -1,5 +1,10 @@
 package capital.scalable.agent.schedule.service;
 
+import org.springframework.data.mongodb.UncategorizedMongoDbException;
+import org.bson.BsonDocument;
+import com.mongodb.bulk.WriteConcernError;
+import com.mongodb.ServerAddress;
+import com.mongodb.MongoWriteConcernException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,6 +27,7 @@ import capital.scalable.agent.MongoTestSupport;
 import capital.scalable.agent.schedule.repository.AlertStateDocumentRepository;
 import capital.scalable.agent.schedule.repository.MongoAlertStateRepository;
 
+import static org.mockito.Mockito.doThrow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -220,5 +226,19 @@ class AlertJournalServiceTest {
 		assertThat(delivered)
 				.as("sending before recording would repeat it every cycle")
 				.isEmpty();
+	}
+
+	@Test
+	@DisplayName("a state written but not confirmed still delivers: the next cycle would read it as told")
+	void unconfirmedWriteStillDelivers() {
+		AlertStateRepository unconfirmed = mock(AlertStateRepository.class);
+		doThrow(new UncategorizedMongoDbException("waiting for replication timed out",
+				new MongoWriteConcernException(new WriteConcernError(64, "WriteConcernFailed", "timed out",
+						new BsonDocument()), new ServerAddress()))).when(unconfirmed).save(any());
+		List<String> delivered = new ArrayList<>();
+
+		assertThat(new AlertJournalService(unconfirmed)
+				.commit(AlertState.empty(), List.of(), List.of("an alert"), delivered::addAll)).isTrue();
+		assertThat(delivered).containsExactly("an alert");
 	}
 }

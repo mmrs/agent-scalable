@@ -25,38 +25,34 @@ class SettingsLayoutTest {
 	@Test
 	@DisplayName("the reports' own settings head the section; each report follows under its name, switch first")
 	void scheduledReportsInParts() {
-		var section = section("scheduled-reports", "agent.scheduled-reports.market.cron",
-				"agent.scheduled-reports.market.enabled", "agent.scheduled-reports.model-effort",
-				"agent.scheduled-reports.model-provider", "agent.scheduled-reports.pnl.cron",
-				"agent.scheduled-reports.tick");
+		var section = section("research", "agent.research.market.cron",
+				"agent.research.market.enabled", "agent.research.model-effort",
+				"agent.research.model-provider", "agent.research.portfolio.cron",
+				"agent.research.tick");
 
 		assertThat(section.parts()).extracting(SettingsController.Part::title)
-				.containsExactly("All reports", "Market brief", "Realized P/L");
+				.containsExactly("All briefs", "Market brief", "Portfolio brief");
 		assertThat(section.parts().getFirst().rows()).extracting(SettingsController.Row::key)
-				.containsExactly("agent.scheduled-reports.model-effort",
-						"agent.scheduled-reports.model-provider", "agent.scheduled-reports.tick");
+				.containsExactly("agent.research.model-effort",
+						"agent.research.model-provider", "agent.research.tick");
 		assertThat(section.parts().get(1).rows()).extracting(SettingsController.Row::key)
-				.containsExactly("agent.scheduled-reports.market.enabled",
-						"agent.scheduled-reports.market.cron");
+				.containsExactly("agent.research.market.enabled",
+						"agent.research.market.cron");
 	}
 
 	@Test
-	@DisplayName("a report's file name and measuring settings show beside its switch; the keys stay")
+	@DisplayName("a brief's measuring settings show beside its switch; the keys stay")
 	void reportSettingsShownTogether() {
-		assertThat(SettingsController.shownAs("reports.market-filename"))
-				.isEqualTo("scheduled-reports.market.filename");
-		assertThat(SettingsController.shownAs("reports.earnings-reaction-filename"))
-				.isEqualTo("scheduled-reports.earnings-reaction.filename");
 		assertThat(SettingsController.shownAs("reports.max-news-per-instrument"))
-				.isEqualTo("scheduled-reports.portfolio.max-news-per-instrument");
+				.isEqualTo("research.portfolio.max-news-per-instrument");
 		assertThat(SettingsController.shownAs("reports.logos-enabled"))
-				.isEqualTo("scheduled-reports.logos-enabled");
+				.isEqualTo("research.logos-enabled");
 		assertThat(SettingsController.shownAs("earnings.reaction.windows"))
-				.isEqualTo("scheduled-reports.earnings-reaction.windows");
+				.isEqualTo("research.earnings-reaction.windows");
 		assertThat(SettingsController.shownAs("earnings.reaction.digest-windows"))
 				.isEqualTo("earnings.reaction.digest-windows");
 		assertThat(SettingsController.shownAs("prices.change-windows"))
-				.isEqualTo("scheduled-reports.change-windows");
+				.isEqualTo("research.change-windows");
 		assertThat(SettingsController.shownAs("earnings.calendar.horizon"))
 				.isEqualTo("earnings.calendar.horizon");
 	}

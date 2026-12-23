@@ -1,12 +1,11 @@
 package capital.scalable.agent.broker.service;
 
+import capital.scalable.agent.broker.client.BrokerJson;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.JsonNode;
@@ -39,29 +38,18 @@ public class TradeEnrichmentService {
 
 	private final int batch;
 
+	private final DaySkips failed;
+
+	private final DaySkips priceless;
+
 	public TradeEnrichmentService(TradeHistoryRepository history, Clock clock,
 			@Value("${agent.broker.enrichment-batch}") int batch) {
 		this.history = history;
 		this.clock = clock;
 		this.batch = batch;
+		this.failed = new DaySkips(clock);
+		this.priceless = new DaySkips(clock);
 	}
-
-	/**
-	 * Enriches at most one batch of settled, unenriched sales, oldest first.
-	 *
-	 * <p>Rate limiting propagates: the caller's cool-off owns that, and finishing the batch
-	 * against a refusing broker only deepens the refusal. Any other failure skips the sale,
-	 * which stays unenriched and is retried on a later tick.
-	 *
-	 * @return how many sales were enriched this call
-	 */
-	/**
-	 * Sales whose detail fetch failed, skipped for the rest of this process's life.
-	 *
-	 * <p>Without it the oldest permanently-failing sale holds a batch slot on every tick and
-	 * no newer sale is ever enriched. In-memory on purpose: a restart is the retry.
-	 */
-	private final Set<String> failed = new HashSet<>();
 
 	/**
 	 * The per-tick detail-read ceiling — shared, not per kind.
@@ -88,6 +76,15 @@ public class TradeEnrichmentService {
 		return enrichSpending(client).enriched();
 	}
 
+	/**
+	 * Enriches at most one batch of settled, unenriched sales, oldest first.
+	 *
+	 * <p>Rate limiting propagates: the caller's cool-off owns that, and finishing the batch
+	 * against a refusing broker only deepens the refusal. Any other failure skips the sale,
+	 * which stays unenriched and is retried the next day.
+	 *
+	 * @return how many sales were enriched, and the reads it cost
+	 */
 	public Spent enrichSpending(ScClient client) {
 		// Zero is off, the reading every other window in this section gets — and it must be
 		// caught here: a limit of zero reaches Mongo as UNLIMITED, so the "budget" would
@@ -101,7 +98,7 @@ public class TradeEnrichmentService {
 			if (this.failed.contains(id)) {
 				continue;
 			}
-			if (done >= this.batch) {
+			if (calls >= this.batch) {
 				break;
 			}
 			try {
@@ -113,18 +110,70 @@ public class TradeEnrichmentService {
 						.path("result");
 				this.history.enrich(id, breakdownOf(id, result, Instant.now(this.clock)));
 				done++;
+				// The same record states the price, so the sale need not be read twice for it.
+				BigDecimal price = BrokerJson.decimal(result.path("security_trade"), "average_price");
+				if (Objects.nonNull(price)) {
+					this.history.price(id, price, null);
+				}
 			}
-			catch (BrokerException.RateLimited ex) {
+			catch (BrokerException.RateLimited | BrokerException.SessionExpired
+					| BrokerException.NotAllowListed | BrokerException.NotInstalled ex) {
+				// None of these is about the record: every later read would fail alike and be skipped.
 				throw ex;
 			}
 			catch (RuntimeException ex) {
-				// Skipped from here on, not retried in a loop: a permanently unfetchable sale
-				// would otherwise occupy a batch slot forever. A restart clears the skip list.
 				this.failed.add(id);
-				log.warn("Enrichment of {} failed; skipped until restart: {}", id, ex.getMessage());
+				log.warn("Enrichment of {} failed; skipped for today: {}", id, ex.getMessage());
 			}
 		}
 		return new Spent(done, calls);
+	}
+
+	/**
+	 * Stores the execution price of at most {@code slots} trades, newest first.
+	 *
+	 * <p>The price is the broker's own figure, never the amount over the units: that amount can
+	 * carry a fee or the tax withheld.
+	 *
+	 * @param slots what the tick's shared budget has left
+	 * @return how many trades gained their price this call
+	 */
+	public int priceTrades(ScClient client, int slots) {
+		if (slots <= 0) {
+			return 0;
+		}
+		int calls = 0;
+		int done = 0;
+		for (String id : this.history.unpriced(slots + this.priceless.size())) {
+			if (this.priceless.contains(id)) {
+				continue;
+			}
+			if (calls >= slots) {
+				break;
+			}
+			calls++;
+			try {
+				JsonNode trade = client
+						.run("broker transaction details", Map.of("transaction_id", id))
+						.path("result").path("security_trade");
+				BigDecimal price = BrokerJson.decimal(trade, "average_price");
+				if (Objects.isNull(price)) {
+					throw new BrokerException("detail record for " + id + " states no average price");
+				}
+				this.history.price(id, price, feeTotal(trade));
+				done++;
+			}
+			catch (BrokerException.RateLimited | BrokerException.SessionExpired
+					| BrokerException.NotAllowListed | BrokerException.NotInstalled ex) {
+				// None of these is about the record: every later read would fail alike and be skipped.
+				throw ex;
+			}
+			catch (RuntimeException ex) {
+				this.priceless.add(id);
+				log.warn("Price of {} could not be read; skipped for today: {}", id, ex.getMessage());
+			}
+		}
+		return done;
 	}
 
 	private static TaxBreakdown breakdownOf(String id, JsonNode result, Instant at) {
@@ -143,10 +192,10 @@ public class TradeEnrichmentService {
 					"detail record for " + id + " carries no tax block; kept for retry");
 		}
 		return new TaxBreakdown(
-				decimal(taxes, "total_tax"),
-				decimal(taxes, "capital_gains_tax"),
-				decimal(taxes, "solidarity_tax"),
-				decimal(taxes, "church_tax"),
+				BrokerJson.decimal(taxes, "total_tax"),
+				BrokerJson.decimal(taxes, "capital_gains_tax"),
+				BrokerJson.decimal(taxes, "solidarity_tax"),
+				BrokerJson.decimal(taxes, "church_tax"),
 				feeTotal(trade),
 				at);
 	}
@@ -155,30 +204,13 @@ public class TradeEnrichmentService {
 	private static BigDecimal feeTotal(JsonNode trade) {
 		JsonNode amounts = trade.path("trade_transaction_amounts");
 		BigDecimal total = null;
-		for (BigDecimal fee : new BigDecimal[] { decimal(trade, "fee"),
-				decimal(trade, "transactional_fee"), decimal(amounts, "transaction_fee"),
-				decimal(amounts, "venue_fee"), decimal(amounts, "crypto_spread_fee") }) {
+		for (BigDecimal fee : new BigDecimal[] { BrokerJson.decimal(trade, "fee"),
+				BrokerJson.decimal(trade, "transactional_fee"), BrokerJson.decimal(amounts, "transaction_fee"),
+				BrokerJson.decimal(amounts, "venue_fee"), BrokerJson.decimal(amounts, "crypto_spread_fee") }) {
 			if (Objects.nonNull(fee)) {
 				total = Objects.isNull(total) ? fee : total.add(fee);
 			}
 		}
 		return total;
-	}
-
-	/** Tolerant the way the normaliser's reader is: this broker renders numbers as strings too. */
-	private static BigDecimal decimal(JsonNode node, String field) {
-		JsonNode value = node.path(field);
-		if (value.isNumber()) {
-			return value.decimalValue();
-		}
-		if (value.isTextual()) {
-			try {
-				return new BigDecimal(value.asText());
-			}
-			catch (NumberFormatException ex) {
-				return null;
-			}
-		}
-		return null;
 	}
 }

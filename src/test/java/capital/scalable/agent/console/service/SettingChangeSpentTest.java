@@ -50,6 +50,9 @@ class SettingChangeSpentTest {
 
 		assertThat(service.confirm("owner", "123456")).isPresent();
 		assertThat(service.confirm("owner", "123456")).isEmpty();
+		assertThat(service.justApplied("owner")).isPresent();
+		service.cancel("owner");
+		assertThat(service.justApplied("owner")).as("a later change's code is not answered with this one").isEmpty();
 		verify(settings, times(1)).save(anyString(), any(), anyString());
 	}
 

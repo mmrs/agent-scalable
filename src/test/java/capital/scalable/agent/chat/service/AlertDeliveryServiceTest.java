@@ -348,6 +348,21 @@ class AlertDeliveryServiceTest {
 		}
 
 		@Test
+		@DisplayName("a reminder Telegram still owes is on the desktop once, and stays owed")
+		void owedReminderBannersOnce() {
+			RecordingNotifier desktop = new RecordingNotifier();
+			AlertDeliveryService delivery = routed(new RecordingTelegram(true), desktop,
+					Set.of(AlertKind.REMINDER), Set.of(AlertKind.REMINDER));
+			String title = "Apple reports tomorrow";
+
+			assertThat(delivery.deliverReminder("text", new LocalAlertTextService.Banner(title, "b")))
+					.isEqualTo(AlertDeliveryService.Delivery.FAILED);
+			assertThat(delivery.deliverReminder("text", new LocalAlertTextService.Banner(title, "Late. b")))
+					.isEqualTo(AlertDeliveryService.Delivery.FAILED);
+			assertThat(desktop.banners).hasSize(1);
+		}
+
+		@Test
 		@DisplayName("a kind not named for the desktop does not banner, and still reaches Telegram")
 		void desktopFiltersIndependently() {
 			RecordingTelegram telegram = new RecordingTelegram(false);
@@ -403,7 +418,7 @@ class AlertDeliveryServiceTest {
 					new EarningsHit("US1", "Apple Inc", "AAPL",
 							"tomorrow", false, false, new BigDecimal("1.0"), null, null, 1, null,
 							null, null, null, true)));
-			delivery.deliverNoEarnings("today", 3);
+			delivery.deliverNoEarnings("today", 3, 0);
 
 			assertThat(desktop.banners).as("EARNINGS is named for the desktop").hasSize(1);
 			assertThat(telegram.sent).as("EARNINGS is not named for Telegram").isEmpty();
@@ -453,10 +468,19 @@ class AlertDeliveryServiceTest {
 				return true;
 			}
 
+			private boolean subscribed = true;
+
+			private int reached = 1;
+
+			@Override
+			public boolean isTaken(AlertKind kind) {
+				return this.subscribed;
+			}
+
 			@Override
 			public CompletableFuture<Integer> notify(AlertKind kind, String title, String body, String tag, String isin) {
 				this.pushed.add(title + "|" + body);
-				return CompletableFuture.completedFuture(1);
+				return CompletableFuture.completedFuture(this.reached);
 			}
 		}
 
@@ -514,6 +538,28 @@ class AlertDeliveryServiceTest {
 
 			assertThat(outcome).isEqualTo(AlertDeliveryService.Delivery.SENT);
 			assertThat(browser.pushed).containsExactly("Apple reports tomorrow|b");
+		}
+
+		@Test
+		@DisplayName("a push no push service took leaves the reminder owed")
+		void unreachedPushIsAFailure() {
+			RecordingBrowser browser = new RecordingBrowser();
+			browser.reached = 0;
+
+			assertThat(routed(browser, false, Set.of(AlertKind.REMINDER))
+					.deliverReminder("text", new LocalAlertTextService.Banner("Apple reports tomorrow", "b")))
+					.isEqualTo(AlertDeliveryService.Delivery.FAILED);
+		}
+
+		@Test
+		@DisplayName("a reminder no browser would show is not called delivered")
+		void reminderWithoutABrowserIsSuppressed() {
+			RecordingBrowser browser = new RecordingBrowser();
+			browser.subscribed = false;
+
+			assertThat(routed(browser, false, Set.of(AlertKind.REMINDER))
+					.deliverReminder("text", new LocalAlertTextService.Banner("Apple reports tomorrow", "b")))
+					.isEqualTo(AlertDeliveryService.Delivery.SUPPRESSED);
 		}
 	}
 }

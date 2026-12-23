@@ -1,5 +1,6 @@
 package capital.scalable.agent.broker.client;
 
+import java.util.concurrent.atomic.AtomicInteger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -218,5 +219,21 @@ class ScClientLivePathTest {
 				.isInstanceOf(BrokerException.class)
 				.hasMessageContaining("not configured");
 		assertThat(args).doesNotExist();
+	}
+
+	@Test
+	@DisplayName("a rate limit is told to whoever keeps the pause, and any other failure is not")
+	void rateLimitIsTold(@TempDir Path dir) throws IOException {
+		AtomicInteger told = new AtomicInteger();
+		ScClient limited = ScClient.live(script(dir, "sc-limited", "{\"ok\": false, \"error\": "
+				+ "{\"message\": \"rate limit reached\"}}", 0), GUARD, Duration.ofSeconds(5));
+		limited.onRateLimit(told::incrementAndGet);
+		assertThatThrownBy(() -> limited.run("whoami")).isInstanceOf(BrokerException.RateLimited.class);
+		assertThat(told).hasValue(1);
+
+		ScClient failing = ScClient.live(script(dir, "sc-failing", "not json", 0), GUARD, Duration.ofSeconds(5));
+		failing.onRateLimit(told::incrementAndGet);
+		assertThatThrownBy(() -> failing.run("whoami")).isInstanceOf(BrokerException.class);
+		assertThat(told).hasValue(1);
 	}
 }

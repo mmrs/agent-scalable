@@ -136,14 +136,16 @@ public class NotificationsController {
 
 	/** A browser removed from the list, which need not be the one doing the removing. */
 	@PostMapping("/console/push/remove")
-	String remove(@RequestParam String id) {
+	@ResponseBody
+	Answer remove(@RequestParam String id) {
 		recordOff(this.push.remove(id, null));
-		return "redirect:/console/profile";
+		return Answer.done("Removed: that browser gets no more notifications.");
 	}
 
 	/** One test notification, to one browser or to all, waiting long enough to count them. */
 	@PostMapping("/console/push/test")
-	String test(@RequestParam(required = false) String id) {
+	@ResponseBody
+	Answer test(@RequestParam(required = false) String id) {
 		int delivered;
 		try {
 			delivered = this.push.test(id, "🧪 TEST notification",
@@ -156,37 +158,47 @@ public class NotificationsController {
 		catch (ExecutionException | TimeoutException ex) {
 			delivered = 0;
 		}
-		return "redirect:/console/profile?tested=" + delivered;
+		return delivered > 0
+				? Answer.done("Test sent to " + delivered + (delivered == 1 ? " browser." : " browsers.")
+						+ " It should appear within a few seconds.")
+				: Answer.refused("No browser took the test notification. Turn notifications on first.");
 	}
+
+	/** A push service that no longer knows a browser drops its row while a page still lists it. */
+	private static final String GONE = "That browser no longer gets notifications. Turn them on there again.";
 
 	/** Holds one browser's notifications for a while, or resumes it with zero hours. */
 	@PostMapping("/console/push/pause")
-	String pause(@RequestParam String id, @RequestParam int hours) {
-		Instant until = hours <= 0 ? null : this.clock.instant().plus(Duration.ofHours(Math.min(hours, 24 * 30)));
+	@ResponseBody
+	Answer pause(@RequestParam String id, @RequestParam int hours) {
+		int held = Math.min(hours, 24 * 30);
+		Instant until = held <= 0 ? null : this.clock.instant().plus(Duration.ofHours(held));
 		String device = this.push.pause(id, until);
-		if (Objects.nonNull(device)) {
-			this.activity.record(Objects.isNull(until) ? Kind.NOTIFICATIONS_ON : Kind.NOTIFICATIONS_OFF,
-					Objects.isNull(until)
-					? "Resumed notifications on " + device
-					: "Paused notifications on " + device + " for " + hours + " h", "you");
+		if (Objects.isNull(device)) {
+			return Answer.refused(GONE);
 		}
-		return "redirect:/console/profile#push";
+		this.activity.record(Objects.isNull(until) ? Kind.NOTIFICATIONS_ON : Kind.NOTIFICATIONS_OFF,
+				Objects.isNull(until) ? "Resumed notifications on " + device
+						: "Paused notifications on " + device + " for " + held + " h", "you");
+		return Answer.done(Objects.isNull(until) ? "Resumed." : "Paused.");
 	}
 
 	/** The kinds one browser takes: all ticked takes every kind Settings allows, none takes none. */
 	@PostMapping("/console/push/kinds")
-	String kinds(@RequestParam String id, @RequestParam(required = false) List<AlertKind> kind) {
+	@ResponseBody
+	Answer kinds(@RequestParam String id, @RequestParam(required = false) List<AlertKind> kind) {
 		// An unticked box is simply absent from the form, so none ticked arrives as no parameter.
 		Set<AlertKind> chosen = Objects.isNull(kind) || kind.isEmpty() ? EnumSet.noneOf(AlertKind.class)
 				: EnumSet.copyOf(kind);
 		String device = this.push.setKinds(id, chosen);
-		if (Objects.nonNull(device)) {
-			String taken = chosen.containsAll(EnumSet.allOf(AlertKind.class)) ? "every kind"
-					: chosen.isEmpty() ? "no kind" : chosen.toString().replaceAll("[\\[\\]]", "");
-			this.activity.record(chosen.isEmpty() ? Kind.NOTIFICATIONS_OFF : Kind.NOTIFICATIONS_ON,
-					"Notifications on " + device + " now take " + taken, "you");
+		if (Objects.isNull(device)) {
+			return Answer.refused(GONE);
 		}
-		return "redirect:/console/profile#push";
+		String taken = chosen.containsAll(EnumSet.allOf(AlertKind.class)) ? "every kind"
+				: chosen.isEmpty() ? "no kind" : chosen.toString().replaceAll("[\\[\\]]", "");
+		this.activity.record(chosen.isEmpty() ? Kind.NOTIFICATIONS_OFF : Kind.NOTIFICATIONS_ON,
+				"Notifications on " + device + " now take " + taken, "you");
+		return Answer.done("Saved.");
 	}
 
 	private void recordOff(String device) {

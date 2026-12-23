@@ -1,7 +1,6 @@
 package capital.scalable.agent.reports.model;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -108,43 +107,11 @@ public record PnlReport(
 	}
 
 	/**
-	 * What this file is and when it was made, in the portfolio brief's own wording.
-	 *
-	 * <p>The counts are here because the headline total cannot be checked without them: a figure
-	 * over 672 sales and a figure over 16 are different claims, and the second one silently
-	 * understates. Unmatched sales are named for the same reason they are named in the body.
+	 * How many sales the headline total covers. What it leaves out, and what income is known, is said
+	 * where those figures stand: the unmatched sales' own note and the income section.
 	 */
 	public String dateline() {
-		String when = Objects.isNull(this.generatedAt) ? ""
-				: "generated %02d:%02d · ".formatted(this.generatedAt.getHour(),
-						this.generatedAt.getMinute());
-		// Stated for the same reason the brief states its own: a figure whose price is hidden cannot
-		// be judged. Small now that the history comes from the sync's cache rather than a paging of
-		// the whole account — and with caching off the count is the paging, which is the point.
-		String cost = this.brokerCalls <= 0 ? "" : "%d CLI calls · ".formatted(this.brokerCalls);
-		String line = when + cost + "%d sale(s)".formatted(this.sales.size());
-		if (!this.unmatched.isEmpty()) {
-			line += " · %d without a matching purchase".formatted(this.unmatched.size());
-		}
-		if (this.income.isEmpty()) {
-			return line;
-		}
-		// Stated the way unmatched sales are, and for the same reason: a withheld total over 40
-		// of 58 records is a different claim from one over all 58, and the figure alone cannot
-		// say which it is.
-		//
-		// Counted the way the section counts, or the page carries two totals for one thing: the
-		// tax bookings are not income and are named separately here too.
-		String counted = incomeFullyCovered()
-				? " · %d income record(s)".formatted(incomeRecords())
-				: " · %d income record(s), %d of %d with the broker's figures"
-						.formatted(incomeRecords(), enrichedIncome(), coverableIncome());
-		return line + counted + (hasTaxBookings()
-				? " · %d tax booking(s)".formatted(taxBookingRecords()) : "");
-	}
-
-	public String sessionBadge() {
-		return this.sessionMode.label();
+		return "%d sale(s)".formatted(this.sales.size());
 	}
 
 	public boolean hasUnmatched() {
@@ -245,7 +212,7 @@ public record PnlReport(
 
 	/** How many carry the broker's figures — the coverage every gross and withheld total states. */
 	public long enrichedIncome() {
-		return this.income.stream().filter(IncomeHistoryRepository.StoredIncome::enriched).count();
+		return inReportCurrency().stream().filter(IncomeHistoryRepository.StoredIncome::enriched).count();
 	}
 
 	/**
@@ -256,7 +223,7 @@ public record PnlReport(
 	 * read as a fetch that keeps failing.
 	 */
 	public long coverableIncome() {
-		return this.income.stream()
+		return inReportCurrency().stream()
 				.filter(stored -> stored.observed().kind().carriesWithholding()).count();
 	}
 
@@ -319,13 +286,6 @@ public record PnlReport(
 	public BigDecimal incomeNet() {
 		return earned()
 				.map(stored -> stored.observed().amount())
-				.filter(Objects::nonNull)
-				.reduce(BigDecimal.ZERO, BigDecimal::add);
-	}
-
-	/** Before withholding, over the enriched records only — never derived from the net. */
-	public BigDecimal incomeGross() {
-		return earned().map(IncomeHistoryRepository.StoredIncome::grossAmount)
 				.filter(Objects::nonNull)
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
 	}
@@ -689,186 +649,6 @@ public record PnlReport(
 
 	/** The grouping a reader who changes nothing is looking at. */
 	public static final Granularity DEFAULT_GRAIN = Granularity.MONTH;
-
-	/**
-	 * One grouping, rendered whole — table rows and a finished chart.
-	 *
-	 * @param chart static SVG, so the card is not empty where no script runs
-	 */
-	public record Grain(String key, String label, String heading, boolean initial,
-			List<ByPeriod> rows, String chart, List<String> ranks) {
-
-		/**
-		 * The id its sort radios and rules key on.
-		 *
-		 * <p>Prefixed because the groupings are named for periods and so is a table below them:
-		 * bare, the year grouping and income-by-year shared an element id and a radio group, and
-		 * sorting one silently reordered the other.
-		 */
-		public String sortId() {
-			return "per-" + this.key;
-		}
-	}
-
-	/**
-	 * All four groupings, each rendered, so switching between them needs no script.
-	 *
-	 * <p>Every grouping is in the file rather than fetched: a report is read from a chat
-	 * attachment or an archive folder, with no route back to the server that built it.
-	 */
-	public List<Grain> grains() {
-		List<Grain> out = new ArrayList<>();
-		for (Granularity granularity : Granularity.values()) {
-			List<ByPeriod> rows = byPeriod(granularity).stream().map(PnlReport::rounded).toList();
-			out.add(new Grain(granularity.key(), granularity.label(), granularity.heading(),
-					granularity == DEFAULT_GRAIN, rows, PeriodChart.svg(rows), periodRanks(rows)));
-		}
-		return List.copyOf(out);
-	}
-
-	/**
-	 * The rules that make the grouping switch work without any script at all.
-	 *
-	 * <p>Written because these reports are read as an attachment: Telegram's viewer strips
-	 * {@code <script>}, so a switch built on JavaScript renders its control and does nothing when
-	 * it is moved.
-	 *
-	 * <p>The sibling combinator rather than {@code :has()}: this has to work in whatever engine
-	 * the viewer embeds, not only a current one.
-	 *
-	 * <p>Only the showing rules are held back from browsers that do run script: there the radio
-	 * is still the state, and the page's own draw reads it. The highlight applies in both.
-	 *
-	 * <p>Attribute values are unquoted on purpose. A {@code <style>} element is raw text, so an
-	 * escaped quote would arrive as {@code &quot;} and break the selector — and every key here is
-	 * an enum name lowercased, so it is a valid identifier by construction.
-	 */
-	public String grainCss() {
-		return Granularity.switchCss();
-	}
-
-	/** The tables worth re-sorting: the short ones are already as ordered as they can usefully be. */
-	public List<SortableTable> sortableTables() {
-		List<SortableTable> out = new ArrayList<>();
-		out.add(new SortableTable("inst", 7, 5, true));
-		out.add(new SortableTable("inc", 5, 4, true));
-		// One per grouping, prefixed: "year" is also an income table below, and a shared id
-		// would put both on one radio group.
-		for (Granularity granularity : Granularity.values()) {
-			out.add(new SortableTable("per-" + granularity.key(), 5, 0, true));
-		}
-		out.add(new SortableTable("kind", 5, 4, true));
-		out.add(new SortableTable("year", 5, 0, true));
-		out.add(new SortableTable("tax", 4, 0, true));
-		return List.copyOf(out);
-	}
-
-	/** Ranks for one grouping's table, aligned to that grain's rows. */
-	private static List<String> periodRanks(List<ByPeriod> rows) {
-		return ColumnRanks.of(rows, List.of(
-				// Zero-padded keys, so ordering them as text orders them in time.
-				ColumnRanks.byName(ByPeriod::key),
-				Comparator.comparingInt(ByPeriod::sales),
-				ColumnRanks.byFigure(ByPeriod::gain),
-				ColumnRanks.byFigure(ByPeriod::cumulative),
-				ColumnRanks.byFigure(row -> row.taxKnown() ? row.taxWithheld() : null)));
-	}
-
-	/** Ranks for the by-instrument table, aligned to {@link #byInstrument()}. */
-	public List<String> instrumentRanks() {
-		return ColumnRanks.of(byInstrument(), List.of(
-				ColumnRanks.byName(ByInstrument::name),
-				Comparator.comparingInt(ByInstrument::sales),
-				ColumnRanks.byFigure(ByInstrument::quantity),
-				ColumnRanks.byFigure(ByInstrument::proceeds),
-				ColumnRanks.byFigure(ByInstrument::cost),
-				ColumnRanks.byFigure(ByInstrument::gain),
-				// Null where the broker never sent a figure, so the column sorts it as unknown
-				// rather than as nothing withheld.
-				ColumnRanks.byFigure(row -> row.taxKnown() ? row.taxWithheld() : null)));
-	}
-
-	/** Ranks for the income-by-instrument table, aligned to {@link #incomeByInstrument()}. */
-	public List<String> incomeRanks() {
-		return ColumnRanks.of(incomeByInstrument(), List.of(
-				ColumnRanks.byName(IncomeByInstrument::name),
-				Comparator.comparingInt(IncomeByInstrument::records),
-				ColumnRanks.byFigure(row -> row.covers() ? row.gross() : null),
-				ColumnRanks.byFigure(row -> row.covers() ? row.withheld() : null),
-				ColumnRanks.byFigure(IncomeByInstrument::net)));
-	}
-
-	/** Ranks for the income-by-kind table, aligned to {@link #incomeWithoutInstrument()}. */
-	public List<String> kindRanks() {
-		return ColumnRanks.of(incomeWithoutInstrument(), List.of(
-				ColumnRanks.byName(IncomeByKind::kind),
-				Comparator.comparingInt(IncomeByKind::records),
-				ColumnRanks.byFigure(row -> row.covers() ? row.gross() : null),
-				ColumnRanks.byFigure(row -> row.covers() ? row.withheld() : null),
-				ColumnRanks.byFigure(IncomeByKind::net)));
-	}
-
-	/** Ranks for the income-by-year table, aligned to {@link #incomeByYear()}. */
-	public List<String> yearRanks() {
-		return ColumnRanks.of(incomeByYear(), List.of(
-				Comparator.comparingInt(IncomeByYear::year),
-				Comparator.comparingInt(IncomeByYear::records),
-				ColumnRanks.byFigure(row -> row.covers() ? row.gross() : null),
-				ColumnRanks.byFigure(row -> row.hasWithheld() ? row.withheld() : null),
-				ColumnRanks.byFigure(IncomeByYear::net)));
-	}
-
-	/** Ranks for the standalone tax bookings, aligned to {@link #incomeTaxBookings()}. */
-	public List<String> taxRanks() {
-		return ColumnRanks.of(incomeTaxBookings(), List.of(
-				Comparator.comparingInt(IncomeTaxBooking::year),
-				ColumnRanks.byName(IncomeTaxBooking::kind),
-				Comparator.comparingInt(IncomeTaxBooking::records),
-				ColumnRanks.byFigure(IncomeTaxBooking::amount)));
-	}
-
-	/** The rules that let a reader re-sort these tables without any script. */
-	public String sortCss() {
-		return SortableTable.rules(sortableTables());
-	}
-
-	public List<ByPeriod> byMonth() {
-		return byPeriod(Granularity.MONTH);
-	}
-
-	/**
-	 * Both groupings, for the page to switch between without a rebuild.
-	 *
-	 * <p>Serialised into the page rather than fetched: a report is a file that has to keep working
-	 * from a mail attachment, an archive folder, or a phone with no route back to this server. The
-	 * figures are the same ones the tables render — the page picks a grouping, never a number.
-	 */
-	public Map<String, List<ByPeriod>> series() {
-		Map<String, List<ByPeriod>> out = new LinkedHashMap<>();
-		for (Granularity granularity : Granularity.values()) {
-			out.put(granularity.key(),
-					byPeriod(granularity).stream().map(PnlReport::rounded).toList());
-		}
-		return out;
-	}
-
-	/**
-	 * Scaled before serialisation, so the page formats a figure rather than rounding one.
-	 *
-	 * <p>Sent raw, a gain of 1452.025 reaches JavaScript as a double and is rounded there by different
-	 * rules than the renderer applies — the table said 1,452.02 and the chart beside it said 1,452.03. A
-	 * one-cent disagreement between two numbers on one page makes both unreliable and neither checkable.
-	 *
-	 * <p>Rounding here leaves exactly one rounding, done in the engine's own arithmetic.
-	 */
-	private static ByPeriod rounded(ByPeriod period) {
-		return new ByPeriod(period.key(),
-				period.gain().setScale(2, RoundingMode.HALF_UP),
-				period.cumulative().setScale(2, RoundingMode.HALF_UP),
-				period.sales(),
-				period.taxWithheld().setScale(2, RoundingMode.HALF_UP),
-				period.taxedSales());
-	}
 
 	/**
 	 * Realized totals per period, most recent first, each carrying the running total.

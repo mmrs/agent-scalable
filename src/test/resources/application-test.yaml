@@ -52,8 +52,9 @@ agent:
   alerts:
     desktop-kinds: []
 
-  monitor:
-    cron: "0 0 0 1 1 *"
+  ingest:
+    snapshot:
+      cron: "0 0 0 1 1 *"
 
   # Same reasoning, same remedy: the digest's slot check keeps its bean and loses its timer,
   # so no context can push an earnings card while a suite runs. A test that wants a pass
@@ -92,7 +93,7 @@ agent:
 
   # Sixth of the same. A scheduled market brief would spend real tokens mid-suite; the
   # tick keeps its bean and loses its timer. Tests call runDue() with their own time.
-  scheduled-reports:
+  research:
     tick: "-"
 
   # The credential blanks below (TELEGRAM_BOT_TOKEN etc.) lose to a real environment

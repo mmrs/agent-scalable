@@ -203,23 +203,21 @@ changes are raw, with no adjustment for the market or currency.
 
 ### Requirement: One rolling file, built without the broker
 
-The report SHALL be a single file in its own folder under the output directory, rewritten in place
-on each build. It SHALL NOT be written once per day. It SHALL be built from the stored calendar and
-stored prices alone, with no broker call beyond the session check every report makes, and no
-request to the market-data provider. It SHALL carry the session and agent mode stamps, the date the
-calendar record begins, and a coverage section counting entries set aside, entries without an
+The report SHALL be a console page built when opened. It SHALL write no file. It SHALL be built
+from the stored calendar, stored prices and the stored session mode alone, with no broker call and
+no request to the market-data provider. It SHALL carry the session and agent mode stamps, the date
+the calendar record begins, and a coverage section counting entries set aside, entries without an
 actual, events with unknown timing, and windows unavailable or suppressed.
 
 #### Scenario: Two builds on one day
 
-- **WHEN** the report is built twice on one day, and again the next day
-- **THEN** one file exists after all three builds, holding the last build
+- **WHEN** the page is opened twice on one day, and again the next day
+- **THEN** no file exists after all three views, and each view reflects the stores at that moment
 
 #### Scenario: Building costs no provider request
 
-- **WHEN** the report is built for any number of instruments
-- **THEN** no market-data provider request is made, and the broker calls are those of the
-  session check alone
+- **WHEN** the page is built for any number of instruments
+- **THEN** no market-data provider request and no broker call is made
 
 #### Scenario: The record's start is stated
 

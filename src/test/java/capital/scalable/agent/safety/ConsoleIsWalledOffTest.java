@@ -13,6 +13,9 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.chat.service.AnswerBackendService;
+import capital.scalable.agent.chat.service.ChatPollerService;
+import capital.scalable.agent.chat.service.ChatProviderRegistryService;
 import capital.scalable.agent.chat.service.ChatSignInService;
 import capital.scalable.agent.console.config.ConsoleSettingsConfiguration;
 import capital.scalable.agent.console.service.ConsoleSignInService;
@@ -43,9 +46,20 @@ class ConsoleIsWalledOffTest {
 	private static final Set<String> CONSOLE_ENDPOINTS = Set.of(
 			"GET /",
 			"GET /console",
-			"GET /console/report",
-			"GET /console/report/",
 			"GET /console/reports",
+			"GET /console/reports/{page}",
+			"GET /console/briefs",
+			"GET /console/research",
+			"GET /console/research/{kind}",
+			"GET /console/research/{kind}/latest/content",
+			"GET /console/research/{kind}/{day}",
+			"GET /console/research/{kind}/{day}/content",
+			"GET /console/reports/pnl/content",
+			"GET /console/reports/volume/content",
+			"GET /console/reports/cash-flow/content",
+			"GET /console/reports/projection/content",
+			"GET /console/reports/earnings-reaction/content",
+			"GET /console/reports/alerts/content",
 			"GET /console/login",
 			"GET /console/login/code",
 			"GET /console/activity",
@@ -57,13 +71,38 @@ class ConsoleIsWalledOffTest {
 			"GET /console/settings",
 			"GET /console/transactions",
 			"GET /console/calendar",
+			"POST /console/calendar/reminder",
+			"POST /console/calendar/reminder/stop",
 			"GET /console/holdings",
-			"GET /console/holdings/detail",
+			"GET /console/app",
+			"GET /console/app/{page:[\\w-]+}",
+			"GET /console/app/{page:[\\w-]+}/{item:[\\w-]+}",
+			"GET /console/app/{page:[\\w-]+}/{item:[\\w-]+}/{day:[\\w-]+}",
+			"GET /console/api/reports",
+			"GET /console/api/reports/{page}",
+			"GET /console/api/me",
+			"GET /console/api/events",
+			"GET /console/api/calendar",
+			"GET /console/api/session",
+			"GET /console/api/profile",
+			"GET /console/api/settings",
+			"GET /console/api/activity",
+			"GET /console/api/health",
+			"GET /console/api/jobs",
+			"GET /console/api/transactions",
+			"GET /console/api/research/{kind}",
+			"GET /console/api/research/{kind}/{day}",
+			"GET /console/api/holdings",
+			"GET /console/api/holdings/{isin}",
+			"GET /console/api/holdings/{isin}/ticks",
 			"GET /console/holdings/logo",
 			"POST /console/settings/propose",
 			"POST /console/settings/reset",
 			"POST /console/settings/confirm",
 			"POST /console/settings/cancel",
+			"POST /console/settings/chat-provider",
+			"POST /console/settings/chat-provider/confirm",
+			"POST /console/settings/chat-provider/cancel",
 			"POST /console/settings/restart",
 			"POST /console/settings/restart/confirm",
 			"POST /console/settings/restart/cancel",
@@ -114,6 +153,16 @@ class ConsoleIsWalledOffTest {
 	}
 
 	@Test
+	@DisplayName("the console switches who answers in chat, and can never speak to the chat")
+	void chatIsNotAskedFromTheConsole() {
+		noClasses().that().resideInAPackage("..agent.console..")
+				.should().dependOnClassesThat().belongToAnyOf(ChatPollerService.class, AnswerBackendService.class,
+						ChatProviderRegistryService.class)
+				.because("the poller takes a question or a /login; the console gets the narrow switch alone")
+				.check(PRODUCTION);
+	}
+
+	@Test
 	@DisplayName("what the console lists and checks is read here, never asked of the broker")
 	void transactionsAreStoreOnly() {
 		noClasses().that().resideInAnyPackage("..agent.transactions..", "..agent.health..", "..agent.jobs..",
@@ -123,6 +172,17 @@ class ConsoleIsWalledOffTest {
 				.because("the console reads transactions, jobs and health, and keeps browser subscriptions, "
 						+ "through these packages, so "
 						+ "they must not reach the broker, a tool, or a scheduler that does")
+				.check(PRODUCTION);
+	}
+
+	@Test
+	@DisplayName("the console and the store readers may read what ingest stored, never run an ingest")
+	void noIngestIsStartedFromTheConsole() {
+		noClasses().that().resideInAnyPackage("..agent.console..", "..agent.transactions..",
+				"..agent.health..", "..agent.jobs..", "..agent.push..", "..agent.holdings..")
+				.should().dependOnClassesThat().resideInAPackage("..agent.ingest.service..")
+				.because("an ingest reads the broker; what the console shows of it is the stored state, "
+						+ "and a control that started one would be a second door to the broker")
 				.check(PRODUCTION);
 	}
 

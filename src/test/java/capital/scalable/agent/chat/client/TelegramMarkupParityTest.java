@@ -74,15 +74,6 @@ class TelegramMarkupParityTest {
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("cases")
-	@DisplayName("toPlainText matches the retiring formatter")
-	void plainMatches(Case scenario) {
-		assertThat(TelegramMarkup.toPlainText(scenario.input()))
-				.as("plain text for %s", scenario.name())
-				.isEqualTo(scenario.expected().get("plain"));
-	}
-
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("cases")
 	@DisplayName("stripModeLine matches the retiring formatter")
 	void strippedMatches(Case scenario) {
 		assertThat(TelegramMarkup.stripModeLine(scenario.input()))

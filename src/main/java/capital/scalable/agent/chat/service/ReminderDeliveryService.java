@@ -130,10 +130,11 @@ public class ReminderDeliveryService implements ReminderDelivery {
 		}
 		// The same two admissions the Telegram card makes. A banner is a delivery, so a late or
 		// final one that does not say so is as misleading here as it would be there.
-		if (card.finalDelivery()) {
+		if (card.finalDelivery() && card.reminder().limit() > 1) {
 			body.append("\nThe last of ").append(card.reminder().limit()).append('.');
 		}
-		return new LocalAlertTextService.Banner(what, body.toString(), "reminder");
+		return new LocalAlertTextService.Banner(what, body.toString(),
+				"reminder." + card.reminder().id(), Objects.toString(card.reminder().isin(), ""));
 	}
 
 	private PriceBar latestBar(ReminderCard card, LocalDate today) {

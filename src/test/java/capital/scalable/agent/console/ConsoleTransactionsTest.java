@@ -33,6 +33,7 @@ class ConsoleTransactionsTest extends ConsoleIT {
 		collection.insertMany(List.of(
 				row("tx-buy", "2026-11-02T09:00:00Z", "SECURITY", "BUY", "Apple Inc.", "US0378331005", "-1234.5", "3"),
 				row("tx-sell", "2026-11-03T09:00:00Z", "SECURITY", "SELL", "Nvidia", "US67066G1040", "500", "1")
+						.append("averagePrice", new Decimal128(new BigDecimal("527.3705")))
 						.append("taxTotal", new Decimal128(new BigDecimal("26.38")))
 						.append("capitalGainsTax", new Decimal128(new BigDecimal("25.00")))
 						.append("solidarityTax", new Decimal128(new BigDecimal("1.38")))
@@ -63,7 +64,7 @@ class ConsoleTransactionsTest extends ConsoleIT {
 	}
 
 	private String page(String query) throws Exception {
-		return get(CONSOLE_PORT, "/console/transactions" + query, false).body();
+		return get(CONSOLE_PORT, "/console/api/transactions" + query, false).body();
 	}
 
 	@Test
@@ -71,9 +72,10 @@ class ConsoleTransactionsTest extends ConsoleIT {
 	void listsEveryKind() throws Exception {
 		String all = page("");
 
-		assertThat(all).contains("1–4 of 4", "−1.234,50 €", "+500,00 €", "+1.000,00 €", "+12,34 €",
-				"<b>3,17 €</b>", "<b>26,38 €</b>", "KapESt 25,00 € · Soli 1,38 €", "<b>0,99 €</b>", "📈 Buy",
-				"💵 Dividend", "3 units");
+		assertThat(all).contains("\"shownFrom\":1,\"shownTo\":4", "−1.234,50 €", "+500,00 €", "+1.000,00 €", "+12,34 €",
+				"\"tax\":\"3,17 €\"", "\"tax\":\"26,38 €\"", "KapESt 25,00 € · Soli 1,38 €", "\"fee\":\"0,99 €\"", "📈 Buy",
+				"💵 Dividend", "\"quantity\":\"3\"",
+				"\"price\":\"527,3705 €\"", "\"price\":\"\"");
 		assertThat(all.indexOf("+12,34 €")).as("newest first").isLessThan(all.indexOf("−1.234,50 €"));
 	}
 
@@ -88,9 +90,9 @@ class ConsoleTransactionsTest extends ConsoleIT {
 						.append("taxTotal", new Decimal128(new BigDecimal("5")))));
 
 		String tesla = page("?q=US88160R1014");
-		assertThat(tesla).contains("+10,00 €", "(+20.0 %)", "+15,00 €");
+		assertThat(tesla).contains("+10,00 €", "+20,0 %", "+15,00 €");
 
-		assertThat(page("?q=US67066G1040")).as("a sale with no purchase behind it").doesNotContain("Gain</span>");
+		assertThat(page("?q=US67066G1040")).as("a sale with no purchase behind it").contains("\"gain\":\"\"");
 	}
 
 	@Test
@@ -101,31 +103,56 @@ class ConsoleTransactionsTest extends ConsoleIT {
 				row("tx-part-buy", "2026-10-01T09:00:00Z", "SECURITY", "BUY", "Anthropic", "US03703U1079", "-300", "3"),
 				row("tx-part-sell", "2026-10-02T09:00:00Z", "SECURITY", "SELL", "Anthropic", "US03703U1079", "770", "7")
 						.append("enrichedAt", new Date())
-						.append("taxTotal", new Decimal128(new BigDecimal("14")))));
+						.append("capitalGainsTax", new Decimal128(new BigDecimal("-14")))
+						.append("taxTotal", new Decimal128(new BigDecimal("-14")))));
 
-		assertThat(page("?q=US03703U1079")).contains("+30,00 €", "On 3 of 7 units")
-				.doesNotContain("Before tax");
+		assertThat(page("?q=US03703U1079")).contains("+30,00 €", "On 3 of 7 units",
+				"\"tax\":\"−14,00 €\"", "KapESt −14,00 €")
+				.contains("\"gainBeforeTax\":\"\"");
 	}
 
 	@Test
-	@DisplayName("the page carries when the sync last wrote, for its timer")
+	@DisplayName("the page carries when the transactions read last succeeded, for its timer")
 	void showsTheLastSync() throws Exception {
-		this.mongo.getCollection(COLLECTION).updateOne(new Document("_id", "tx-div"),
-				new Document("$set", new Document("lastSyncedAt", Date.from(Instant.parse("2026-11-05T10:00:00Z")))));
+		this.mongo.getCollection("ingest_state").replaceOne(new Document("_id", "TRANSACTIONS"),
+				new Document("_id", "TRANSACTIONS").append("lastSuccess",
+						Date.from(Instant.parse("2026-11-05T10:00:00Z"))),
+				new com.mongodb.client.model.ReplaceOptions().upsert(true));
 
-		assertThat(page("")).contains("data-synced=\"2026-11-05T10:00:00Z\"");
+		assertThat(page("")).contains("\"synced\":\"2026-11-05T10:00:00Z\"");
+	}
+
+	@Test
+	@DisplayName("a report carries when what it is built from was last read, the older read where it needs both")
+	void reportsShowTheLastSync() throws Exception {
+		for (String[] state : new String[][] { { "TRANSACTIONS", "2026-11-05T10:00:00Z" },
+				{ "SNAPSHOT", "2026-11-05T09:00:00Z" } }) {
+			this.mongo.getCollection("ingest_state").replaceOne(new Document("_id", state[0]),
+					new Document("_id", state[0]).append("lastSuccess", Date.from(Instant.parse(state[1]))),
+					new com.mongodb.client.model.ReplaceOptions().upsert(true));
+		}
+
+		assertThat(report("volume")).contains("\"title\":\"Trading volume\"", "\"blocks\":[",
+				"\"synced\":\"2026-11-05T10:00:00Z\"");
+		assertThat(report("projection")).contains("\"synced\":\"2026-11-05T09:00:00Z\"");
+		assertThat(report("alerts")).contains("\"synced\":\"\"");
+		assertThat(report("alerts?day=2026-11-05")).as("an earlier day of the journal").contains("Thu 05 Nov 2026");
+	}
+
+	private String report(String page) throws Exception {
+		return get(CONSOLE_PORT, "/console/api/reports/" + page, false).body();
 	}
 
 	@Test
 	@DisplayName("filters narrow by kind, money in or out, name or ISIN, and dates")
 	void filters() throws Exception {
-		assertThat(page("?kind=BUY")).contains("1–1 of 1", "Apple Inc.").doesNotContain("+500,00 €");
-		assertThat(page("?flow=debit")).contains("1–1 of 1", "−1.234,50 €");
-		assertThat(page("?flow=credit")).contains("1–3 of 3").doesNotContain("−1.234,50 €");
-		assertThat(page("?q=US0378331005")).contains("1–2 of 2");
-		assertThat(page("?from=2026-11-03&to=2026-11-04")).contains("1–2 of 2", "+500,00 €", "+1.000,00 €");
-		assertThat(page("?kind=NOPE&q=" + "x".repeat(200))).contains("No transaction matches");
-		assertThat(page("?page=99")).as("past the end, the last page").contains("1–4 of 4");
+		assertThat(page("?kind=BUY")).contains("\"total\":1,", "Apple Inc.").doesNotContain("+500,00 €");
+		assertThat(page("?flow=debit")).contains("\"total\":1,", "−1.234,50 €");
+		assertThat(page("?flow=credit")).contains("\"total\":3,").doesNotContain("−1.234,50 €");
+		assertThat(page("?q=US0378331005")).contains("\"total\":2,");
+		assertThat(page("?from=2026-11-03&to=2026-11-04")).contains("\"total\":2,", "+500,00 €", "+1.000,00 €");
+		assertThat(page("?kind=NOPE&q=" + "x".repeat(200))).contains("\"days\":[]", "\"filtered\":true");
+		assertThat(page("?page=99")).as("past the end, the last page").contains("\"total\":4,");
 	}
 
 	@Test

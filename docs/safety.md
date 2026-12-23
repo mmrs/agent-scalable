@@ -25,7 +25,7 @@ at the CLI configuration level, independently of the login flag.
 
 The layer that replaced a rule with an absence, and the reason the migration happened.
 
-The server declares thirty-two MCP tools. None places, cancels or modifies an order, and none
+The server declares thirty-one MCP tools. None places, cancels or modifies an order, and none
 signs out. There is no command string to assemble and nothing to intercept, because there is
 nothing to call.
 
@@ -36,14 +36,15 @@ the link the CLI prints. The user finishes the sign-in in a browser with their o
 and MFA, so the agent never holds a password and never completes a sign-in itself. Every other
 form of `login` stays denied, and no chat grant names the tool.
 
-`SafetyPerimeterTest` enumerates every declared tool and fails if a trading or login
-capability ever appears, apart from that one tool, which it exempts by exact name. It counts **declared** tools rather than wired ones — an earlier
-version inspected only the beans in the context, and a tool behind an unsatisfied
-condition was invisible to it.
+`SafetyPerimeterTest` enumerates every declared tool and fails if a trading or login capability ever
+appears, apart from that one tool, which it exempts by exact name. It counts **declared** tools
+rather than wired ones — an earlier version inspected only the beans in the context, and a tool
+behind an unsatisfied condition was invisible to it.
 
 ### Layer 4 — the command allow-list
 
-`ScClient` is the only class that runs the broker binary, and `CommandGuard` checks every
+`ScClient` is the only class that runs the broker binary, only the ingest layer may ask it
+(`OnlyIngestReadsTheBrokerTest`), and `CommandGuard` checks every
 command before a subprocess exists:
 
 - **denied** — checked first, takes precedence unconditionally: the trading verb, the
@@ -85,13 +86,13 @@ one that can be talked around.
 
 ## Login is deliberately asymmetric
 
-**Logging in** grants a brokerage session and is never initiated by the agent on its own —
-not for setup, not to recover from an expired session. The one read-only sign-in starts only
-when the user asks: `broker_sign_in_read_only` in a Claude Code session, or `/login` sent from
-the authorised Telegram chat, which the bot's own command handler runs before any model is
-reached. Either way the user finishes it in a browser. The session-expiry reminder invites
-`/login` but never starts one. When a session has expired and nobody asked, the agent prints
-the command to run and stops:
+**Logging in** grants a brokerage session and is never initiated by the agent on its own — not for
+setup, not to recover from an expired session. The one read-only sign-in starts only when the user
+asks: `broker_sign_in_read_only` in a Claude Code session, or `/login` sent from the authorised
+Telegram chat, which the bot's own command handler runs before any model is reached, or the
+console's Session page, confirmed with a code sent to that chat. Every way, the user finishes it in
+a browser. The session-expiry reminder invites `/login` but never starts one. When a session has
+expired and nobody asked, the agent prints the command to run and stops:
 
 ```
 sc login --local-read-only
@@ -134,12 +135,13 @@ not fire without a fudge factor.
 
 ## Mode badge
 
-Every report, chat reply and deploy notice states two things:
+Every stored brief, chat reply and deploy notice states two things; the console shows the same on its
+Session page:
 
 - **the session** — `READ-ONLY`, `READ-WRITE`, `NOT LOGGED IN`, or `UNKNOWN`
 - **the agent** — `MONITOR`, which is the only mode there is
 
-A rendered report writes them as `SC SESSION READ-ONLY · AGENT MONITOR`. A chat reply and the
+A chat reply and the
 deploy notice open with the same facts as one line, `🔐 READ-ONLY ✅ · 🤖 MONITOR` — ✅ for
 `READ-ONLY`, ⚠️ for `READ-WRITE` or `UNKNOWN`, ⛔ for anything that cannot read. Recurring
 pushed alerts carry neither: they are frequent, and a stamp on every one trains the eye past it.
@@ -154,9 +156,9 @@ softened into `READ-ONLY`: a badge claiming a guarantee nobody verified is worse
 badge. Orders are blocked by the allow-list regardless of what the badge says, and the badge
 says so.
 
-The mode is also cached briefly. Nothing inside the agent changes the session any more, so
-the one way a badge can lag is the cache window after you sign out by hand — and that
-window is `agent.broker.session-mode-ttl`, stated rather than hidden.
+The mode is stored with the time it was checked, and every stamp states that time. A read the
+broker refuses for a session reason stores the new mode at once, so a signed-out session is
+noticed by the next read of anything, not at the next scheduled check.
 
 ---
 
@@ -193,7 +195,7 @@ lists, in code. `.claude/settings.json`, the guard lists in `PortfolioConfigurat
 chat tool allow-list in `application.yaml` are off-limits to any automated path: only the
 user changes those, by hand, deliberately.
 
-`CLAUDE.md` is off-limits to `/instruct` too, and that is a narrower rule than it looks.
+`AGENTS.md` is off-limits to `/instruct` too, and that is a narrower rule than it looks.
 The file is ordinarily editable — a session that learns something about running this system
 is meant to write it there. What `/instruct` must not do is reach it from a sentence typed
 in chat, because the skill's whole purpose is turning plain language into a stored change,

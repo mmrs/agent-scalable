@@ -1,5 +1,8 @@
 package capital.scalable.agent.console.controller;
 
+import org.springframework.beans.factory.annotation.Value;
+import java.time.Duration;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -9,14 +12,15 @@ import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.bind.annotation.ResponseBody;
 
 import capital.scalable.agent.activity.entity.ActivityEventEntity.Kind;
 import capital.scalable.agent.activity.repository.ActivityEventRepository;
@@ -35,8 +39,6 @@ public class SessionController {
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm",
 			Locale.ROOT);
 
-	private static final String PAGE = "redirect:/console/session";
-
 	private final SessionStatusService status;
 
 	private final ConsoleSignInService signIn;
@@ -45,86 +47,107 @@ public class SessionController {
 
 	private final ZoneId zone;
 
+	private final Clock clock;
+
+	/** A sign-in older than this was stopped, even where a restart lost the word of it. */
+	private final Duration timeout;
+
 	public SessionController(SessionStatusService status, ConsoleSignInService signIn,
-			ActivityEventRepository events, ZoneId localZone) {
+			ActivityEventRepository events, ZoneId localZone, Clock clock,
+			@Value("${agent.broker.sign-in.timeout}") Duration timeout) {
 		this.status = status;
 		this.signIn = signIn;
 		this.events = events;
 		this.zone = localZone;
+		this.clock = clock;
+		this.timeout = timeout;
 	}
 
+	/** The earlier address of the page, which is in the app now; its data is {@code /console/api/session}. */
 	@GetMapping("/console/session")
-	String session(Authentication user, Model model) {
-		model.addAttribute("current", this.status.current()
+	String page(HttpServletRequest request) {
+		return AppController.moved(request, "session");
+	}
+
+	/** The session as recorded, and where a sign-in started here stands; viewing it asks the broker nothing. */
+	public record SessionData(Shown current, Attempt attempt, boolean signInAvailable, String signInHeld,
+			String zone) {
+	}
+
+	@GetMapping("/console/api/session")
+	@ResponseBody
+	SessionData data(Authentication user) {
+		return new SessionData(this.status.current()
 				.map(now -> new Shown(stamp(now.signedInAt()), stamp(now.endsAt()), stamp(now.reminderAt()),
 						Objects.isNull(now.remindedAt()) ? null : stamp(now.remindedAt()), now.ended(),
 						Objects.isNull(now.endedAt()) ? null : stamp(now.endedAt()), now.mode(), now.readOnly()))
-				.orElse(null));
-		model.addAttribute("attempt", this.events.findByKindInOrderByAtDesc(
-				List.of(Kind.BROKER_SIGN_IN, Kind.BROKER_SIGN_IN_ENDED), PageRequest.of(0, 1)).stream()
-				.findFirst()
-				.map(event -> new Attempt(event.id(), stamp(event.at()), event.summary(),
-						event.kind() == Kind.BROKER_SIGN_IN))
-				.orElse(null));
-		model.addAttribute("signInAvailable", this.signIn.available());
-		model.addAttribute("signInHeld", this.signIn.pending(user.getName()).map(this::stamp).orElse(null));
-		model.addAttribute("zone", this.zone.getId());
-		return "console/session";
+				.orElse(null),
+				this.events.findByKindInOrderByAtDesc(
+						List.of(Kind.BROKER_SIGN_IN, Kind.BROKER_SIGN_IN_ENDED), PageRequest.of(0, 1)).stream()
+						.findFirst()
+						.map(event -> new Attempt(event.id(), stamp(event.at()), event.summary(),
+								event.kind() == Kind.BROKER_SIGN_IN
+										&& this.clock.instant().isBefore(event.at().plus(this.timeout))))
+						.orElse(null),
+				this.signIn.available(), this.signIn.pending(user.getName()).map(this::stamp).orElse(null),
+				this.zone.getId());
+	}
+
+	/** What confirming the code answers: the sign-in's link and what the CLI printed, or why none began. */
+	public record Started(String message, String link, String error) {
 	}
 
 	/** The newest sign-in started or ended, as the page shows it; waiting while not yet ended. */
-	record Attempt(String id, String at, String summary, boolean waiting) {
+	public record Attempt(String id, String at, String summary, boolean waiting) {
 	}
 
 	/** The session's dates and declared mode as the page shows them. */
-	record Shown(String signedInAt, String endsAt, String reminderAt, String remindedAt, boolean ended,
+	public record Shown(String signedInAt, String endsAt, String reminderAt, String remindedAt, boolean ended,
 			String endedAt, String mode, Boolean readOnly) {
 	}
 
 	@PostMapping("/console/session/sign-in")
-	String propose(Authentication user, RedirectAttributes flash) {
+	@ResponseBody
+	Answer propose(Authentication user) {
 		try {
 			this.signIn.propose(user.getName());
+			return Answer.done("");
 		}
 		catch (RefusedException ex) {
-			flash.addFlashAttribute("error", ex.getMessage());
+			return Answer.refused(ex.getMessage());
 		}
 		catch (RuntimeException ex) {
 			log.warn("Sign-in request failed: {}", ex.getClass().getSimpleName());
 			log.debug("Sign-in request failure", ex);
-			flash.addFlashAttribute("error", "That could not be done just now. Nothing was started; try again.");
+			return Answer.refused("That could not be done just now. Nothing was started; try again.");
 		}
-		return PAGE;
 	}
 
 	@PostMapping("/console/session/sign-in/confirm")
-	String confirm(Authentication user, @RequestParam String code, RedirectAttributes flash) {
+	@ResponseBody
+	Started confirm(Authentication user, @RequestParam String code) {
 		try {
-			this.signIn.confirm(user.getName(), code).ifPresentOrElse(
-					started -> {
-						flash.addFlashAttribute("started", started.message());
-						flash.addFlashAttribute("link", started.link());
-					},
-					() -> flash.addFlashAttribute("error", "That code did not work. It may have expired or "
+			return this.signIn.confirm(user.getName(), code)
+					.map(started -> new Started(started.message(), started.link(), ""))
+					.orElseGet(() -> new Started("", null, "That code did not work. It may have expired or "
 							+ "been used up; nothing was started. Ask again for a new code."));
 		}
 		catch (RefusedException ex) {
-			flash.addFlashAttribute("error", ex.getMessage());
+			return new Started("", null, ex.getMessage());
 		}
 		catch (RuntimeException ex) {
 			log.warn("Sign-in confirm failed: {}", ex.getClass().getSimpleName());
 			log.debug("Sign-in confirm failure", ex);
-			flash.addFlashAttribute("error", "That could not be checked just now. Nothing is known to "
+			return new Started("", null, "That could not be checked just now. Nothing is known to "
 					+ "have started; the outcome, if any, arrives in Telegram.");
 		}
-		return PAGE;
 	}
 
 	@PostMapping("/console/session/sign-in/cancel")
-	String cancel(Authentication user, RedirectAttributes flash) {
+	@ResponseBody
+	Answer cancel(Authentication user) {
 		this.signIn.cancel(user.getName());
-		flash.addFlashAttribute("cancelled", true);
-		return PAGE;
+		return Answer.done("Cancelled. Nothing was started.");
 	}
 
 	private String stamp(Instant at) {

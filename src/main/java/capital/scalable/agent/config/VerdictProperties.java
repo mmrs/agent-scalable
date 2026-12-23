@@ -1,5 +1,7 @@
 package capital.scalable.agent.config;
 
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Negative;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -19,14 +21,17 @@ public record VerdictProperties(
 
 		/** Up at least this percent against average cost → SELL. */
 		@NotNull(message = "verdict.sell-profit-pct is required — thresholds are never defaulted in code")
+		@PositiveOrZero(message = "verdict.sell-profit-pct cannot be negative: it is the gain a SELL starts at")
 		BigDecimal sellProfitPct,
 
 		/** Down at least this percent against average cost → BUY. */
 		@NotNull(message = "verdict.buy-dip-pct is required — thresholds are never defaulted in code")
+		@Negative(message = "verdict.buy-dip-pct must be below zero: it is the loss a BUY starts at, such as -7")
 		BigDecimal buyDipPct,
 
 		/** A SELL worth less than this in absolute terms is not worth raising. */
 		@NotNull(message = "verdict.min-abs-gain is required — thresholds are never defaulted in code")
+		@PositiveOrZero(message = "verdict.min-abs-gain cannot be negative")
 		BigDecimal minAbsGain,
 
 		/** How an already-alerted holding speaks again — ladders, not scalars. */

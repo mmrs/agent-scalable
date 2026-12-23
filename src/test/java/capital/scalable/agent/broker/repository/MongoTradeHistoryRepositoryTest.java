@@ -318,6 +318,19 @@ class MongoTradeHistoryRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("a price is kept through a re-read, and leaves the sale still owing its tax")
+	void priceSurvivesTheNextSync() {
+		history.cache(List.of(sale("tx-old", "2026-08-10"), sale("tx-new", DAY)), WRITTEN);
+		assertThat(history.unpriced(10)).as("newest first").containsExactly("tx-new", "tx-old");
+
+		history.price("tx-new", new BigDecimal("137.9505"), new BigDecimal("0.99"));
+		history.cache(List.of(sale("tx-new", DAY)), WRITTEN.plusSeconds(60));
+
+		assertThat(history.unpriced(10)).containsExactly("tx-old");
+		assertThat(history.unenrichedSettledSales(10)).containsExactly("tx-old", "tx-new");
+	}
+
+	@Test
 	@DisplayName("a quantity-only restatement also invalidates stored enrichment")
 	void quantityRestatementInvalidatesEnrichment() {
 		history.cache(List.of(sale("tx-qty", DAY)), WRITTEN);

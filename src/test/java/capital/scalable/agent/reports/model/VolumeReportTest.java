@@ -136,14 +136,4 @@ class VolumeReportTest {
 		assertThat(day.volume()).isEqualByComparingTo(day.bought().add(day.sold()));
 		assertThat(day.volume().scale()).isEqualTo(2);
 	}
-
-	@Test
-	@DisplayName("each grouping carries a chart with all three series")
-	void chartsThreeSeries() {
-		String chart = report(List.of(buy("2026-10-01", "100"), sell("2026-10-02", "50")),
-				Map.of(), 0).grains().get(2).chart();
-
-		assertThat(chart).contains("class=\"volline\"").contains("class=\"buyline\"")
-				.contains("class=\"sellline\"");
-	}
 }

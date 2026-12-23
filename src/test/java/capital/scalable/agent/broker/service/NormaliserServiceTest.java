@@ -61,7 +61,7 @@ class NormaliserServiceTest {
 		@DisplayName("the real watchlist envelope yields watch items")
 		void realWatchlistParses() {
 			assertThat(NormaliserServiceTest.this.normaliser
-					.normaliseWatchlist(fixture("broker-watchlist.json").get("data"), "EUR"))
+					.watchlistOf(fixture("broker-watchlist.json").get("data"), "EUR").items())
 					.isNotEmpty();
 		}
 
@@ -71,11 +71,11 @@ class NormaliserServiceTest {
 			// The brief template formats every watch price unconditionally, so one quoteless row
 			// took down the whole portfolio report. Python called these rows noise and skipped
 			// them; so do we.
-			assertThat(NormaliserServiceTest.this.normaliser.normaliseWatchlist(
+			assertThat(NormaliserServiceTest.this.normaliser.watchlistOf(
 					MAPPER.readTree("{\"items\": ["
 							+ "{\"isin\": \"US1\", \"name\": \"Priced\", \"price\": 10},"
 							+ "{\"isin\": \"US2\", \"name\": \"Quoteless\"}]}"),
-					"EUR"))
+					"EUR").items())
 					.hasSize(1)
 					.allSatisfy(item -> assertThat(item.price()).isNotNull());
 		}

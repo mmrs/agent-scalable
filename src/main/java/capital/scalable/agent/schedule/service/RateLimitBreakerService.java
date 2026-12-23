@@ -1,5 +1,6 @@
 package capital.scalable.agent.schedule.service;
 
+import capital.scalable.agent.broker.exception.BrokerException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -41,11 +42,6 @@ public class RateLimitBreakerService {
 				Duration.ZERO));
 	}
 
-	/** Called when a cycle completes, since the limit has evidently cleared. */
-	public void reset() {
-		this.openUntil = null;
-	}
-
 	public boolean isOpen() {
 		Instant until = this.openUntil;
 		if (Objects.isNull(until)) {
@@ -56,6 +52,14 @@ public class RateLimitBreakerService {
 			return false;
 		}
 		return true;
+	}
+
+	/** For a read that waited behind another: the pause may have begun meanwhile. */
+	public void refuseIfOpen() {
+		if (isOpen()) {
+			throw new BrokerException.Paused("This read was not sent; reads resume in "
+					+ secondsRemaining() + "s.");
+		}
 	}
 
 	/** Whole seconds remaining, for the skip reason a person reads. */

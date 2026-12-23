@@ -12,20 +12,11 @@ import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
-import capital.scalable.agent.reports.service.ReportArchiveService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Which paths each port answers, and what the report browser serves to a signed-in user. */
 class ConsolePortsTest extends ConsoleIT {
-
-	@Autowired
-	private ReportArchiveService archive;
-
-	@BeforeEach
-	void writeArchive() throws Exception {
-		archiveRoot(this.archive.root());
-	}
 
 	@Test
 	@DisplayName("the console's pages go gzipped to a browser that accepts it; MCP's port is left as it was")
@@ -115,59 +106,20 @@ class ConsolePortsTest extends ConsoleIT {
 	}
 
 	@Test
-	@DisplayName("the index and a report it links to are served as written")
-	void reportsAreServed() throws Exception {
+	@DisplayName("the reports page lists the pages and the old briefs path leads to Research; nothing may frame a console page")
+	void reportsPageListsThePages() throws Exception {
 		signIn();
-		HttpResponse<String> index = get(CONSOLE_PORT, "/console/report/", false);
-		assertThat(index.statusCode()).isEqualTo(200);
-		assertThat(index.body()).contains("Portfolio%20Brief/brief.html");
-		// The console reloads the index when this moves, as it does an open report.
-		assertThat(index.headers().firstValue("Last-Modified")).isPresent();
-
-		HttpResponse<String> brief = get(CONSOLE_PORT, "/console/report/Portfolio%20Brief/brief.html", false);
-		assertThat(brief.statusCode()).isEqualTo(200);
-		assertThat(brief.body()).isEqualTo("the brief");
-		// What the open report's refresh reads, and why a rewritten report is never shown stale.
-		assertThat(brief.headers().firstValue("Last-Modified")).isPresent();
-		assertThat(brief.headers().firstValue("Cache-Control")).hasValueSatisfying(
-				value -> assertThat(value).contains("no-cache"));
-	}
-
-	@Test
-	@DisplayName("the reports page frames the archive under the drawer, and only the console may frame it")
-	void reportsPageFramesTheArchive() throws Exception {
-		signIn();
-		HttpResponse<String> page = get(CONSOLE_PORT, "/console/reports", false);
-		assertThat(page.statusCode()).isEqualTo(200);
-		assertThat(page.body()).contains("<iframe", "/console/report/", "/console/settings",
-				"/console/profile", "/console/logout");
+		HttpResponse<String> landing = get(CONSOLE_PORT, "/console/api/reports", false);
+		assertThat(landing.statusCode()).isEqualTo(200);
+		assertThat(landing.body()).contains("/console/reports/pnl", "/console/reports/cash-flow",
+				"/console/research");
+		HttpResponse<String> briefs = get(CONSOLE_PORT, "/console/briefs", false);
+		assertThat(briefs.statusCode()).isEqualTo(302);
+		assertThat(briefs.headers().firstValue("Location")).hasValueSatisfying(
+				location -> assertThat(location).endsWith("/console/research"));
 
 		HttpResponse<String> index = get(CONSOLE_PORT, "/console/report/", false);
-		assertThat(index.headers().firstValue("X-Frame-Options")).hasValue("SAMEORIGIN");
-	}
-
-	@Test
-	@DisplayName("a path escaping the archive is refused, encoded or not")
-	void traversalIsRefused() throws Exception {
-		signIn();
-		for (String escape : new String[] {
-				"/console/report/%2e%2e/outside.txt",
-				"/console/report/..%2foutside.txt",
-				"/console/report/%2e%2e%2foutside.txt",
-				"/console/report/Portfolio%20Brief/%2e%2e/%2e%2e/outside.txt" }) {
-			HttpResponse<String> response = get(CONSOLE_PORT, escape, false);
-			assertThat(response.body()).as(escape).doesNotContain("outside the archive");
-			assertThat(response.statusCode()).as(escape).isNotEqualTo(200);
-		}
-	}
-
-	@Test
-	@DisplayName("writes to the archive are refused")
-	void writesAreRefused() throws Exception {
-		signIn();
-		assertThat(post(CONSOLE_PORT, "/console/report/index.html", false, "{}").statusCode())
-				.isGreaterThanOrEqualTo(400);
-		assertThat(Files.readString(this.archive.root().resolve("index.html"))).contains("brief");
+		assertThat(index.headers().firstValue("X-Frame-Options")).hasValue("DENY");
 	}
 
 	@Test
@@ -202,7 +154,8 @@ class ConsolePortsTest extends ConsoleIT {
 		HttpResponse<String> login = get(CONSOLE_PORT, "/console/login", false);
 
 		assertThat(login.headers().firstValue("Content-Security-Policy")).hasValueSatisfying(csp ->
-				assertThat(csp).contains("form-action 'self'", "frame-ancestors 'self'", "object-src 'none'"));
+				assertThat(csp).contains("form-action 'self'", "frame-ancestors 'none'", "object-src 'none'",
+						"img-src 'self' data:;"));
 		assertThat(login.headers().firstValue("Referrer-Policy")).hasValue("same-origin");
 	}
 }

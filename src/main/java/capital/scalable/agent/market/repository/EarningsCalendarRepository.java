@@ -63,8 +63,8 @@ public interface EarningsCalendarRepository {
 	/**
 	 * When the calendar was last swept in full, how completely, and how far ahead it could see.
 	 *
-	 * @param coveredTo the furthest reporting date the sweep received, or null when it received
-	 *     none — the honest forward edge, since the configured horizon is only what was asked for
+	 * @param coveredTo the furthest reporting date stored after the sweep, or null when none is —
+	 *     the honest forward edge, since the configured horizon is only what was asked for
 	 * @param neverReport followed instruments left out because they do not report at all, so
 	 *     excluded-by-design stays distinguishable from refused and from covered-but-quiet
 	 * @param heldSymbols the swept symbols held in the sweep's own portfolio read, the rest being
@@ -135,6 +135,9 @@ public interface EarningsCalendarRepository {
 	 */
 	Optional<LocalDate> earliestDateHeld();
 
+	/** The furthest date held at all, or empty when nothing is stored. */
+	Optional<LocalDate> latestDateHeld();
+
 	/** Distinct symbols with an entry dated in the range — what the near refresh re-asks about. */
 	List<String> symbolsDatedIn(LocalDate from, LocalDate to);
 
@@ -162,8 +165,10 @@ public interface EarningsCalendarRepository {
 	 * <p>An instrument that leaves the followed set stops being swept, so nothing would ever
 	 * revisit its forward dates and they would be answered for years. Its past stays: that is
 	 * history, and it remains true whether or not the name is still held.
+	 *
+	 * @param keptIsins instruments kept whatever symbol their dates are stored under
 	 */
-	void removeUnfollowedFutures(LocalDate after, Collection<String> followed);
+	void removeUnfollowedFutures(LocalDate after, Collection<String> followed, Collection<String> keptIsins);
 
 	/** Empty until a full sweep has completed — the state that must read as cold, not as empty. */
 	Optional<Refresh> readRefresh();

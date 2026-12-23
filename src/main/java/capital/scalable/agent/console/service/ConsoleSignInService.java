@@ -59,14 +59,21 @@ public class ConsoleSignInService {
 		this.codes.cancel(user);
 	}
 
-	/** Starts the sign-in for the right code in time; empty for a wrong or late code. */
+	/**
+	 * Starts the sign-in for the right code in time; empty for a wrong or late code.
+	 *
+	 * @throws RefusedException saying why nothing began, such as one already waiting for the user
+	 */
 	public Optional<Started> confirm(String user, String code) {
 		if (!this.codes.claim(user, code)) {
 			return Optional.empty();
 		}
-		String reply = this.signIn.start();
+		String reply = this.signIn.start(() -> this.activity.record(Kind.BROKER_SIGN_IN,
+				"Started a read-only broker sign-in from the console", "you"));
+		if (reply.startsWith(ChatSignInService.NOT_STARTED)) {
+			throw new RefusedException(reply);   // nothing began, so the page has nothing to wait for
+		}
 		Matcher link = LINK.matcher(reply);
-		this.activity.record(Kind.BROKER_SIGN_IN, "Started a read-only broker sign-in from the console", "you");
 		return Optional.of(new Started(reply, link.find() ? link.group() : null));
 	}
 

@@ -43,6 +43,8 @@ public class PowerHealthService {
 		this(() -> alertAfter, shutdownAfter);
 	}
 
+	private String owedAllClear;
+
 	public PowerHealthService(Supplier<Duration> alertAfter, Duration shutdownAfter) {
 		this.alertAfter = alertAfter;
 		this.shutdownAfter = Objects.isNull(shutdownAfter) ? Duration.ZERO : shutdownAfter;
@@ -58,7 +60,9 @@ public class PowerHealthService {
 			return Optional.empty();
 		}
 		if (reading.isOnMains()) {
-			return restored(now);
+			Optional<String> owed = Optional.ofNullable(this.owedAllClear);
+			this.owedAllClear = null;
+			return restored(now).or(() -> owed);
 		}
 		if (Objects.isNull(this.lostAt)) {
 			this.lostAt = now;
@@ -77,6 +81,11 @@ public class PowerHealthService {
 	 */
 	public void warningNotDelivered() {
 		this.warned = false;
+	}
+
+	/** The all-clear just returned did not reach anyone: said again at the next reading on main power. */
+	public void allClearNotDelivered(String text) {
+		this.owedAllClear = text;
 	}
 
 	private Optional<String> restored(Instant now) {

@@ -13,7 +13,7 @@ records what they consumed.
 Counting happens at the chokepoint, not at the call site: a new caller cannot
 forget to report itself. Each call is one document in the `usage_events`
 collection, tagged with the **feature** that made it — `live` or `fixture` for a
-broker read, `chat` for a model answer, `telegram` or `market` for HTTP — so a
+broker read, `chat` for a model answer, `research` for a scheduled brief, `telegram` or `market` for HTTP — so a
 tally can be attributed rather than only totalled.
 
 Recording is best effort and never throws. Telemetry that can fail a real call is
@@ -87,14 +87,14 @@ been recorded at all, which is a different answer from a quiet day.
 
 ## Where it lives
 
-`usage_events` grows without bound, so it carries a TTL — `agent.usage.retention`,
-90 days by default. Two more collections are bounded the same way: `chat_audit`
-(`agent.chat.audit-retention`, the same window, so a question and what it cost fall
-out of the database together) and `alert_journal` (`agent.reports.journal-retention`).
-Alert state, cycle state and the lot ledger never expire, because expiry there would
-re-fire sent alerts or destroy cost basis — and the histories (`trade_history`,
-`price_history`, `income_history`, `account_value_history`) grow deliberately: they are the
-record.
+`usage_events` grows without bound, so it carries a TTL — `agent.usage.retention`, 90 days by
+default. Four more collections are bounded the same way: `chat_audit` (`agent.chat.audit-retention`,
+the same window, so a question and what it cost fall out of the database together) and
+`alert_journal` (`agent.reports.journal-retention`), `price_ticks` (`agent.prices.tick-retention`,
+10 days) and `price_hours` (`agent.prices.hour-retention`, 40 days). Alert state, cycle state and the lot ledger
+never expire, because expiry there would re-fire sent alerts or destroy cost basis — and the
+histories (`broker_transactions`, `price_history`, `account_value_history`) grow deliberately: they
+are the record.
 
 There is no database-less mode to fall back to: the agent requires MongoDB and
 stops at startup without one, so a tally always covers every run rather than

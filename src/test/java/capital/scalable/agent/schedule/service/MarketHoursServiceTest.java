@@ -9,6 +9,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -29,16 +30,20 @@ class MarketHoursServiceTest {
 	private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
 	private static MarketHoursService hours() {
-		return new MarketHoursService(new AgentProperties(
+		return new MarketHoursService(properties("0 * * * * *"));
+	}
+
+	private static AgentProperties properties(String cron) {
+		return new AgentProperties(
 				new VerdictProperties(null, null, null, null),
-				new AgentProperties.MonitorProperties("0 * * * * *", Duration.ofMinutes(15)),
+				new AgentProperties.MonitorProperties(Duration.ofMinutes(15)), AgentProperties.IngestProperties.every(cron),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin",
 						LocalTime.of(7, 30), LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 								DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)), null,
 				new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")), List.of(new BigDecimal("3")), TestGates.RETRACE),
-				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "'Earnings Reaction.html'", 2, 25, Duration.ofDays(365)),
-				new AgentProperties.UsageProperties(Duration.ofDays(90))));
+				new AgentProperties.ReportProperties("output", 2, 25, Duration.ofDays(365)),
+				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 	}
 
 	private static Instant berlin(String localDateTime) {
@@ -76,6 +81,7 @@ class MarketHoursServiceTest {
 		void boundariesAreInclusive() {
 			assertThat(hours().decide(berlin("2026-08-07T07:30:00")).shouldRun()).isTrue();
 			assertThat(hours().decide(berlin("2026-08-07T23:00:00")).shouldRun()).isTrue();
+			assertThat(hours().decide(berlin("2026-08-07T23:00:00").plusMillis(5)).shouldRun()).as("as a timer fires").isTrue();
 		}
 
 		@Test
@@ -160,5 +166,19 @@ class MarketHoursServiceTest {
 
 			assertThat(missed).isEqualTo(MarketHoursService.MISSED_CEILING);
 		}
+	}
+
+	@Test
+	@DisplayName("a cadence changed while running is the one missed cycles are counted in")
+	void changedCadenceCountsAtOnce() {
+		AtomicReference<AgentProperties> live = new AtomicReference<>(properties("0 * * * * *"));
+		MarketHoursService hours = new MarketHoursService(live::get);
+		Instant last = berlin("2026-08-07T10:00:00");
+		Instant now = berlin("2026-08-07T10:10:00");
+		assertThat(hours.missedCycles(Optional.of(last), now)).isPositive();
+
+		live.set(properties("0 */10 * * * *"));
+
+		assertThat(hours.missedCycles(Optional.of(last), now)).isZero();
 	}
 }

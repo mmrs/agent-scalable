@@ -388,7 +388,7 @@ class ProjectionCalculatorServiceTest {
 			Projection projection = projected(parts(null, null, 0));
 
 			assertThat(projection.lifetime()).isEqualByComparingTo("100");
-			assertThat(projection.breakdown().unavailable()).contains("holdings could not be read");
+			assertThat(projection.breakdown().unavailable()).contains("is not known");
 			assertThat(projection.breakdown().other()).isNull();
 		}
 
@@ -417,5 +417,12 @@ class ProjectionCalculatorServiceTest {
 		return scenario.horizons().stream()
 				.filter(horizon -> horizon.months() == months)
 				.findFirst().orElseThrow().value();
+	}
+
+	@Test
+	@DisplayName("an account funded today has no rate yet, rather than the solver's lower bound")
+	void firstDayHasNoRate() {
+		assertThat(project(calculator(), YEAR_0, List.of(deposit(YEAR_0, "1000", "Sent from Revolut")), "1000",
+				null).rate().determined()).isFalse();
 	}
 }

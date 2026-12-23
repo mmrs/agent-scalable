@@ -1,7 +1,11 @@
 package capital.scalable.agent.chat.service;
 
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.time.Duration;
 import java.math.BigDecimal;
-import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -42,6 +46,12 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 public class AlertDeliveryService {
+
+	/** Longer than a push request's own timeout, so the answer is normally in by then. */
+	private static final Duration PUSH_WAIT = Duration.ofSeconds(20);
+
+	/** Reminders shown on the desktop while another channel still owes them, by group and title. */
+	private final Set<String> raisedWhileOwed = ConcurrentHashMap.newKeySet();
 
 	/**
 	 * The first line of anything sent on request rather than by a rule.
@@ -204,6 +214,16 @@ public class AlertDeliveryService {
 		}
 	}
 
+	/** Whether somebody would see it: a browser that is subscribed, takes the kind and is not paused. */
+	private boolean isTakenByABrowser(AlertKind kind) {
+		try {
+			return Objects.nonNull(this.browser) && this.browser.isTaken(kind);
+		}
+		catch (RuntimeException ex) {
+			return false;
+		}
+	}
+
 	/** Which channels each kind of alert goes to, as configured right now. */
 	public Routing routing() {
 		return this.routing.get();
@@ -215,6 +235,8 @@ public class AlertDeliveryService {
 	 * <p>Every alert body is built as HTML — {@code <b>} around the figures that matter — and the bare
 	 * {@code sendMessage} sends under no parse mode, so the tags arrived as literal text. The fallback is
 	 * the chat bridge's trade: an unformatted alert beats one refused over a stray character in a name.
+	 *
+	 * <p>A timeout is retried too: an alert seen twice beats one lost, and nothing sends it again later.
 	 */
 	private void sendAlert(String text) {
 		try {
@@ -384,25 +406,53 @@ public class AlertDeliveryService {
 	 * @param banner the desktop form, or null to leave the laptop out of it
 	 */
 	public Delivery deliverReminder(String text, LocalAlertTextService.Banner banner) {
-		boolean toDesktop = Objects.nonNull(banner)
-				&& routing().desktop().contains(AlertKind.REMINDER);
-		if (toDesktop) {
-			notifyDesktop(banner);
+		boolean toTelegram = routing().telegram().contains(AlertKind.REMINDER)
+				&& !this.offline && this.telegram.isConfigured()
+				&& this.authorisation.decide(this.chatId).authorised();
+		boolean sent = toTelegram && isSent(text);
+		boolean toBrowser = Objects.nonNull(banner) && routing().browser().contains(AlertKind.REMINDER)
+				&& !this.offline && isTakenByABrowser(AlertKind.REMINDER);
+		sent |= toBrowser && isShownByABrowser(AlertKind.REMINDER, banner);
+		boolean owed = !sent && (toTelegram || toBrowser);
+		// A banner the user saw is a delivery with no other channel in the picture. A reminder still
+		// owed to one is tried again each tick, so its banner is raised on the first try alone.
+		if (Objects.nonNull(banner) && routing().desktop().contains(AlertKind.REMINDER)) {
+			if (this.raisedWhileOwed.add(banner.group() + "|" + banner.title())) {
+				notifyDesktop(banner);
+			}
+			sent = !owed;
 		}
-		boolean toBrowser = Objects.nonNull(banner)
-				&& routing().browser().contains(AlertKind.REMINDER) && notifyBrowser(AlertKind.REMINDER, banner);
-		if (!routing().telegram().contains(AlertKind.REMINDER)
-				|| this.offline || !this.telegram.isConfigured()
-				|| !this.authorisation.decide(this.chatId).authorised()) {
-			// A banner the user saw is a delivery, even with Telegram out of the picture.
-			return toDesktop || toBrowser ? Delivery.SENT : Delivery.SUPPRESSED;
+		if (owed) {
+			return Delivery.FAILED;
 		}
+		if (Objects.nonNull(banner)) {
+			this.raisedWhileOwed.remove(banner.group() + "|" + banner.title());
+		}
+		return sent ? Delivery.SENT : Delivery.SUPPRESSED;
+	}
+
+	private boolean isSent(String text) {
 		try {
 			sendAlert(text);
-			return Delivery.SENT;
+			return true;
 		}
 		catch (RuntimeException ex) {
-			return Delivery.FAILED;
+			return false;
+		}
+	}
+
+	/** Waits for the push services' own answers, so a push none of them took is not called sent. */
+	private boolean isShownByABrowser(AlertKind kind, LocalAlertTextService.Banner banner) {
+		try {
+			return this.browser.notify(kind, banner.title(), banner.body(), banner.group(), banner.isin())
+					.get(PUSH_WAIT.toSeconds(), TimeUnit.SECONDS) > 0;
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			return false;
+		}
+		catch (ExecutionException | TimeoutException | RuntimeException ex) {
+			return false;
 		}
 	}
 
@@ -416,41 +466,21 @@ public class AlertDeliveryService {
 	 * <p>Telegram only, deliberately. The desktop banner exists to interrupt; a daily "nothing to
 	 * report" that interrupts is the kind of notification people learn to dismiss unread, which
 	 * costs the alerts that do matter.
+	 *
+	 * @param small names that do report but moved too little to card; then that is what is said
 	 */
-	public Result deliverNoEarnings(String horizon, int candidates) {
+	public Result deliverNoEarnings(String horizon, int candidates, int small) {
 		if (!routing().telegram().contains(AlertKind.EARNINGS)
 				|| this.offline || !this.telegram.isConfigured()
 				|| !this.authorisation.decide(this.chatId).authorised()) {
 			return new Result(0, 0);
 		}
 		try {
-			sendAlert(EarningsTextService.forNone(horizon, candidates));
+			sendAlert(small > 0 ? EarningsTextService.forSmall(horizon, small)
+					: EarningsTextService.forNone(horizon, candidates));
 			return new Result(1, 0);
 		}
 		catch (RuntimeException ex) {
-			return new Result(0, 1);
-		}
-	}
-
-	/**
-	 * A built report, sent as a file.
-	 *
-	 * <p>Not subject to {@code redact}: that flag reduces what a <em>card</em> says because a card arrives
-	 * unbidden on a lock screen, while a report is asked for by name and a redacted one would have its
-	 * subject removed. The caller supplies the path — the archive resolves it, so an answer names a kind.
-	 */
-	public Result deliverReport(Path file, String caption) {
-		if (this.offline || !this.telegram.isConfigured()
-				|| !this.authorisation.decide(this.chatId).authorised()) {
-			return new Result(0, 0);
-		}
-		try {
-			this.telegram.sendDocument(this.chatId, file, caption);
-			return new Result(1, 0);
-		}
-		catch (RuntimeException ex) {
-			// Logged, not merely counted: a count says nothing arrived and nothing about why.
-			log.warn("report {} was not delivered: {}", file.getFileName(), ex.getMessage());
 			return new Result(0, 1);
 		}
 	}

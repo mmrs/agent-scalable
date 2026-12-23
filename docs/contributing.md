@@ -31,9 +31,12 @@ startup — and `dev` expects the local MongoDB container the README starts.
 `agent.broker.fixtures` set means no `sc` process is ever created. That is the offline mode,
 and it is enforced at the client rather than by remembering to pass a flag.
 
-The root matters because `agent.reports.output-dir` is relative. Launched from anywhere else,
-reports land beside that directory instead of in the archive, and `report_list` finds nothing —
-it is not an error, just a quietly empty answer.
+The root matters because `secret/`, `playbooks/`, `mcp/chat/` and `output/` are looked up from the
+working directory.
+
+The console's front end lives in `frontend/` (Angular). `./mvnw` neither builds nor needs it, so
+its pages answer 404 in such a run; `npm ci && npm run build` there, copied to
+`target/classes/static/console/app`, brings them back. `bin/deploy.sh` builds it into the jar.
 
 ## The test suite cannot reach a real account
 

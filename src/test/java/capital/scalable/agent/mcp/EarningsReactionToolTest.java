@@ -12,24 +12,22 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The on-demand build writes the same one rolling file the 23:05 run does. */
+/** The on-demand count is built from the stores and writes nothing. */
 class EarningsReactionToolTest extends MonitorFixturesIT {
 
 	@Autowired
 	private ReportTools reports;
 
 	@Test
-	@DisplayName("the tool writes the one rolling file, twice into the same file")
-	void writesTheRollingFile() throws Exception {
+	@DisplayName("the tool answers a count, twice the same, and leaves no file behind")
+	void countsWithoutWriting() throws Exception {
 		ReportTools.BuiltReaction first = this.reports.buildEarningsReactionReport();
 		ReportTools.BuiltReaction second = this.reports.buildEarningsReactionReport();
 
 		assertThat(first.unavailable()).isNull();
-		assertThat(first.path()).isEqualTo(second.path()).endsWith("Earnings Reaction.html");
-		assertThat(Files.readString(Path.of(first.path()))).contains("Earnings Reaction")
-				.contains("SC SESSION");
-		try (var files = Files.list(Path.of(first.path()).getParent())) {
-			assertThat(files.count()).isEqualTo(1);
+		assertThat(first.events()).isEqualTo(second.events());
+		try (var files = Files.list(REPORTS)) {
+			assertThat(files.toList()).isEmpty();
 		}
 	}
 }

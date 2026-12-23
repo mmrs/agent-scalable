@@ -1,5 +1,6 @@
 package capital.scalable.agent.jobs.service;
 
+import capital.scalable.agent.jobs.Switchable;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,6 +37,7 @@ import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.scheduling.config.Task;
 import org.springframework.scheduling.config.TaskExecutionOutcome;
+import org.springframework.scheduling.config.TriggerTask;
 import org.springframework.scheduling.support.CronExpression;
 
 import capital.scalable.agent.config.JobsProperties;
@@ -70,11 +72,12 @@ public class JobMonitorService implements DisposableBean {
 	/** The jobs in plain words; any other shows as its class and method. */
 	private static final Map<String, String> NAMES = Map.ofEntries(
 			Map.entry("MonitorScheduleService", "📈 Monitor cycle"),
+			Map.entry("SessionIngestService", "🔐 Session mode check"),
 			Map.entry("TradeHistorySyncScheduleService", "🔄 Trade history sync"),
 			Map.entry("EarningsScheduleService", "📅 Earnings digest"),
 			Map.entry("EarningsCalendarScheduleService", "🗓️ Earnings calendar"),
 			Map.entry("DailyPnlNoticeService", "💶 P/L notice"),
-			Map.entry("ReportScheduleService", "📄 Scheduled reports"),
+			Map.entry("ResearchScheduleService", "📄 Scheduled reports"),
 			Map.entry("ReminderScheduleService", "⏰ Reminders"),
 			Map.entry("SessionExpiryScheduleService", "🔑 Session expiry check"),
 			Map.entry("PowerScheduleService", "🔌 Power watch"),
@@ -85,7 +88,7 @@ public class JobMonitorService implements DisposableBean {
 	 * A job not named here follows, in the scheduler's own order.
 	 */
 	private static final List<String> ORDER = List.of("MonitorScheduleService", "PowerScheduleService",
-			"SettingsService", "ReminderScheduleService", "EarningsScheduleService", "ReportScheduleService",
+			"SettingsService", "ReminderScheduleService", "EarningsScheduleService", "ResearchScheduleService",
 			"SessionExpiryScheduleService", "TradeHistorySyncScheduleService",
 			"EarningsCalendarScheduleService", "DailyPnlNoticeService");
 
@@ -286,6 +289,11 @@ public class JobMonitorService implements DisposableBean {
 	public TaskDecorator decorator() {
 		return runnable -> () -> {
 			String key = keyOf(String.valueOf(runnable));
+			if (tasks().stream().map(ScheduledTask::getTask)
+					.anyMatch(task -> isOff(task) && key.equals(String.valueOf(task.getRunnable())))) {
+				runnable.run();   // only looking whether it was switched on again
+				return;
+			}
 			Current current = new Current(key, this.clock.instant());
 			this.current.set(current);
 			this.running.put(key, current);
@@ -467,12 +475,12 @@ public class JobMonitorService implements DisposableBean {
 					Duration.ofMillis(run.tookMillis()), run.outcome(), run.note())).toList();
 			List<LogLine> logs = recent.logs();
 			Run last = history.isEmpty() ? lastFromSpring(task) : history.getFirst();
-			String state = runningNow.containsKey(key) ? RUNNING
+			String state = runningNow.containsKey(key) ? RUNNING : isOff(task) ? OFF
 					: Objects.isNull(last) ? WAITING : last.outcome();
 			// Known from the runs themselves: a nested run names the run it is inside.
 			boolean hostsRunning = runningNow.values().stream()
 					.anyMatch(run -> Objects.nonNull(run.outer) && run.outer.key.equals(key));
-			jobs.add(new Job(key, name(key), schedule(task), next(scheduled), state, last, history, logs,
+			jobs.add(new Job(key, name(key), schedule(task), isOff(task) ? null : next(scheduled), state, last, history, logs,
 					recent.day(), hostsRunning));
 		}
 		jobs.addAll(innerJobs(runningNow));
@@ -507,7 +515,7 @@ public class JobMonitorService implements DisposableBean {
 	/** Its place in {@link #ORDER}; an inner report job sits right after the report schedule. */
 	static int rankOf(String key) {
 		if (key.startsWith(REPORT_PREFIX)) {
-			return ORDER.indexOf("ReportScheduleService") * 2 + 1;
+			return ORDER.indexOf("ResearchScheduleService") * 2 + 1;
 		}
 		String[] parts = key.split("\\.");
 		int at = parts.length < 2 ? -1 : ORDER.indexOf(parts[parts.length - 2]);
@@ -550,11 +558,16 @@ public class JobMonitorService implements DisposableBean {
 		return NAMES.getOrDefault(type, type + "." + parts[parts.length - 1]);
 	}
 
+	private static boolean isOff(Task task) {
+		return task instanceof TriggerTask live && live.getTrigger() instanceof Switchable trigger && !trigger.enabled();
+	}
+
 	private static String schedule(Task task) {
 		return switch (task) {
 			case CronTask cron -> "cron " + cron.getExpression();
 			case IntervalTask interval -> "every " + interval.getIntervalDuration().toString()
 					.substring(2).toLowerCase(Locale.ROOT);
+			case TriggerTask live -> live.getTrigger().toString();
 			default -> "";
 		};
 	}

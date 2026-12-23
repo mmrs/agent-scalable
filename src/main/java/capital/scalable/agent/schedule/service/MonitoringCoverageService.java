@@ -56,6 +56,10 @@ public class MonitoringCoverageService {
 		long missed = this.marketHours.missedCycles(last, now);
 		Duration since = Duration.between(last.get(), now);
 
+		if (!this.marketHours.isChecking()) {
+			return new Coverage(false, true, last, 0,
+					"Monitoring is NOT current: price checks are switched off; last cycle %s ago.".formatted(describe(since)));
+		}
 		if (missed == 0) {
 			return new Coverage(true, true, last, 0,
 					"Monitoring is current; last cycle %s ago.".formatted(describe(since)));

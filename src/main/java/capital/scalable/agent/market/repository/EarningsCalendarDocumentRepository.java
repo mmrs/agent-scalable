@@ -54,6 +54,8 @@ public interface EarningsCalendarDocumentRepository
 
 	Optional<EarningsCalendarEntity> findFirstByOrderByDateAsc();
 
+	Optional<EarningsCalendarEntity> findFirstByOrderByDateDesc();
+
 	/** One symbol's unconfirmed dates from a day onwards, except those named. */
 	@Query(value = "{ 'symbol': ?0, 'date': { $gte: ?1, $nin: ?2 }, 'epsActual': null }",
 			delete = true)
@@ -68,7 +70,7 @@ public interface EarningsCalendarDocumentRepository
 	void deleteUnconfirmedOn(String symbol, Collection<LocalDate> dates);
 
 	/** Unconfirmed future dates belonging to symbols nobody follows any more. */
-	@Query(value = "{ 'symbol': { $nin: ?1 }, 'date': { $gt: ?0 }, 'epsActual': null }",
+	@Query(value = "{ 'symbol': { $nin: ?1 }, 'isin': { $nin: ?2 }, 'date': { $gt: ?0 }, 'epsActual': null }",
 			delete = true)
-	void deleteUnfollowedFutures(LocalDate after, Collection<String> followed);
+	void deleteUnfollowedFutures(LocalDate after, Collection<String> followed, Collection<String> keptIsins);
 }

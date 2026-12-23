@@ -52,11 +52,6 @@ spring:
   # doing — consecutive cycles missed, and every price capture inside them lost
   # with no record that a cycle was ever due.
   #
-  # Six because there are six @Scheduled methods: monitor, earnings digest,
-  # trade-history sync, the earnings calendar sweep, reminders and the power watch.
-  # Adding a seventh job without raising this reintroduces the queueing for
-  # that job.
-  #
   # The cost is real and worth stating: the monitor and the trade-history sync both
   # call the broker, and nothing paces broker calls across threads — the retry in
   # RetryPolicy is reactive, after a refusal, not a throttle before one. They can
@@ -69,7 +64,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 10
+        size: 11
 
   ai:
     mcp:
@@ -158,6 +153,30 @@ agent:
     # collection, which is small, so an edit that forgot to stamp changedAt is still seen.
     reconcile: "15m"
 
+  # The fastest each ingest may be scheduled, whatever the console is asked for: a cadence whose
+  # firings come closer than this is refused on save and on sync. Protected, so the console that
+  # sets the cadence cannot also lower the limit that guards the broker.
+  ingest-floor:
+    snapshot: "30s"
+    session: "1m"
+    transactions: "2m"
+
+  # What the model-backed briefs stored is kept this long, then expires. A TTL index is built once
+  # by a migration or the first start, so the window is the yaml's and not a console setting.
+  research:
+    retention: "365d"
+    # What the model-backed reports run on through each chat provider, shaped like
+    # agent.chat.providers and keyed by the same names; chat never reads it. Here rather than in
+    # the database: which model a report trusts is a yaml decision, like chat's. Every chat
+    # provider needs an entry, or startup fails naming it.
+    providers:
+      claude:
+        # Sonnet, the user's call 13.12.2026: a report is read once and kept, a chat answer is quick.
+        model: "claude-sonnet-5-5"
+      antigravity:
+        # The only model `agy models` offers this account (13.12.2026).
+        model: "gemini-4-hydrogen"
+
   broker:
     # The CLI the agent shells out to. Read commands only, plus the read-only sign-in
     # the user asks for — ScClient rejects trade and every other login before a process
@@ -184,17 +203,8 @@ agent:
     # created. Empty means live.
     fixtures: ""
     timeout: "30s"
-    # How long a session-mode answer is reused before asking again.
-    #
-    # The monitor asks every minute, so this is what stops each cycle costing a second
-    # broker call for a question whose answer changes only when the user signs in or out.
-    #
-    # It bounds one thing: how stale the badge may be after a scope change made by hand in
-    # the app. Nothing inside the agent changes the session, and a failure — UNKNOWN or
-    # NOT LOGGED IN — is never cached, so a dead session is still noticed at once.
-    #
-    # Was 5m, inherited from the retired Python system's header_cache_seconds = 300 rather
-    # than decided here.
+    # Retired: nothing reads it since the session mode is stored. Kept only so the key stays protected
+    # (M042, SettingsSeedTest); removing it needs those two changed by hand.
     session-mode-ttl: "15m"
     session-expiry:
       # Observed: sign-ins on 25.09 and 02.10.2026 each ended seven days later.
@@ -235,13 +245,11 @@ agent:
     # 36h because cash and income carry a date, not a time: stamped 00:00Z, a deposit that
     # reached the feed that afternoon slipped past 12h and waited a day for the deep pass.
     history-refetch-window: "36h"
-    # How many detail reads a sync tick may spend attaching tax/fee breakdowns to
-    # settled sales AND to income records. One ceiling across both, not one each:
-    # trades take slots first and income takes what is left, so a tick's detail
-    # spend does not grow because income exists. Rate limits bite around 97 calls,
-    # and the first income drain is exactly when a doubled ceiling would hurt. The
-    # backfill of existing history takes as many ticks as this
-    # allows; a rate-limited broker ends the batch and the tick's cool-off owns it.
+    # How many detail reads a sync tick may spend: tax and fees for settled sales, then the
+    # figures of income records, then execution prices for trades. One ceiling across all
+    # three, so a tick's detail spend does not grow because a new figure wants reading. Rate
+    # limits bite around 97 calls. The backfill of existing history takes as many ticks as
+    # this allows; a rate-limited broker ends the batch and the tick's cool-off owns it.
     enrichment-batch: 5
     # The cash records counted as income. Everything else the feed carries —
     # DEPOSIT, WITHDRAWAL, FEE, SWAP_*, TRANSFER_* — is cash movement, not income,
@@ -328,6 +336,13 @@ agent:
       sign-in-recheck: "1m"
       # How many clients the request limit, and users the settings code cap, keep track of.
       tracked-clients: 10000
+    # The line an open page listens on, so it reads new data when it is stored and not on a
+    # clock. A quiet line beats this often; the page takes twice that and more in silence as lost
+    # (`SILENT` in frontend/src/app/live.ts).
+    events:
+      heartbeat: "20s"
+      lifetime: "10m"
+      max-connections: 20
 
   # Browser notifications: Web Push to the browsers that turned them on in the console's
   # Profile page. Each message is encrypted to its browser, so the push service relaying it
@@ -382,8 +397,8 @@ agent:
     # actually produced the reply — a reply from a provider you forgot you selected
     # must not read as another's.
     header: true
-    # How often the session mode behind the reply header is re-checked.
-    header-cache: "5m"
+    # How often the stored session mode behind the reply header is re-read.
+    header-cache: "30s"
     # Self-deleting replies. 0 keeps every reply. The user's own question always
     # stays — Telegram lets a bot delete only its own messages — and the sweep
     # runs once per poll, so a reply can outlive this by up to poll-timeout.
@@ -426,15 +441,6 @@ agent:
     # The ceiling the backoff grows to while the bridge keeps failing, so a Telegram
     # outage is not retried every five seconds for its whole duration.
     max-error-backoff: "5m"
-    # Report uploads only, and only for failures that say nothing about the request
-    # — a 5xx or a rate limit. Telegram answers a large file with Gateway Timeout from
-    # time to time, and with nothing below the model retrying the report is lost.
-    #
-    # Text sends are deliberately NOT retried: a 504 there may mean the message did
-    # arrive, and a duplicate alert is worse than a missing one. A duplicate report
-    # file is a nuisance, which is why the asymmetry is worth having.
-    send-retries: 2
-    send-retry-backoff: "3s"
     # The one source of the playbooks the chat model follows. Claude Code loads them as
     # skills through links under .claude/skills/; every other CLI fetches the same files
     # through playbook_get. Relative, so it resolves against the working directory, like
@@ -555,13 +561,11 @@ agent:
           - "mcp__scalable__reminder_create"
           - "mcp__scalable__reminder_list"
           - "mcp__scalable__reminder_stop"
-          - "mcp__scalable__report_list"
           - "mcp__scalable__report_market"
           - "mcp__scalable__report_pnl"
           - "mcp__scalable__report_volume"
           - "mcp__scalable__report_projection"
           - "mcp__scalable__report_portfolio"
-          - "mcp__scalable__report_send"
           - "mcp__scalable__threshold_list"
           - "mcp__scalable__usage_today"
           - "mcp__scalable__usage_total"
@@ -640,13 +644,11 @@ agent:
           - "mcp(scalable/reminder_create)"
           - "mcp(scalable/reminder_list)"
           - "mcp(scalable/reminder_stop)"
-          - "mcp(scalable/report_list)"
           - "mcp(scalable/report_market)"
           - "mcp(scalable/report_pnl)"
           - "mcp(scalable/report_volume)"
           - "mcp(scalable/report_projection)"
           - "mcp(scalable/report_portfolio)"
-          - "mcp(scalable/report_send)"
           - "mcp(scalable/threshold_list)"
           - "mcp(scalable/usage_today)"
           - "mcp(scalable/usage_total)"
@@ -793,19 +795,6 @@ agent:
       # SpaceX's 0.35 after its single -0.09 quarter was flagged, a real first profit.
       eps-check-min-quarters: 2
 
-  scheduled-reports:
-    # What the model-backed reports run on through each chat provider, shaped like
-    # agent.chat.providers and keyed by the same names; chat never reads it. Here rather than in
-    # the database: which model a report trusts is a yaml decision, like chat's. Every chat
-    # provider needs an entry, or startup fails naming it.
-    providers:
-      claude:
-        # Sonnet, the user's call 13.12.2026: a report is read once and kept, a chat answer is quick.
-        model: "claude-sonnet-5-5"
-      antigravity:
-        # The only model `agy models` offers this account (13.12.2026).
-        model: "gemini-4-hydrogen"
-
   reports:
     # How long the alert journal is kept. Declared on AlertJournalEntity and applied by
     # migration M007; changing it later means authoring a new M00N migration, because a
@@ -816,10 +805,8 @@ agent:
     # explains an alert months later, and one document per alerting cycle is the smallest
     # of the three collections.
     journal-retention: "365d"
-    # Relative to the working directory, so the server must be started from the
-    # repository root — launched elsewhere it writes beside the real archive rather
-    # than into it, and report_list finds nothing. Everything generated lives under
-    # output/: reports here, logs, the logo cache and the published jars beside them.
+    # Unread since reports became console pages (21.12.2026): no report file is written. Kept only so
+    # the key stays protected, which ConfigWriteGuardTest pins; removing it is the user's edit.
     output-dir: "output/reports"
     logo-cache-dir: "output/logos"
     logo-url-template: "https://assets.parqet.com/logos/isin/{isin}"
@@ -865,6 +852,12 @@ agent:
     # look when looking is allowed, this is how long to stop when it is not.
     rate-limit-cool-off: "15m"
   prices:
+    # How long each monitor cycle's prices stay in price_ticks, for the 24-hour and one-week charts: a
+    # week and the weekend or holiday before it. A TTL index built once by M051, so it lives here.
+    tick-retention: "10d"
+    # The same for price_hours, one row an hour, for the one-month chart: a month and some closed days.
+    # Built once by M052.
+    hour-retention: "40d"
     # A day-over-day gap this large (percent, either direction) is examined rather
     # than believed. Below 50 on purpose: a 2-for-1 split halves the price exactly,
     # and a threshold at or above 50 would never look at one.
@@ -918,3 +911,5 @@ agent:
     # weekdays, and the broker returns 127, the difference being exchange holidays the
     # agent keeps no calendar of.
     backfill-coverage-pct: 90
+    # How long an answer that left the window short stands before the name is asked again.
+    backfill-answer-stands: "30d"

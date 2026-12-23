@@ -90,6 +90,13 @@ public class ScClient {
 		this.usage = usage;
 	}
 
+	/** Told of every read the broker refused for rate, whoever asked, so none can miss the pause. */
+	private Runnable rateLimited = () -> { };
+
+	public void onRateLimit(Runnable rateLimited) {
+		this.rateLimited = rateLimited;
+	}
+
 	public void retryWith(RetryPolicy retries) {
 		this.retries = retries;
 	}
@@ -322,10 +329,16 @@ public class ScClient {
 			counted();
 			return readFixture(command, flags);
 		}
-		return this.retries.execute(() -> {
-			counted();
-			return execute(line);
-		});
+		try {
+			return this.retries.execute(() -> {
+				counted();
+				return execute(line);
+			});
+		}
+		catch (BrokerException.RateLimited ex) {
+			this.rateLimited.run();
+			throw ex;
+		}
 	}
 
 	public JsonNode run(String command) {

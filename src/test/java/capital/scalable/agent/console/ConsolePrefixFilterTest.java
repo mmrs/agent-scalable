@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.util.WebUtils;
@@ -79,5 +80,19 @@ class ConsolePrefixFilterTest {
 
 		assertThat(request.getContextPath()).isEmpty();
 		assertThat(request.getRequestURI()).isEqualTo("/mcp");
+	}
+
+	@Test
+	@DisplayName("a response already on its way gets no error page put into it")
+	void leavesACommittedResponseAlone() throws Exception {
+		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/error");
+		request.setLocalPort(PORT);
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		response.setCommitted(true);
+		MockFilterChain chain = new MockFilterChain();
+
+		new ConsolePrefixFilter(PORT, "/agent-scalable").doFilter(request, response, chain);
+
+		assertThat(chain.getRequest()).isNull();
 	}
 }

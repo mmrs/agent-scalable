@@ -29,6 +29,10 @@ public final class SettingsCatalogue {
 			"agent.chat",
 			"agent.console",
 			"agent.push",
+			// How fast an ingest may be scheduled: the limit the console must not be able to lower.
+			"agent.ingest-floor",
+			// A TTL window: its index is built once, so a console edit would reach nothing.
+			"agent.research.retention",
 			"agent.power.shutdown-after",
 			"agent.market.api-key",
 			"agent.broker.executable",
@@ -36,11 +40,13 @@ public final class SettingsCatalogue {
 			"agent.broker.fixtures",
 			"agent.reports.output-dir",
 			// Which model a report runs on, like chat's own model, is the yaml's alone.
-			"agent.scheduled-reports.providers",
+			"agent.research.providers",
 			"agent.reports.logo-cache-dir",
 			// TTL windows: a migration builds each into its index once, so a console edit reached nothing.
 			"agent.usage.retention",
 			"agent.reports.journal-retention",
+			"agent.prices.tick-retention",
+			"agent.prices.hour-retention",
 			"agent.earnings.calendar.retention",
 			// macOS-only banner options; the Linux host's notify-send reads none of them.
 			"agent.notifications.prefer-terminal-notifier",
@@ -80,6 +86,7 @@ public final class SettingsCatalogue {
 			"agent.monitor.rate-limit-cool-off",
 			"agent.notifications.timeout",
 			"agent.power.read-timeout",
+			"agent.prices.backfill-answer-stands",
 			"agent.prices.backfill-batch",
 			"agent.prices.backfill-coverage-pct",
 			"agent.prices.backfill-pause",
@@ -99,6 +106,10 @@ public final class SettingsCatalogue {
 			"agent.prices",
 			"agent.projection",
 			"agent.jobs",
+			// The ingest cadences: read again before each firing by the live trigger.
+			"agent.ingest.snapshot.cron",
+			"agent.ingest.transactions.cron",
+			"agent.ingest.session.cron",
 			// Not the poll or the switch: a timer and a bean. The deadline it quotes is protected.
 			"agent.power.alert-after",
 			// Not the cron, which is a timer.
@@ -125,38 +136,17 @@ public final class SettingsCatalogue {
 			"agent.market-hours.open",
 			"agent.market-hours.close",
 			"agent.market-hours.days",
-			"agent.reports.alerts-filename",
-			"agent.reports.cash-flow-filename",
-			"agent.reports.earnings-reaction-filename",
-			"agent.reports.market-filename",
 			"agent.reports.max-news-per-instrument",
-			"agent.reports.pnl-filename",
-			"agent.reports.portfolio-filename",
-			"agent.reports.projection-filename",
 			"agent.reports.table-page-size",
-			"agent.reports.volume-filename",
-			"agent.scheduled-reports.portfolio.research",
 			// Which provider a model-backed run uses: asked at each run.
-			"agent.scheduled-reports.model-provider",
-			"agent.scheduled-reports.model-effort",
+			"agent.research.model-provider",
+			"agent.research.model-effort",
 			// Each scheduled report's switch: the scheduler asks it at every run, whatever the start.
-			"agent.scheduled-reports.alerts.enabled",
-			"agent.scheduled-reports.cash-flow.enabled",
-			"agent.scheduled-reports.earnings-reaction.enabled",
-			"agent.scheduled-reports.market.enabled",
-			"agent.scheduled-reports.pnl.enabled",
-			"agent.scheduled-reports.portfolio.enabled",
-			"agent.scheduled-reports.projection.enabled",
-			"agent.scheduled-reports.volume.enabled",
+			"agent.research.market.enabled",
+			"agent.research.portfolio.enabled",
 			// And its times: the tick re-reads them each minute. Not the tick, which is a timer.
-			"agent.scheduled-reports.alerts.cron",
-			"agent.scheduled-reports.cash-flow.cron",
-			"agent.scheduled-reports.earnings-reaction.cron",
-			"agent.scheduled-reports.market.cron",
-			"agent.scheduled-reports.pnl.cron",
-			"agent.scheduled-reports.portfolio.cron",
-			"agent.scheduled-reports.projection.cron",
-			"agent.scheduled-reports.volume.cron");
+			"agent.research.market.cron",
+			"agent.research.portfolio.cron");
 
 	private SettingsCatalogue() {
 	}

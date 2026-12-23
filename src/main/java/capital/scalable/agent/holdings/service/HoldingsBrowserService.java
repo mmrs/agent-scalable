@@ -1,11 +1,18 @@
 package capital.scalable.agent.holdings.service;
 
+import capital.scalable.agent.portfolio.model.StoredSnapshot;
+import capital.scalable.agent.portfolio.service.SnapshotStoreService;
+import java.util.function.Predicate;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,6 +45,8 @@ import capital.scalable.agent.market.entity.EarningsCalendarEntity;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import capital.scalable.agent.portfolio.entity.PriceHistoryEntity;
 import capital.scalable.agent.portfolio.entity.PositionEntity;
+import capital.scalable.agent.portfolio.entity.PriceHourEntity;
+import capital.scalable.agent.portfolio.entity.PriceTickEntity;
 import capital.scalable.agent.portfolio.model.PriceBar;
 import capital.scalable.agent.portfolio.repository.PositionRepository;
 import capital.scalable.agent.portfolio.service.PositionCaptureService;
@@ -61,6 +70,8 @@ public class HoldingsBrowserService {
 
 	private final PositionRepository positions;
 
+	private final SnapshotStoreService snapshots;
+
 	private final EarningsCalendarRepository calendar;
 
 	/** Null-valued when logos are off, or in a fixture run. */
@@ -78,8 +89,9 @@ public class HoldingsBrowserService {
 	}
 
 	public HoldingsBrowserService(MongoTemplate mongo, InstrumentRepository instruments,
-			PriceHistoryRepository prices, PositionRepository positions,
+			PriceHistoryRepository prices, PositionRepository positions, SnapshotStoreService snapshots,
 			EarningsCalendarRepository calendar, ObjectProvider<LogoCache> logos) {
+		this.snapshots = snapshots;
 		this.logos = logos;
 		this.mongo = mongo;
 		this.instruments = instruments;
@@ -88,13 +100,25 @@ public class HoldingsBrowserService {
 		this.calendar = calendar;
 	}
 
-	/** Every instrument with at least one stored price day, holdings first, then by name. */
+	/** Every held, traded or watched instrument with a stored price day, holdings first, then by name. */
 	public List<FollowedInstrument> list() {
+		// A name taken off the watchlist keeps its prices, but is followed no more.
+		Optional<StoredSnapshot> read = this.snapshots.latest();
+		return priced(read).stream().filter(each -> each.tag() != Tag.WATCH || read.isEmpty()
+				|| read.get().unpricedIsins().contains(each.isin())
+				|| read.get().watchlist().stream().anyMatch(item -> item.isin().equals(each.isin()))).toList();
+	}
+
+	private List<FollowedInstrument> priced(Optional<StoredSnapshot> read) {
 		Set<String> priced = new HashSet<>(this.mongo.getCollection(PriceHistoryEntity.COLLECTION)
 				.distinct("isin", String.class).into(new ArrayList<>()));
 		Map<String, BigDecimal> units = netUnits();
 		// The monitor stores open positions every cycle; the trade cache only follows on its own tick.
 		Set<String> open = positions().keySet();
+		Set<String> unpriced = read.map(StoredSnapshot::unpricedIsins).map(Set::copyOf).orElse(Set.of());
+		// The broker's own list decides; the trades alone miss a split or a transfer.
+		Predicate<String> held = isin -> open.contains(isin) || ((open.isEmpty() || unpriced.contains(isin))
+				&& units.getOrDefault(isin, BigDecimal.ZERO).signum() > 0);
 		Map<String, String> names = storedNames();
 		List<FollowedInstrument> found = new ArrayList<>();
 		for (InstrumentEntity instrument : this.instruments.all()) {
@@ -103,11 +127,12 @@ public class HoldingsBrowserService {
 			}
 			String name = StringUtils.hasText(instrument.name()) ? instrument.name()
 					: names.getOrDefault(instrument.isin(), instrument.financeSymbol());
-			found.add(followed(instrument.isin(), name, instrument.financeSymbol(), units, open));
+			found.add(followed(instrument.isin(), name, instrument.financeSymbol(),
+					tagOf(instrument.isin(), held, units.keySet())));
 		}
 		// A priced instrument the table has no row for still lists, under the best name stored for it.
 		for (String isin : priced) {
-			found.add(followed(isin, names.get(isin), null, units, open));
+			found.add(followed(isin, names.get(isin), null, tagOf(isin, held, units.keySet())));
 		}
 		found.sort(Comparator.comparing((FollowedInstrument each) -> each.tag().ordinal())
 				.thenComparing(each -> Objects.requireNonNullElse(each.name(), each.isin())
@@ -115,8 +140,17 @@ public class HoldingsBrowserService {
 		return found;
 	}
 
+	/** When the portfolio was last read from the broker, from the ingest record, or null before the first. */
+	public Instant lastSynced() {
+		Document state = this.mongo.findOne(new Query(Criteria.where("_id").is("SNAPSHOT")), Document.class,
+				"ingest_state");
+		Date at = Objects.isNull(state) ? null : state.getDate("lastSuccess");
+		return Objects.isNull(at) ? null : at.toInstant();
+	}
+
+	/** Any instrument with a stored price day, on the list or not: an old brief still links to it. */
 	public Optional<FollowedInstrument> find(String isin) {
-		return list().stream().filter(each -> each.isin().equals(isin)).findFirst();
+		return priced(this.snapshots.latest()).stream().filter(each -> each.isin().equals(isin)).findFirst();
 	}
 
 	/** Each instrument's newest stored day, keyed by ISIN, in one aggregation over the price store. */
@@ -142,6 +176,72 @@ public class HoldingsBrowserService {
 			return List.of();
 		}
 		return this.prices.between(List.of(isin), first.get(), today).getOrDefault(isin, List.of());
+	}
+
+	/** A short chart: its span, where its prices are kept, and the least time between two of them. */
+	public enum Span {
+		DAY(Duration.ofDays(1), PriceTickEntity.COLLECTION, Duration.ofMinutes(1)),
+		WEEK(Duration.ofDays(7), PriceTickEntity.COLLECTION, Duration.ofMinutes(5)),
+		MONTH(Duration.ofDays(31), PriceHourEntity.COLLECTION, Duration.ofHours(1));
+
+		private final Duration length;
+
+		private final String collection;
+
+		private final Duration every;
+
+		Span(Duration length, String collection, Duration every) {
+			this.length = length;
+			this.collection = collection;
+			this.every = every;
+		}
+	}
+
+	/** One price a monitor cycle saw. */
+	public record Tick(Instant at, BigDecimal price) {
+	}
+
+	/**
+	 * The instrument's prices over the span ending at its newest one, oldest first, opened by the last
+	 * price before the span. Empty when nothing that old is kept, so half a span never reads as a whole.
+	 */
+	public List<Tick> ticks(String isin, Span span) {
+		Optional<Tick> newest = lastTick(span, isin, null);
+		if (newest.isEmpty()) {
+			return List.of();
+		}
+		Instant from = newest.get().at().minus(span.length);
+		Optional<Tick> before = lastTick(span, isin, from);
+		if (before.isEmpty()) {
+			return List.of();
+		}
+		Map<Long, Tick> steps = new LinkedHashMap<>();
+		Query since = ticksOf(isin, Criteria.where("at").gt(from)).with(Sort.by("at"));
+		for (Document row : this.mongo.find(since, Document.class, span.collection)) {
+			Tick tick = tick(isin, row);
+			steps.put(tick.at().getEpochSecond() / span.every.toSeconds(), tick);
+		}
+		List<Tick> found = new ArrayList<>(List.of(before.get()));
+		found.addAll(steps.values());
+		return found;
+	}
+
+	private Optional<Tick> lastTick(Span span, String isin, Instant upTo) {
+		Criteria when = Objects.isNull(upTo) ? Criteria.where("at").exists(true) : Criteria.where("at").lte(upTo);
+		return Optional.ofNullable(this.mongo.findOne(ticksOf(isin, when).with(Sort.by(Sort.Direction.DESC, "at")),
+				Document.class, span.collection)).map(row -> tick(isin, row));
+	}
+
+	private static Query ticksOf(String isin, Criteria when) {
+		String price = "prices." + isin;
+		Query query = new Query(when.and(price).exists(true));
+		query.fields().include("at", price);
+		return query;
+	}
+
+	private static Tick tick(String isin, Document row) {
+		return new Tick(row.getDate("at").toInstant(),
+				row.get("prices", Document.class).get(isin, Decimal128.class).bigDecimalValue());
 	}
 
 	/** The logo the reports already cached; never fetched here. */
@@ -192,14 +292,18 @@ public class HoldingsBrowserService {
 				.orElse(true);
 	}
 
-	/** The latest stored report date before today. */
+	/** The latest stored report date before today, or today's once its result is out. */
 	public Optional<ReportDate> lastReport(String isin, LocalDate today) {
-		return this.calendar.latestOnOrBefore(isin, today.minusDays(1)).map(HoldingsBrowserService::report);
+		return this.calendar.latestOnOrBefore(isin, today)
+				.filter(entry -> entry.reported() || entry.date().isBefore(today))
+				.or(() -> this.calendar.latestOnOrBefore(isin, today.minusDays(1))).map(HoldingsBrowserService::report);
 	}
 
-	/** The soonest stored report date from today on. */
+	/** The soonest stored report date from today on that has no result yet. */
 	public Optional<ReportDate> nextReport(String isin, LocalDate today) {
-		return this.calendar.earliestAfter(isin, today).map(HoldingsBrowserService::report);
+		return this.calendar.earliestAfter(isin, today)
+				.filter(entry -> !entry.reported() || entry.date().isAfter(today))
+				.or(() -> this.calendar.earliestAfter(isin, today.plusDays(1))).map(HoldingsBrowserService::report);
 	}
 
 	private static ReportDate report(EarningsCalendarRepository.Entry entry) {
@@ -207,16 +311,11 @@ public class HoldingsBrowserService {
 				entry.epsCurrency(), entry.reported());
 	}
 
-	private static FollowedInstrument followed(String isin, String name, String symbol,
-			Map<String, BigDecimal> units, Set<String> open) {
-		BigDecimal net = units.get(isin);
-		Tag tag;
-		if (open.contains(isin) || (Objects.nonNull(net) && net.signum() > 0)) {
-			tag = Tag.HOLDING;
-		}
-		else {
-			tag = Objects.nonNull(net) ? Tag.SOLD : Tag.WATCH;
-		}
+	private static Tag tagOf(String isin, Predicate<String> held, Set<String> traded) {
+		return held.test(isin) ? Tag.HOLDING : traded.contains(isin) ? Tag.SOLD : Tag.WATCH;
+	}
+
+	private static FollowedInstrument followed(String isin, String name, String symbol, Tag tag) {
 		return new FollowedInstrument(isin, Objects.requireNonNullElse(name, isin), symbol, tag);
 	}
 

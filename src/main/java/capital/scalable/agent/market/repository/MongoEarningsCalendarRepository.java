@@ -1,5 +1,6 @@
 package capital.scalable.agent.market.repository;
 
+import capital.scalable.agent.platform.model.StoredDecimal;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -7,7 +8,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import org.bson.types.Decimal128;
 
 import capital.scalable.agent.market.entity.EarningsCalendarEntity;
 import capital.scalable.agent.market.entity.EarningsRefreshEntity;
@@ -74,6 +74,11 @@ public class MongoEarningsCalendarRepository implements EarningsCalendarReposito
 	}
 
 	@Override
+	public Optional<LocalDate> latestDateHeld() {
+		return this.entries.findFirstByOrderByDateDesc().map(EarningsCalendarEntity::date);
+	}
+
+	@Override
 	public List<String> symbolsDatedIn(LocalDate from, LocalDate to) {
 		return this.entries.findInRange(from, to).stream()
 				.map(EarningsCalendarEntity::symbol)
@@ -102,13 +107,14 @@ public class MongoEarningsCalendarRepository implements EarningsCalendarReposito
 	}
 
 	@Override
-	public void removeUnfollowedFutures(LocalDate after, Collection<String> followed) {
+	public void removeUnfollowedFutures(LocalDate after, Collection<String> followed,
+			Collection<String> keptIsins) {
 		if (followed.isEmpty()) {
 			// Nothing is followed, which a sweep never reports. Deleting the whole forward
 			// calendar on that reading would be the worst possible response to a bad snapshot.
 			return;
 		}
-		this.entries.deleteUnfollowedFutures(after, followed);
+		this.entries.deleteUnfollowedFutures(after, followed, keptIsins);
 	}
 
 	@Override
@@ -134,26 +140,18 @@ public class MongoEarningsCalendarRepository implements EarningsCalendarReposito
 
 	private static EarningsCalendarEntity toEntity(Entry entry) {
 		return EarningsCalendarEntity.of(entry.symbol(), entry.isin(), entry.name(), entry.date(),
-				decimal128(entry.epsEstimate()), decimal128(entry.epsActual()), entry.time().name(),
+				StoredDecimal.of(entry.epsEstimate()), StoredDecimal.of(entry.epsActual()), entry.time().name(),
 				entry.epsCurrency(), entry.fetchedAt());
 	}
 
 	private static Entry toEntry(EarningsCalendarEntity stored) {
 		return new Entry(stored.symbol(), stored.isin(), stored.name(), stored.date(),
-				decimal(stored.epsEstimate()), decimal(stored.epsActual()),
+				StoredDecimal.read(stored.epsEstimate()), StoredDecimal.read(stored.epsActual()),
 				ReportTime.fromStored(stored.reportTime()), stored.epsCurrency(), stored.fetchedAt());
 	}
 
 	/** A document written before this field existed reads as empty, not as null downstream. */
 	private static List<String> safe(List<String> stored) {
 		return Objects.isNull(stored) ? List.of() : List.copyOf(stored);
-	}
-
-	private static Decimal128 decimal128(BigDecimal value) {
-		return Objects.isNull(value) ? null : new Decimal128(value);
-	}
-
-	private static BigDecimal decimal(Decimal128 value) {
-		return Objects.isNull(value) ? null : value.bigDecimalValue();
 	}
 }

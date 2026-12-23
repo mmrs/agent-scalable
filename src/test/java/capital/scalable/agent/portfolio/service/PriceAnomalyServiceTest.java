@@ -29,7 +29,7 @@ class PriceAnomalyServiceTest {
 
 	private final PriceAnomalyService service = new PriceAnomalyService(
 			new PriceProperties(new BigDecimal("35"), new BigDecimal("0.03"),
-				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90")));
+				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90"), Duration.ofDays(30)));
 
 	private Optional<PriceAnomalyService.Classification> classify(String price) {
 		return this.service.classify(PREVIOUS, new BigDecimal(price));
@@ -135,7 +135,7 @@ class PriceAnomalyServiceTest {
 	void toleranceComesFromConfiguration() {
 		PriceAnomalyService strict = new PriceAnomalyService(
 				new PriceProperties(new BigDecimal("35"), new BigDecimal("0.001"),
-				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90")));
+				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90"), Duration.ofDays(30)));
 
 		assertThat(strict.classify(PREVIOUS, new BigDecimal("505"))).get()
 				.extracting(PriceAnomalyService.Classification::anomaly)

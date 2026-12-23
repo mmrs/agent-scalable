@@ -97,7 +97,9 @@ public class PowerSourceService {
 					source = PowerSource.BATTERY;
 				}
 			}
-			else if (BATTERY.equals(type) && Objects.isNull(battery)) {
+			// A wireless mouse's battery is listed here too, scoped to the device rather than the host.
+			else if (BATTERY.equals(type) && Objects.isNull(battery)
+					&& !"Device".equals(valueIn(supply, "scope"))) {
 				battery = number(valueIn(supply, "capacity"));
 			}
 		}
@@ -108,12 +110,13 @@ public class PowerSourceService {
 		try {
 			Process process = new ProcessBuilder("pmset", "-g", "ps")
 					.redirectErrorStream(true).start();
-			String output = new String(process.getInputStream().readAllBytes(),
-					StandardCharsets.UTF_8);
+			// Waited for before it is read: a hung one never closes its output, and a few lines fit the pipe.
 			if (!process.waitFor(this.timeout.toMillis(), TimeUnit.MILLISECONDS)) {
 				process.destroyForcibly();
 				return PowerReading.unknown();
 			}
+			String output = new String(process.getInputStream().readAllBytes(),
+					StandardCharsets.UTF_8);
 			return process.exitValue() == 0 ? parsePowerSources(output) : PowerReading.unknown();
 		}
 		catch (IOException ex) {

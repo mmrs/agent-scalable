@@ -80,6 +80,17 @@ class PowerSourceServiceTest {
 	}
 
 	@Test
+	@DisplayName("a wireless mouse's battery is not the machine's")
+	void aMouseIsNotTheHost(@TempDir Path root) throws IOException {
+		supply(root, "AC", "type", "Mains", "online", "0");
+		supply(root, "BAT0", "type", "Battery", "scope", "Device", "capacity", "90");
+		assertThat(reading(root).read()).isEqualTo(new PowerReading(PowerSource.BATTERY, null));
+
+		supply(root, "BAT1", "type", "Battery", "capacity", "20");
+		assertThat(reading(root).read()).isEqualTo(new PowerReading(PowerSource.BATTERY, 20));
+	}
+
+	@Test
 	@DisplayName("a supply that publishes no capacity still gives a source")
 	void chargeIsOptional(@TempDir Path root) throws IOException {
 		supply(root, "AC", "type", "Mains", "online", "0");

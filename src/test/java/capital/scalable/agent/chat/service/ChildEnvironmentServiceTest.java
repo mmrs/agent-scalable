@@ -111,4 +111,15 @@ class ChildEnvironmentServiceTest {
 		assertThat(environment.executable()).isEqualTo(fake);
 		assertThat(environment.resolveForChild("fake-cli")).isEmpty();
 	}
+
+	@Test
+	@DisplayName("a link the host cleared away is made again")
+	void clearedLinkIsRebuilt() throws Exception {
+		executable("claude");
+		ChildEnvironmentService environment = new ChildEnvironmentService("claude",
+				List.of("claude"), Map.of(), List.of(this.installed));
+		Files.delete(environment.prepare().resolve("claude"));
+
+		assertThat(environment.executable()).exists();
+	}
 }

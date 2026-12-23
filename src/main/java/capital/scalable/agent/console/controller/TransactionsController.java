@@ -17,9 +17,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import capital.scalable.agent.transactions.model.TransactionRow;
@@ -56,7 +58,7 @@ public class TransactionsController {
 			"TAX_RETURN", new String[] { "↩️", "Tax refund" });
 
 	/** One row as the page shows it, its figures formatted; only a sale's gain is worked out. */
-	public record Row(String time, String icon, String kind, String name, String isin, String quantity,
+	public record Row(String time, String icon, String kind, String name, String isin, String quantity, String price,
 			String amount, boolean credit, String tax, String taxParts, String fee, String gross,
 			String status, boolean cancelled, String gain, String gainPercent, String gainBeforeTax,
 			boolean gainUp, String gainNote) {
@@ -64,6 +66,12 @@ public class TransactionsController {
 
 	/** The rows of one calendar day, under its heading. */
 	public record Day(String label, List<Row> rows) {
+	}
+
+	/** What the page draws, as {@code /console/api/transactions} answers it. */
+	public record TransactionsData(List<Day> days, List<Map<String, String>> kinds, String kind, String flow,
+			String q, String from, String to, boolean filtered, int page, int pages, List<Integer> pageNumbers, long
+			total, long shownFrom, long shownTo, String zone, String synced) {
 	}
 
 	private final TransactionBrowserService transactions;
@@ -82,11 +90,18 @@ public class TransactionsController {
 		this.clock = clock;
 	}
 
+	/** The earlier address of the page, which is in the app now; its data is {@code /console/api/transactions}. */
 	@GetMapping("/console/transactions")
-	String transactions(@RequestParam(defaultValue = "") String kind,
+	String page(HttpServletRequest request) {
+		return AppController.moved(request, "transactions");
+	}
+
+	@GetMapping("/console/api/transactions")
+	@ResponseBody
+	TransactionsData data(@RequestParam(defaultValue = "") String kind,
 			@RequestParam(defaultValue = "") String flow, @RequestParam(defaultValue = "") String q,
 			@RequestParam(defaultValue = "") String from, @RequestParam(defaultValue = "") String to,
-			@RequestParam(defaultValue = "0") int page, Model model) {
+			@RequestParam(defaultValue = "0") int page) {
 		List<String> kinds = this.transactions.kinds();
 		String chosenKind = kinds.contains(kind) ? kind : "";
 		String chosenFlow = List.of("credit", "debit").contains(flow) ? flow : "";
@@ -99,26 +114,23 @@ public class TransactionsController {
 		int pages = (int) Math.max(1, (found.total() + PAGE - 1) / PAGE);
 		int at = found.page();
 
-		model.addAttribute("days", days(found.rows(), gainsOf(found.rows())));
-		model.addAttribute("kinds", kinds.stream().map(each -> Map.of("value", each,
-				"label", icon(each) + " " + label(each))).toList());
-		model.addAttribute("kind", chosenKind);
-		model.addAttribute("flow", chosenFlow);
-		model.addAttribute("q", search);
-		model.addAttribute("from", Objects.isNull(fromDate) ? "" : fromDate.toString());
-		model.addAttribute("to", Objects.isNull(toDate) ? "" : toDate.toString());
-		model.addAttribute("filtered", !chosenKind.isEmpty() || !chosenFlow.isEmpty() || !search.isEmpty()
-				|| Objects.nonNull(fromDate) || Objects.nonNull(toDate));
-		model.addAttribute("page", at);
-		model.addAttribute("pages", pages);
-		model.addAttribute("pageNumbers", ActivityController.pageNumbers(at, pages));
-		model.addAttribute("total", found.total());
-		model.addAttribute("shownFrom", found.rows().isEmpty() ? 0 : (long) at * PAGE + 1);
-		model.addAttribute("shownTo", (long) at * PAGE + found.rows().size());
-		model.addAttribute("zone", this.zone.getId());
 		Instant synced = this.transactions.lastSynced();
-		model.addAttribute("synced", Objects.isNull(synced) ? "" : synced.toString());
-		return "console/transactions";
+		return new TransactionsData(days(found.rows(), gainsOf(found.rows())),
+				kinds.stream().map(each -> Map.of("value", each, "label", icon(each) + " " + label(each))).toList(),
+				chosenKind,
+				chosenFlow,
+				search,
+				Objects.isNull(fromDate) ? "" : fromDate.toString(),
+				Objects.isNull(toDate) ? "" : toDate.toString(),
+				!chosenKind.isEmpty() || !chosenFlow.isEmpty() || !search.isEmpty() || Objects.nonNull(fromDate) || Objects.nonNull(toDate),
+				at,
+				pages,
+				ActivityController.pageNumbers(at, pages),
+				found.total(),
+				found.rows().isEmpty() ? 0 : (long) at * PAGE + 1,
+				(long) at * PAGE + found.rows().size(),
+				this.zone.getId(),
+				Objects.isNull(synced) ? "" : synced.toString());
 	}
 
 	private static LocalDate date(String text) {
@@ -160,12 +172,12 @@ public class TransactionsController {
 				Objects.requireNonNullElse(row.isin(), ""),
 				Objects.isNull(row.quantity()) || row.quantity().signum() == 0 ? ""
 						: row.quantity().stripTrailingZeros().toPlainString(),
-				money(row.amount(), currency, true), credit, money(row.tax(), currency, false),
+				price(row.price(), currency), money(row.amount(), currency, true), credit, tax(row.tax(), currency),
 				taxParts(row, currency), money(row.fee(), currency, false),
 				money(row.gross(), currency, false), row.status(), row.cancelled(),
 				Objects.isNull(gain) ? "" : money(gain.gain(), currency, true),
 				Objects.isNull(gain) || Objects.isNull(gain.percent()) ? ""
-						: (gain.percent().signum() > 0 ? "+" : "") + gain.percent().toPlainString() + " %",
+						: (gain.percent().signum() > 0 ? "+" : "") + gain.percent().toPlainString().replace('.', ',') + " %",
 				Objects.isNull(gain) || Objects.isNull(gain.beforeTax()) ? ""
 						: money(gain.beforeTax(), currency, true),
 				Objects.nonNull(gain) && gain.gain().signum() >= 0, gainNote(gain));
@@ -190,9 +202,14 @@ public class TransactionsController {
 		return String.join(" · ", parts);
 	}
 
+	/** Tax withheld, unsigned; tax given back carries its minus. */
+	private static String tax(BigDecimal value, String currency) {
+		return money(value, currency, Objects.nonNull(value) && value.signum() < 0);
+	}
+
 	private static void addPart(List<String> parts, String label, BigDecimal value, String currency) {
 		if (Objects.nonNull(value) && value.signum() != 0) {
-			parts.add(label + " " + money(value, currency, false));
+			parts.add(label + " " + tax(value, currency));
 		}
 	}
 
@@ -206,6 +223,13 @@ public class TransactionsController {
 		}
 		String words = Objects.toString(kind, "Other").replace('_', ' ').toLowerCase(Locale.ROOT);
 		return words.isEmpty() ? "Other" : Character.toUpperCase(words.charAt(0)) + words.substring(1);
+	}
+
+	/** What one unit traded at, to the four decimals an averaged fill can carry. */
+	private static String price(BigDecimal value, String currency) {
+		return Objects.isNull(value) ? "" : new DecimalFormat("#,##0.00##",
+				DecimalFormatSymbols.getInstance(Locale.GERMANY)).format(value)
+				+ " " + ("EUR".equals(currency) ? "€" : currency);
 	}
 
 	/** A stored figure as written, in German grouping, signed where asked; empty when not stored. */

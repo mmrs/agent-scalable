@@ -1,7 +1,6 @@
 package capital.scalable.agent.reports;
 
 import java.math.BigDecimal;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -13,7 +12,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.engine.model.Action;
@@ -29,12 +27,10 @@ import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.reports.model.PortfolioReport;
 import capital.scalable.agent.reports.model.UpcomingEarnings;
 import capital.scalable.agent.reports.model.ReportFindings;
-import capital.scalable.agent.reports.service.ReportArchiveService;
-import capital.scalable.agent.reports.service.ReportRendererService;
+import capital.scalable.agent.reports.ResearchStoreStub;
+import capital.scalable.agent.reports.service.ReportDocumentService;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -70,23 +66,21 @@ class BriefUpcomingEarningsTest {
 						BigDecimal.TEN, "EUR")),
 				List.of(new WatchItem("WATCH", "Watched Co", "W", BigDecimal.TEN, "EUR", false)),
 				List.of(), BigDecimal.TEN, BigDecimal.ONE, 5));
-		ReportRendererService renderer = mock(ReportRendererService.class);
-		when(renderer.render(any(PortfolioReport.class), anyMap())).thenReturn("<html></html>");
-		ReportArchiveService archive = mock(ReportArchiveService.class);
-		when(archive.maxNewsPerInstrument()).thenReturn(2);
-		when(archive.write(any(), any(LocalDate.class), any())).thenReturn(Path.of("target", "b.html"));
+		ReportDocumentService documents = mock(ReportDocumentService.class);
 		EarningsCalendarRepository calendar = mock(EarningsCalendarRepository.class);
 		when(calendar.inRange(TODAY, TODAY.plusDays(21))).thenReturn(stored);
 
-		ReportTools tools = new ReportTools(portfolio, renderer, archive, FIXED,
-				mock(ScClient.class), mock(TradeNormaliserService.class),
-				mock(RealizedLedgerService.class));
+		ReportTools tools = new ReportTools(portfolio, documents, () -> 2, FIXED,
+				mock(TradeNormaliserService.class), mock(RealizedLedgerService.class));
+		ResearchStoreStub.Stub store = ResearchStoreStub.create("2026-11-10");
+		tools.setResearch(store.service());
 		tools.setCalendar(calendar, Duration.ofDays(21));
 		tools.buildPortfolioReport(found == null ? null
 				: List.of(new ReportTools.Research("HELD", null, found.nextEarnings().toString())));
+		tools.portfolio(store.last());
 
 		ArgumentCaptor<PortfolioReport> captured = ArgumentCaptor.forClass(PortfolioReport.class);
-		verify(renderer).render(captured.capture(), anyMap());
+		verify(documents).of(captured.capture());
 		return captured.getValue();
 	}
 
@@ -145,8 +139,8 @@ class BriefUpcomingEarningsTest {
 	@DisplayName("a window that is not whole days is refused at wiring")
 	void refusesAPartialDay() {
 		ReportTools tools = new ReportTools(mock(PortfolioService.class),
-				mock(ReportRendererService.class), mock(ReportArchiveService.class), FIXED,
-				mock(ScClient.class), mock(TradeNormaliserService.class),
+				mock(ReportDocumentService.class), () -> 2, FIXED,
+				mock(TradeNormaliserService.class),
 				mock(RealizedLedgerService.class));
 
 		org.assertj.core.api.Assertions.assertThatThrownBy(() -> tools.setCalendar(

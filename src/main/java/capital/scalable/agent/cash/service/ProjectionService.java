@@ -5,7 +5,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 
-import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.engine.model.Trade;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
@@ -40,13 +39,11 @@ public class ProjectionService {
 
 	private final ProjectionCalculatorService calculator;
 
-	private final ScClient client;
-
 	private final AccountValueHistoryService accountValue;
 
 	public ProjectionService(CashFlowService cashFlow, TradeNormaliserService trades,
 			RealizedLedgerService ledger, IncomeHistoryRepository income,
-			PortfolioService portfolio, ProjectionCalculatorService calculator, ScClient client,
+			PortfolioService portfolio, ProjectionCalculatorService calculator,
 			AccountValueHistoryService accountValue) {
 		this.cashFlow = cashFlow;
 		this.trades = trades;
@@ -54,7 +51,6 @@ public class ProjectionService {
 		this.income = income;
 		this.portfolio = portfolio;
 		this.calculator = calculator;
-		this.client = client;
 		this.accountValue = accountValue;
 	}
 
@@ -74,7 +70,7 @@ public class ProjectionService {
 		// From the epoch rather than a configured start: the whole history is the question.
 		CashFlowService.Period history = this.cashFlow.between(LocalDate.EPOCH, today);
 
-		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger(this.client);
+		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger();
 		RealizedLedgerService.Report realized = this.ledger.compute(cached.trades(), currency,
 				cached.taxes());
 		LocalDate earliestTrade = cached.trades().stream()

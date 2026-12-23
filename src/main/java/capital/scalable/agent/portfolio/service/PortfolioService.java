@@ -1,24 +1,18 @@
 package capital.scalable.agent.portfolio.service;
 
+import capital.scalable.agent.portfolio.model.UnpricedHolding;
+import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import java.math.BigDecimal;
-import java.time.Clock;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import tools.jackson.databind.JsonNode;
-
-import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.broker.service.NormaliserService;
-import capital.scalable.agent.broker.service.SessionModeDetectorService;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.InstrumentSettings;
 import capital.scalable.agent.engine.model.Decimals;
@@ -26,12 +20,15 @@ import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.VerdictEngineService;
+import capital.scalable.agent.health.service.StoredSessionModeService;
+import capital.scalable.agent.portfolio.model.StoredSnapshot;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
- * The portfolio as the agent understands it: positions read from the broker, judged by the engine.
+ * The portfolio as the agent understands it: the stored read, judged by the engine. It asks the
+ * broker nothing; the ingest layer is what reads it.
  *
  * <p>One path, used by every consumer — the MCP tools, the scheduled monitor, and the reports —
  * so a verdict cannot differ depending on who asked. The previous system guaranteed this by
@@ -63,19 +60,9 @@ public class PortfolioService {
 					totalValue, cash, brokerCalls, List.of());
 		}
 
-		/**
-		 * Market value of the priced holdings alone, excluding cash.
-		 *
-		 * <p>{@code totalValue} is the broker's own figure and includes cash, which is what the
-		 * previous system reports. This is offered alongside it because the two differ, and a
-		 * reader comparing the headline against the rows beneath deserves to know which is which.
-		 */
-		public BigDecimal securitiesValue() {
-			return sum(Holding::value);
-		}
-
+		/** Null when it is not known: nothing is stored, or no holding carries a cost. */
 		public BigDecimal unrealisedAbsolute() {
-			return sum(Holding::unrealizedAbsolute);
+			return this.issues.contains(NOTHING_STORED) ? null : unrealizedOf(this.holdings);
 		}
 
 		/** Null when nothing has a cost basis — a return on nothing is not a number. */
@@ -128,14 +115,6 @@ public class PortfolioService {
 					.multiply(new BigDecimal("100"));
 		}
 
-		private BigDecimal sum(
-				Function<Holding, BigDecimal> field) {
-			return this.holdings.stream()
-					.map(field)
-					.filter(Objects::nonNull)
-					.reduce(BigDecimal.ZERO, BigDecimal::add);
-		}
-
 		public Snapshot {
 			verdicts = List.copyOf(verdicts);
 			holdings = List.copyOf(holdings);
@@ -148,20 +127,75 @@ public class PortfolioService {
 			return this.verdicts.stream().filter(Verdict::actionable).toList();
 		}
 
-		public Optional<Verdict> find(String query) {
-			String needle = Objects.isNull(query) ? "" : query.strip().toUpperCase(Locale.ROOT);
+		/**
+		 * The verdict this text names: an exact ISIN, ticker or symbol first, whole words of a name only
+		 * then, or "ARM" would answer for a company with "Pharma" in its name.
+		 *
+		 * @param symbol a verdict's market-data symbol, since most holdings come without a ticker
+		 * @param symbolOfIsin the same for a holding without a price, which has no verdict
+		 * @throws IllegalArgumentException when the words fit more than one holding
+		 */
+		public Optional<Verdict> find(String query, Function<Verdict, String> symbol, UnaryOperator<String> symbolOfIsin) {
+			String needle = upper(query).strip();
 			if (needle.isEmpty()) {
 				return Optional.empty();
 			}
-			return this.verdicts.stream()
-					.filter(verdict -> matches(verdict, needle))
+			Optional<Verdict> exact = this.verdicts.stream()
+					.filter(verdict -> Stream.of(upper(verdict.isin()), upper(verdict.ticker()), upper(symbol.apply(verdict)))
+							.anyMatch(needle::equals))
 					.findFirst();
+			if (exact.isPresent()) {
+				return exact;
+			}
+			List<UnpricedHolding> unpriced = UnpricedHolding.in(this.issues);
+			if (unpriced.stream().anyMatch(held -> isExactly(held, needle, symbolOfIsin))) {
+				return Optional.empty();   // held without a price: another holding's verdict is no answer
+			}
+			List<Verdict> named = this.verdicts.stream().filter(verdict -> hasWords(verdict.name(), needle)).toList();
+			// "Siemens" is one holding though "Siemens Energy" has the word too.
+			List<Verdict> whole = named.stream().filter(verdict -> upper(verdict.name()).strip().equals(needle)).toList();
+			if (whole.size() == 1) {
+				return Optional.of(whole.getFirst());
+			}
+			List<String> fits = Stream.concat(named.stream().map(verdict -> verdict.name() + " (" + verdict.isin() + ")"),
+					unpriced.stream().filter(held -> hasWords(held.name(), needle))
+							.map(held -> held.name() + " (" + held.isin() + ")")).toList();
+			if (!named.isEmpty() && fits.size() > 1) {
+				throw new IllegalArgumentException("'" + query + "' fits more than one holding: "
+						+ String.join(", ", fits) + ". Ask again with the ISIN.");
+			}
+			return named.stream().findFirst();
 		}
 
-		private static boolean matches(Verdict verdict, String needle) {
-			return needle.equals(upper(verdict.isin()))
-					|| needle.equals(upper(verdict.ticker()))
-					|| upper(verdict.name()).contains(needle);
+		/** Whether the broker named this instrument as a position without a price. */
+		public boolean holdsUnpriced(String isin) {
+			return UnpricedHolding.in(this.issues).stream().anyMatch(held -> held.isin().equals(isin));
+		}
+
+		/** Why there is no verdict for what this text names, where the reason is known; matched as {@link #find} does. */
+		public Optional<String> whyNoVerdict(String query, UnaryOperator<String> symbolOfIsin) {
+			if (this.issues.contains(NOTHING_STORED)) {
+				return Optional.of(NOTHING_STORED);
+			}
+			String needle = upper(query).strip();
+			if (needle.isEmpty()) {
+				return Optional.empty();
+			}
+			List<UnpricedHolding> unpriced = UnpricedHolding.in(this.issues);
+			return Stream.concat(
+					unpriced.stream().filter(held -> isExactly(held, needle, symbolOfIsin)),
+					unpriced.stream().filter(held -> hasWords(held.name(), needle)))
+					.map(UnpricedHolding::issue).findFirst();
+		}
+
+		private static boolean isExactly(UnpricedHolding held, String needle, UnaryOperator<String> symbolOfIsin) {
+			return Stream.of(held.isin(), held.name().strip(), symbolOfIsin.apply(held.isin()))
+					.map(Snapshot::upper).anyMatch(needle::equals);
+		}
+
+		private static boolean hasWords(String name, String needle) {
+			return Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(needle) + "(?![\\p{L}\\p{N}])")
+					.matcher(upper(name)).find();
 		}
 
 		private static String upper(String value) {
@@ -169,13 +203,11 @@ public class PortfolioService {
 		}
 	}
 
-	private final ScClient client;
+	private final SnapshotStoreService store;
 
-	private final NormaliserService normaliser;
+	private final StoredSessionModeService modes;
 
 	private final VerdictEngineService engine;
-
-	private final SessionModeDetectorService modes;
 
 	/** Read at each verdict, so changed sell and buy lines apply to the next one. */
 	private final Supplier<AgentProperties> properties;
@@ -184,44 +216,26 @@ public class PortfolioService {
 
 	private final String currency;
 
-	private final Clock clock;
-
-	/** A snapshot's own totals serve a caller this many monitor cycles after it was read. */
-	private static final int SERVED_FOR_CYCLES = 2;
-
-	/** The last snapshot's totals and when they were read; null until a snapshot has a total. */
-	private volatile Kept kept;
-
-	private record Kept(AccountTotals totals, Instant at) {
-	}
-
 	// Written out rather than generated: Lombok cannot put @Value on a parameter it creates.
-	public PortfolioService(ScClient client, NormaliserService normaliser, VerdictEngineService engine,
-			SessionModeDetectorService modes, Supplier<AgentProperties> properties, InstrumentSettings instruments,
-			@Value("${agent.currency:EUR}") String currency, Clock clock) {
-		this.client = client;
-		this.normaliser = normaliser;
-		this.engine = engine;
+	public PortfolioService(SnapshotStoreService store, StoredSessionModeService modes,
+			VerdictEngineService engine, Supplier<AgentProperties> properties, InstrumentSettings instruments,
+			@Value("${agent.currency:EUR}") String currency) {
+		this.store = store;
 		this.modes = modes;
+		this.engine = engine;
 		this.properties = properties;
 		this.instruments = instruments;
 		this.currency = currency;
-		this.clock = clock;
 	}
 
 	/**
-	 * Currency and the two modes, with no position read at all.
+	 * Currency and the two modes, from what is stored.
 	 *
-	 * <p>What a report built entirely from the store needs. The realized ledger is FIFO over
-	 * cached trades, so a full snapshot there spent four broker reads to obtain a configured
-	 * constant and a badge.
-	 *
-	 * <p>The mode check is still made rather than assumed: no artifact may assert READ-ONLY
-	 * without having looked. It is cached for {@code agent.broker.session-mode-ttl}, so the cost
-	 * is at most one {@code whoami}.
+	 * <p>The session mode is the last one checked, UNKNOWN when none was: no artifact may assert
+	 * READ-ONLY without a check behind it.
 	 */
 	public Stamp stamp() {
-		return new Stamp(this.modes.detect(this.client).session(), agentMode(), this.currency);
+		return new Stamp(this.modes.mode(), agentMode(), this.currency);
 	}
 
 	/**
@@ -234,38 +248,24 @@ public class PortfolioService {
 	}
 
 	/**
-	 * The broker's own total (cash included), cash balance and open positions' unrealized P/L.
-	 *
-	 * <p>The monitor's own read when it is under two cycles old: the same three figures, already
-	 * paid for, so a projection every few minutes adds no broker load while the monitor runs.
-	 *
-	 * <p>Otherwise three reads and the cached mode check. Each read that fails leaves its figure
-	 * null; none of them costs the caller the others.
+	 * The stored total (cash included), cash balance and open positions' unrealized P/L. Each
+	 * figure the stored read lacks is null; with nothing stored, all of them are.
 	 */
 	public AccountTotals totals() {
-		Kept recent = this.kept;
-		if (Objects.nonNull(recent) && !recent.at().isBefore(this.clock.instant().minus(
-				this.properties.get().monitor().interval().multipliedBy(SERVED_FOR_CYCLES)))) {
-			return recent.totals();
-		}
 		Stamp stamp = stamp();
-		BigDecimal total = decimalAt(optional("broker overview"), "result", "valuation", "total");
-		BigDecimal cash = decimalAt(optional("broker cash-breakdown"), "result", "cash_balance");
-		JsonNode holdings = optional("broker holdings");
-		if (Objects.isNull(holdings)) {
-			return new AccountTotals(stamp, total, cash, null, null);
-		}
-		NormaliserService.Result positions = this.normaliser.normaliseHoldings(holdings,
-				this.currency);
-		return new AccountTotals(stamp, total, cash, unrealizedOf(positions),
-				positions.unpricedIsins().size());
+		return this.store.latest()
+				.map(stored -> new AccountTotals(stamp, stored.total(), stored.cash(),
+						unrealizedOf(stored.holdings()), UnpricedHolding.in(stored.issues()).size()))
+				.orElseGet(() -> new AccountTotals(stamp, null, null, null, null));
 	}
 
-	private static BigDecimal unrealizedOf(NormaliserService.Result positions) {
-		return positions.holdings().stream()
+	/** Zero with no positions, but null when there are some and none carries a cost. */
+	private static BigDecimal unrealizedOf(List<Holding> holdings) {
+		return holdings.stream()
 				.map(Holding::unrealizedAbsolute)
 				.filter(Objects::nonNull)
-				.reduce(BigDecimal.ZERO, BigDecimal::add);
+				.reduce(BigDecimal::add)
+				.orElse(holdings.isEmpty() ? BigDecimal.ZERO : null);
 	}
 
 	/**
@@ -276,22 +276,25 @@ public class PortfolioService {
 			BigDecimal unrealized, Integer unpriced) {
 	}
 
+	/** What a reader is told when the ingest has stored nothing yet. */
+	public static final String NOTHING_STORED = "No portfolio read has been stored yet.";
+
+	/**
+	 * The stored read with a verdict for each holding. Costs no broker call; verdicts are computed
+	 * here from current overrides and thresholds, so a changed line applies without a new read.
+	 */
 	public Snapshot snapshot() {
-		// Counted as a delta rather than assumed. The mode check may be served from cache and the two
-		// optional reads may fail, so what a snapshot actually costs is a range, not a constant — and a
-		// constant printed on a brief would be wrong exactly when the reader most wants to know.
-		long before = this.client.invocationCountOnThisThread();
-
-		// Mode first: every artifact states it, and an unknown session must be reported as
-		// unknown rather than quietly omitted when the rest of the read succeeds.
-		SessionModeDetectorService.Status mode = this.modes.detect(this.client);
-
-		NormaliserService.Result positions = this.normaliser
-				.normaliseHoldings(this.client.run("broker holdings"), this.currency);
+		SessionMode mode = this.modes.mode();
+		var stored = this.store.latest();
+		if (stored.isEmpty()) {
+			return new Snapshot(mode, agentMode(), this.currency, List.of(), List.of(), List.of(),
+					List.of(NOTHING_STORED), null, null, 0, List.of());
+		}
+		StoredSnapshot read = stored.get();
 
 		// Per-instrument overrides are applied here, not ignored: a muted holding still gets a
 		// verdict but never alerts, and a holding may carry its own thresholds.
-		List<Verdict> verdicts = this.engine.rank(positions.holdings().stream()
+		List<Verdict> verdicts = this.engine.rank(read.holdings().stream()
 				.map(holding -> {
 					var overrides = this.instruments.forIsin(holding.isin());
 					return this.engine.evaluate(holding,
@@ -300,81 +303,15 @@ public class PortfolioService {
 				})
 				.toList());
 
-		// The broker's own totals: its total includes cash, and the previous system reports it
-		// that way. Recomputing from holdings would quietly publish a different number.
-		//
-		// Failures tolerated: these two supply a headline figure and a cash balance that no verdict
-		// reads, and letting one propagate meant a flaky endpoint took down the whole snapshot. A
-		// failed call lands where `decimalAt` already puts an omitted figure — null, either way.
-		JsonNode overview = optional("broker overview");
-		JsonNode cashBreakdown = optional("broker cash-breakdown");
-
-		// The watchlist is read too: these are instruments the user asked to be told about, and
-		// a monitor that silently ignored them would drop a capability without any error.
-		NormaliserService.WatchResult watched = this.normaliser
-				.watchlistOf(this.client.run("broker watchlist"), this.currency);
-		List<WatchItem> watchlist = watched.items();
-
-		// Every ISIN this read touched, so an instrument nothing knows about becomes a row somebody
-		// can see. Holdings included, not only watched names: a holding with no market-data symbol is
-		// invisible to earnings and news while the brief looks complete.
-		//
-		// With the broker's name, so a new row is named and one stored without a name gains it.
-		Map<String, String> seen = new LinkedHashMap<>();
-		positions.holdings().forEach(holding -> seen.putIfAbsent(holding.isin(), holding.name()));
-		watchlist.forEach(item -> seen.putIfAbsent(item.isin(), item.name()));
-		this.instruments.observe(seen);
-
-		List<String> unpriced = new ArrayList<>(positions.unpricedIsins());
-		unpriced.addAll(watched.unpricedIsins());
-		BigDecimal total = decimalAt(overview, "result", "valuation", "total");
-		BigDecimal cash = decimalAt(cashBreakdown, "result", "cash_balance");
-		if (Objects.nonNull(total)) {
-			this.kept = new Kept(new AccountTotals(new Stamp(mode.session(), agentMode(), this.currency),
-					total, cash, unrealizedOf(positions), positions.unpricedIsins().size()),
-					this.clock.instant());
-		}
-		return new Snapshot(mode.session(), agentMode(), this.currency,
-				verdicts, positions.holdings(), watchlist, positions.issues(), total, cash,
-				this.client.invocationCountOnThisThread() - before, List.copyOf(unpriced));
-	}
-
-	/**
-	 * A read whose failure must not cost the caller its verdicts.
-	 *
-	 * <p>Only for calls nothing depends on. Holdings and the watchlist are deliberately not routed
-	 * through this: a snapshot missing those is not a degraded answer but a wrong one, and the
-	 * monitor would report an empty portfolio as though the positions had gone.
-	 */
-	private JsonNode optional(String command) {
-		try {
-			return this.client.run(command);
-		}
-		catch (RuntimeException ex) {
-			return null;
-		}
-	}
-
-	/** A figure the broker did not supply is null, never zero. */
-	private static BigDecimal decimalAt(JsonNode root, String... path) {
-		JsonNode node = root;
-		for (String segment : path) {
-			if (Objects.isNull(node)) {
-				return null;
-			}
-			node = node.get(segment);
-		}
-		if (Objects.isNull(node) || node.isNull() || !node.isNumber()) {
-			return null;
-		}
-		return new BigDecimal(node.asText());
+		return new Snapshot(mode, agentMode(), read.currency(), verdicts, read.holdings(), read.watchlist(),
+				read.issues(), read.total(), read.cash(), read.brokerCalls(), read.unpricedIsins());
 	}
 
 	/**
 	 * Always MONITOR. The mode is reported rather than derived from a setting, because there is
 	 * no code path in this application that could act on any other value.
 	 */
-	private static String agentMode() {
+	public static String agentMode() {
 		return "MONITOR";
 	}
 }

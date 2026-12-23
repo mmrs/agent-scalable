@@ -83,7 +83,7 @@ class InstrumentToolsTest {
 	@DisplayName("a mute is stored, with the sentence that asked for it")
 	void muteIsStoredWithItsReason() {
 		InstrumentTools.OverrideApplied applied = this.tools.setInstrumentOverride(APPLE, true, null,
-				null, null, "stop telling me to sell Apple", null);
+				null, null, "stop telling me to sell Apple", null, null);
 
 		assertThat(applied.muted()).isTrue();
 		assertThat(applied.changed()).containsExactly("muted");
@@ -103,7 +103,7 @@ class InstrumentToolsTest {
 		// Otherwise the caller would have to promise an effect rather than state one — and the
 		// refresh window is thirty seconds, which is long enough to report the old answer.
 		this.tools.setInstrumentOverride(APPLE, null, new BigDecimal("25"), null, null,
-				"only sell Apple above 25%", null);
+				"only sell Apple above 25%", null, null);
 
 		assertThat(this.table.forIsin(APPLE).verdictSellProfitPct()).isEqualByComparingTo("25");
 	}
@@ -111,10 +111,10 @@ class InstrumentToolsTest {
 	@Test
 	@DisplayName("the answer is read back from the table, not echoed from the request")
 	void answerComesFromTheTable() {
-		this.tools.setInstrumentOverride(APPLE, true, null, null, "AAPL", "mute it", null);
+		this.tools.setInstrumentOverride(APPLE, true, null, null, "AAPL", "mute it", null, null);
 
 		InstrumentTools.OverrideApplied applied = this.tools.setInstrumentOverride(APPLE, false,
-				null, null, null, "actually keep telling me", null);
+				null, null, null, "actually keep telling me", null, null);
 
 		assertThat(applied.muted()).isFalse();
 		assertThat(applied.researchSymbol())
@@ -126,7 +126,7 @@ class InstrumentToolsTest {
 	@DisplayName("a change with no reason is refused")
 	void reasonIsRequired() {
 		assertThatThrownBy(() -> this.tools.setInstrumentOverride(APPLE, true, null, null, null,
-				"  ", null))
+				"  ", null, null))
 				.isInstanceOf(IllegalArgumentException.class)
 				.hasMessageContaining("reason is required");
 		assertThat(this.instruments.find(APPLE)).isEmpty();
@@ -137,7 +137,7 @@ class InstrumentToolsTest {
 	void isinIsRequired() {
 		for (String notAnIsin : new String[] { "Apple", "AAPL", "", "   ", null }) {
 			assertThatThrownBy(() -> this.tools.setInstrumentOverride(notAnIsin, true, null, null,
-					null, "mute it", null))
+					null, "mute it", null, null))
 					.as("'%s'", notAnIsin)
 					.isInstanceOf(IllegalArgumentException.class)
 					.hasMessageContaining("is not an ISIN");
@@ -149,7 +149,7 @@ class InstrumentToolsTest {
 	@DisplayName("a call that names no field says so instead of writing an empty change")
 	void somethingMustChange() {
 		assertThatThrownBy(() -> this.tools.setInstrumentOverride(APPLE, null, null, null, null,
-				"do something", null))
+				"do something", null, null))
 				.isInstanceOf(IllegalArgumentException.class)
 				.hasMessageContaining("Nothing to change");
 	}
@@ -158,12 +158,12 @@ class InstrumentToolsTest {
 	@DisplayName("a stale version is reported rather than overwriting the other machine")
 	void concurrentEditIsReported() {
 		InstrumentTools.OverrideApplied first = this.tools.setInstrumentOverride(APPLE, true, null,
-				null, null, "mute it", null);
+				null, null, "mute it", null, null);
 		this.tools.setInstrumentOverride(APPLE, false, null, null, null, "unmute it",
-				first.version());
+				first.version(), null);
 
 		assertThatThrownBy(() -> this.tools.setInstrumentOverride(APPLE, true, null, null, null,
-				"mute it again", first.version()))
+				"mute it again", first.version(), null))
 				.isInstanceOf(InstrumentRepository.ConcurrentEditException.class)
 				.hasMessageContaining("changed elsewhere");
 	}
@@ -172,11 +172,34 @@ class InstrumentToolsTest {
 	@DisplayName("no safety setting is reachable, because no field name for one exists")
 	void cannotReachASafetySetting() {
 		// Rule 4 by absence rather than by a check: the tool's signature admits four per-instrument
-		// fields, so there is no argument that could name a global threshold or a broker setting.
+		// fields and taking two of them off, so there is no argument that could name a global threshold or a broker setting.
 		assertThat(Arrays.stream(InstrumentTools.class.getMethods())
 				.filter(method -> method.getName().equals("setInstrumentOverride"))
 				.findFirst().orElseThrow().getParameterCount())
 				.as("a new parameter here is a new thing chat can change — review it deliberately")
-				.isEqualTo(7);
+				.isEqualTo(8);
+	}
+
+	@Test
+	@DisplayName("a buy line without its minus sign is refused, and a negative sell line too")
+	void wrongSignIsRefused() {
+		assertThatThrownBy(() -> this.tools.setInstrumentOverride(APPLE, null, null, new BigDecimal("10"),
+				null, "buy at 10% down", null, null)).isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("below zero");
+		assertThatThrownBy(() -> this.tools.setInstrumentOverride(APPLE, null, new BigDecimal("-5"), null,
+				null, "sell", null, null)).isInstanceOf(IllegalArgumentException.class);
+		assertThat(this.instruments.find(APPLE)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("a holding's own lines can be taken off again, and then the global ones apply")
+	void ownLinesCanBeRemoved() {
+		this.tools.setInstrumentOverride(APPLE, null, new BigDecimal("25"), new BigDecimal("-15"), null,
+				"only sell Apple above 25%", null, null);
+
+		this.tools.setInstrumentOverride(APPLE, null, null, null, null, "the normal line again", null, true);
+
+		assertThat(this.table.forIsin(APPLE).verdictSellProfitPct()).isNull();
+		assertThat(this.table.forIsin(APPLE).verdictBuyDipPct()).isNull();
 	}
 }

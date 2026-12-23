@@ -1,5 +1,6 @@
 package capital.scalable.agent.mcp;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +33,11 @@ class PortfolioStatusToolTest extends BaseIT {
 
 	@Autowired
 	private MongoTemplate mongo;
+
+	@BeforeEach
+	void storePortfolio() {
+		ingestFixtures();
+	}
 
 	@Test
 	@DisplayName("the status carries how current the monitoring is, beside the verdicts")

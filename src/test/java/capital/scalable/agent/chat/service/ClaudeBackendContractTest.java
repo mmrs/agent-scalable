@@ -23,7 +23,7 @@ class ClaudeBackendContractTest extends BackendContractTest {
 						"claude-haiku-4-5-20251001", List.of("bash", "cat", "sleep"), List.of(), List.of())),
 				false, "html", true, Duration.ofMinutes(5), Duration.ZERO, false, Duration.ofDays(30),
 				Duration.ofSeconds(30), answerTimeout, Duration.ofHours(8), Duration.ofSeconds(10),
-				Duration.ofSeconds(5), Duration.ofMinutes(5), 0, Duration.ZERO, "token", "4242",
+				Duration.ofSeconds(5), Duration.ofMinutes(5), "token", "4242",
 				"playbooks",
 				new ChatProperties.DatabaseProperties(""));
 		return new ClaudeBackendService(properties, Path.of("."), usage);

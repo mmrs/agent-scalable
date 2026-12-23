@@ -262,4 +262,28 @@ class SchemaChangelogTest extends MongoBackedIT {
 	// cycle_state and extreme_state do not exist and listIndexes returns nothing to assert on.
 	//
 	// That test writes the state first and carries its own proof it can fail (§9).
+
+	@Test
+	@DisplayName("M051 bounds the minute prices, TTL window from configuration")
+	void m051BoundsTheMinutePrices(@org.springframework.beans.factory.annotation.Value("${agent.prices.tick-retention}")
+			java.time.Duration retention) {
+		new M051PriceTickIndexes(this.mongo).changeSet();
+
+		assertThat(indexes("price_ticks")).anySatisfy(index -> {
+			assertThat(index.getString("name")).isEqualTo("price_ticks_ttl");
+			assertThat(index.get("expireAfterSeconds", Number.class).longValue()).isEqualTo(retention.toSeconds());
+		});
+	}
+
+	@Test
+	@DisplayName("M052 bounds the hourly prices, TTL window from configuration")
+	void m052BoundsTheHourlyPrices(@org.springframework.beans.factory.annotation.Value("${agent.prices.hour-retention}")
+			java.time.Duration retention) {
+		new M052PriceHourIndexes(this.mongo).changeSet();
+
+		assertThat(indexes("price_hours")).anySatisfy(index -> {
+			assertThat(index.getString("name")).isEqualTo("price_hours_ttl");
+			assertThat(index.get("expireAfterSeconds", Number.class).longValue()).isEqualTo(retention.toSeconds());
+		});
+	}
 }

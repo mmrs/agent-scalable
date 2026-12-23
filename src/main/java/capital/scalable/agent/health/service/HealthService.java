@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -26,7 +27,13 @@ import org.bson.Document;
 import org.springframework.core.env.Environment;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
+import capital.scalable.agent.config.AgentProperties;
+import capital.scalable.agent.config.CronCadence;
+import capital.scalable.agent.config.IngestCadenceFloor;
 import capital.scalable.agent.config.service.SettingsService;
+import capital.scalable.agent.ingest.entity.IngestStateEntity;
+import capital.scalable.agent.ingest.model.IngestDataset;
+import capital.scalable.agent.ingest.repository.IngestStateRepository;
 import capital.scalable.agent.jobs.service.JobMonitorService;
 import capital.scalable.agent.platform.model.PowerReading;
 import capital.scalable.agent.platform.model.RunningJar;
@@ -53,11 +60,16 @@ public class HealthService {
 
 	private final MongoTemplate mongo;
 
+	private final IngestStateRepository ingestStates;
+
 	private final SettingsService settings;
 
 	private final JobMonitorService jobs;
 
 	private final PowerSourceService power;
+
+	/** Read at each use: the market hours are live settings. */
+	private final Supplier<AgentProperties> agent;
 
 	private final Environment environment;
 
@@ -79,10 +91,12 @@ public class HealthService {
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm",
 			Locale.ROOT);
 
-	public HealthService(MongoTemplate mongo, SettingsService settings, JobMonitorService jobs,
-			PowerSourceService power, Environment environment, Clock clock, ZoneId zone) {
+	public HealthService(MongoTemplate mongo, IngestStateRepository ingestStates, SettingsService settings, JobMonitorService jobs,
+			PowerSourceService power, Supplier<AgentProperties> agent, Environment environment, Clock clock, ZoneId zone) {
+		this.agent = agent;
 		this.zone = zone;
 		this.mongo = mongo;
+		this.ingestStates = ingestStates;
 		this.settings = settings;
 		this.jobs = jobs;
 		this.power = power;
@@ -91,7 +105,7 @@ public class HealthService {
 	}
 
 	public List<Section> sections() {
-		return List.of(setup(), application(), memory(), host(), database(), settingsSync(), scheduled(), power());
+		return List.of(setup(), application(), memory(), host(), database(), settingsSync(), ingest(), scheduled(), power());
 	}
 
 	/**
@@ -244,6 +258,67 @@ public class HealthService {
 		checks.add(new Check("Waiting for a restart", pending + (pending == 1 ? " setting" : " settings"),
 				pending > 0 ? "warn" : "ok", null));
 		return new Section("⚙️", "Settings", worst(checks), checks);
+	}
+
+	/** Reads the store, so a database that is down costs this section and not the page. */
+	Section ingest() {
+		try {
+			return readIngest();
+		}
+		catch (RuntimeException ex) {
+			return new Section("📥", "Data from the broker", "error",
+					List.of(new Check("Last reads", "could not be read: " + ex.getClass().getSimpleName(), "error", null)));
+		}
+	}
+
+	/** Cadence, how old the copy is and the last error of each ingested dataset. Reads the store only. */
+	private Section readIngest() {
+		Instant now = this.clock.instant();
+		List<Check> checks = new ArrayList<>();
+		for (IngestDataset dataset : IngestDataset.values()) {
+			String cron = cadenceOf(dataset);
+			IngestStateEntity state = this.ingestStates.findById(dataset)
+					.orElseGet(() -> IngestStateEntity.none(dataset));
+			Duration cadence = CronCadence.of(cron);
+			String label = switch (dataset) {
+				case SNAPSHOT -> "Portfolio snapshot";
+				case SESSION -> "Session mode";
+				case TRANSACTIONS -> "Transactions";
+			};
+			String every = "-".equals(cron) ? "off" : "every " + span(cadence) + " · " + cron;
+			if (Objects.isNull(state.lastSuccess())) {
+				checks.add(new Check(label, every + " · not read yet" + errorOf(state, now), state.failing()
+						? "error" : "info", null));
+				continue;
+			}
+			boolean stale = !"-".equals(cron) && !cadence.isZero() && expected(dataset, now, cadence.multipliedBy(3))
+					&& Duration.between(state.lastSuccess(), now).compareTo(cadence.multipliedBy(3)) > 0;
+			String value = every + " · read " + STAMP.format(state.lastSuccess().atZone(this.zone)) + " ("
+					+ span(Duration.between(state.lastSuccess(), now)) + " ago)" + errorOf(state, now);
+			checks.add(new Check(label, value, state.failing() ? "error" : stale ? "warn" : "ok", null));
+		}
+		return new Section("📥", "Data from the broker", worst(checks), checks);
+	}
+
+	/** Whether the dataset was due all through this span: the snapshot is not read while the market is closed. */
+	boolean expected(IngestDataset dataset, Instant now, Duration span) {
+		AgentProperties.MarketHoursProperties hours = this.agent.get().marketHours();
+		return dataset != IngestDataset.SNAPSHOT || (hours.isOpen(now) && hours.isOpen(now.minus(span)));
+	}
+
+	private static String errorOf(IngestStateEntity state, Instant now) {
+		return state.failing() ? " · last try failed " + span(Duration.between(state.lastErrorAt(), now))
+				+ " ago: " + state.lastError() : "";
+	}
+
+	private String cadenceOf(IngestDataset dataset) {
+		String key = switch (dataset) {
+			case SNAPSHOT -> IngestCadenceFloor.SNAPSHOT_CRON;
+			case SESSION -> IngestCadenceFloor.SESSION_CRON;
+			case TRANSACTIONS -> IngestCadenceFloor.TRANSACTIONS_CRON;
+		};
+		Object live = this.settings.values().get(key);
+		return Objects.nonNull(live) ? live.toString() : Objects.toString(this.environment.getProperty(key), "-");
 	}
 
 	private Section scheduled() {

@@ -18,7 +18,7 @@ comes from the server's own tools; the bot computes nothing itself.
 
 The bot never runs `sc` itself. Each question goes to a **pluggable backend**,
 chosen by one config key. The default is **Claude Code headless** (`claude -p`),
-run inside this repo — so the project's skills, the `CLAUDE.md` rules, and the
+run inside this repo — so the project's skills, the `AGENTS.md` rules, and the
 `block-trading.py` hook all apply exactly as they do in an interactive session.
 There is nothing to re-implement, and no way for the bot to place an order.
 
@@ -31,7 +31,8 @@ There is nothing to re-implement, and no way for the bot to place an order.
   `default-provider` names the one that answers until the chat chooses. Send
   `/use <name>` in the chat to route every later reply to another provider — no
   restart, and the choice is stored per chat, so it survives one. `/use` alone
-  says which provider is answering and which are available; an unknown name, or
+  says which provider is answering and which are available; the console's Settings page makes
+  the same switch behind a Telegram code; an unknown name, or
   one that cannot start (no sign-in yet, say), is refused with the reason and the
   current choice stands. A switch severs the conversation: the next question
   starts fresh, and no provider is ever handed a resume id another one issued.
@@ -106,13 +107,12 @@ A reply opens with a header the bot builds, then the answer:
   provider could answer, as a repeat of what briefs and reports carry themselves;
   it is on again because it names the provider and model that produced *this*
   reply, which matters the moment `/use` can change them. See [Modes](safety.md).
-- **How it is built.** By the bot, not the model: the session mode comes from
-  the session-mode detector — the
-  same check `broker_session_status` reports — so it is a *checked* badge, never an
-  assumed one. A session that cannot be confirmed reads `UNKNOWN ⚠️`, and a
-  fixture run adds `🧪 Data: fixtures — not live`. To keep a burst of questions
-  from re-running `sc whoami` each time, the check is cached for
-  `agent.chat.header-cache` (default `5m`).
+- **How it is built.** By the bot, not the model: the session mode is the
+  one the ingest last stored — the same `broker_session_status` reports — so it is a
+  *checked* badge, never an assumed one, and no reply waits for `sc`. A session that
+  cannot be confirmed reads `UNKNOWN ⚠️`, and a fixture run adds
+  `🧪 Data: fixtures — not live`. The stored mode is re-read at most every
+  `agent.chat.header-cache` (default `30s`).
 - **The model line**, when the header is on, names the model and the provider that
   actually produced the reply — `Haiku 4.5 · claude` — not the configured default,
   so a reply from a provider you forgot you selected is never read as another's.
@@ -146,11 +146,13 @@ chat:
   expire-replies-after: "5m"     # replies vanish after 5 minutes
 ```
 
-Sent message ids are queued in memory and swept once per poll tick. Three
+Sent message ids are queued in memory and swept once per poll tick. Four
 honest caveats:
 
 - **Your question stays.** Telegram only lets a bot delete messages *it* sent;
   a message you typed in a private chat cannot be removed by the bot at all.
+- **A restart forgets.** Replies still waiting when the agent restarts, or whose one
+  deletion call fails, stay in the chat.
 - **Timing is approximate.** The sweep runs per poll tick, so a reply can
   outlive its TTL by up to `agent.chat.poll-timeout` (30s). Deletion is also
   impossible more than 48 hours after sending — Telegram's limit, not ours. A
@@ -238,7 +240,7 @@ use (which you can see plan-wide with `/usage` in an interactive session). The
 key is present only when the backend supplies it, so unauthorised attempts,
 errors, and non-Claude backends simply omit it.
 
-Scheduled reports are recorded here too: one document per model-backed run, with
+Scheduled briefs are recorded here too: one document per model-backed run, with
 `chatId` null and `exchangeId` `scheduled-portfolio-<date>` or `scheduled-market-<date>`,
 carrying the same `usage` — so the sums below include them. Add
 `{$match:{exchangeId:{$not:/^scheduled-/}}}` for the bot alone, or `/^scheduled-/` for the
@@ -300,21 +302,14 @@ The standing prompt in ``StandingPrompt``, shared by every chat CLI, also fixes 
 modes worth knowing about, because each produced a useless reply in practice:
 
 - **Routing.** *"What's happening with X"* is the `research` skill, not
-  `portfolio-report` — the report skills build an HTML file and take minutes,
-  which no phone question wants. They are named and ruled out explicitly.
-- **Numbers, not files.** *"What did I make today"* and *"how much did I trade this week"*
-  are answered in the chat from `report_pnl` and `report_volume`, which return each period's
-  figures; the file goes out only when a report is asked for. A report that exists for today
-  is sent rather than rebuilt, except the volume report: it costs nothing and today's file can
-  predate the latest trades, so it is always built fresh first. *"How much have I put in"* and
-  *"what if I add 500 a month"* are answered from `report_projection` the same way, with its
-  notices quoted beside the figures; a what-if writes no page, so a projection asked for as a
-  file is built without a contribution first.
-  *"How much did I deposit this month"* is answered from `portfolio_cash_flow`. The cash flow
-  report has no builder: asked for as a file, the newest scheduled one is sent with its date, which
-  at the weekend is Friday's last. The earnings reaction report is one rolling file chat cannot
-  rebuild, so it is sent as it stands, with no date; one name's last report is answered from
-  `earnings_last_report` instead.
+  `portfolio-report` — the brief skills take minutes, which no phone question wants. They are named
+  and ruled out explicitly.
+- **Numbers, never files.** *"What did I make today"* and *"how much did I trade this week"*
+  are answered in the chat from `report_pnl` and `report_volume`; *"how much have I put in"* and
+  *"what if I add 500 a month"* from `report_projection`, with its notices quoted beside the figures;
+  *"how much did I deposit this month"* from `portfolio_cash_flow`; one name's last report from
+  `earnings_last_report`. No report is sent to Telegram: asked for one, the bot names the console
+  page that shows it and answers from the same figures.
 - **No mid-answer permission.** A headless run has nobody to approve a tool, so
   the model is told never to ask for one, never to narrate what it is about to
   do, and never to promise a follow-up: the one reply *is* the answer. If a

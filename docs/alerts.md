@@ -33,11 +33,11 @@ reference line differs. A holding shows its previous percentage reading
 anything against, so it shows the anchor price instead (`← €12.30`, the price
 it last had something to say at), and skips the redundant "change since"
 line a holding card carries below it (see
-[Configuration](configuration.md#monitor--how-often-it-looks)).
+[Configuration](configuration.md#ingest--how-often-the-broker-is-read)).
 
 Any of the three also carries a 🔺/🔻 marker right after the price on line 1 when
 that price is a new high/low since tracking began — not a true all-time figure, see
-[Configuration](configuration.md#monitor--how-often-it-looks). Extreme tracking always runs and has no
+[Configuration](configuration.md#ingest--how-often-the-broker-is-read). Extreme tracking always runs and has no
 switch. The marker never fires an alert on its own; it only decorates a
 `sell`/`buy`/`watch` alert that was already going out.
 
@@ -56,19 +56,20 @@ notifications when the browser asks. The same page lists every subscribed browse
 one 🔔, and sends a test to all. A Home Screen app is listed apart from its browser, as
 `iPhone · Safari · app`, since both notify.
 
-**Per browser,** under *Options for this browser*: which kinds it takes (SELL, BUY, WATCH,
-EARNINGS, REMINDER), a test to that browser alone, a pause for an hour, eight, a day or a week,
-and removing it. The kinds narrow `agent.alerts.browser-kinds`, never widen it: a kind off there
-reaches no browser. A pause holds alerts, it does not queue them; a test still arrives. The server needs a VAPID key pair first — `bin/vapid-keys.sh`, then
-`secret/prod.yaml`; see [configuration](configuration.md#push--browser-notifications).
+**Per browser,** under *Options for this browser*: which kinds it takes (SELL, BUY, WATCH, EARNINGS,
+REMINDER), a test to that browser alone, a pause for an hour, eight, a day or a week, and removing
+it. The kinds narrow `agent.alerts.browser-kinds`, never widen it: a kind off there reaches no
+browser. A pause holds alerts, it does not queue them; a test still arrives. The server needs a
+VAPID key pair first — `bin/vapid-keys.sh`, then `secret/prod.yaml`; see
+[configuration](configuration.md#push--browser-notifications).
 
-**What it says:** the kind, the holding and the percentage as the title,
-`💰 SELL · Apple (AAPL) · +12.8%`, and the current and average buy price as the body,
-`Now €292.40, Average buy €259.19.`; a watch move puts its price in the title,
-`👀 WATCH ▲ Shopify (SHOP) · $106.20`, and `Change +6.2%, Previous $100.00.` below — never a share
-count, a position value or a euro P/L. It is encrypted to the browser on the way, but it
-lands on lock screens, so it carries what Telegram does and less than the desktop. Tapping it opens the console.
-A newer alert for the same holding replaces the older one.
+**What it says:** the kind, the holding and the percentage as the title, `💰 SELL · Apple (AAPL) ·
++12.8%`, and the current and average buy price as the body, `Now €292.40, Average buy €259.19.`; a
+watch move puts its price in the title, `👀 WATCH ▲ Shopify (SHOP) · $106.20`, and `Change +6.2%,
+Previous $100.00.` below — never a share count, a position value or a euro P/L. It is encrypted to
+the browser on the way, but it lands on lock screens, so it carries what Telegram does and less than
+the desktop. Tapping it opens the console. A newer alert for the same holding replaces the older
+one.
 
 **What it does not do:** nothing in a fixture run, as for Telegram; and nothing for a
 browser that is closed for longer than `push.ttl`.
@@ -115,9 +116,9 @@ Delivered via `notify-send` (libnotify). The platform is read from the JVM's
 included — gets no banner and no error, because an agent that cannot pop a
 banner must still monitor.
 
-The desktop channel's routing is shared across platforms: empty `desktop-kinds` raises
-no banner, and each delivery attempt is bounded by the notifier's timeout — a hung `notify-send` is force-killed and that banner is
-dropped, not retried.
+The desktop channel's routing is shared across platforms: empty `desktop-kinds` raises no banner,
+and each delivery attempt is bounded by the notifier's timeout — a hung `notify-send` is
+force-killed and that banner is dropped, not retried.
 
 The invocation is a plain `notify-send -- <title> <body>`, with the title and
 body passed as arguments, never through a shell. The macOS options do not carry
@@ -148,11 +149,11 @@ A Telegram bot message transits Telegram's servers and is **not end-to-end encry
 For that reason, the Telegram text is strictly redacted:
 
 - ✅ Short company name, ticker, action (SELL/BUY), percentage reading
-- ✅ The configured threshold that fired
+- ✅ The current market price, and the configured threshold that fired
 - ✅ Move since the last alerted reading (e.g. `↑ 1.5 pts`)
 - ❌ Euro amounts — never sent
 - ❌ Share counts — never sent
-- ❌ Average cost or current price — never sent
+- ❌ Average cost — never sent
 
 The full picture (amounts, quantities) is available in the desktop banner, which never
 leaves your device.
@@ -242,7 +243,7 @@ and both lists are required, so a channel that is silent is silent because the f
 says so. An empty list is a deliberately quiet channel. Adding a new kind to the
 code never starts delivering it on its own.
 
-On-request messages are not routed by this: a sample alert, a report sent to chat
+On-request messages are not routed by this: a sample alert
 and a monitor health notice arrive regardless, because something the user asked
 for is not something to filter. Nor are the notices the agent sends about itself
 and its host — a deployment, a shutdown, a coverage gap, a machine running on

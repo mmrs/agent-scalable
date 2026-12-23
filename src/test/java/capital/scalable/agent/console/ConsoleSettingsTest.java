@@ -27,7 +27,6 @@ import capital.scalable.agent.config.repository.SettingAuditRepository;
 import capital.scalable.agent.config.service.SettingsService;
 import capital.scalable.agent.console.entity.SettingChangeEntity;
 import capital.scalable.agent.console.repository.SettingChangeRepository;
-import capital.scalable.agent.reports.service.ReportArchiveService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -58,9 +57,6 @@ class ConsoleSettingsTest extends ConsoleIT {
 	@Autowired
 	private MongoTemplate mongo;
 
-	@Autowired
-	private ReportArchiveService reports;
-
 	@BeforeEach
 	void signInAndRecordTelegram() throws Exception {
 		this.telegram.clear();
@@ -80,21 +76,20 @@ class ConsoleSettingsTest extends ConsoleIT {
 		SettingsStore.describe(collection, SettingsStore.descriptions());
 		this.settings.syncNow();
 		this.audit.deleteAll();
-		FileSystemUtils.deleteRecursively(this.reports.root().resolve("Settings"));
 	}
 
 	private HttpResponse<String> save(String key, String value) throws Exception {
 		return form(CONSOLE_PORT, "/console/settings/propose",
-				Map.of("key", key, "value", value, "_csrf", csrf("/console/settings")));
+				Map.of("key", key, "value", value, "_csrf", csrf("/console/api/me")));
 	}
 
 	private HttpResponse<String> confirm(String code) throws Exception {
 		return form(CONSOLE_PORT, "/console/settings/confirm",
-				Map.of("code", code, "_csrf", csrf("/console/settings")));
+				Map.of("code", code, "_csrf", csrf("/console/api/me")));
 	}
 
 	private String page() throws Exception {
-		return get(CONSOLE_PORT, "/console/settings", false).body();
+		return get(CONSOLE_PORT, "/console/api/settings", false).body();
 	}
 
 	private String lastCode() {
@@ -108,7 +103,7 @@ class ConsoleSettingsTest extends ConsoleIT {
 	void pageListsSettings() throws Exception {
 		String page = page();
 
-		assertThat(page).contains("watch.enabled", "monitor.cron", "live", "restart",
+		assertThat(page).contains("watch.enabled", "ingest.snapshot.cron", "\"live\":true", "\"live\":false",
 				"Notification channels", "Browser notifications");
 		assertThat(page).doesNotContain("chat.enabled", "security.token", "console.login");
 	}
@@ -126,7 +121,8 @@ class ConsoleSettingsTest extends ConsoleIT {
 
 		HttpResponse<String> applied = confirm(lastCode());
 
-		assertThat(applied.statusCode()).isEqualTo(302);
+		assertThat(applied.statusCode()).isEqualTo(200);
+		assertThat(applied.body()).contains("agent.watch.enabled is now " + !before, "\"error\":\"\"");
 		assertThat(this.live.watch().isEnabled()).as("the monitor's next read").isEqualTo(!before);
 		assertThat(this.audit.findAll()).singleElement().satisfies(row -> {
 			assertThat(row.key()).isEqualTo("agent.watch.enabled");
@@ -144,38 +140,32 @@ class ConsoleSettingsTest extends ConsoleIT {
 		}
 
 		String recent = page();
-		String first = get(CONSOLE_PORT, "/console/activity?filter=settings", false).body();
-		String second = get(CONSOLE_PORT, "/console/activity?filter=settings&page=1", false).body();
+		String first = get(CONSOLE_PORT, "/console/api/activity?filter=settings", false).body();
+		String second = get(CONSOLE_PORT, "/console/api/activity?filter=settings&page=1", false).body();
 
-		assertThat(recent).contains("B21", "B17<", "/console/activity?filter=settings").doesNotContain("B16<");
-		assertThat(first).contains("1–20 of 22 · page 1 of 2", "aria-label=\"Older\"", "B21", "B2<")
-				.doesNotContain("B1<", "aria-label=\"Newer\"");
-		assertThat(second).contains("21–22 of 22 · page 2 of 2", "aria-label=\"Newer\"", "B1<", "B0<")
+		assertThat(recent).contains("\"B21\"", "\"B17\"", "\"historyTotal\":22").doesNotContain("\"B16\"");
+		assertThat(first).contains("\"page\":0,\"pages\":2", "\"shownFrom\":1,\"shownTo\":20", "B21", "\"B2\"")
+				.doesNotContain("\"B1\"");
+		assertThat(second).contains("\"shownFrom\":21,\"shownTo\":22", "\"B1\"", "\"B0\"")
 				.doesNotContain("B21");
-		assertThat(get(CONSOLE_PORT, "/console/activity?filter=settings&page=9", false).body())
-				.as("past the end, the last page").contains("21–22 of 22 · page 2 of 2");
+		assertThat(get(CONSOLE_PORT, "/console/api/activity?filter=settings&page=9", false).body())
+				.as("past the end, the last page").contains("\"shownFrom\":21,\"shownTo\":22");
 	}
 
 	@Test
-	@DisplayName("saving and cancelling return to the setting, its section open and the code asked there")
-	void staysOnTheSetting() throws Exception {
-		HttpResponse<String> saved = save("agent.watch.enabled", "true");
+	@DisplayName("a saved change waits for its code, named with its value, until it is cancelled")
+	void waitsForItsCode() throws Exception {
+		assertThat(save("agent.watch.enabled", "true").body()).isEqualTo("{\"said\":\"\",\"error\":\"\"}");
+		assertThat(page()).contains("\"held\":{\"key\":\"agent.watch.enabled\",\"value\":\"true\"");
 
-		assertThat(saved.headers().firstValue("Location")).hasValueSatisfying(
-				location -> assertThat(location).endsWith("/console/settings#set-agent.watch.enabled"));
-		String page = page();
-		assertThat(page).contains("id=\"set-agent.watch.enabled\"", "class=\"confirm-inline\"");
-		assertThat(page).containsPattern("<details class=\"panel section\" id=\"s-watch\"\\s+open");
-
-		HttpResponse<String> cancelled = form(CONSOLE_PORT, "/console/settings/cancel",
-				Map.of("_csrf", csrf("/console/settings")));
-		assertThat(cancelled.headers().firstValue("Location")).hasValueSatisfying(
-				location -> assertThat(location).endsWith("#set-agent.watch.enabled"));
+		String cancelled = form(CONSOLE_PORT, "/console/settings/cancel",
+				Map.of("_csrf", csrf("/console/api/me"))).body();
+		assertThat(cancelled).contains("Nothing was changed");
+		assertThat(page()).contains("\"held\":null");
 		assertThat(this.changes.count()).isZero();
 
-		HttpResponse<String> crafted = save("agent.no-such-key", "1");
-		assertThat(crafted.headers().firstValue("Location")).hasValueSatisfying(
-				location -> assertThat(location).endsWith("/console/settings"));
+		assertThat(save("agent.no-such-key", "1").body()).as("a crafted key").contains("\"said\":\"\"")
+				.doesNotContain("\"error\":\"\"");
 	}
 
 	@Test
@@ -186,10 +176,8 @@ class ConsoleSettingsTest extends ConsoleIT {
 		String code = lastCode();
 
 		confirm(code);
-		page();
-		confirm(code);
 
-		assertThat(page()).contains("agent.watch.enabled is now").doesNotContain("That code did not work");
+		assertThat(confirm(code).body()).contains("agent.watch.enabled is now").contains("\"error\":\"\"");
 		assertThat(this.audit.findAll()).as("written once").hasSize(1);
 	}
 
@@ -201,7 +189,7 @@ class ConsoleSettingsTest extends ConsoleIT {
 
 		assertThat(this.settings.values().get("agent.alerts.browser-kinds")).asInstanceOf(
 				org.assertj.core.api.InstanceOfAssertFactories.LIST).isEmpty();
-		assertThat(page()).contains("<span class=\"tag warn\">Off</span>");
+		assertThat(page()).containsPattern("\"key\":\"agent.alerts.browser-kinds\"[^{]*\\{\"kind\":\"choices\",\"options\":\\[[^\\]]*\\],\"selected\":\\[\\]");
 		assertThat(this.settings.pendingRestart()).doesNotContain("agent.alerts.browser-kinds");
 	}
 
@@ -214,10 +202,9 @@ class ConsoleSettingsTest extends ConsoleIT {
 		assertThat(this.settings.values()).containsEntry("agent.power.poll", "45s");
 		assertThat(this.settings.pendingRestart()).containsExactly("agent.power.poll");
 		Object running = this.settings.startedValue("agent.power.poll").orElseThrow();
-		assertThat(page()).contains("⏳ pending")
+		assertThat(page()).contains("\"pending\":[\"agent.power.poll\"]")
 				.as("the row says what is saved and what still runs")
-				.contains("Saved as <strong>45s</strong>")
-				.contains("still runs <strong>" + SettingsService.display(running) + "</strong>");
+				.contains("\"value\":\"45s\"", "\"pending\":true,\"running\":\"" + SettingsService.display(running) + "\"");
 	}
 
 	@Test
@@ -225,45 +212,35 @@ class ConsoleSettingsTest extends ConsoleIT {
 	void controlsFitTheValue() throws Exception {
 		String page = page();
 
-		assertThat(page).as("a switch").contains("✅ On", "⛔ Off");
-		assertThat(page).as("alert kinds as chips").contains("type=\"checkbox\" name=\"value\" value=\"SELL\"");
-		assertThat(page).as("a duration").contains("name=\"amount\"", "name=\"unit\"", "minutes");
-		assertThat(page).as("a stepper").contains("bump(this, 1)");
-		assertThat(page).as("a ladder as one field per entry").contains("class=\"item\"", "＋ Add",
-				"onclick=\"removeItem(this)\"");
+		assertThat(page).as("a switch").contains("\"kind\":\"bool\"");
+		assertThat(page).as("alert kinds as chips").contains("\"kind\":\"choices\",\"options\":[\"SELL\"");
+		assertThat(page).as("a duration").contains("\"kind\":\"duration\",\"options\":[\"ms\",\"s\",\"m\",\"h\",\"d\"]");
+		assertThat(page).as("a stepper").contains("\"kind\":\"int\"", "\"kind\":\"decimal\"");
+		assertThat(page).as("a ladder as one field per entry").containsPattern("\"kind\":\"list\"[^}]*\"items\":\\[\"[0-9.]+\",");
 		assertThat(page).as("what a setting means, from its description")
 				.contains("Include watchlist names, not only held ones.");
 		assertThat(page).as("the reports' provider picked from the configured ones")
-				.containsPattern("aria-label=\"agent\\.scheduled-reports\\.model-provider\"[^>]*>\\s*"
-						+ "<option value=\"antigravity\" selected=\"selected\">antigravity</option>\\s*"
-						+ "<option value=\"claude\">claude</option>");
-		assertThat(page).as("the reports' effort as a choice, always a named one")
-				.containsPattern("aria-label=\"agent\\.scheduled-reports\\.model-effort\"[^>]*>\\s*"
-						+ "<option value=\"LOW\" selected=\"selected\">LOW</option>\\s*"
-						+ "<option value=\"MEDIUM\">MEDIUM</option>");
-		String effort = "aria-label=\"agent.scheduled-reports.model-effort\"";
-		String between = page.substring(page.indexOf(effort) + effort.length(),
-				page.indexOf("aria-label=\"agent.scheduled-reports.model-provider\""));
+				.contains("\"kind\":\"choice\",\"options\":[\"antigravity\",\"claude\"],\"selected\":[\"antigravity\"]");
+		String effort = "\"key\":\"agent.research.model-effort\"";
+		String provider = "\"key\":\"agent.research.model-provider\"";
+		String between = page.substring(page.indexOf(effort) + effort.length(), page.indexOf(provider));
+		assertThat(between).as("the reports' effort as a choice, always a named one")
+				.contains("\"options\":[\"LOW\",\"MEDIUM\"").contains("\"selected\":[\"LOW\"]");
 		assertThat(between).as("the reports' effort and provider listed side by side")
-				.doesNotContain("aria-label=\"agent.");
-		assertThat(page.indexOf("aria-label=\"agent.scheduled-reports.model-provider\""))
-				.as("section-wide, so ahead of every report's own settings")
-				.isLessThan(page.indexOf("aria-label=\"agent.scheduled-reports.alerts.enabled\""));
-		// A report's file name sits with its switch, not in a section of its own.
-		int market = page.indexOf("aria-label=\"agent.scheduled-reports.market.enabled\"");
-		assertThat(page.indexOf("aria-label=\"agent.reports.market-filename\"")).isGreaterThan(market)
-				.isLessThan(page.indexOf("aria-label=\"agent.scheduled-reports.pnl.enabled\""));
+				.doesNotContain("\"key\":\"agent.");
+		assertThat(page.indexOf(provider)).as("section-wide, so ahead of every report's own settings")
+				.isLessThan(page.indexOf("\"key\":\"agent.research.portfolio.enabled\""));
 	}
 
 	@Test
 	@DisplayName("a duration posted as amount and unit, and kinds posted as boxes, are applied")
 	void controlsPostTheirValues() throws Exception {
 		form(CONSOLE_PORT, "/console/settings/propose", Map.of("key", "agent.power.poll",
-				"amount", "45", "unit", "s", "_csrf", csrf("/console/settings")));
+				"amount", "45", "unit", "s", "_csrf", csrf("/console/api/me")));
 		confirm(lastCode());
 		assertThat(this.settings.values()).containsEntry("agent.power.poll", "45s");
 
-		String csrf = csrf("/console/settings");
+		String csrf = csrf("/console/api/me");
 		send("key=agent.alerts.telegram-kinds&value=SELL&value=WATCH&_csrf=" + csrf);
 		confirm(lastCode());
 		assertThat(this.settings.values()).containsEntry("agent.alerts.telegram-kinds", List.of("SELL", "WATCH"));
@@ -282,12 +259,12 @@ class ConsoleSettingsTest extends ConsoleIT {
 	@DisplayName("a ladder posted entry by entry, a blank one dropped, is typed as the stored list; reset restores it")
 	void ladderAndReset() throws Exception {
 		Object seeded = this.settings.values().get("agent.verdict.realert.sell.up");
-		send("key=agent.verdict.realert.sell.up&value=9.0&value=&value=8.0&_csrf=" + csrf("/console/settings"));
+		send("key=agent.verdict.realert.sell.up&value=9.0&value=&value=8.0&_csrf=" + csrf("/console/api/me"));
 		confirm(lastCode());
 		assertThat(this.settings.values()).containsEntry("agent.verdict.realert.sell.up", List.of(9.0, 8.0));
 
 		form(CONSOLE_PORT, "/console/settings/reset", Map.of("key", "agent.verdict.realert.sell.up",
-				"_csrf", csrf("/console/settings")));
+				"_csrf", csrf("/console/api/me")));
 		confirm(lastCode());
 
 		assertThat(this.settings.values()).containsEntry("agent.verdict.realert.sell.up", seeded);
@@ -296,11 +273,10 @@ class ConsoleSettingsTest extends ConsoleIT {
 	@Test
 	@DisplayName("an invalid value is refused with the validator's message, and no code is sent")
 	void invalidValueIsRefused() throws Exception {
-		save("agent.watch.up", "-1");
+		String refused = save("agent.watch.up", "-1").body();
 
-		String page = page();
-		assertThat(page).contains("class=\"notice bad\"", "Nothing was changed");
-		assertThat(page).as("the validator's words, not the binder's class names")
+		assertThat(refused).contains("Nothing was changed");
+		assertThat(refused).as("the validator's words, not the binder's class names")
 				.doesNotContain("capital.scalable.agent.config");
 		verify(this.delivery, never()).sendTelegram(anyString());
 		assertThat(this.changes.count()).isZero();
@@ -313,7 +289,7 @@ class ConsoleSettingsTest extends ConsoleIT {
 		save("agent.chat.providers.claude.extra-args", "--dangerously-skip-permissions");
 		save("agent.no-such-key", "1");
 		// The test profile sets this one, and a profile file wins over the database.
-		save("agent.monitor.cron", "0 */5 * * * *");
+		save("agent.ingest.snapshot.cron", "0 */5 * * * *");
 
 		verify(this.delivery, never()).sendTelegram(anyString());
 		assertThat(this.changes.count()).isZero();

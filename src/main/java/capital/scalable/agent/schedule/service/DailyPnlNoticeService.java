@@ -1,5 +1,8 @@
 package capital.scalable.agent.schedule.service;
 
+import org.springframework.scheduling.support.CronExpression;
+import org.springframework.scheduling.config.ScheduledTaskRegistrar;
+import capital.scalable.agent.schedule.repository.CycleStateRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -19,7 +22,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
-import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
@@ -51,8 +53,6 @@ public class DailyPnlNoticeService {
 
 	private final TradeNormaliserService trades;
 
-	private final ScClient client;
-
 	private final RealizedLedgerService ledger;
 
 	private final AlertDeliveryService delivery;
@@ -74,18 +74,21 @@ public class DailyPnlNoticeService {
 
 	private final String currency;
 
+	private final CycleStateRepository stamps;
+
+	/** When the notice is due; a start earlier in the evening waits for it, and so for the last sync. */
+	private final String cron;
+
 	/** Fixed values, for a test. */
-	public DailyPnlNoticeService(TradeNormaliserService trades, ScClient client,
+	public DailyPnlNoticeService(TradeNormaliserService trades,
 			RealizedLedgerService ledger, AlertDeliveryService delivery, PnlNoticeProperties properties,
-			Clock clock, ZoneId zone, LocalTime closesAt, String currency) {
-		this(trades, client, ledger, delivery, () -> properties, clock, zone, () -> closesAt, currency);
+			Clock clock, ZoneId zone, LocalTime closesAt, String currency, CycleStateRepository stamps, String cron) {
+		this(trades, ledger, delivery, () -> properties, clock, zone, () -> closesAt, currency, stamps, cron);
 	}
 
 	/**
-	 * The day already announced, so a restart inside the firing minute cannot repeat it.
-	 *
-	 * <p>In memory on purpose, like the earnings digest's own guard: the message is a statement
-	 * about one day, and a process that did not exist when it fired has nothing to re-send.
+	 * The day already announced, so a second tick cannot repeat it. Stored too, for a restart later
+	 * the same evening; held here so a failed write cannot repeat it either.
 	 */
 	private LocalDate lastAnnounced;
 
@@ -124,8 +127,12 @@ public class DailyPnlNoticeService {
 			// still running, and a day's realized figure is not final until it is over.
 			return false;
 		}
+		if (!isDue(now)) {
+			return false;
+		}
 		LocalDate day = LocalDate.now(this.clock);
-		if (day.equals(this.lastAnnounced)) {
+		if (day.equals(this.lastAnnounced) || this.stamps.lastPnlNotice()
+				.map(at -> LocalDate.ofInstant(at, this.clock.getZone())).filter(day::equals).isPresent()) {
 			return false;
 		}
 
@@ -138,7 +145,7 @@ public class DailyPnlNoticeService {
 		if (text.isEmpty()) {
 			// A quiet day the user chose not to hear about. Recorded as announced regardless, so
 			// a second tick does not recompute the same nothing.
-			this.lastAnnounced = day;
+			announced(day);
 			return false;
 		}
 
@@ -150,7 +157,7 @@ public class DailyPnlNoticeService {
 					result.failed());
 			return false;
 		}
-		this.lastAnnounced = day;
+		announced(day);
 		if (result.sent() == 0) {
 			// Deliberately not carried — no chat configured, or an unauthorised one. Nothing to
 			// retry, so the day is closed rather than reattempted every restart.
@@ -158,6 +165,22 @@ public class DailyPnlNoticeService {
 			return false;
 		}
 		return true;
+	}
+
+	private void announced(LocalDate day) {
+		this.lastAnnounced = day;
+		this.stamps.recordPnlNotice(this.clock.instant());
+	}
+
+	/** Whether today's scheduled time has come; never, where the timer is off. */
+	private boolean isDue(ZonedDateTime now) {
+		if (ScheduledTaskRegistrar.CRON_DISABLED.equals(this.cron)) {
+			return false;
+		}
+		ZonedDateTime due = CronExpression.parse(this.cron)
+				.next(now.toLocalDate().atStartOfDay(this.zone).minusNanos(1));
+		// A second's grace: a timer may fire a moment early.
+		return Objects.nonNull(due) && !now.plusSeconds(1).isBefore(due);
 	}
 
 	/**
@@ -168,7 +191,7 @@ public class DailyPnlNoticeService {
 	 * the minute the socket cuts mains.
 	 */
 	private PnlReport report(LocalDate day) {
-		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger(this.client);
+		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger();
 		RealizedLedgerService.Report computed = this.ledger.compute(
 				cached.trades(), this.currency, cached.taxes());
 		return PnlReport.from(day, LocalTime.now(this.clock), SessionMode.UNKNOWN, "MONITOR",

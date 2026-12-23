@@ -1,5 +1,6 @@
 package capital.scalable.agent.chat.service;
 
+import capital.scalable.agent.chat.client.TelegramMarkup;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.format.DateTimeFormatter;
@@ -43,7 +44,7 @@ public final class EarningsTextService {
 			who = Objects.isNull(hit.ticker()) ? "a holding" : hit.ticker();
 		}
 		String tickerPart = !StringUtils.hasText(hit.ticker()) ? ""
-				: " <code>$" + escape(hit.ticker()) + "</code>";
+				: " <code>$" + TelegramMarkup.escape(hit.ticker()) + "</code>";
 
 		String status = hit.reported() ? "✅" : "⏳";
 		String verb = hit.reported() ? "Reported" : "Reports";
@@ -52,18 +53,18 @@ public final class EarningsTextService {
 				: "<b>" + signed(hit.changePercent()) + "%</b> last close";
 
 		List<String> lines = new ArrayList<>();
-		lines.add(status + " " + verb + " " + escape(when) + ". " + move + ".");
+		lines.add(status + " " + verb + " " + TelegramMarkup.escape(when) + ". " + move + ".");
 
 		if (Objects.nonNull(hit.price()) && Objects.nonNull(hit.previousPrice())) {
 			String currency = !StringUtils.hasText(hit.currency()) ? ""
-					: escape(hit.currency()) + " ";
+					: TelegramMarkup.escape(hit.currency()) + " ";
 			lines.add(currency + "<b>" + money(hit.price()) + "</b> now, " + currency
 					+ "<b>" + money(hit.previousPrice()) + "</b> ("
 					+ (-hit.priceLookbackDays()) + " day(s) ago)");
 		}
 		if (Objects.nonNull(hit.epsEstimate())) {
 			String epsCurrency = !StringUtils.hasText(hit.epsCurrency()) ? ""
-					: escape(hit.epsCurrency()) + " ";
+					: TelegramMarkup.escape(hit.epsCurrency()) + " ";
 			String eps = "EPS estimate " + epsCurrency + "<b>" + signedTwo(hit.epsEstimate())
 					+ "</b>";
 			if (hit.reported() && Objects.nonNull(hit.epsActual())) {
@@ -80,7 +81,7 @@ public final class EarningsTextService {
 		// `held` rather than a non-null percentage — a priced holding with no cost basis has a null one.
 		String heldPart = hit.held() ? " ❗<b>HOLDING</b>" : "";
 
-		return "📅" + heldPart + " <b>" + escape(who) + "</b>" + tickerPart + "\n"
+		return "📅" + heldPart + " <b>" + TelegramMarkup.escape(who) + "</b>" + tickerPart + "\n"
 				+ String.join("\n", lines);
 	}
 
@@ -92,8 +93,14 @@ public final class EarningsTextService {
 	 * between "the calendar is empty" and "nothing was checked".
 	 */
 	public static String forNone(String horizon, int candidates) {
-		return "📅 <b>No earnings " + escape(horizon) + "</b>\n"
+		return "📅 <b>No earnings " + TelegramMarkup.escape(horizon) + "</b>\n"
 				+ candidates + " name(s) checked across your holdings and watchlist.";
+	}
+
+	/** A day with reports, none of them carded: said, or it would read as a digest that never ran. */
+	public static String forSmall(String horizon, int small) {
+		return "📅 <b>" + small + " name(s) report " + TelegramMarkup.escape(horizon) + "</b>\n"
+				+ "Each moved less than the digest's move limit in the settings, so no card is sent.";
 	}
 
 	/**
@@ -110,9 +117,9 @@ public final class EarningsTextService {
 				who = Objects.toString(reaction.ticker(), "");
 			}
 			String figure = Objects.isNull(reaction.percent())
-					? escape(Objects.toString(reaction.reason(), "not measured"))
+					? TelegramMarkup.escape(Objects.toString(reaction.reason(), "not measured"))
 					: "<b>" + signed(reaction.percent()) + "%</b>";
-			lines.add((reaction.held() ? "❗" : "•") + " <b>" + escape(who) + "</b> "
+			lines.add((reaction.held() ? "❗" : "•") + " <b>" + TelegramMarkup.escape(who) + "</b> "
 					+ reaction.days() + (reaction.days() == 1 ? " day " : " days ") + figure
 					+ " · reported " + DAY.format(reaction.reportedOn()));
 		}
@@ -136,9 +143,5 @@ public final class EarningsTextService {
 
 	private static String money(BigDecimal value) {
 		return String.format(Locale.US, "%,.2f", value);
-	}
-
-	private static String escape(String text) {
-		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 }

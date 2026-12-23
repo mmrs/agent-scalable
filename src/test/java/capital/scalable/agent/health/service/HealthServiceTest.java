@@ -1,5 +1,12 @@
 package capital.scalable.agent.health.service;
 
+import capital.scalable.agent.config.service.SettingsService;
+import capital.scalable.agent.ingest.repository.IngestStateRepository;
+import org.springframework.core.env.Environment;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.mockito.Mockito;
+import java.time.ZoneOffset;
+import java.time.Clock;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,5 +32,18 @@ class HealthServiceTest {
 
 		assertThat(HealthService.available(meminfo)).contains(9_000_000L * 1024);
 		assertThat(HealthService.available(dir.resolve("absent"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("a database that does not answer costs the ingest section, not the page")
+	void aDeadDatabaseIsReported() {
+		IngestStateRepository states = Mockito.mock(IngestStateRepository.class);
+		Mockito.when(states.findById(Mockito.any())).thenThrow(new DataAccessResourceFailureException("down"));
+
+		HealthService.Section section = new HealthService(null, states, Mockito.mock(SettingsService.class), null, null,
+				null, Mockito.mock(Environment.class), Clock.systemUTC(), ZoneOffset.UTC).ingest();
+
+		assertThat(section.state()).isEqualTo("error");
+		assertThat(section.checks()).singleElement().asString().contains("could not be read");
 	}
 }

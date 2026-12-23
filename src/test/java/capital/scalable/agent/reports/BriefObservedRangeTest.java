@@ -18,7 +18,7 @@ import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.reports.model.InstrumentPrices;
 import capital.scalable.agent.reports.model.PortfolioReport;
 import capital.scalable.agent.reports.model.ReportFindings;
-import capital.scalable.agent.reports.service.ReportRendererService;
+import capital.scalable.agent.reports.service.ReportDocumentService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BriefObservedRangeTest extends BaseIT {
 
 	@Autowired
-	private ReportRendererService renderer;
+	private ReportDocumentService documents;
 
 	private static final List<PriceWindow> WINDOWS = PriceWindow.from(List.of(1, 7));
 
@@ -81,9 +81,9 @@ class BriefObservedRangeTest extends BaseIT {
 	@Test
 	@DisplayName("a stored day range appears as its low and high, not as a dash")
 	void theDayRangeIsRendered() {
-		String html = this.renderer.render(report(), Map.of());
+		String text = ReportText.of(this.documents.of(report()));
 
-		assertThat(html)
+		assertThat(text)
 				.as("the figures the view computed must reach the page")
 				.contains("41.15")
 				.contains("44.80");
@@ -94,7 +94,7 @@ class BriefObservedRangeTest extends BaseIT {
 	void theRangeNamesItsDays() {
 		// The tooltip is the whole answer to "when": a range without its dates cannot be read
 		// against anything.
-		assertThat(this.renderer.render(report(), Map.of()))
+		assertThat(ReportText.of(this.documents.of(report())))
 				.contains("low 2026-08-25, high 2026-08-25");
 	}
 
@@ -103,12 +103,12 @@ class BriefObservedRangeTest extends BaseIT {
 	void anAbsentRangeStatesItsReason() {
 		// The two refusals must reach the page as themselves. A withheld range and an unwatched
 		// one are both a dash, and only the reason separates waiting from a figure never coming.
-		String html = this.renderer.render(report(), Map.of());
+		String text = ReportText.of(this.documents.of(report()));
 
-		assertThat(html)
+		assertThat(text)
 				.as("the year has no answer at all — capture has not run that long")
 				.contains("not enough history yet");
-		assertThat(html)
+		assertThat(text)
 				.as("the week's range is withheld, not awaited")
 				.contains("suspected split in this window");
 	}
@@ -122,8 +122,8 @@ class BriefObservedRangeTest extends BaseIT {
 				Map.of(ONE_DAY.extremesKey(), ObservedRange.unavailable(
 						ObservedRange.Unavailable.NOTHING_RECORDED)));
 
-		String html = this.renderer.render(reportOf(prices), Map.of());
+		String text = ReportText.of(this.documents.of(reportOf(prices)));
 
-		assertThat(html).contains("no prices recorded in this window");
+		assertThat(text).contains("no prices recorded in this window");
 	}
 }

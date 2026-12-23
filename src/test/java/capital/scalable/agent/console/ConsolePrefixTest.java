@@ -131,10 +131,8 @@ class ConsolePrefixTest extends BaseIT {
 				assertThat(cookie).startsWith("console-remember=").contains("Path=/"));
 
 		MockHttpSession signedIn = (MockHttpSession) verified.getRequest().getSession();
-		String reports = perform(get("/console/reports").session(signedIn)).getResponse()
-				.getContentAsString();
-		assertThat(reports).contains("src=\"" + PREFIX + "/console/report/\"",
-				"href=\"" + PREFIX + "/console/settings\"");
+		assertThat(perform(get("/console/reports").session(signedIn)).getResponse().getRedirectedUrl())
+				.isEqualTo(PREFIX + "/console/app/reports");
 	}
 
 	@Test

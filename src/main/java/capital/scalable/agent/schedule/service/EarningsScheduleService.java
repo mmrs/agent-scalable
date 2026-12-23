@@ -200,8 +200,8 @@ public class EarningsScheduleService {
 			deliverReactionsIfFirst(due);
 			deliverYesterdayIfFirst(due, now.toLocalDate());
 			AlertDeliveryService.Result none = this.delivery.deliverNoEarnings(pass.horizon(),
-					pass.candidates());
-			log.info("Earnings digest: nothing reporting {} · {} candidate(s) checked · {} · "
+					pass.candidates(), pass.small());
+			log.info("Earnings digest: nothing carded {} · {} candidate(s) checked · {} · "
 					+ "{} sent, {} failed", pass.horizon(), pass.candidates(), pass.reason(),
 					none.sent(), none.failed());
 			return true;

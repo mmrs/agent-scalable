@@ -1,6 +1,6 @@
 package capital.scalable.agent.market.repository;
 
-import java.math.BigDecimal;
+import capital.scalable.agent.platform.model.StoredDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -12,7 +12,6 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
-import org.bson.types.Decimal128;
 
 import capital.scalable.agent.market.entity.EarningsHistoryEntity;
 
@@ -49,8 +48,8 @@ public class MongoEarningsHistoryRepository implements EarningsHistoryRepository
 		this.documents.findById(symbol).map(EarningsHistoryEntity::quarters).orElse(List.of())
 				.forEach(stored -> byPeriod.put(stored.period(), stored));
 		quarters.forEach(quarter -> byPeriod.put(quarter.period(),
-				new EarningsHistoryEntity.Quarter(quarter.period(), decimal128(quarter.estimate()),
-						decimal128(quarter.actual()))));
+				new EarningsHistoryEntity.Quarter(quarter.period(), StoredDecimal.of(quarter.estimate()),
+						StoredDecimal.of(quarter.actual()))));
 		this.documents.save(new EarningsHistoryEntity(symbol, isin, List.copyOf(byPeriod.values()),
 				fetchedAt));
 	}
@@ -58,18 +57,10 @@ public class MongoEarningsHistoryRepository implements EarningsHistoryRepository
 	private static History toHistory(EarningsHistoryEntity stored) {
 		List<Quarter> quarters = Objects.isNull(stored.quarters()) ? List.of()
 				: stored.quarters().stream()
-						.map(quarter -> new Quarter(quarter.period(), decimal(quarter.estimate()),
-								decimal(quarter.actual())))
+						.map(quarter -> new Quarter(quarter.period(), StoredDecimal.read(quarter.estimate()),
+								StoredDecimal.read(quarter.actual())))
 						.sorted(Comparator.comparing(Quarter::period).reversed())
 						.toList();
 		return new History(stored.symbol(), stored.isin(), quarters, stored.fetchedAt());
-	}
-
-	private static Decimal128 decimal128(BigDecimal value) {
-		return Objects.isNull(value) ? null : new Decimal128(value);
-	}
-
-	private static BigDecimal decimal(Decimal128 value) {
-		return Objects.isNull(value) ? null : value.bigDecimalValue();
 	}
 }

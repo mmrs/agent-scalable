@@ -46,6 +46,9 @@ public class ConsolePrefixFilter extends OncePerRequestFilter {
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
 			FilterChain chain) throws ServletException, IOException {
+		if (response.isCommitted()) {
+			return;   // Tomcat including the error page in a live line that broke: too late to show one
+		}
 		chain.doFilter(new Prefixed(request, this.prefix), response);
 	}
 

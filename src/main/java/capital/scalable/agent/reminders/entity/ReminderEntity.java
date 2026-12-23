@@ -95,11 +95,6 @@ public record ReminderEntity(
 		return Objects.isNull(this.limit);
 	}
 
-	/** Whether the series has room for another card. */
-	public boolean hasDeliveriesLeft() {
-		return isUnbounded() || this.deliveries < this.limit;
-	}
-
 	/** True when this delivery would be the last the user ever gets from this reminder. */
 	public boolean isFinalDelivery() {
 		return !isUnbounded() && this.deliveries + 1 >= this.limit;

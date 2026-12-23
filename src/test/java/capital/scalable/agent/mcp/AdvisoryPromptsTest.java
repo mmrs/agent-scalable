@@ -70,6 +70,6 @@ class AdvisoryPromptsTest extends BaseIT {
 
 		assertThat(text).contains("Indices").contains("Core stocks").contains("moving markets")
 				.contains("Watchlist news").contains("Sentiment").contains("earnings")
-				.contains("marketsClosed");
+				.contains("asOfNote");
 	}
 }

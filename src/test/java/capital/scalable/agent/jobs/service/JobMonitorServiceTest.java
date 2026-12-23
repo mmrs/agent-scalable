@@ -1,5 +1,11 @@
 package capital.scalable.agent.jobs.service;
 
+import org.springframework.scheduling.config.TriggerTask;
+import org.springframework.scheduling.config.ScheduledTask;
+import org.springframework.scheduling.TriggerContext;
+import org.springframework.scheduling.Trigger;
+import java.util.Set;
+import capital.scalable.agent.jobs.Switchable;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -251,5 +257,36 @@ class JobMonitorServiceTest {
 			assertThat(job.key()).isEqualTo("report.pnl");
 			assertThat(job.state()).isEqualTo("ok");
 		});
+	}
+
+	@Test
+	@DisplayName("a job switched off reads as off, and its look at the setting is not kept as a run")
+	void switchedOffIsNotARun() {
+		JobMonitorService service = jobs();
+		boolean[] on = { false };
+		class Live implements Trigger, Switchable {
+			@Override
+			public Instant nextExecution(TriggerContext context) {
+				return NOW;
+			}
+
+			@Override
+			public boolean enabled() {
+				return on[0];
+			}
+		}
+		Runnable job = named("a.Live.tick", () -> { });
+		ScheduledTask scheduled = mock(ScheduledTask.class);
+		when(scheduled.getTask()).thenReturn(new TriggerTask(job, new Live()));
+		ScheduledTaskHolder holder = () -> Set.of(scheduled);
+		when(this.holders.orderedStream()).thenAnswer(call -> Stream.of(holder));
+
+		service.decorator().decorate(job).run();
+		assertThat(this.saved).isEmpty();
+		assertThat(service.jobs()).singleElement().satisfies(each -> assertThat(each.state()).isEqualTo("off"));
+
+		on[0] = true;
+		service.decorator().decorate(job).run();
+		assertThat(this.saved).hasSize(1);
 	}
 }

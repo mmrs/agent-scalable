@@ -1,5 +1,7 @@
 package capital.scalable.agent.market.client;
 
+import java.util.List;
+import java.net.ServerSocket;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -105,16 +107,6 @@ class LogoCacheTest {
 	}
 
 	@Test
-	@DisplayName("a cached logo becomes an embeddable data URI")
-	void producesDataUri(@TempDir Path directory) throws Exception {
-		byte[] png = { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3 };
-		Files.write(directory.resolve("US0378331005.img"), png);
-
-		assertThat(cache(directory).dataUriFor("US0378331005"))
-				.hasValueSatisfying(uri -> assertThat(uri).startsWith("data:image/png;base64,"));
-	}
-
-	@Test
 	@DisplayName("the type is sniffed from the content, not trusted from the source")
 	void mimeIsSniffed() {
 		byte[] png = { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
@@ -126,9 +118,17 @@ class LogoCacheTest {
 	}
 
 	@Test
-	@DisplayName("no logo means no URI, so a report simply renders without one")
-	void missingLogoIsEmpty(@TempDir Path directory) {
-		assertThat(cache(directory).dataUriFor("US0378331005")).isEmpty();
+	@DisplayName("collecting for a page never holds it, even when the source does not answer")
+	void collectingDoesNotWait(@TempDir Path directory) throws Exception {
+		try (ServerSocket silent = new ServerSocket(0)) {   // accepts, and never answers
+			LogoCache cache = new LogoCache(directory, "http://127.0.0.1:" + silent.getLocalPort() + "/{isin}",
+					262_144, Duration.ofSeconds(2));
+			long before = System.nanoTime();
+
+			cache.collect(List.of("US0378331005", "US67066G1040"));
+
+			assertThat(Duration.ofNanos(System.nanoTime() - before)).isLessThan(Duration.ofSeconds(1));
+		}
 	}
 
 	@Test
@@ -173,6 +173,63 @@ class LogoCacheTest {
 			assertThat(cache.logoFor("US0378331005")).isEmpty();
 
 			assertThat(requests).hasValue(1);
+		}
+		finally {
+			server.stop(0);
+		}
+	}
+
+	@Test
+	@DisplayName("a deleted logo is fetched again, so the cache is disposable and nothing breaks without it")
+	void deletedLogoIsRefetched(@TempDir Path directory) throws Exception {
+		AtomicInteger requests = new AtomicInteger();
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/", exchange -> {
+			requests.incrementAndGet();
+			byte[] png = { (byte) 0x89, 'P', 'N', 'G', 1, 2, 3 };
+			exchange.sendResponseHeaders(200, png.length);
+			exchange.getResponseBody().write(png);
+			exchange.close();
+		});
+		server.start();
+		try {
+			LogoCache cache = new LogoCache(directory,
+					"http://127.0.0.1:" + server.getAddress().getPort() + "/{isin}", 262_144,
+					Duration.ofSeconds(2));
+
+			assertThat(cache.logoFor("US0378331005")).isPresent();
+			assertThat(cache.logoFor("US0378331005")).isPresent();
+			assertThat(requests).as("the second read came from disk").hasValue(1);
+
+			try (var files = java.nio.file.Files.list(directory)) {
+				files.forEach(file -> file.toFile().delete());
+			}
+
+			assertThat(cache.logoFor("US0378331005")).as("the page still gets its logo").isPresent();
+			assertThat(requests).as("and it was fetched again").hasValue(2);
+		}
+		finally {
+			server.stop(0);
+		}
+	}
+
+	@Test
+	@DisplayName("a fetched logo is kept whole, with nothing left beside it")
+	void keepsAFetchedLogo(@TempDir Path directory) throws Exception {
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/", exchange -> {
+			exchange.sendResponseHeaders(200, 3);
+			exchange.getResponseBody().write(new byte[] { 1, 2, 3 });
+			exchange.close();
+		});
+		server.start();
+		try {
+			LogoCache cache = new LogoCache(directory,
+					"http://127.0.0.1:" + server.getAddress().getPort() + "/{isin}", 262_144, Duration.ofSeconds(5));
+
+			assertThat(cache.logoFor("US0378331005")).contains(new byte[] { 1, 2, 3 });
+			assertThat(cache.cachedLogo("US0378331005")).contains(new byte[] { 1, 2, 3 });
+			assertThat(directory.toFile().list()).containsExactly("US0378331005.img");
 		}
 		finally {
 			server.stop(0);

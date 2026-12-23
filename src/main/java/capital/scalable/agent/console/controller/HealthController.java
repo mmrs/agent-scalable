@@ -6,9 +6,11 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
 
 import capital.scalable.agent.health.service.HealthService;
 import capital.scalable.agent.health.service.HealthService.Section;
@@ -19,6 +21,10 @@ public class HealthController {
 
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss",
 			Locale.ROOT);
+
+	/** What the page draws, as {@code /console/api/health} answers it. */
+	public record HealthData(List<Section> sections, String overall, String now, String zone) {
+	}
 
 	private final HealthService health;
 
@@ -32,15 +38,21 @@ public class HealthController {
 		this.clock = clock;
 	}
 
+	/** The earlier address of the page, which is in the app now; its data is {@code /console/api/health}. */
 	@GetMapping("/console/health")
-	String health(Model model) {
+	String page(HttpServletRequest request) {
+		return AppController.moved(request, "health");
+	}
+
+	@GetMapping("/console/api/health")
+	@ResponseBody
+	HealthData data() {
 		List<Section> sections = this.health.sections();
 		String overall = sections.stream().anyMatch(section -> section.state().equals("error")) ? "error"
 				: sections.stream().anyMatch(section -> section.state().equals("warn")) ? "warn" : "ok";
-		model.addAttribute("sections", sections);
-		model.addAttribute("overall", overall);
-		model.addAttribute("now", STAMP.format(this.clock.instant().atZone(this.zone)));
-		model.addAttribute("zone", this.zone.getId());
-		return "console/health";
+		return new HealthData(sections,
+				overall,
+				STAMP.format(this.clock.instant().atZone(this.zone)),
+				this.zone.getId());
 	}
 }

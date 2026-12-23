@@ -83,7 +83,7 @@ class EarningsDigestServiceTest {
 		private final Snapshot snapshot;
 
 		ScriptedPortfolio(List<Holding> holdings, List<WatchItem> watchlist) {
-			super(null, null, null, null, null, null, "EUR", null);
+			super(null, null, null, null, null, "EUR");
 			this.snapshot = new Snapshot(SessionMode.READ_ONLY, "offline", "EUR", List.of(),
 					holdings, watchlist, List.of(), null, null, 0);
 		}
@@ -212,9 +212,10 @@ class EarningsDigestServiceTest {
 		Holding small = holding("US1", "AAPL", "101", "100", "80");
 		ScriptedFinance finance = new ScriptedFinance(Map.of("AAPL", MONDAY));
 
-		assertThat(new EarningsDigestService(new ScriptedPortfolio(List.of(small), List.of()), finance,
-				properties(), settings(true, "5", true), calendarOf(finance)).run(MONDAY, LocalTime.of(7, 30)).hits())
-				.isEmpty();
+		EarningsDigestService.Pass quiet = new EarningsDigestService(new ScriptedPortfolio(List.of(small), List.of()),
+				finance, properties(), settings(true, "5", true), calendarOf(finance)).run(MONDAY, LocalTime.of(7, 30));
+		assertThat(quiet.hits()).isEmpty();
+		assertThat(quiet.small()).as("still a report, so the day is not empty").isEqualTo(1);
 
 		// No previous close, and no quote to fill one in: the move is unknown, which is a
 		// different claim from "it barely moved" and must still card.
@@ -373,7 +374,7 @@ class EarningsDigestServiceTest {
 	}
 
 	@Test
-	@DisplayName("a name that reported the day before with results out is carded as yesterday's")
+	@DisplayName("a name that reported the day before with results out is carded with the day it reported")
 	void reportedYesterdayIsCarded() {
 		EarningsDigestService digest = new EarningsDigestService(
 				new ScriptedPortfolio(List.of(holding("US1", "AAPL", "110", "100", "80")),
@@ -383,7 +384,7 @@ class EarningsDigestServiceTest {
 
 		// Monday looks back over the weekend to Friday.
 		assertThat(digest.reportedSince(MONDAY)).singleElement().satisfies(hit -> {
-			assertThat(hit.horizon()).isEqualTo("yesterday");
+			assertThat(hit.horizon()).isEqualTo("on Friday");
 			assertThat(hit.reported()).isTrue();
 			assertThat(hit.epsActual()).isEqualByComparingTo("1.8");
 		});
@@ -399,5 +400,70 @@ class EarningsDigestServiceTest {
 				calendarDated(MONDAY.minusDays(3), null));
 
 		assertThat(digest.reportedSince(MONDAY)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("a name both held and watched is one card, the holding's")
+	void heldAndWatchedIsOneCard() {
+		ScriptedFinance finance = new ScriptedFinance(Map.of("AAPL", MONDAY));
+		EarningsDigestService digest = new EarningsDigestService(
+				new ScriptedPortfolio(List.of(holding("US1", "AAPL", "110", "100", "80")),
+						List.of(new WatchItem("US1", "Apple", "AAPL", new BigDecimal("110"), "EUR", false,
+								new BigDecimal("100")))),
+				finance, properties(), settings(true, "0", true), calendarOf(finance));
+
+		EarningsDigestService.Pass pass = digest.run(MONDAY, LocalTime.of(7, 30));
+
+		assertThat(pass.candidates()).isEqualTo(1);
+		assertThat(pass.hits()).singleElement().satisfies(hit -> assertThat(hit.held()).isTrue());
+	}
+
+	@Test
+	@DisplayName("with no portfolio stored yet the pass is unevaluated, never \"no earnings\"")
+	void nothingStoredIsUnevaluated() {
+		PortfolioService empty = mock(PortfolioService.class);
+		when(empty.snapshot()).thenReturn(new PortfolioService.Snapshot(SessionMode.READ_ONLY, "offline", "EUR",
+				List.of(), List.of(), List.of(), List.of(PortfolioService.NOTHING_STORED), null, null, 0));
+		EarningsDigestService digest = new EarningsDigestService(empty,
+				new ScriptedFinance(Map.of("AAPL", MONDAY)), properties(), settings(true, "0", true),
+				calendarWith(Map.of("AAPL", MONDAY)));
+
+		assertThat(digest.run(MONDAY, LocalTime.of(7, 30)).evaluated()).isFalse();
+	}
+
+	@Test
+	@DisplayName("a holding the broker gives no price for is still carded on its report day")
+	void anUnpricedHoldingIsCarded() {
+		PortfolioService portfolio = mock(PortfolioService.class);
+		when(portfolio.snapshot()).thenReturn(new PortfolioService.Snapshot(SessionMode.READ_ONLY, "MONITOR", "EUR", List.of(),
+				List.of(), List.of(), List.of("Vodafone (GB1): 3 units held but no price"), null, null, 0, List.of("GB1")));
+		ScriptedFinance finance = new ScriptedFinance(Map.of("VOD.L", MONDAY));
+		EarningsDigestService digest = new EarningsDigestService(portfolio, finance,
+				properties(new AgentProperties.InstrumentProperties("GB1", "Vodafone", "VOD.L", null,
+						null, null, null, null)),
+				settings(true, "0", true), calendarOf(finance));
+
+		assertThat(digest.run(MONDAY, LocalTime.of(7, 30)).hits()).singleElement().satisfies(hit -> {
+			assertThat(hit.held()).isTrue();
+			assertThat(hit.name()).isEqualTo("Vodafone");
+		});
+	}
+
+	@Test
+	@DisplayName("a holding without a price is held on its card, whatever else names it")
+	void anUnpricedHoldingIsHeld() {
+		PortfolioService portfolio = mock(PortfolioService.class);
+		when(portfolio.snapshot()).thenReturn(new PortfolioService.Snapshot(SessionMode.READ_ONLY, "MONITOR", "EUR", List.of(),
+				List.of(), List.of(new WatchItem("GB1", "Vodafone", "VOD.L", new BigDecimal("110"), "USD", false,
+						new BigDecimal("100"))),
+				List.of("Vodafone (GB1): 3 units", "Acme (US9): 1 units"), null, null, 0, List.of("GB1", "US9")));
+		EarningsCalendarRepository calendar = calendarWith(Map.of());
+		when(calendar.inRange(MONDAY, MONDAY)).thenReturn(List.of(
+				new EarningsCalendarRepository.Entry("VOD.L", "GB1", "Vodafone", MONDAY, null, null, Instant.EPOCH),
+				new EarningsCalendarRepository.Entry("ACME", "US9", "Acme", MONDAY, null, null, Instant.EPOCH)));
+		EarningsDigestService digest = new EarningsDigestService(portfolio, new ScriptedFinance(Map.of()), properties(),
+				settings(true, "0", true), calendar);
+
+		assertThat(digest.run(MONDAY, LocalTime.of(7, 30)).hits()).hasSize(2).allMatch(hit -> hit.held());
 	}
 }

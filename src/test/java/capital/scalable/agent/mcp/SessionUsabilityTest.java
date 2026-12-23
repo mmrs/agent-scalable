@@ -1,16 +1,17 @@
 package capital.scalable.agent.mcp;
 
+import java.time.Instant;
+import java.util.Optional;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.broker.service.SessionModeDetectorService;
+import capital.scalable.agent.health.service.StoredSessionModeService;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -29,10 +30,10 @@ import static org.mockito.Mockito.when;
 class SessionUsabilityTest {
 
 	private static SessionTools toolsReporting(SessionMode mode) {
-		SessionModeDetectorService modes = mock(SessionModeDetectorService.class);
-		when(modes.detect(any())).thenReturn(
-				new SessionModeDetectorService.Status(mode, "", "detail"));
-		return new SessionTools(mock(ScClient.class), modes);
+		StoredSessionModeService modes = mock(StoredSessionModeService.class);
+		when(modes.current()).thenReturn(Optional.of(
+				new StoredSessionModeService.Checked(mode, "", "detail", Instant.EPOCH)));
+		return new SessionTools(modes);
 	}
 
 	@Test

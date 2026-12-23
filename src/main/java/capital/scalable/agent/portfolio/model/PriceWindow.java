@@ -52,11 +52,6 @@ public record PriceWindow(String key, String label, Integer days) {
 		return "X" + this.key;
 	}
 
-	/** What the range column is called — the window's own label, said as a range. */
-	public String extremesLabel() {
-		return this.label + " range";
-	}
-
 	public boolean isYearToDate() {
 		return Objects.isNull(this.days);
 	}

@@ -11,11 +11,13 @@ TITLE, TEXT = ImageFont.truetype(BOLD, 26), ImageFont.truetype(REGULAR, 19)
 
 PAGES = [
     ('console-login', 'Sign in', 'No password: a six-digit code by Telegram or email'),
-    ('console-drawer', 'Every page, one menu away', 'Reports, holdings, transactions, settings, health, session, jobs, activity'),
-    ('console-reports', 'Reports', 'Every brief and report the agent wrote, newest first'),
-    ('console-report-open', 'A report, inside the console', 'Opens over the list; back returns to where you were'),
+    ('console-drawer', 'Every page, one menu away', 'Holdings, reports, transactions, calendar, settings, health and more'),
+    ('console-reports', 'Reports', 'Each is built from the stored data the moment you open it'),
+    ('../reports/report-projection', 'A report, inside the console', 'Lifetime profit in parts, and where the account could go'),
     ('console-holdings', 'Holdings & Watchlist', 'Every instrument with stored prices, tagged and searchable'),
-    ('console-holdings-detail', 'A holding\'s history', 'A popup: price history, a day\'s open, high, low, close, report dates'),
+    ('console-holdings-detail', 'A holding\'s history', 'Price history, a day\'s open, high, low, close, report dates'),
+    ('console-holdings-dark', 'Dark mode', 'Every page follows the device, or your own choice'),
+    ('console-calendar', 'Calendar', 'Earnings dates and your reminders, by month'),
     ('console-settings', 'Settings', 'Every threshold, changed from the phone behind a Telegram code'),
     ('console-settings-dark', 'Live, or at the next start', 'Each change says when it applies; restart from here too'),
     ('console-transactions', 'Transactions', 'Every buy, sell, deposit, dividend and tax row, filtered'),
@@ -41,6 +43,7 @@ def card(title, lines):
 
 def page(name, title, sub):
     img = Image.open(f'{CONSOLE}/{name}.png').convert('RGB')
+    img = img.crop((0, 0, img.width, min(img.height, int(img.width * (H - BAR) / W))))
     canvas = Image.new('RGB', (W, H), BG)
     scale = min((W - 48) / img.width, (H - BAR - 24) / img.height)
     img = img.resize((int(img.width * scale), int(img.height * scale)), Image.LANCZOS)

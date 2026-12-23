@@ -27,9 +27,9 @@ start if either would bind a non-loopback or wildcard address.
 ### Requirement: Each port serves only its own part
 
 The MCP port SHALL serve only the MCP endpoint, behind the bearer token as today. The console port
-SHALL serve only paths under `/console/` and a redirect from `/` to the report browser. Every other
-path SHALL be refused on each port. Every console path except the sign-in pages SHALL require a
-signed-in session.
+SHALL serve only paths under `/console/` and a redirect from `/` to the console's home page. Every
+other path SHALL be refused on each port. Every console path except the sign-in pages SHALL require
+a signed-in session.
 
 #### Scenario: MCP is not reachable on the console port
 
@@ -50,30 +50,7 @@ signed-in session.
 #### Scenario: The console root leads to the reports
 
 - **WHEN** a signed-in browser requests `/` on the console port
-- **THEN** it is redirected to the report browser
-
-### Requirement: The report browser serves the archive read-only
-
-The console SHALL serve the configured report archive under `/console/report/`, including the
-archive's own index, with the relative links between reports working. It SHALL answer only read
-requests. It SHALL NOT list directories beyond what the archive's index shows, and it SHALL refuse
-any path that resolves outside the archive.
-
-#### Scenario: A report opens from the index
-
-- **WHEN** the signed-in user opens `/console/report/` and follows a link to a report
-- **THEN** the report is served as written to the archive
-
-#### Scenario: A path escaping the archive is refused
-
-- **WHEN** a request under `/console/report/` resolves outside the archive, for example through `..`
-  segments or an encoded form of them
-- **THEN** it is refused and no file outside the archive is read
-
-#### Scenario: Writes are refused
-
-- **WHEN** a non-read request (POST, PUT, DELETE) is sent to `/console/report/`
-- **THEN** it is refused and the archive is unchanged
+- **THEN** it is redirected to the console's home page, which links every report page
 
 ### Requirement: The console cannot reach the broker, trading or MCP
 
@@ -101,3 +78,15 @@ it unusable at once, on every device that held it. The profile SHALL NOT trigger
 
 - **WHEN** the user ends all sessions
 - **THEN** the next request from either device is sent to sign-in
+
+### Requirement: The console shows how fresh the stored data is
+
+The console SHALL show, for every ingested dataset, its cadence, the time of its last success, and
+its last error with that error's time, read from the store. It SHALL offer no control that causes an
+ingest. It SHALL let a signed-in user change each cadence through the settings flow that already
+confirms changes with a code.
+
+#### Scenario: Seeing a stale dataset
+
+- **WHEN** the trade-history ingest has failed for the last thirty minutes
+- **THEN** the console shows its last success thirty minutes ago and the error that followed

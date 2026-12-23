@@ -57,14 +57,14 @@ public class SecurityConfiguration {
 	static final String LOGIN = "/console/login";
 
 	/**
-	 * What a console page, or a report inside it, may load and where its forms may post. Inline
+	 * What a console page may load and where its forms may post. Inline
 	 * script and style stay allowed because the pages carry their own; the weight is in the rest:
 	 * nothing posts off this origin, nothing frames it, and only Google Fonts loads from outside.
 	 */
 	static final String CONSOLE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; "
 			+ "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-			+ "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; "
-			+ "connect-src 'self'; frame-ancestors 'self'; form-action 'self'; base-uri 'self'; "
+			+ "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; "
+			+ "connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; "
 			+ "object-src 'none'";
 
 	/**
@@ -116,8 +116,7 @@ public class SecurityConfiguration {
 				// The token is made before the page renders, not when the form inside it does: by then
 				// a long page has filled the response buffer and the session can no longer be created.
 				.csrf(csrf -> csrf.csrfTokenRequestHandler(eagerCsrf()))
-				// The reports page frames the archive; only a console page may frame a console page.
-				.headers(headers -> headers.frameOptions(frame -> frame.sameOrigin())
+				.headers(headers -> headers.frameOptions(frame -> frame.deny())
 						.referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.SAME_ORIGIN))
 						.contentSecurityPolicy(csp -> csp.policyDirectives(CONSOLE_CSP)))
 				.rememberMe(remember -> remember

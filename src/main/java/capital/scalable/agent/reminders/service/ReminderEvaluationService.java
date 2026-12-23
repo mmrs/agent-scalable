@@ -105,7 +105,7 @@ public class ReminderEvaluationService {
 		if (reminder.hasSettled(due.event()) || now.isBefore(due.dueAt())) {
 			return Step.NOTHING;
 		}
-		if (now.isAfter(due.dueAt().plus(this.settings.get().grace()))) {
+		if (this.resolver.lapsed(due)) {
 			recordMissed(reminder, due.event());
 			return Step.MISSED;
 		}
@@ -113,6 +113,10 @@ public class ReminderEvaluationService {
 	}
 
 	private boolean send(ReminderEntity reminder, ResolvedDue due, LocalDate today) {
+		// Asked again: it may have been stopped while the pass was sending the ones before it.
+		if (this.reminders.find(reminder.id()).filter(stored -> stored.state() == ReminderState.PENDING).isEmpty()) {
+			return false;
+		}
 		ReminderCard card = new ReminderCard(reminder, due.event(), reminder.deliveries() + 1,
 				isLate(due), reminder.isFinalDelivery(), movedFrom(reminder, due));
 		if (this.delivery.deliver(card) != ReminderDelivery.Outcome.DELIVERED) {
@@ -141,12 +145,12 @@ public class ReminderEvaluationService {
 	 *
 	 * <p>Both look like "the event is not the one we last spoke for", and by the time the next
 	 * card is owed both old dates are in the past — so how long ago it was cannot separate them.
-	 * What does is whether the company actually reported that day.
+	 * What does is whether the calendar still holds that day.
 	 */
 	private LocalDate movedFrom(ReminderEntity reminder, ResolvedDue due) {
 		LocalDate spokenFor = reminder.lastFiredFor();
 		if (Objects.isNull(spokenFor) || spokenFor.equals(due.event())
-				|| this.resolver.reportedOn(reminder.isin(), spokenFor)) {
+				|| this.resolver.stillDatedOn(reminder.isin(), spokenFor)) {
 			return null;
 		}
 		return spokenFor;

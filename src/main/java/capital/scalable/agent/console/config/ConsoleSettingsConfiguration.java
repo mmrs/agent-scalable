@@ -8,10 +8,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import capital.scalable.agent.activity.service.ActivityService;
+import capital.scalable.agent.chat.service.ChatProviderSwitchService;
 import capital.scalable.agent.chat.service.ChatSignInService;
 import capital.scalable.agent.config.ConsoleProperties;
 import capital.scalable.agent.config.service.SettingsService;
 import capital.scalable.agent.console.repository.SettingChangeRepository;
+import capital.scalable.agent.console.service.ChatProviderRequestService;
 import capital.scalable.agent.console.service.ConsoleSignInService;
 import capital.scalable.agent.console.service.LoginCodeDeliveryService;
 import capital.scalable.agent.console.service.LoginRateLimitService;
@@ -22,7 +24,7 @@ import capital.scalable.agent.platform.service.ServiceRestartService;
 
 /**
  * The settings page's write paths: a change waits for a Telegram code, then goes to the database;
- * a restart, for the settings that need one, and the read-only broker sign-in each wait for their own.
+ * a restart, a switch of the chat's provider and the read-only broker sign-in each wait for their own.
  */
 @Configuration
 public class ConsoleSettingsConfiguration {
@@ -41,6 +43,14 @@ public class ConsoleSettingsConfiguration {
 			LoginRateLimitService limiter, ActivityService activity, Clock clock) {
 		return new RestartRequestService(restarter, new TelegramCodeHold(delivery, properties.login(),
 				limiter, clock, "Nothing was restarted."), activity);
+	}
+
+	@Bean
+	ChatProviderRequestService chatProviderRequestService(ChatProviderSwitchService providers,
+			LoginCodeDeliveryService delivery, ConsoleProperties properties,
+			LoginRateLimitService limiter, ActivityService activity, Clock clock) {
+		return new ChatProviderRequestService(providers, new TelegramCodeHold(delivery,
+				properties.login(), limiter, clock, "Nothing was changed."), activity);
 	}
 
 	@Bean

@@ -14,18 +14,19 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.holdings.model.FollowedInstrument;
-import capital.scalable.agent.holdings.model.FollowedInstrument.Tag;
 import capital.scalable.agent.holdings.model.ReportDate;
 import capital.scalable.agent.holdings.service.HoldingsBrowserService;
 import capital.scalable.agent.portfolio.model.PriceBar;
@@ -41,10 +42,14 @@ public class HoldingsController {
 
 	private static final DateTimeFormatter SHORT = DateTimeFormatter.ofPattern("dd MMM", Locale.ENGLISH);
 
-	/** One list row as the page shows it; every row is sent, and one the filter excludes is hidden. */
-	public record Entry(String isin, String name, String symbol, String tag, String tagClass, boolean shown,
+	/** One instrument as the list shows it: stored strings, nothing computed by the page. */
+	public record Instrument(String isin, String name, String symbol, String tag, String tagClass,
 			String price, String priceDay, String gain, String gainPercent, String gainClass,
 			String gainSortValue, String gainPercentSortValue) {
+	}
+
+	/** The whole list, newest prices as the stores hold them, and when the broker was last read. */
+	public record Listing(List<Instrument> instruments, String synced) {
 	}
 
 	/** One report date, its figures formatted; empty strings where nothing is stored. */
@@ -54,6 +59,8 @@ public class HoldingsController {
 	/** A report day marked on the chart; a figure is empty where none is stored. */
 	public record ReportDay(String date, String estimate, String actual, String currency, String result) {
 	}
+
+	private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
 	private final HoldingsBrowserService holdings;
 
@@ -67,37 +74,33 @@ public class HoldingsController {
 		this.clock = clock;
 	}
 
+	/** The earlier address of the page, which is in the app now; {@code ?isin=} still opens that instrument. */
 	@GetMapping("/console/holdings")
-	String holdings(@RequestParam(defaultValue = "") String isin, @RequestParam(defaultValue = "") String q,
-			@RequestParam(defaultValue = "") String tag, Model model) {
-		String search = q.strip().length() > 60 ? q.strip().substring(0, 60) : q.strip();
-		String needle = search.toLowerCase(Locale.ROOT);
-		Tag wanted = tagOf(tag);
+	String page(HttpServletRequest request) {
+		return AppController.moved(request, "holdings");
+	}
+
+	/** Every followed instrument with its last stored price and its gain; the page filters and sorts. */
+	@GetMapping("/console/api/holdings")
+	@ResponseBody
+	Listing list() {
 		List<FollowedInstrument> all = this.holdings.list();
 		Map<String, HoldingsBrowserService.Latest> latest = this.holdings.latest();
 		Map<String, Holding> held = this.holdings.positions();
 		LocalDate today = LocalDate.now(this.clock.withZone(this.zone));
-		List<Entry> entries = all.stream()
+		List<Instrument> instruments = all.stream()
 				.map(each -> {
 					HoldingsBrowserService.Latest price = latest.get(each.isin());
 					String[] gain = gain(held.get(each.isin()));
-					return new Entry(each.isin(), each.name(), Objects.requireNonNullElse(each.symbol(), ""),
+					return new Instrument(each.isin(), each.name(), Objects.requireNonNullElse(each.symbol(), ""),
 							each.tag().label(), each.tag().name().toLowerCase(Locale.ROOT),
-							(Objects.isNull(wanted) || each.tag() == wanted) && matches(each, needle),
 							Objects.isNull(price) ? "" : plain(price.price())
 									+ (Objects.isNull(price.currency()) ? "" : " " + price.currency()),
 							Objects.isNull(price) ? "" : price.date().equals(today) ? "Today" : SHORT.format(price.date()),
 							gain[0], gain[1], gain[2], gain[3], gain[4]);
 				})
 				.toList();
-		model.addAttribute("entries", entries);
-		model.addAttribute("anyShown", entries.stream().anyMatch(Entry::shown));
-		model.addAttribute("q", search);
-		model.addAttribute("tag", Objects.isNull(wanted) ? "" : wanted.name());
-		model.addAttribute("filtered", !search.isEmpty() || Objects.nonNull(wanted));
-		// A link with an ISIN opens that instrument's popup on arrival.
-		model.addAttribute("open", all.stream().anyMatch(each -> each.isin().equals(isin.strip())) ? isin.strip() : "");
-		return "console/holdings";
+		return new Listing(instruments, Objects.toString(this.holdings.lastSynced(), ""));
 	}
 
 	/**
@@ -129,14 +132,14 @@ public class HoldingsController {
 				percent.toPlainString() };
 	}
 
-	/** One instrument's popup, as the page's script draws it: stored strings, nothing computed. */
+	/** One instrument's popup, as the page draws it, every figure ready to show. */
 	public record Detail(String name, String isin, String symbol, String tag, String tagClass, String currency,
 			List<List<String>> bars, List<ReportDay> reportDays, boolean reports, Report last, Report next) {
 	}
 
-	@GetMapping("/console/holdings/detail")
+	@GetMapping("/console/api/holdings/{isin}")
 	@ResponseBody
-	ResponseEntity<Detail> detail(@RequestParam String isin) {
+	ResponseEntity<Detail> detail(@PathVariable String isin) {
 		Optional<FollowedInstrument> found = this.holdings.find(isin.strip());
 		if (found.isEmpty()) {
 			return ResponseEntity.notFound().build();
@@ -155,10 +158,22 @@ public class HoldingsController {
 		return ResponseEntity.ok(new Detail(instrument.name(), instrument.isin(),
 				Objects.requireNonNullElse(instrument.symbol(), ""), instrument.tag().label(),
 				instrument.tag().name().toLowerCase(Locale.ROOT),
-				bars.isEmpty() ? "" : Objects.requireNonNullElse(bars.get(bars.size() - 1).currency(), ""), rows,
+				bars.isEmpty() ? "" : Objects.requireNonNullElse(bars.get(bars.size() - 1).currency(), ""),
+				rows,
 				reportDays, this.holdings.reportsEarnings(instrument.isin()),
-				this.holdings.lastReport(instrument.isin(), today).map(HoldingsController::report).orElse(null),
-				this.holdings.nextReport(instrument.isin(), today).map(HoldingsController::report).orElse(null)));
+				this.holdings.lastReport(instrument.isin(), today).map(date -> report(date, today)).orElse(null),
+				this.holdings.nextReport(instrument.isin(), today).map(date -> report(date, today)).orElse(null)));
+	}
+
+	/** The short charts: a price each cycle over a day, every five minutes over a week, hourly over a month. */
+	@GetMapping("/console/api/holdings/{isin}/ticks")
+	@ResponseBody
+	ResponseEntity<List<List<String>>> ticks(@PathVariable String isin,
+			@RequestParam(defaultValue = "DAY") HoldingsBrowserService.Span span) {
+		return this.holdings.find(isin.strip()).map(instrument -> ResponseEntity.ok(this.holdings
+				.ticks(instrument.isin(), span).stream()
+				.map(tick -> List.of(MINUTE.format(tick.at().atZone(this.zone)), plain(tick.price()))).toList()))
+				.orElseGet(() -> ResponseEntity.notFound().build());
 	}
 
 	/**
@@ -174,7 +189,9 @@ public class HoldingsController {
 				.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 				.header("X-Content-Type-Options", "nosniff")
 				.body(logo.bytes()))
-				.orElseGet(() -> ResponseEntity.notFound().build());
+				// Not an error: the page draws the name's first letter, and asks again in an hour.
+				.orElseGet(() -> ResponseEntity.noContent()
+						.cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate()).build());
 	}
 
 	/** Every word of the search in the name, ISIN or symbol, as the page's own filter reads it. */
@@ -187,15 +204,6 @@ public class HoldingsController {
 			}
 		}
 		return true;
-	}
-
-	private static Tag tagOf(String tag) {
-		for (Tag each : Tag.values()) {
-			if (each.name().equals(tag)) {
-				return each;
-			}
-		}
-		return null;
 	}
 
 	/** What the day's row carries beyond its prices: how it was stored, and a suspected split. */
@@ -216,7 +224,7 @@ public class HoldingsController {
 				Objects.requireNonNullElse(date.epsCurrency(), ""), result);
 	}
 
-	private static Report report(ReportDate date) {
+	private static Report report(ReportDate date, LocalDate today) {
 		String when = switch (date.time()) {
 			case BEFORE_OPEN -> "before the open";
 			case DURING_MARKET -> "during the session";
@@ -229,7 +237,8 @@ public class HoldingsController {
 				+ (Objects.nonNull(date.epsEstimate()) && Objects.nonNull(date.epsActual()) ? " · " : "")
 				+ (Objects.isNull(date.epsActual()) ? "" : "actual " + plain(date.epsActual()))
 				+ (currency.isEmpty() ? "" : " " + currency);
-		return new Report(DAY.format(date.date()), when, eps.strip(), date.reported() ? "Reported" : "No actual figure stored");
+		return new Report(DAY.format(date.date()), when, eps.strip(), date.reported() ? "Reported"
+				: date.date().isBefore(today) ? "No actual figure stored" : "Scheduled");
 	}
 
 	/** A price as stored, trailing zeros trimmed but never fewer than two decimals; empty when absent. */

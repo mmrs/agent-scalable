@@ -68,6 +68,20 @@ class TradeEnrichmentServiceTest {
 	}
 
 	@Test
+	@DisplayName("a trade gains the broker's own execution price, within the slots it was given")
+	void pricesTrades() {
+		ScClient client = ScClient.offline(GUARD, Path.of("tests", "fixtures"));
+		when(this.history.unpriced(1)).thenReturn(List.of("tx-0013", "tx-0023"));
+		TradeEnrichmentService service = new TradeEnrichmentService(this.history, CLOCK, 5);
+
+		assertThat(service.priceTrades(client, 1)).isEqualTo(1);
+		assertThat(service.priceTrades(client, 0)).isZero();
+
+		verify(this.history).price("tx-0013", new BigDecimal("137.9505"), null);
+		verify(this.history, never()).price(eq("tx-0023"), any(), any());
+	}
+
+	@Test
 	@DisplayName("the batch is the budget: the repository is asked for exactly that many")
 	void batchIsTheBudget() {
 		ScClient client = ScClient.offline(GUARD, Path.of("tests", "fixtures"));
@@ -144,5 +158,30 @@ class TradeEnrichmentServiceTest {
 		assertThat(spent.calls())
 				.as("two attempts, two calls — spent even though nothing was stored")
 				.isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("an ended session stops the batch and puts no sale on the skip list")
+	void endedSessionSkipsNoSale() {
+		ScClient live = ScClient.offline(GUARD, Path.of("tests", "fixtures"));
+		ScClient client = mock(ScClient.class);
+		when(client.run(anyString(), anyMap())).thenThrow(new BrokerException.SessionExpired())
+				.thenAnswer(invocation -> live.run("broker transaction details", Map.of("transaction_id", "tx-0001")));
+		when(this.history.unenrichedSettledSales(5)).thenReturn(List.of("tx-0001"));
+		TradeEnrichmentService service = new TradeEnrichmentService(this.history, CLOCK, 5);
+
+		assertThatExceptionOfType(BrokerException.SessionExpired.class).isThrownBy(() -> service.enrich(client));
+
+		assertThat(service.enrich(client)).as("after the next sign-in the sale is read").isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("failed reads count against the batch, so a bad run never costs more than one batch")
+	void failuresStayInsideTheBatch() {
+		ScClient client = mock(ScClient.class);
+		when(client.run(anyString(), anyMap())).thenThrow(new BrokerException("details unavailable"));
+		when(this.history.unenrichedSettledSales(2)).thenReturn(List.of("tx-1", "tx-2", "tx-3"));
+
+		assertThat(new TradeEnrichmentService(this.history, CLOCK, 2).enrichSpending(client).calls()).isEqualTo(2);
 	}
 }

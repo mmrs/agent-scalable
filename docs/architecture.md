@@ -4,7 +4,8 @@
 
 ```
 src/main/java/capital/scalable/agent/
-  broker/     the only code that runs `sc` — allow-listed reads, nothing else
+  broker/     the only code that runs `sc` — allow-listed reads and the read-only sign-in
+  ingest/     the only layer that asks it: each dataset read on its cadence, stored, its age recorded
   engine/     pure rule engine: verdicts, re-alert gate, watch bands, FIFO ledger
   portfolio/  the snapshot, the daily price bar and the windows read off it
   income/     distributions, interest and the tax bookings beside them
@@ -12,8 +13,9 @@ src/main/java/capital/scalable/agent/
   market/     the market-data client, the logo cache, the earnings calendar store
   reminders/  what the user asked to be told, and when it comes due
   chat/       Telegram in both directions, and the text each audience gets
-  mcp/        the thirty-two MCP tools and six prompts a host can call
-  reports/    the rendered reports and the archive they live in
+  mcp/        the thirty-one MCP tools and six prompts a host can call
+  reports/    the reports, built from the stores as `ReportDocument`s the console draws
+  research/   the market and portfolio briefs a model wrote, one record per run
   schedule/   the in-process schedules, market hours, coverage, health
   migration/  Mongock M00N change units applying entity-declared indexes
   security/   bearer token, loopback guard, prod database guard
@@ -71,6 +73,21 @@ This is the claim every safety property rests on, so it is a test rather than a 
 an architecture rule fails the build if anything else reaches the binary. It was documented
 and unchecked for most of this project's life.
 
+### One layer reads the broker; everything else reads the store
+
+`ingest/` reads three datasets, each on its own live cadence — the snapshot (holdings, watchlist,
+totals, cash), the transactions and the session's mode — and stores them with the time it did.
+Console pages, tools, chat, briefs and notices answer from the store and say how old it is.
+`OnlyIngestReadsTheBrokerTest` fails the build if a reader reaches the broker.
+
+Two rules keep the broker from being pressed. `agent.ingest-floor.*` is the fastest a cadence may be
+set and is not a console setting. And a refusal for rate anywhere pauses every read for
+`agent.monitor.rate-limit-cool-off`; only time ends the pause. A dataset is read once at a time,
+whoever asked.
+
+A stored dataset announces itself: an open console page holds a server-sent event stream
+(`/console/api/events`) that names what was stored, and re-reads it. No figure travels on the stream.
+
 ### No threshold is written in code
 
 Every window, percentage and cooldown is bound through `AgentProperties` and validated at
@@ -116,27 +133,29 @@ guarantees a task never runs beside itself, which is what retires `monitor.lock`
 
 ### State that must survive a restart lives in MongoDB
 
-Alert state, the cycle clock, usage tallies and the chat queue position. The everyday reason
+Alert state, the cycle clock, the stored snapshot, the briefs, usage tallies and the chat queue
+position. The everyday reason
 is redeployment: state in the process means every open position announcing itself again on
 the next boot, a burst of alerts caused by a deploy rather than by the market. The
 occasional reason is moving between machines.
 
-Everything else stays local — the broker credential, snapshots and reports. The chat
+Only the broker credential, the logs and the logo cache stay local. The chat
 transcript moved to the database with the rest: it is the record of what was asked about a
 real account, and a 90-day TTL is what bounds holding it there.
 
 The usage journal and the chat transcript expire after 90 days, the alert journal after a
-year — longer, because it is what explains an old alert. Alert state, the cycle clock and the
+year — longer, because it is what explains an old alert — and each cycle's own prices after ten days,
+an hour's after forty, when only the day's bar remains. Alert state, the cycle clock and the
 ledger deliberately carry no TTL, and a test fails the build if one is added: expiring those
 corrupts behaviour rather than reclaiming space.
 
-### The server renders; the host researches
+### The server builds; the host researches
 
-`report_portfolio` and `report_market` take news and earnings as parameters. The
-server cannot search the web, so it cannot invent a headline; the caller researches and the
-server renders exactly what it was handed, capped at the configured number of items per
-instrument. The `daily_market_brief` prompt lives beside the tool it feeds so instructions
-and renderer cannot drift.
+`report_portfolio` and `report_market` take news and earnings as parameters. The server cannot
+search the web, so it cannot invent a headline; the caller researches and the server stores exactly
+what it was handed, capped at the configured number of items per instrument, and the console shows
+it beside figures read from the store when the page is opened. The `daily_market_brief` prompt lives
+beside the tool it feeds so instructions and tool cannot drift.
 
 ### Absent figures are `null`, never `0`
 
@@ -155,7 +174,7 @@ oldest still-open lots. There is no lot file to drift from reality. Sales with n
 purchase are reported as unmatched and never given an invented basis — a total that quietly
 excluded them would read as complete.
 
-The transactions themselves are cached (`trade_history`, kept warm by a scheduled sync),
+The transactions themselves are cached (`broker_transactions`, kept warm by the ingest),
 but each row is stored as the broker reported it — status and cancellation included — and
 reduced to a ledger trade on read. What is never stored is a conclusion: the pairing is
 recomputed every time, so a cached row is re-judged rather than trusted.
@@ -172,19 +191,21 @@ directory named `R&D` is legal on a filesystem and fatal in an unescaped plist.
 ## Data flow
 
 ```
-sc CLI ──▶ ScClient ──▶ NormaliserService ──▶ Holding / WatchItem
-                (guard)                     │
-                                            ▼
-                                      VerdictEngineService ──▶ Verdict
-                                            │
-                    ┌───────────────────────┼───────────────────────┐
-                    ▼                       ▼                       ▼
-          RealertGateService        PortfolioReport        AlertJournalService
-                    │                  (rendered)            (state, persisted
-                    ▼                                         before delivery)
-          AlertDeliveryService                                        │
-              ├── DesktopNotifierService  full detail, stays local    ▼
-              └── TelegramClient   redacted, crosses a relay    alert_journal
+sc CLI ──▶ ScClient ──▶ ingest ──▶ NormaliserService ──▶ MongoDB: portfolio_snapshot,
+              (guard)   (cadence,                         broker_transactions, session_state …
+                         floor, pause)                         │
+                                                               ▼
+                    VerdictEngineService ◀── Holding / WatchItem ──▶ console, tools, chat, briefs
+                               │
+                    ┌──────────┴───────────┐
+                    ▼                      ▼
+          RealertGateService        AlertJournalService (state, persisted before delivery)
+                    │                      │
+                    ▼                      ▼
+          AlertDeliveryService        alert_journal
+              ├── DesktopNotifierService  full detail, stays local
+              ├── BrowserPushService      redacted, encrypted to the browser
+              └── TelegramClient          redacted, crosses a relay
 ```
 
 The ordering in `MonitorCycleService` is not incidental. State is persisted before anything is

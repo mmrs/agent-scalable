@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import lombok.extern.slf4j.Slf4j;
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -27,6 +29,7 @@ import capital.scalable.agent.usage.service.UsageRecorderService;
  * ahead of the question. It loads the playbooks as skills of its own, from the tree its child
  * home is pointed at, so the prompt names no routing table; the MCP tools remain the fallback.
  */
+@Slf4j
 public class AntigravityBackendService extends CliBackendService {
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -184,6 +187,10 @@ public class AntigravityBackendService extends CliBackendService {
 		JsonNode denials = data.get("denied_actions");
 		if (Objects.isNull(denials) || !denials.isArray()) {
 			return List.of();
+		}
+		if (!denials.isEmpty()) {
+			// Whole, because the two fields read below can say no more than "McpTool".
+			log.warn("The CLI denied: {}", denials);
 		}
 		Map<String, List<String>> byAction = new LinkedHashMap<>();
 		for (JsonNode denial : denials) {

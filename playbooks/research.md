@@ -8,7 +8,7 @@ description: Answer a chat question about a ticker's news, earnings/financial-re
 This is the web-research counterpart to `portfolio`. Where `portfolio` reads verdicts
 and figures from the server, this one reaches the internet for the things Scalable
 cannot know: current news, why a name moved, when it reports, and what analysts are
-saying. The answer is a short chat reply — not an HTML file. (For a full styled brief,
+saying. The answer is a short chat reply — not a brief. (For a full styled brief,
 that is `portfolio-report` or `market-report`.)
 
 ## What this answers

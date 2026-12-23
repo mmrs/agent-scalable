@@ -93,13 +93,13 @@ class MonitoringCoverageServiceTest {
 			new VerdictProperties(
 					new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 					TestGates.realert("0.7", "0.5", "1.5", "3.0")),
-			new AgentProperties.MonitorProperties("0 * * * * *", Duration.ofMinutes(15)),
+			new AgentProperties.MonitorProperties(Duration.ofMinutes(15)), AgentProperties.IngestProperties.every("0 * * * * *"),
 			new AgentProperties.MarketHoursProperties("Europe/Berlin",
 					LocalTime.of(7, 30), LocalTime.of(23, 0),
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 							DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)), null,
 			new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")), List.of(new BigDecimal("3")), TestGates.RETRACE),
-			new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "'Earnings Reaction.html'", 2, 25, Duration.ofDays(365)),
+			new AgentProperties.ReportProperties("output", 2, 25, Duration.ofDays(365)),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 
 	private static Instant at(String local) {
@@ -225,5 +225,19 @@ class MonitoringCoverageServiceTest {
 				coverageWith(Optional.of(at("2026-08-05T10:32:26"))).at(at("2026-08-08T22:03:51"));
 
 		assertThat(coverage.summary()).containsPattern("\\d+d \\d+h");
+	}
+
+	@Test
+	@DisplayName("price checks switched off are not called current, though no cycle was missed")
+	void switchedOffIsNotCurrent() {
+		CycleStateRepository cycles = mock(CycleStateRepository.class);
+		when(cycles.lastCompleted()).thenReturn(Optional.of(at("2026-08-05T10:32:26")));
+		MonitoringCoverageService.Coverage coverage = new MonitoringCoverageService(cycles,
+				new MarketHoursService(new AgentProperties(PROPERTIES.verdict(), PROPERTIES.monitor(),
+						AgentProperties.IngestProperties.every("-"), PROPERTIES.marketHours(), null, PROPERTIES.watch(),
+						PROPERTIES.reports(), PROPERTIES.usage()))).at(at("2026-08-08T22:03:51"));
+
+		assertThat(coverage.current()).isFalse();
+		assertThat(coverage.summary()).contains("switched off");
 	}
 }

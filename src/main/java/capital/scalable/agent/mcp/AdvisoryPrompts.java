@@ -69,14 +69,15 @@ public class AdvisoryPrompts {
 			2. Core stocks — the mega-caps, with the same figures.
 			3. What is moving markets — a few stories, each with the source you took it from.
 			4. Watchlist news — anything material on the held and watched instruments, each with its \
-			source. Search every name, a few per query, not a sample; a name already in section 3 is \
+			source and with the company's name first in the headline. Search every name, a few per query, not a sample; a name already in section 3 is \
 			the only one to skip.
 			5. Sentiment — one paragraph on the day's tone.
 
 			Decide whether the US session is open from the time you are given, never by assuming. \
 			The regular session is 09:30–16:00 New York time on weekdays. Inside it, use intraday \
 			levels and moves and say the time they are as of. Outside it, use the most recent close, \
-			set `marketsClosed`, and cover news since that close. Never set `marketsClosed` during \
+			set `asOfNote` to a sentence naming that close (its date and time), and cover news since \
+			that close. Never set `asOfNote` during \
 			the session. A stale close presented as today's is the same failure as answering from \
 			memory.
 

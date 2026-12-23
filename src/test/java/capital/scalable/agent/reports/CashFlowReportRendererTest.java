@@ -17,7 +17,8 @@ import capital.scalable.agent.cash.service.CashFlowService;
 import capital.scalable.agent.cash.service.ProjectionCalculatorService;
 import capital.scalable.agent.config.ProjectionProperties;
 import capital.scalable.agent.reports.model.CashFlowReport;
-import capital.scalable.agent.reports.service.ReportRendererService;
+import capital.scalable.agent.reports.model.ReportDocument;
+import capital.scalable.agent.reports.service.ReportDocumentService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -29,7 +30,7 @@ class CashFlowReportRendererTest extends BaseIT {
 	private static final LocalDate TODAY = LocalDate.of(2026, 10, 15);
 
 	@Autowired
-	private ReportRendererService renderer;
+	private ReportDocumentService documents;
 
 	/** A rule of its own: the shipped configuration excludes nothing. */
 	private final ProjectionCalculatorService projection = new ProjectionCalculatorService(
@@ -64,103 +65,78 @@ class CashFlowReportRendererTest extends BaseIT {
 	}
 
 	@Test
-	@DisplayName("the session mode and agent mode are stamped, UNKNOWN as UNKNOWN")
+	@DisplayName("the page carries no mode badges: the console shows the session")
 	void stampsModes() {
-		String html = this.renderer.render(report(SessionMode.UNKNOWN, settled(), 0));
+		String text = ReportText.of(this.documents.of(report(SessionMode.UNKNOWN, settled(), 0)));
 
-		assertThat(html).contains("SC SESSION UNKNOWN").contains("AGENT MONITOR")
-				.doesNotContain("SC SESSION READ-ONLY");
+		assertThat(text).doesNotContain("SC SESSION").doesNotContain("AGENT MONITOR");
 	}
 
 	@Test
 	@DisplayName("the headline carries net, in and out, money out signed before the currency")
 	void rendersFigures() {
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, settled(), 0));
+		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, settled(), 0)));
 
 		// This week is the 1,448.29 deposit and the 309.90 withdrawal.
-		assertThat(html).contains("€1,448.29").contains("in €1,448.29").contains("€1,138.39")
-				.contains("out -€309.90").contains("History begins 03 August 2026.")
-				.doesNotContain("<div class=\"k\">Today</div>");
+		assertThat(text).contains("€1,448.29").contains("in €1,448.29").contains("€1,138.39")
+				.contains("out -€309.90").contains("History begins 03 Aug 2026.")
+				.doesNotContain("Today");
 	}
 
 	@Test
 	@DisplayName("an Overall card carries the whole history's figures")
 	void rendersOverall() {
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, settled(), 0));
+		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, settled(), 0)));
 
 		// 1,000 + 1,448.29 in, 309.90 out, across three movements.
-		assertThat(html).containsPattern("<div class=\"k\">Overall</div>\\s*"
-				+ "<div class=\"v\">€2,138.39</div>\\s*<div class=\"split in\">in €2,448.29</div>\\s*"
-				+ "<div class=\"split out\">out -€309.90</div>\\s*<div class=\"split\">3 movement\\(s\\)</div>");
+		assertThat(text).contains("Overall\n€2,138.39\nin €2,448.29\nup\nout -€309.90\ndown\n3 movement(s)");
 	}
 
 	@Test
 	@DisplayName("each period carries its cumulative net, and the chart plots it in its own panel")
 	void rendersTheCumulative() {
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, settled(), 0));
+		ReportDocument document = this.documents.of(report(SessionMode.READ_ONLY, settled(), 0));
 
 		// October: 1,448.29 - 309.90 = 1,138.39 net, on top of August's 1,000.
-		assertThat(html).containsPattern("<td>2026-10</td>\\s*<td>1,448\\.29</td>\\s*"
-				+ "<td>-309\\.90</td>\\s*<td>1,138\\.39</td>\\s*<td>2,138\\.39</td>\\s*<td>2</td>")
-				.containsPattern("<td>2026-09</td>\\s*<td>0\\.00</td>\\s*<td>0\\.00</td>\\s*"
-						+ "<td>0\\.00</td>\\s*<td>1,000\\.00</td>")
-				.contains("<polyline class=\"cumline\"").contains(">Cumulative net<");
+		assertThat(ReportText.period(document, "Over time", "month", "2026-10"))
+				.containsExactly("1448.29", "-309.90", "1138.39", "2138.39", "2");
+		assertThat(ReportText.of(document)).contains("Cumulative net");
 	}
 
 	@Test
-	@DisplayName("the over-time table in a browser is click-sortable, newest period first")
-	void sortsOverTime() {
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, settled(), 0));
-
-		assertThat(html).contains("class=\"sortable periods\" id=\"periodTable\" data-sort=\"0:text:desc\"")
-				.contains("<th class=\"sort\" data-type=\"num\">Net</th>");
-	}
-
-	@Test
-	@DisplayName("all four groupings are rendered, switchable without script, with the chart")
+	@DisplayName("all four groupings are in the document")
 	void rendersEveryGrouping() {
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, settled(), 0));
-
-		assertThat(html).contains("data-grain=\"day\"").contains("data-grain=\"week\"")
-				.contains("data-grain=\"month\"").contains("data-grain=\"year\"")
-				.contains("#grain-week:checked~[data-grain=week]{display:block}");
-		assertThat(html).contains("<rect class=\"inbar\"").contains("<rect class=\"outbar\"")
-				.contains("<polyline class=\"netline\"").contains(">Net</span>");
+		assertThat(ReportText.series(this.documents.of(report(SessionMode.READ_ONLY, settled(), 0)), "Over time")
+				.grains()).extracting(ReportDocument.Grain::key).containsExactly("day", "week", "month", "year");
 	}
 
 	@Test
 	@DisplayName("September, with nothing in it, is a zero row between August and October")
 	void rendersTheEmptyMonth() {
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, settled(), 0));
-
-		assertThat(html).containsPattern(
-				"<td>2026-09</td>\\s*<td>0\\.00</td>\\s*<td>0\\.00</td>\\s*<td>0\\.00</td>\\s*"
-						+ "<td>1,000\\.00</td>\\s*<td>0</td>");
+		assertThat(ReportText.period(this.documents.of(report(SessionMode.READ_ONLY, settled(), 0)), "Over time",
+				"month", "2026-09")).containsExactly("0.00", "0.00", "0.00", "1000.00", "0");
 	}
 
 	@Test
 	@DisplayName("the movements are listed with the broker's description")
 	void listsTheMovements() {
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, settled(), 0));
+		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, settled(), 0)));
 
-		assertThat(html).contains("Scalable Capital Broker withdrawal").contains("Withdrawal")
-				.contains("data-value=\"-309.90\"");
+		assertThat(text).contains("Scalable Capital Broker withdrawal").contains("Withdrawal")
+				.contains("-€309.90");
 	}
 
 	@Test
 	@DisplayName("the basis note says the bases agree, or shows an all-statuses line where not")
 	void statesTheBasis() {
-		String agreed = this.renderer.render(report(SessionMode.READ_ONLY, settled(), 0));
+		String agreed = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, settled(), 0)));
 		List<ObservedCashFlow> pending = new ArrayList<>(settled());
 		pending.add(movement("d", CashFlowKind.DEPOSIT, "500", "2026-10-15", "CONFIRMED", "",
 				"EUR"));
-		String split = this.renderer.render(report(SessionMode.READ_ONLY, pending, 0));
+		String split = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, pending, 0)));
 
-		// The server's row, not the page script's template for it, which carries the same cell.
-		String row = "<tr class=\"basis\">\\s+<td>all statuses</td>";
-		assertThat(agreed).contains("settled and all-status figures agree")
-				.doesNotContainPattern(row);
-		assertThat(split).contains("confirmed but not yet settled").containsPattern(row);
+		assertThat(agreed).contains("settled and all-status figures agree");
+		assertThat(split).contains("confirmed but not yet settled");
 	}
 
 	@Test
@@ -170,37 +146,38 @@ class CashFlowReportRendererTest extends BaseIT {
 		movements.add(movement("p", CashFlowKind.DEPOSIT, "4.99", "2026-09-01", "SETTLED",
 				"Scalable Broker PRIME bis 26.10.2026", "EUR"));
 
-		String plain = this.renderer.render(report(SessionMode.READ_ONLY, settled(), 0));
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, movements, 0));
+		String plain = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, settled(), 0)));
+		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, movements, 0)));
 
 		// Overall 2,143.38 with the 4.99; the projection counts 2,138.39 without it.
 		assertThat(plain).doesNotContain("net contribution is");
-		assertThat(html).contains("The projection’s net contribution is €2,138.39, €4.99 less "
+		assertThat(text).contains("The projection’s net contribution is €2,138.39, €4.99 less "
 				+ "than Overall: it leaves out 1 movement(s)")
-				.contains("<td class=\"text\">Scalable Broker PRIME bis 26.10.2026</td>")
-				.contains("<td class=\"text\">Scalable Broker PRIME*</td>")
-				// The projection's table, closed until the reader opens it.
-				.contains("<details class=\"exclusions\">")
-				.contains("<summary>1 movement(s) not counted</summary>")
-				.containsPattern("<td>4\\.99</td>\\s*<td class=\"text\">Scalable Broker PRIME bis");
+				.contains("Scalable Broker PRIME bis 26.10.2026").contains("Scalable Broker PRIME*")
+				.contains("1 movement(s) not counted").contains("4.99");
+
+		movements.set(movements.size() - 1, movement("p", CashFlowKind.WITHDRAWAL, "-4.99", "2026-09-01", "SETTLED",
+				"Scalable Broker PRIME bis 26.10.2026", "EUR"));
+		assertThat(ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, movements, 0))))
+				.contains("€4.99 more than Overall");
 	}
 
 	@Test
 	@DisplayName("the foreign-currency notice appears only when something was left out")
 	void foreignNoticeFollowsTheCount() {
-		assertThat(this.renderer.render(report(SessionMode.READ_ONLY, settled(), 0)))
+		assertThat(ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, settled(), 0))))
 				.doesNotContain("in another currency");
-		assertThat(this.renderer.render(report(SessionMode.READ_ONLY, settled(), 2)))
+		assertThat(ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, settled(), 2))))
 				.contains("2 movement(s) in another currency are left out");
 	}
 
 	@Test
 	@DisplayName("nothing stored says so and points at the backfill, with no table")
 	void emptyStoreSaysSo() {
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, List.of(), 0));
+		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, List.of(), 0)));
 
-		assertThat(html).contains("No cash movements are stored")
-				.contains("portfolio_backfill_cash").doesNotContain("data-grain=\"month\"");
+		assertThat(text).contains("No cash movements are stored")
+				.contains("portfolio_backfill_cash").doesNotContain("Over time");
 	}
 
 	@Test
@@ -208,6 +185,6 @@ class CashFlowReportRendererTest extends BaseIT {
 	void renderingIsDeterministic() {
 		CashFlowReport report = report(SessionMode.READ_ONLY, settled(), 0);
 
-		assertThat(this.renderer.render(report)).isEqualTo(this.renderer.render(report));
+		assertThat(ReportText.of(this.documents.of(report))).isEqualTo(ReportText.of(this.documents.of(report)));
 	}
 }

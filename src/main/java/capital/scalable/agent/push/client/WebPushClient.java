@@ -149,7 +149,10 @@ public class WebPushClient {
 	public CompletableFuture<Outcome> send(Subscription subscription, byte[] payload) {
 		HttpRequest request;
 		try {
-			if (!isPushService(subscription.endpoint())) {
+			if (!isPushService(subscription.endpoint())
+					|| !hasValidKeys(subscription.p256dh(), subscription.auth())) {
+				// Never deliverable, whatever is sent to it.
+				log.warn("Push subscription is malformed and is dropped.");
 				return CompletableFuture.completedFuture(Outcome.GONE);
 			}
 			byte[] body = encrypt(payload, decode(subscription.p256dh()), decode(subscription.auth()),
@@ -165,9 +168,9 @@ public class WebPushClient {
 					.build();
 		}
 		catch (RuntimeException ex) {
-			// A subscription whose keys do not decode can never be delivered to.
-			log.warn("Push subscription is malformed and is dropped: {}", ex.getMessage());
-			return CompletableFuture.completedFuture(Outcome.GONE);
+			// This message's failure, not the browser's: the subscription stays.
+			log.warn("Push message could not be built: {}", ex.getMessage());
+			return CompletableFuture.completedFuture(Outcome.FAILED);
 		}
 		return this.http.sendAsync(request, HttpResponse.BodyHandlers.ofString())
 				.thenApply(WebPushClient::outcome)

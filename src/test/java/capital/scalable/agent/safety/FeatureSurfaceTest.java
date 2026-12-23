@@ -38,7 +38,6 @@ class FeatureSurfaceTest extends MonitorFixturesIT {
 			"status — holdings with a verdict each", "portfolio_status",
 			"why — the arithmetic behind one verdict", "portfolio_explain_verdict",
 			"report portfolio — the brief", "report_portfolio",
-			"report list — every report written", "report_list",
 			"monitor — one intraday cycle", "monitor_run_cycle",
 			"stats — per-day call tally", "usage_today",
 			"report pnl — realized profit and loss", "report_pnl",

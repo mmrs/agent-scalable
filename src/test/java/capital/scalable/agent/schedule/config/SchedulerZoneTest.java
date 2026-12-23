@@ -27,7 +27,7 @@ class SchedulerZoneTest {
 	@Test
 	@DisplayName("the scheduler clock carries the market-hours zone, the agent's one civil zone")
 	void schedulerClockCarriesTheScheduleZone() {
-		AgentProperties properties = new AgentProperties(null, null,
+		AgentProperties properties = new AgentProperties(null, null, null,
 				new AgentProperties.MarketHoursProperties("Europe/Berlin", null, null, List.of(DayOfWeek.MONDAY)),
 				new AgentProperties.ScheduleProperties(Duration.ofMinutes(15)), null, null, null);
 

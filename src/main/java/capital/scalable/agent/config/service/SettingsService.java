@@ -1,11 +1,15 @@
 package capital.scalable.agent.config.service;
 
+import org.springframework.scheduling.config.ScheduledTaskRegistrar;
+import org.springframework.scheduling.support.CronExpression;
+import java.util.function.Supplier;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -34,6 +38,7 @@ import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.AlertsProperties;
 import capital.scalable.agent.config.ConfigWriteGuard;
 import capital.scalable.agent.config.EarningsProperties;
+import capital.scalable.agent.config.IngestCadenceFloor;
 import capital.scalable.agent.config.EarningsReactionProperties;
 import capital.scalable.agent.config.JobsProperties;
 import capital.scalable.agent.config.LiveSettings;
@@ -42,15 +47,13 @@ import capital.scalable.agent.config.PowerProperties;
 import capital.scalable.agent.config.PriceProperties;
 import capital.scalable.agent.config.ProjectionProperties;
 import capital.scalable.agent.config.ReminderProperties;
-import capital.scalable.agent.config.ReportFilenames;
-import capital.scalable.agent.config.ScheduledReportsProperties;
+import capital.scalable.agent.config.ResearchProperties;
 import capital.scalable.agent.config.SessionExpiryProperties;
 import capital.scalable.agent.config.SettingsCatalogue;
 import capital.scalable.agent.config.SettingsStore;
 import capital.scalable.agent.config.VerdictProperties;
 import capital.scalable.agent.config.entity.SettingAuditEntity;
 import capital.scalable.agent.config.repository.SettingAuditRepository;
-import capital.scalable.agent.reports.service.ReportArchiveService;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -94,13 +97,8 @@ public class SettingsService implements LiveSettings {
 	private static final List<Class<?>> RECORDS = List.of(AgentProperties.class,
 			AlertsProperties.class, EarningsProperties.class, EarningsReactionProperties.class,
 			PnlNoticeProperties.class, PowerProperties.class, PriceProperties.class,
-			ProjectionProperties.class, ReminderProperties.class, ScheduledReportsProperties.class,
+			ProjectionProperties.class, ReminderProperties.class, ResearchProperties.class,
 			SessionExpiryProperties.class, JobsProperties.class);
-
-	static final String EXPORT_FOLDER = ReportFilenames.SETTINGS_FOLDER;
-
-	/** One file, always the latest values: the history is in {@code settings_audit}. */
-	static final String EXPORT_NAME = "Settings.txt";
 
 	/** What the last sync attempt found wrong, with the values it kept. */
 	public record Refusal(Instant at, String reason) {
@@ -128,9 +126,6 @@ public class SettingsService implements LiveSettings {
 
 	private final AgentProperties startup;
 
-	/** Found when first written to: the archive reads its own settings through this service. */
-	private final ObjectProvider<ReportArchiveService> reports;
-
 	private final ZoneId localZone;
 
 	private final Map<String, Object> started;
@@ -156,14 +151,13 @@ public class SettingsService implements LiveSettings {
 
 	public SettingsService(ConfigurableEnvironment environment, MongoTemplate mongo,
 			SettingAuditRepository audit, Validator validator, Clock clock,
-			AgentProperties startup, ObjectProvider<ReportArchiveService> reports, ZoneId localZone) {
+			AgentProperties startup, ZoneId localZone) {
 		this.environment = environment;
 		this.mongo = mongo;
 		this.audit = audit;
 		this.validator = validator;
 		this.clock = clock;
 		this.startup = startup;
-		this.reports = reports;
 		this.localZone = localZone;
 		this.agent = startup;
 		this.started = loaded(environment);
@@ -234,35 +228,11 @@ public class SettingsService implements LiveSettings {
 			record(previous, read, consoleKey);
 		}
 		catch (RuntimeException ex) {
-			// The values are in force already; a lost history row must not also lose the export.
+			// The values are in force already; a lost history row changes nothing already in force.
 			log.warn("Settings history not written: {}", ex.getClass().getSimpleName());
 		}
 		this.held.clear();
-		export(read);
 		return true;
-	}
-
-	/**
-	 * A copy of every value beside the reports, rewritten when a sync changes something.
-	 *
-	 * <p>The one record of the values outside the database, so losing it loses no hand-set value.
-	 * Replaced whole, never half-written; a failed write is logged and the sync stands.
-	 */
-	private void export(Map<String, Object> values) {
-		StringBuilder text = new StringBuilder("# settings as synced at ")
-				.append(this.lastSync).append(" (UTC)\n");
-		values.forEach((key, value) -> text.append(key).append(": ").append(value).append('\n'));
-		Path exports = this.reports.getObject().root().resolve(EXPORT_FOLDER);
-		Path file = exports.resolve(EXPORT_NAME);
-		try {
-			Files.createDirectories(exports);
-			Path partial = exports.resolve(EXPORT_NAME + ".part");
-			Files.writeString(partial, text);
-			Files.move(partial, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-		}
-		catch (IOException ex) {
-			log.warn("Settings export to {} failed: {}", file, ex.getMessage());
-		}
 	}
 
 	/** Binds every record against the candidate exactly as startup would, or throws naming the key. */
@@ -275,13 +245,48 @@ public class SettingsService implements LiveSettings {
 				ApplicationConversionService.getSharedInstance());
 		ValidationBindHandler handler = new ValidationBindHandler(
 				new SpringValidatorAdapter(this.validator));
+		IngestCadenceFloor.check(
+				key -> Objects.toString(candidate.getProperty(key), null),
+				key -> this.environment.getProperty(key, Duration.class));
 		Map<Class<?>, Object> bound = new HashMap<>();
 		for (Class<?> type : RECORDS) {
 			String prefix = type.getAnnotation(ConfigurationProperties.class).prefix();
 			bound.put(type, binder.bind(prefix, Bindable.of(type), handler)
 					.orElseThrow(() -> new IllegalStateException(prefix + " binds to nothing")));
 		}
+		checkUnbound(new Binder(ConfigurationPropertySources.from(candidate)));
 		return Map.copyOf(bound);
+	}
+
+	/** The values a start reads outside the records, where a mistyped one would end the launch. */
+	private static void checkUnbound(Binder binder) {
+		binder.bind("agent.pnl-notice.cron", String.class).ifBound(cron -> {
+			if (!ScheduledTaskRegistrar.CRON_DISABLED.equals(cron)) {
+				usable("agent.pnl-notice.cron", "a cron line of six fields", () -> CronExpression.parse(cron));
+			}
+		});
+		binder.bind("agent.market-hours.zone", String.class).ifBound(zone ->
+				usable("agent.market-hours.zone", "a time zone such as Europe/Berlin", () -> ZoneId.of(zone)));
+		binder.bind("agent.power.poll", Duration.class).ifBound(poll -> {
+			if (!poll.isPositive()) {
+				throw new IllegalStateException("agent.power.poll must be longer than zero, such as 15s");
+			}
+		});
+		binder.bind("agent.reports.upcoming-earnings-within", Duration.class).ifBound(within -> {
+			if (within.toDays() < 1 || !within.equals(Duration.ofDays(within.toDays()))) {
+				throw new IllegalStateException("agent.reports.upcoming-earnings-within must be whole days, "
+						+ "at least one, such as 21d");
+			}
+		});
+	}
+
+	private static void usable(String key, String what, Supplier<?> parse) {
+		try {
+			parse.get();
+		}
+		catch (RuntimeException ex) {
+			throw new IllegalStateException(key + " must be " + what + ": " + ex.getMessage());
+		}
 	}
 
 	private void record(Map<String, Object> previous, Map<String, Object> next, String consoleKey) {

@@ -35,9 +35,8 @@ import org.springframework.data.mongodb.core.convert.MongoCustomConversions;
  * write concern with journalling and a bounded timeout, majority reads from the primary, and
  * the standard UUID representation, rather than whatever the driver defaults to.
  *
- * <p>One rule of this project's own: the whole configuration backs off when no URI is set,
- * because running with no database is a legitimate mode here — state falls back to memory and
- * says so, rather than the database being required outright.
+ * <p>It backs off when no URI is set. The database is still required: with none, the launch ends
+ * naming the bean that is missing, and nothing falls back to memory.
  */
 @Configuration
 @ConditionalOnExpression("!'${spring.mongodb.uri:}'.isEmpty()")

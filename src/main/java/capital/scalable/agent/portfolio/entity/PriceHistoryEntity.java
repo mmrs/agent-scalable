@@ -80,7 +80,10 @@ public record PriceHistoryEntity(
 		 * <p>Without it, a listing that began in July is re-fetched every tick forever, against a
 		 * broker that refuses at about fifty calls a minute.
 		 */
-		String seededFrom) {
+		String seededFrom,
+
+		/** When that request was made, so a gap that opened since is asked about again. */
+		Instant askedAt) {
 
 	public static final String COLLECTION = "price_history";
 

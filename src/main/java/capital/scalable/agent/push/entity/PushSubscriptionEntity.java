@@ -51,11 +51,6 @@ public record PushSubscriptionEntity(
 		this(id, endpoint, p256dh, auth, device, createdAt, lastDeliveredAt, null, null);
 	}
 
-	public PushSubscriptionEntity delivered(Instant at) {
-		return new PushSubscriptionEntity(this.id, this.endpoint, this.p256dh, this.auth, this.device,
-				this.createdAt, at, this.kinds, this.pausedUntil);
-	}
-
 	public PushSubscriptionEntity withKinds(Set<AlertKind> taken) {
 		return new PushSubscriptionEntity(this.id, this.endpoint, this.p256dh, this.auth, this.device,
 				this.createdAt, this.lastDeliveredAt, taken, this.pausedUntil);

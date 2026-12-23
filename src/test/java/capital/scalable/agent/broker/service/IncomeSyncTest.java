@@ -1,5 +1,6 @@
 package capital.scalable.agent.broker.service;
 
+import java.util.ArrayList;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -51,7 +52,7 @@ class IncomeSyncTest {
 	private static final String DATABASE = "agent_income_sync_test";
 
 	private static final CommandGuard GUARD = new CommandGuard(
-			List.of("login", "logout", "broker trade"), List.of("broker transactions"));
+			List.of("login", "logout", "broker trade"), List.of("broker transactions", "broker transaction details"));
 
 	private static MongoTestSupport.Handle mongo;
 
@@ -88,6 +89,15 @@ class IncomeSyncTest {
 		Path counter = dir.resolve("calls");
 		Files.writeString(file, "#!/bin/sh\necho x >> '" + counter + "'\ncat <<'JSON'\n"
 				+ stdout + "\nJSON\nexit 0\n");
+		Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwxr-xr-x"));
+		return file.toString();
+	}
+
+	/** A stub `sc` that answers a detail read apart from the list. */
+	private static String scriptWithDetails(Path dir, String list, String details) throws IOException {
+		Path file = dir.resolve("sc");
+		Files.writeString(file, "#!/bin/sh\ncase \"$2\" in\n  transaction) cat <<'JSON'\n" + details
+				+ "\nJSON\n  ;;\n  *) cat <<'JSON'\n" + list + "\nJSON\n  ;;\nesac\nexit 0\n");
 		Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwxr-xr-x"));
 		return file.toString();
 	}
@@ -172,6 +182,18 @@ class IncomeSyncTest {
 	@Test
 	@DisplayName("the deep pass replaces the income window, so a retracted record disappears")
 	void deepPassRemovesRetractedIncome(@TempDir Path dir) throws IOException {
+		assertThat(incomeAfterDeepPass(dir, distribution("gone", "2026-08-10T00:00:00.000Z", "5.00")
+				.replace("SETTLED", "CANCELLED"))).containsExactly("i1");
+	}
+
+	@Test
+	@DisplayName("income missing from the list that the broker still has is kept: a lost page or a new date")
+	void deepPassKeepsIncomeTheBrokerStillHas(@TempDir Path dir) throws IOException {
+		assertThat(incomeAfterDeepPass(dir)).containsExactlyInAnyOrder("i1", "gone");
+	}
+
+	/** One deep pass over a stored record named "gone", with what else the list says; the broker still has it. */
+	private static List<String> incomeAfterDeepPass(Path dir, String... alsoListed) throws IOException {
 		income.cache(List.of(new ObservedIncome("gone", LocalDateTime.parse("2026-08-10T00:00:00"),
 				capital.scalable.agent.income.model.IncomeKind.DISTRIBUTION, "SETTLED", "US1",
 				"Retracted", "EUR", new BigDecimal("5.00"))),
@@ -181,8 +203,11 @@ class IncomeSyncTest {
 		// A trade in the answer too. An answer with none, for a window the cache says had some, is
 		// the truncated-fetch case the trade path refuses outright, and income must not be
 		// replaced off an answer the tick just declined to trust.
-		String cli = countingScript(dir, envelope(trade("t1", "2026-08-14T14:00:00Z"),
+		List<String> listed = new ArrayList<>(List.of(trade("t1", "2026-08-14T14:00:00Z"),
 				distribution("i1", "2026-08-14T00:00:00.000Z", "9.95")));
+		listed.addAll(List.of(alsoListed));
+		String cli = scriptWithDetails(dir, envelope(listed.toArray(String[]::new)),
+				"{\"ok\": true, \"data\": {\"result\": {\"id\": \"gone\"}}}");
 		ScClient client = ScClient.live(cli, GUARD, Duration.ofSeconds(5));
 		history.cache(List.of(new ObservedTrade(
 				new Trade(LocalDate.parse("2026-08-01"), "US2", "US2", Trade.Kind.BUY,
@@ -192,9 +217,7 @@ class IncomeSyncTest {
 
 		normaliser("2026-08-15T12:00:00Z").fetch(client);
 
-		// Upserting alone keeps a ghost for ever; only the replace removes it.
-		assertThat(income.all()).extracting(stored -> stored.observed().txId())
-				.containsExactly("i1");
+		return income.all().stream().map(stored -> stored.observed().txId()).toList();
 	}
 
 	@Test

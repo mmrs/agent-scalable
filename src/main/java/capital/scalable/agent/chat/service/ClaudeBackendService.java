@@ -180,10 +180,26 @@ public class ClaudeBackendService extends CliBackendService {
 		boolean isError = errorFlagOf(data);
 		JsonNode result = data.get("result");
 		if (Objects.isNull(result) || !result.isString()) {
-			return new Parsed(stdout, Usage.NONE, null, isError, refusalsOf(data));
+			return new Parsed(isError ? errorOf(data, stdout) : stdout, usageOf(data), null, isError,
+					refusalsOf(data));
 		}
 		return new Parsed(result.asString().strip(), usageOf(data), resumeIdOf(data), isError,
 				refusalsOf(data));
+	}
+
+	/** What a run that ended without a result says went wrong: its errors, else how it ended. */
+	private static String errorOf(JsonNode data, String stdout) {
+		List<String> said = new ArrayList<>();
+		data.path("errors").forEach(error -> {
+			if (error.isString()) {
+				said.add(error.asString());
+			}
+		});
+		if (!said.isEmpty()) {
+			return String.join("; ", said);
+		}
+		JsonNode subtype = data.path("subtype");
+		return subtype.isString() ? "the run ended with " + subtype.asString() : stdout;
 	}
 
 	/**

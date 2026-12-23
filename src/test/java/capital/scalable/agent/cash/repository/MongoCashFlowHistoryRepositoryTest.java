@@ -123,6 +123,29 @@ class MongoCashFlowHistoryRepositoryTest {
 		assertThat(cash.earliest()).hasValue(LocalDate.parse("2022-07-28").atStartOfDay());
 	}
 
+	@Test
+	@DisplayName("an answer with no movements never empties a window that holds one")
+	void anEmptyAnswerDeletesNothing() {
+		cash.cache(List.of(movement("tx-only", CashFlowKind.DEPOSIT, "100", "2026-09-15")), WRITTEN);
+
+		cash.replaceWindow(LocalDate.parse("2026-09-01").atStartOfDay(), List.of(), WRITTEN, id -> true);
+
+		assertThat(cash.all()).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("a movement missing from the window is deleted only when the check says it is gone")
+	void onlyWhatIsGoneIsDeleted() {
+		ObservedCashFlow listed = movement("tx-listed", CashFlowKind.DEPOSIT, "100", "2026-09-15");
+		cash.cache(List.of(listed, movement("tx-moved", CashFlowKind.DEPOSIT, "50", "2026-09-02")), WRITTEN);
+
+		cash.replaceWindow(LocalDate.parse("2026-09-01").atStartOfDay(), List.of(listed), WRITTEN, id -> false);
+		assertThat(cash.all()).hasSize(2);
+
+		cash.replaceWindow(LocalDate.parse("2026-09-01").atStartOfDay(), List.of(listed), WRITTEN, id -> true);
+		assertThat(cash.all()).hasSize(1);
+	}
+
 	private static ObservedCashFlow movement(String id, CashFlowKind kind, String amount,
 			String day) {
 		return new ObservedCashFlow(id, LocalDate.parse(day).atStartOfDay(), kind, "SETTLED",

@@ -172,7 +172,7 @@ public class ReminderTools {
 	public ReminderView reminderStop(
 			@McpToolParam(description = "The reminder's id, as reminder_list reports it")
 			String id) {
-		return this.reminders.cancel(id).map(this::view).orElse(null);
+		return this.reminders.cancel(id, "agent").map(this::view).orElse(null);
 	}
 
 	/**

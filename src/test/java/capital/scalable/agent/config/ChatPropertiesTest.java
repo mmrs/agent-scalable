@@ -36,8 +36,6 @@ class ChatPropertiesTest {
 			"agent.chat.reply-timeout=10s",
 			"agent.chat.error-backoff=5s",
 			"agent.chat.max-error-backoff=5m",
-			"agent.chat.send-retries=0",
-			"agent.chat.send-retry-backoff=0s",
 			"agent.chat.providers.claude.cli=claude",
 			"agent.chat.providers.claude.command=claude",
 			"agent.chat.providers.claude.model=claude-haiku-4-5-20251001",

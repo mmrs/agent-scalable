@@ -14,7 +14,7 @@ and explain it — never to compute a figure yourself.
 |---|---|
 | Where do I stand? | `portfolio_status` |
 | Why this verdict? How far from the line? | `portfolio_explain_verdict` with the ticker, ISIN or name |
-| A full HTML brief (numbers only) | `report_portfolio` |
+| The full brief (numbers only), on the console | `report_portfolio` |
 | A brief with news + earnings dates | invoke the `portfolio-report` skill |
 
 `portfolio_explain_verdict` is the important one: it returns the average cost, current price,
@@ -25,12 +25,14 @@ relay the refusal rather than guessing which holding was meant.
 
 ## Reading the status
 
-`portfolio_status` returns typed fields, not prose. Three of them are not optional
+`portfolio_status` returns typed fields, not prose. Four of them are not optional
 to relay:
 
 - **`monitoringCurrent` / `monitoringSummary`** — whether the figures are current. If
   monitoring is not current, say so *before* the verdicts: the prices are as old as the
   last completed cycle, and silence here reads as a quiet market.
+- **`dataAsOf`** — when the broker was last read, in UTC. The report and cash tools carry it
+  too. If it is not from today, say how old the figures are.
 - **`sessionMode`** — every answer states the broker session mode and that the agent is
   MONITOR. Never assert READ-ONLY unless the field says so.
 - **`muted` per verdict** — a muted holding is not a holding that's fine. "That's muted

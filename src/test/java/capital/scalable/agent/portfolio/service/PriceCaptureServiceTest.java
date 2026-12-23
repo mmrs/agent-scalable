@@ -1,5 +1,7 @@
 package capital.scalable.agent.portfolio.service;
 
+import capital.scalable.agent.portfolio.repository.PriceHourRepository;
+import capital.scalable.agent.portfolio.repository.PriceTickRepository;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -60,6 +62,10 @@ class PriceCaptureServiceTest {
 
 	private static PriceHistoryRepository history;
 
+	private static PriceTickRepository ticks;
+
+	private static PriceHourRepository hourly;
+
 	private static PriceCaptureService capture;
 
 	@BeforeAll
@@ -67,6 +73,8 @@ class PriceCaptureServiceTest {
 		mongo = MongoTestSupport.connectTo(DATABASE);
 		history = new MongoPriceHistoryRepository(
 				mongo.repository(PriceHistoryDocumentRepository.class), mongo.template());
+		ticks = mongo.repository(PriceTickRepository.class);
+		hourly = mongo.repository(PriceHourRepository.class);
 		capture = captureWith(LocalTime.of(7, 30), LocalTime.of(23, 0));
 	}
 
@@ -80,13 +88,15 @@ class PriceCaptureServiceTest {
 	@BeforeEach
 	void clear() {
 		mongo.template().getDb().getCollection("price_history").drop();
+		ticks.deleteAll();
+		hourly.deleteAll();
 	}
 
 	private static PriceCaptureService captureWith(LocalTime open, LocalTime close) {
 		PriceProperties prices =
 				new PriceProperties(new BigDecimal("35"), new BigDecimal("0.03"),
-				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90"));
-		return new PriceCaptureService(history, new PriceAnomalyService(prices),
+				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90"), Duration.ofDays(30));
+		return new PriceCaptureService(history, ticks, hourly, new PriceAnomalyService(prices),
 				marketHours(open, close), BERLIN, prices);
 	}
 
@@ -98,14 +108,14 @@ class PriceCaptureServiceTest {
 		return new MarketHoursService(new AgentProperties(
 				new VerdictProperties(new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 						TestGates.realert("0.7", "0.5", "1.5", "3.0")),
-				new AgentProperties.MonitorProperties("0 * * * * *", Duration.ofMinutes(15)),
+				new AgentProperties.MonitorProperties(Duration.ofMinutes(15)), AgentProperties.IngestProperties.every("0 * * * * *"),
 				new AgentProperties.MarketHoursProperties(zone, open, close,
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 								DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)),
 				null,
 				new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")),
 						List.of(new BigDecimal("3")), TestGates.RETRACE),
-				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "'Earnings Reaction.html'",
+				new AgentProperties.ReportProperties("output",
 						2, 25, Duration.ofDays(365)),
 				new AgentProperties.UsageProperties(Duration.ofDays(90))));
 	}
@@ -297,9 +307,9 @@ class PriceCaptureServiceTest {
 		// actually bite: a market west of UTC, whose evening is already tomorrow in UTC.
 		PriceProperties prices =
 				new PriceProperties(new BigDecimal("35"), new BigDecimal("0.03"),
-				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90"));
+				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90"), Duration.ofDays(30));
 		ZoneId newYork = ZoneId.of("America/New_York");
-		PriceCaptureService us = new PriceCaptureService(history, new PriceAnomalyService(prices),
+		PriceCaptureService us = new PriceCaptureService(history, ticks, hourly, new PriceAnomalyService(prices),
 				marketHours(LocalTime.of(9, 30), LocalTime.of(20, 0), "America/New_York"),
 				newYork, prices);
 
@@ -456,11 +466,13 @@ class PriceCaptureServiceTest {
 		capture.capture(List.of(held("100")), List.of(), berlin(WEDNESDAY, 12, 0));
 		capture.capture(List.of(held("101")), List.of(), berlin(WEDNESDAY.plusDays(1), 12, 0));
 
-		assertThat(history.markAsked(ISIN, "6m")).isTrue();
+		assertThat(history.markAsked(ISIN, "6m", Instant.parse("2026-08-20T10:00:00Z"))).isTrue();
 
 		assertThat(history.coverage(List.of(ISIN), LocalDate.of(2026, 1, 1)).get(ISIN).seededFrom())
 				.as("the oldest row carries it, the same place a seed would have put it")
 				.isEqualTo("6m");
+		assertThat(history.coverage(List.of(ISIN), LocalDate.of(2026, 1, 1)).get(ISIN).askedAt())
+				.isEqualTo(Instant.parse("2026-08-20T10:00:00Z"));
 		assertThat(history.on(ISIN, WEDNESDAY.plusDays(1))).get()
 				.extracting(PriceBar::close)
 				.as("and no other row is touched")
@@ -472,12 +484,40 @@ class PriceCaptureServiceTest {
 	void markAskedOnAnEmptyInstrument() {
 		// Not a silent success: an instrument added outside market hours has no captured row yet,
 		// so the caller has to know the answer was not recorded and will be asked again.
-		assertThat(history.markAsked("NOTHING", "6m")).isFalse();
+		assertThat(history.markAsked("NOTHING", "6m", Instant.parse("2026-08-20T10:00:00Z"))).isFalse();
 	}
 
 	@Test
 	@DisplayName("an instrument with no rows at all is simply absent")
 	void anUnknownInstrumentIsAbsent() {
 		assertThat(history.coverage(List.of("NOTHING"), LocalDate.of(2026, 1, 1))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("each cycle in the session keeps its prices, and one outside it keeps none")
+	void eachCycleKeepsItsPrices() {
+		observe("100", WEDNESDAY, 10, 0);
+		observe("101", WEDNESDAY, 10, 1);
+		observe("99", WEDNESDAY, 23, 30);
+
+		assertThat(ticks.findAll()).extracting(tick -> tick.prices().get(ISIN).bigDecimalValue().toPlainString())
+				.containsExactlyInAnyOrder("100", "101");
+		assertThat(hourly.findAll()).as("the hour keeps its last").singleElement()
+				.satisfies(hour -> assertThat(hour.prices().get(ISIN).bigDecimalValue()).isEqualByComparingTo("101"));
+	}
+
+	@Test
+	@DisplayName("a cycle whose minute prices cannot be stored still records the day's bar")
+	void aLostTickCostsNoBar() {
+		PriceTickRepository broken = org.mockito.Mockito.mock(PriceTickRepository.class);
+		org.mockito.Mockito.when(broken.save(org.mockito.ArgumentMatchers.any())).thenThrow(new IllegalStateException("full"));
+		PriceProperties prices = new PriceProperties(new BigDecimal("35"), new BigDecimal("0.03"),
+				List.of(1, 7), 2, Duration.ZERO, "6m", 2, new BigDecimal("90"), Duration.ofDays(30));
+
+		new PriceCaptureService(history, broken, hourly, new PriceAnomalyService(prices),
+				marketHours(LocalTime.of(7, 30), LocalTime.of(23, 0)), BERLIN, prices)
+				.capture(List.of(held("100")), List.of(), berlin(WEDNESDAY, 10, 0));
+
+		assertThat(bar(WEDNESDAY).close()).isEqualByComparingTo("100");
 	}
 }

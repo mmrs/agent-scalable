@@ -1,14 +1,11 @@
 package capital.scalable.agent.reports;
 
 import java.math.BigDecimal;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,11 +19,10 @@ import capital.scalable.agent.engine.service.RealizedLedgerService;
 import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.reports.model.PortfolioReport;
-import capital.scalable.agent.reports.service.ReportArchiveService;
-import capital.scalable.agent.reports.service.ReportRendererService;
+import capital.scalable.agent.reports.ResearchStoreStub;
+import capital.scalable.agent.reports.service.ReportDocumentService;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -80,23 +76,20 @@ class BriefCostsNoQuotePerNameTest {
 		PortfolioService portfolio = mock(PortfolioService.class);
 		when(portfolio.snapshot()).thenReturn(snapshotOf(holdings, watched));
 
-		ReportRendererService renderer = mock(ReportRendererService.class);
-		when(renderer.render(any(PortfolioReport.class), anyMap())).thenReturn("<html></html>");
+		ReportDocumentService documents = mock(ReportDocumentService.class);
 
-		ReportArchiveService archive = mock(ReportArchiveService.class);
-		when(archive.maxNewsPerInstrument()).thenReturn(2);
-		when(archive.write(any(), any(LocalDate.class), any()))
-				.thenReturn(Path.of("target", "brief.html"));
-
-		ReportTools tools = new ReportTools(portfolio, renderer, archive, FIXED, client,
+		ReportTools tools = new ReportTools(portfolio, documents, () -> 2, FIXED,
 				mock(TradeNormaliserService.class), mock(RealizedLedgerService.class));
+		ResearchStoreStub.Stub store = ResearchStoreStub.create("2026-11-10");
+		tools.setResearch(store.service());
 		// Deliberately no price store: an empty one is the harshest case for this test, since every
 		// change column falls back to unavailable and nothing may quietly reach for a quote instead.
 		tools.buildPortfolioReport(null);
+		tools.portfolio(store.last());
 
 		org.mockito.ArgumentCaptor<PortfolioReport> captured =
 				org.mockito.ArgumentCaptor.forClass(PortfolioReport.class);
-		verify(renderer).render(captured.capture(), anyMap());
+		verify(documents).of(captured.capture());
 		return captured.getValue().brokerCalls();
 	}
 

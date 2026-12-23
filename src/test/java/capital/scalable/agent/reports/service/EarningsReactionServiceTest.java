@@ -125,7 +125,7 @@ class EarningsReactionServiceTest {
 		return new MarketHoursService(new AgentProperties(
 				new VerdictProperties(new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 						TestGates.realert("0.7", "0.5", "1.5", "3.0")),
-				new AgentProperties.MonitorProperties("0 * * * * *", Duration.ofMinutes(15)),
+				new AgentProperties.MonitorProperties(Duration.ofMinutes(15)), AgentProperties.IngestProperties.every("0 * * * * *"),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin", LocalTime.of(6, 0),
 						LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
@@ -133,7 +133,7 @@ class EarningsReactionServiceTest {
 				null,
 				new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")),
 						List.of(new BigDecimal("3")), TestGates.RETRACE),
-				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "'Earnings Reaction.html'",
+				new AgentProperties.ReportProperties("output",
 						2, 25, Duration.ofDays(365)),
 				new AgentProperties.UsageProperties(Duration.ofDays(90))));
 	}

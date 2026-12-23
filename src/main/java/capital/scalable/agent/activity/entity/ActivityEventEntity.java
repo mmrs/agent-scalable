@@ -44,6 +44,7 @@ public record ActivityEventEntity(
 		BROKER_SIGN_IN("🔑", "security"),
 		BROKER_SIGN_IN_ENDED("🏁", "security"),
 		OVERRIDE_CHANGED("🎯", "agent"),
+		CHAT_PROVIDER("🤖", "agent"),
 		REMINDER_SET("⏰", "agent"),
 		REMINDER_STOPPED("🔕", "agent"),
 		STARTED("🚀", "system"),

@@ -272,4 +272,36 @@ class ChildRootServiceTest {
 				.isEqualTo("mcp(scalable/\"odd\")");
 	}
 
+	@Test
+	@DisplayName("a hook or a workspace the host cleared away is built again, not trusted to be there")
+	void clearedFilesAreRebuilt() throws Exception {
+		ChildRootService service = signedIn(List.of("mcp(*)"));
+		Path root = service.prepare();
+		Path hooks = root.resolve(".gemini/config/hooks.json");
+		String before = Files.readString(hooks);
+		Files.delete(hooks);
+		Files.delete(service.workspace());
+
+		service.prepare();
+
+		assertThat(Files.readString(hooks)).isEqualTo(before);
+		assertThat(service.workspace()).isEmptyDirectory();
+	}
+
+	@Test
+	@DisplayName("a root cleared away whole comes back owner-only: the registration inside carries the token")
+	void rebuiltRootIsOwnerOnly() throws Exception {
+		ChildRootService service = signedIn(List.of("mcp(*)"));
+		Path root = service.prepare();
+		try (var files = Files.walk(root)) {
+			for (Path file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+				Files.delete(file);
+			}
+		}
+
+		service.prepare();
+
+		assertThat(java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(root)))
+				.isEqualTo("rwx------");
+	}
 }

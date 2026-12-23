@@ -172,28 +172,11 @@ currency out without converting it, and SHALL state how many were left out.
 
 ### Requirement: The report is built without the broker
 
-The report SHALL be built from the stored cash movements. It SHALL make no broker call beyond the
-session check every report makes, and SHALL carry the session mode and agent mode like every
-report.
+The report SHALL be built from the stored cash movements and the stored session mode. It SHALL
+make no broker call, and SHALL carry the session mode and agent mode like every report.
 
 #### Scenario: Built while the broker is rate-limited
 
-- **WHEN** the broker refuses calls and the report is generated
-- **THEN** the report is written from the stored movements and states the session mode as checked
-
-### Requirement: The report is sendable from chat
-
-The report SHALL be a report kind that the existing report listing and sending can name, so that
-asking in chat for the cash flow report sends the newest one written. Asking in chat for cash flow
-figures SHALL be answered from the existing cash flow tool, not from the file.
-
-#### Scenario: Asked in chat for the report
-
-- **WHEN** the user asks in chat for the cash flow report
-- **THEN** the newest Cash Flow file is sent, and the reply names the date it was written
-
-#### Scenario: Asked in chat how much went in this month
-
-- **WHEN** the user asks in chat how much they paid in this month
-- **THEN** the answer quotes the figures the cash flow tool returns for this month and sends no
-  file
+- **WHEN** the broker refuses calls and the cash flow page is opened
+- **THEN** the page is built from the stored movements and states the stored session mode with
+  the time it was checked

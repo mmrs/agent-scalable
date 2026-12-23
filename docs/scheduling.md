@@ -2,9 +2,10 @@
 
 ## There is nothing to schedule
 
-The monitor runs **inside the server**, on a clock-aligned cron (`agent.monitor.cron`,
-every minute on the :00 second in `agent.market-hours.zone`); the market-hours math reads the
-gap between two firings from that same cron, so no second setting can disagree with it. Start the server and monitoring starts; stop it and monitoring stops.
+The monitor runs **inside the server**, on a clock-aligned cron (`agent.ingest.snapshot.cron`, every
+minute on the :00 second in `agent.market-hours.zone`); the market-hours math reads the gap between
+two firings from that same cron, so no second setting can disagree with it. Start the server and
+monitoring starts; stop it and monitoring stops.
 
 That retires a whole apparatus: a crontab entry, a pidfile, a lockfile, and the four
 hundred lines that managed them. It also retires a class of failure that has no
@@ -29,25 +30,43 @@ midnight and never for slots from before the process started. A once-per-slot gu
 keeps sixty ticks inside a minute from becoming sixty cards. See
 [Earnings](earnings.md).
 
+### The ingest: what reads the broker, and when
+
+Three datasets, each on its own cron, all live on the console and all read in
+`agent.market-hours.zone`:
+
+| Dataset | Cron | Shipped | Floor | What it stores |
+|---|---|---|---|---|
+| `SNAPSHOT` | `agent.ingest.snapshot.cron` | every minute, market hours | 30s | holdings, watchlist, the account's total and cash; the monitor evaluates its rules on them |
+| `TRANSACTIONS` | `agent.ingest.transactions.cron` | every 10 minutes | 2m | trades, cash movements, income, and a few detail reads for tax and prices |
+| `SESSION` | `agent.ingest.session.cron` | every 15 minutes | 1m | the session's mode |
+
+`"-"` stops one. The floors are `agent.ingest-floor.*` in `application.yaml`, so the console that sets
+a cadence cannot lower them. A changed cron applies from its next firing, with no restart.
+
+Nothing else reads the broker. Console pages, tools, chat, briefs and notices answer from what was
+stored, and `ingest_state` holds when each dataset was last tried, last succeeded and why it last
+failed. `ingest_refresh` is the one read on request; inside the floor, during a read or during a
+pause it returns the stored copy and says so.
+
+**A refusal pauses everything.** When the broker refuses any read for rate, every scheduled read
+stops for `agent.monitor.rate-limit-cool-off`. Only time ends the pause.
+
+**A stored dataset tells the open pages.** The console holds a server-sent event stream that names
+what was stored; a page re-reads it then, not on a clock.
+
 ### Trade history sync
 
-**The smallest schedule**: `TradeHistorySyncScheduleService` fires on
-`agent.broker.history-sync-cron` (every ten minutes, clock-aligned; status wording reads the
-gap between two firings from it) and does one thing — call the same
-cache-aware fetch a report used to call itself, so the trade history cache stays warm
-whether or not anyone has asked for a P&L report lately.
+`report_pnl` and its page never talk to the broker; they read what the transactions ingest last
+wrote. The fetch once ran inside the report request, so a report nobody had asked for in a while
+could miss a trade that aged out of the live window between two requests — see
+[Configuration](configuration.md#broker-market-notifications) for the window and cache settings.
 
-`report_pnl` no longer talks to the broker at all; it only reads what this sync
-last wrote. That split exists because the fetch used to run inline inside the report
-request, which meant a report nobody had asked for in a while could silently miss a
-trade that aged out of the live window between two requests — see
-[Configuration](configuration.md#broker-market-notifications) for what the window and
-cache settings mean now that they answer to this schedule instead.
+Once the trades are stored the read counts as done. A detail read refused after that ends the
+batch, and pauses the broker if it was refused for rate, but does not mark the trades stale.
 
-A tick that fails logs a warning and returns rather than throwing, for the same reason
-the monitor's cycle does: a scheduled task that throws is never rescheduled, which
-would end syncing entirely with nothing but that one log line to show it happened. The
-next tick simply tries again.
+A tick that fails logs a warning and returns rather than throwing: a scheduled task that throws is
+never rescheduled, which would end syncing with one log line to show it. The next tick tries again.
 
 ### The other five
 
@@ -70,16 +89,15 @@ warns the chat once the machine has been on battery for `agent.power.alert-after
 the one ticker with no `@SchedulerLock`: that lock stops two instances doing one job
 twice, and this reading is the host's own.
 
-`DailyPnlNoticeService` fires once after the close (`agent.pnl-notice.cron`, 23:15 Berlin —
-after the 23:10 sync that carries the last fills, and on the minute the smart socket cuts
-mains, which the host rides out on battery until 23:30)
-on `agent.pnl-notice.days` and pushes what the day realized — the same Daily row the P&L
-report renders, read from `PnlReport` rather than summed again. `agent.pnl-notice.amounts`
-decides whether the euro figure travels: it is the one pushed message that carries one, and
-false redacts it the way every verdict alert is redacted unconditionally.
-`agent.pnl-notice.when-nothing-sold` keeps the notice on a day with no sales, so silence
-stays diagnostic rather than ambiguous — and the running line below is carried there too, so
-a quiet day still says where the month stands.
+`DailyPnlNoticeService` fires once after the close (`agent.pnl-notice.cron`, 23:15 Berlin — after
+the 23:10 sync that carries the last fills, and on the minute the smart socket cuts mains, which the
+host rides out on battery until 23:30) on `agent.pnl-notice.days` and pushes what the day realized —
+the same Daily row the P&L page shows, read from `PnlReport` rather than summed again.
+`agent.pnl-notice.amounts` decides whether the euro figure travels: it is the one pushed message
+that carries one, and false redacts it the way every verdict alert is redacted unconditionally.
+`agent.pnl-notice.when-nothing-sold` keeps the notice on a day with no sales, so silence stays
+diagnostic rather than ambiguous — and the running line below is carried there too, so a quiet day
+still says where the month stands.
 
 `agent.pnl-notice.running` is the period the day is read against, on the 📅 line: MONTH since
 23.09.2026, WEEK or YEAR if that reads better, and never DAY, which the binding rejects
@@ -97,101 +115,37 @@ and midnight still sends the day its cron already missed.
 
 ### Scheduled reports
 
-`ReportScheduleService` ticks every minute (`agent.scheduled-reports.tick`) and generates
-whichever report kinds have come due on their own crons — `agent.scheduled-reports.pnl`,
-`.volume`, `.projection`, `.cash-flow`, `.portfolio`, `.market`, `.alerts` and `.earnings-reaction`,
-each switched by `enabled` and read as Berlin wall time. One tick for all eight rather than a timer each: one lock, one thread, and a window measured from
-the previous tick, so a firing that lands while a model run takes its minutes is found by the
-next tick instead of skipped.
+`ResearchScheduleService` ticks every minute (`agent.research.tick`) and runs whichever of the two
+model-backed briefs has come due on its own crons, `agent.research.portfolio` and
+`agent.research.market`, read as Berlin wall time. As shipped both run at 16:30, an hour into the US
+session, and at 22:15, after its close, on weekdays; the two queue in the same minute, never overlap.
 
-As shipped: the portfolio brief with research and the market brief, both at 16:30 and again at
-22:15, after the US close, each rewriting the day's file — the market brief with closing figures,
-since intraday index levels are often not findable an hour into the session; the P&L, the trading
-volume report, the cash flow report and the alert journal every quarter hour from 06:00 to 23:45,
-weekdays — 72 firings each, of which the last two never run because the host is already off; and
-the projection hourly at a quarter past, 06:15 to 23:15.
+They run on the provider named by `agent.research.model-provider`, on that provider's report model
+and `agent.research.model-effort` (see [Configuration](configuration.md#scheduled-reports)), fresh
+and never resuming the chat's conversation, under the same allow-list chat uses with that provider.
+Each run is recorded in `chat_audit` as `scheduled-<kind>-<date>` and shares that provider's account
+limit. The prompt carries the time in Berlin and New York and the names to research, so the child
+needs no portfolio tool; if the names cannot be read, no model is started.
 
-Every one of them fires at 23:15, the first firing after the 23:10 sync — the first to carry
-every fill and cash movement up to the 23:00 close — and the last before the 23:30 poweroff, so
-the day's last file of each is its closing one. That firing must survive any change to the crons.
-When several fall due in one minute they queue: P&L, volume, projection, cash flow.
+Each run is one record in `research`, kept `agent.research.retention`, and the console lists every one.
+A run counts only if it stored its result: one that ended without, or never reached its model, is a
+failed row with the reason, never an empty page. Opening a brief shows its findings beside figures
+read from the store at that moment. Nothing is sent to chat. `background_status` folds the
+next times into its `reports` line and names a run only when it failed; the deploy notice shows
+the same times.
 
-The volume and cash flow reports read only the store, like the P&L, so a quarter hour costs
-nothing; the sync refreshes the store every ten minutes, so firing more often would re-render
-unchanged figures. Each run overwrites the day's file rather than adding one.
-
-The projection is the one of these that reads the broker — the total, the cash balance and the
-holdings, three reads a run — which is why it is hourly rather than quarter-hourly. A run without
-the total writes its page anyway, saying why, and is recorded as failed.
-
-The cash flow report reads only the cash store, which the sync fills from the transaction pages
-it already fetches: money paid in and taken out, per day, week, month and year, as the broker
-labelled each movement. The headline is Overall — the whole history — then this week, month and
-year; there is no Today card, since most days move no cash. Each period carries its cumulative
-net, which the chart plots in its own panel above the period's flows, as the P&L does. Where
-`agent.projection.excluded-descriptions` leaves movements out of net contribution, the page
-names the projection's figure, the gap to Overall and each movement, through the projection's
-own rule, so the two reports can differ only by what is listed. It has no MCP tool. Chat sends
-the newest file through `report_send`, and takes the figures from `portfolio_cash_flow`.
-
-The earnings reaction report runs twice a weekday. At 23:05: after the 23:00 session close, so every
-window it measures has its closing bar, and before the 23:15 mains cut. At 07:45: after the 07:30
-calendar refresh, so an actual published overnight is on the page by morning; its windows still wait
-for the evening. It reads the stored earnings calendar and the stored daily bars, nothing else: no
-broker call beyond the cached session check, no provider request, no tokens. For each report it
-shows the change after 1, 5, 10, 20, 30 and 90 trading days, all from the close of the last session
-before the reporting date. It is one rolling file, not one per day, since every build holds the
-whole history. Held and watched come from the last full calendar sweep, which records them from the
-portfolio read it already makes.
-The morning digest repeats the 1- and 5-day windows that closed at the last session, and cards
-yesterday's reporters; see [earnings.md](earnings.md).
-
-The P&L is generated through the day rather than once at the end of it: realized P/L moves
-whenever a sale settles. It costs no broker call at all — the trades come from the store the
-10-minute sync keeps warm, the FIFO matching is pure, and the session badge is served from the
-cache the monitor refreshes every minute. It took a full snapshot until that snapshot was found
-to supply only a configured currency and two badges. Its 23:15 firing is load-bearing and must stay in whatever set the
-cron produces: it follows the 23:10 sync, it is the last before the host powers off at 23:30,
-and the close notice is written beside it.
-
-The alert journal is the odd one: it runs no model and reads no portfolio, because it renders
-journal rows the monitor already wrote. Its whole broker cost is the `sc whoami` behind its
-session badge. That is why it can run seventy times a day where the others run once.
-
-The quarter matters for the alert journal: the market window ends inclusively, so the 23:00
-cycle still runs and journals, and the 23:00 firing renders the day without it. It is 23:15 that
-renders the day complete. A half-hourly cron has no firing between 23:00 and the 23:30 poweroff,
-so it needs an offset — `0 10/30` — to say the same thing.
-
-The alert journal was inlined in `index.html` before, which is rewritten only when a report
-is written — so the alert table stood still from one model-written report to the next,
-the hours it is the only thing on that page that changes.
-
-The P&L and a research-free brief call the report tools in-process and spend no tokens. Portfolio research and the market brief run through the chat
-provider named by `agent.scheduled-reports.model-provider`, on its report model and the reports'
-own effort (see [Configuration](configuration.md#scheduled-reports)), fresh and never resuming the
-chat's conversation, under the same allow-list chat uses with that provider; each run is recorded in `chat_audit` as `scheduled-<kind>-<date>`. A run only counts if
-the file appears — a failed research run falls back to the research-free brief, a failed
-market brief writes nothing. Nothing is sent to chat: each file lands in its kind's folder
-under `output/reports/` (`output/reports/Cash Flow/`, `output/reports/Realized P&L/` …) and on the root's
-`index.html`. There is no separate status line for them: `background_status` folds the
-times into its `reports` line (`auto: brief 16:30, P&L next 14:45, alerts next 14:45,
-market next 16:30`) and adds a run
-only when it failed or fell back — a success is silent. The deploy notice shows the same times
-as a column of its table. A kind that fires again within the day is written `next 14:45` rather
-than `14:45`: four runs an hour have a next firing, not a slot, and the bare time invited the
-reader to expect one run.
-
-Two guarantees keep it from spending twice. A report of that kind already written after the
+Two guarantees keep it from spending twice. A brief of that kind already stored after the
 firing time counts as the firing's run, so a restart cannot repeat it. And the window opens at
-construction, so the boot tick finds nothing due and a firing missed while the host was off —
-the socket's 23:15–07:25 window — is not caught up. The P&L's 23:15 sits inside the battery
-window; past 23:30 it would never run on a weeknight.
+construction, so a firing missed while the host was off is not caught up.
 
-Ten `@Scheduled` methods, and `spring.task.scheduling.pool.size` is set to match. Boot's
+**The other reports have no schedule.** Realized P&L, trading volume, cash flow, projection, earnings
+reaction and the alert journal are console pages built from the stores each time one is opened, so
+each is as fresh as the data under it.
+
+Every scheduled job has its own thread (`spring.task.scheduling.pool.size`). Boot's
 default of one thread for all of them queued the monitor's one-minute cycle behind the
-ten-minute trade-history sync; an eleventh job added without raising the pool reintroduces
-that for whichever job loses the race.
+ten-minute sync; `SchedulerHasAThreadPerJobTest` fails the build when a job is added without
+raising the pool.
 
 ---
 
@@ -249,7 +203,7 @@ journalctl --user -u agent-scalable -f
 
 The deployed unit runs `bin/run-prod.sh` rather than the `java -jar` line
 `SupervisorDescriptorService` renders, because that script already owns PATH and reads
-`secret/prod.yaml` — see [Deploying](../CLAUDE.md). The descriptor stays the generic
+`secret/prod.yaml` — see [Deploying](../AGENTS.md). The descriptor stays the generic
 form for a host that has neither. `loginctl enable-linger` is set, so the unit starts
 at boot rather than at login; without it nothing monitors until somebody logs in.
 
@@ -257,10 +211,8 @@ at boot rather than at login; without it nothing monitors until somebody logs in
 
 ## Launch from the repository root
 
-Whatever supervises it, the working directory must be the repository root.
-`agent.reports.output-dir` is relative: launched from anywhere else, reports land beside
-the real archive rather than in it, and `report_list` returns nothing while the files sit
-somewhere else entirely.
+Whatever supervises it, the working directory must be the repository root: `output/`,
+`playbooks/` and `mcp/chat/` are relative to it.
 
 The same applies to `secret/`: the profile files import `./secret/dev.yaml`, one candidate
 path only. There were two — the second was a `../secret/` fallback from when the project
@@ -297,23 +249,22 @@ everything else kept answering.
 - **`portfolio_status`** carries `monitoringCurrent` and a sentence saying how
   current the figures are. It is computed from the stored last-cycle timestamp, so it is
   answerable *while* the monitor is down.
-- **`background_status`** reports the monitor, the earnings digest and its coverage, report
-  output with the report schedule, the chat poller, market data, the trade-history sync,
-  reminders and the host's power, each with whether it is configured and why it is in that
-  state, so "off" is never ambiguous.
+- **`background_status`** reports the monitor, the earnings digest and its coverage, the briefs'
+  schedule, the chat poller, market data, the trade-history sync, reminders and the host's power,
+  each with whether it is configured and why it is in that state, so "off" is never ambiguous.
 - **A deployment announces itself to the chat, on the prod profile only.** One message when
   the application is ready, covering the same components the tool reports and reading
   the same `BackgroundStatusService` — so which components are working is decided in one
   place and the two cannot disagree about it.
 
-  The *wording* is deliberately different, as the desktop banner's is from Telegram's. The
-  tool is read by a model diagnosing a fault, so it states configuration: `writing to
-  output`, `a key is set`. The notice is read by a person on a phone, so it is a short
-  monospace table: each working component with a plain phrase — `watching your holdings`,
-  `digest on report days` — and the report times as a column under `reports`. A component
-  that is **not** working leaves the table and follows it with its full diagnostic, because
-  that is the moment the configuration is the answer, and a long reason would break the
-  columns. The mode line on top is the chat header's own, `🔐 READ-ONLY ✅ · 🤖 MONITOR`.
+  The *wording* is deliberately different, as the desktop banner's is from Telegram's. The tool is
+  read by a model diagnosing a fault, so it states configuration, such as `a key is set`. The notice
+  is read by a person on a phone, so it is a short monospace table: each working component with a
+  plain phrase — `watching your holdings`, `digest on report days` — and the briefs' times as a
+  column under `reports`. A component that is **not** working leaves the table and follows it with
+  its full diagnostic, because that is the moment the configuration is the answer, and a long reason
+  would break the columns. The mode line on top is the chat header's own, `🔐 READ-ONLY ✅ · 🤖
+  MONITOR`.
 
   The header counts what needs attention rather than always claiming health: a notification
   preview shows the first line and nothing else, so a header that always read "all

@@ -55,5 +55,5 @@ agent:
 
   # Prod generates the scheduled reports. A dev run doing the same would spend the
   # model tokens twice; set the tick on the command line to try the schedule here.
-  scheduled-reports:
+  research:
     tick: "-"

@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
-import java.util.function.UnaryOperator;
+import java.util.function.ToLongFunction;
 
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.ObjectMapper;
@@ -41,6 +41,11 @@ public class BrowserPushService {
 	/** Endpoint and keys, as a browser's {@code PushSubscription.toJSON()} gives them. */
 	public record Request(String endpoint, String p256dh, String auth) {
 	}
+
+	/** Characters, each at most four bytes. */
+	private static final int MAX_TITLE = 100;
+
+	private static final int MAX_BODY = 800;
 
 	private final PushSubscriptionRepository subscriptions;
 
@@ -90,7 +95,8 @@ public class BrowserPushService {
 		return this.subscriptions.save(new PushSubscriptionEntity(id,
 				request.endpoint(), request.p256dh().strip(), request.auth().strip(), device,
 				known.map(PushSubscriptionEntity::createdAt).orElse(this.clock.instant()),
-				null, known.map(PushSubscriptionEntity::kinds).orElse(null),
+				known.map(PushSubscriptionEntity::lastDeliveredAt).orElse(null),
+				known.map(PushSubscriptionEntity::kinds).orElse(null),
 				known.map(PushSubscriptionEntity::pausedUntil).orElse(null)));
 	}
 
@@ -101,19 +107,20 @@ public class BrowserPushService {
 	public String setKinds(String id, Set<AlertKind> kinds) {
 		Set<AlertKind> taken = Objects.isNull(kinds) || kinds.containsAll(EnumSet.allOf(AlertKind.class))
 				? null : Set.copyOf(kinds);
-		return update(id, row -> row.withKinds(taken));
+		return update(id, key -> this.subscriptions.setKinds(key, taken));
 	}
 
 	/** Holds one browser's notifications until then; null resumes it. Its device, or null. */
 	public String pause(String id, Instant until) {
-		return update(id, row -> row.paused(until));
+		return update(id, key -> this.subscriptions.setPausedUntil(key, until));
 	}
 
-	private String update(String id, UnaryOperator<PushSubscriptionEntity> change) {
-		return this.subscriptions.findById(Objects.toString(id, "")).map(row -> {
-			this.subscriptions.save(change.apply(row));
-			return Objects.toString(row.device(), "Unknown device");
-		}).orElse(null);
+	/** One field, never the whole row: a save would bring back a browser removed meanwhile. */
+	private String update(String id, ToLongFunction<String> change) {
+		return this.subscriptions.findById(Objects.toString(id, ""))
+				// The count is of rows changed, so a row that already held the value answers 0 too.
+				.filter(row -> change.applyAsLong(row.id()) > 0 || this.subscriptions.existsById(row.id()))
+				.map(row -> Objects.toString(row.device(), "Unknown device")).orElse(null);
 	}
 
 	/** Forgets a browser, by its row or by the endpoint it unsubscribed from; returns its device. */
@@ -148,6 +155,19 @@ public class BrowserPushService {
 		return send(row -> isBlank(id) || row.id().equals(id), title, body, "test", "");
 	}
 
+	/** Whether any browser would show this kind now. */
+	public boolean isTaken(AlertKind kind) {
+		Instant now = this.clock.instant();
+		return isConfigured() && list().stream().anyMatch(row -> row.takes(kind, now));
+	}
+
+	/** A push message is one record of 4 KB; a long note is cut rather than lost whole. */
+	private static String shortened(String text, int most) {
+		String whole = Objects.toString(text, "");
+		return whole.codePointCount(0, whole.length()) <= most ? whole
+				: whole.substring(0, whole.offsetByCodePoints(0, most - 1)) + "…";
+	}
+
 	private CompletableFuture<Integer> send(Predicate<PushSubscriptionEntity> to, String title,
 			String body, String tag, String isin) {
 		if (!isConfigured()) {
@@ -158,8 +178,8 @@ public class BrowserPushService {
 		try {
 			all = list().stream().filter(to).toList();
 			Map<String, String> message = new LinkedHashMap<>();
-			message.put("title", Objects.toString(title, ""));
-			message.put("body", Objects.toString(body, ""));
+			message.put("title", shortened(title, MAX_TITLE));
+			message.put("body", shortened(body, MAX_BODY));
 			message.put("tag", Objects.toString(tag, ""));
 			message.put("isin", Objects.toString(isin, ""));
 			payload = MAPPER.writeValueAsBytes(message);
@@ -182,7 +202,7 @@ public class BrowserPushService {
 			switch (outcome) {
 				case DELIVERED -> {
 					delivered.incrementAndGet();
-					this.subscriptions.save(subscription.delivered(this.clock.instant()));
+					this.subscriptions.markDelivered(subscription.id(), this.clock.instant());
 				}
 				case GONE -> {
 					log.info("Browser notifications ended for {}: its push service no longer knows it.",

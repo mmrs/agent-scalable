@@ -13,11 +13,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import capital.scalable.agent.activity.entity.ActivityEventEntity;
@@ -69,6 +71,12 @@ public class ActivityController {
 	public record Day(String label, List<Entry> entries) {
 	}
 
+	/** What the page draws, as {@code /console/api/activity} answers it. */
+	public record ActivityData(List<Day> days, Map<String, Long> counts, String filter, List<Map<String,
+			String>> filters, int page, int pages, List<Integer> pageNumbers, long total, int shownFrom, int shownTo,
+			String zone) {
+	}
+
 	private final SettingAuditRepository settings;
 
 	private final ActivityEventRepository events;
@@ -85,9 +93,16 @@ public class ActivityController {
 		this.clock = clock;
 	}
 
+	/** The earlier address of the page, which is in the app now; its data is {@code /console/api/activity}. */
 	@GetMapping("/console/activity")
-	String activity(@RequestParam(defaultValue = "all") String filter,
-			@RequestParam(defaultValue = "0") int page, Model model) {
+	String page(HttpServletRequest request) {
+		return AppController.moved(request, "activity");
+	}
+
+	@GetMapping("/console/api/activity")
+	@ResponseBody
+	ActivityData data(@RequestParam(defaultValue = "all") String filter,
+			@RequestParam(defaultValue = "0") int page) {
 		String shown = FILTERS.containsKey(filter) ? filter : "all";
 		int at = Math.clamp(page, 0, LAST_PAGE);
 		// Both sources are newest first, so the first (page + 1) pages of each hold this page's
@@ -112,22 +127,18 @@ public class ActivityController {
 		at = (int) Math.min(at, Math.max(0, (total - 1) / PAGE));
 		int from = Math.min(at * PAGE, merged.size());
 		List<Entry> shownEntries = merged.subList(from, Math.min(from + PAGE, merged.size()));
-		model.addAttribute("entries", shownEntries);
-		model.addAttribute("days", days(shownEntries));
-		model.addAttribute("counts", counts());
-		model.addAttribute("filter", shown);
-		model.addAttribute("filters", FILTER_ORDER.stream().map(key -> Map.of("key", key,
-				"label", FILTERS.get(key))).toList());
 		int pages = (int) Math.min(LAST_PAGE + 1, Math.max(1, (total + PAGE - 1) / PAGE));
-		model.addAttribute("page", at);
-		model.addAttribute("pages", pages);
-		model.addAttribute("pageNumbers", pageNumbers(at, pages));
-		model.addAttribute("hasOlder", at + 1 < pages);
-		model.addAttribute("total", total);
-		model.addAttribute("shownFrom", shownEntries.isEmpty() ? 0 : at * PAGE + 1);
-		model.addAttribute("shownTo", at * PAGE + shownEntries.size());
-		model.addAttribute("zone", this.zone.getId());
-		return "console/activity";
+		return new ActivityData(days(shownEntries),
+				counts(),
+				shown,
+				FILTER_ORDER.stream().map(key -> Map.of("key", key, "label", FILTERS.get(key))).toList(),
+				at,
+				pages,
+				pageNumbers(at, pages),
+				total,
+				shownEntries.isEmpty() ? 0 : at * PAGE + 1,
+				at * PAGE + shownEntries.size(),
+				this.zone.getId());
 	}
 
 	/**

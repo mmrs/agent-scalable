@@ -12,6 +12,8 @@ import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
 import capital.scalable.agent.reports.model.Granularity;
 import capital.scalable.agent.reports.model.PnlReport;
+import capital.scalable.agent.reports.model.ReportDocument;
+import capital.scalable.agent.reports.model.ReportDocuments;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -83,7 +85,7 @@ class PnlPeriodsTest {
 				sale("2026-02-15", "A", "Alpha", "220", "200"),     // +20
 				sale("2026-03-15", "A", "Alpha", "330", "300"));    // +30
 
-		List<PnlReport.ByPeriod> months = report.byMonth();
+		List<PnlReport.ByPeriod> months = report.byPeriod(PnlReport.DEFAULT_GRAIN);
 
 		assertThat(months).extracting(PnlReport.ByPeriod::key)
 				.as("newest first, the way every other table in this report reads")
@@ -102,7 +104,7 @@ class PnlPeriodsTest {
 				sale("2026-04-02", "B", "Beta", "80", "120"),
 				sale("2026-04-20", "A", "Alpha", "300", "250"));
 
-		assertThat(report.byMonth().get(0).cumulative()).isEqualByComparingTo(report.total());
+		assertThat(report.byPeriod(PnlReport.DEFAULT_GRAIN).get(0).cumulative()).isEqualByComparingTo(report.total());
 		assertThat(report.byYear().get(0).cumulative()).isEqualByComparingTo(report.total());
 	}
 
@@ -115,9 +117,9 @@ class PnlPeriodsTest {
 				sale("2026-09-01", "A", "Alpha", "110", "100"),
 				sale("2026-10-01", "A", "Alpha", "230", "200"));
 
-		assertThat(report.byMonth()).extracting(PnlReport.ByPeriod::key)
+		assertThat(report.byPeriod(PnlReport.DEFAULT_GRAIN)).extracting(PnlReport.ByPeriod::key)
 				.containsExactly("2026-10", "2026-09");
-		assertThat(report.byMonth().get(0).cumulative()).isEqualByComparingTo("40");
+		assertThat(report.byPeriod(PnlReport.DEFAULT_GRAIN).get(0).cumulative()).isEqualByComparingTo("40");
 	}
 
 	@Test
@@ -127,9 +129,9 @@ class PnlPeriodsTest {
 				sale("2026-05-04", "A", "Alpha", "110", "100"),
 				sale("2026-05-19", "B", "Beta", "220", "200"));
 
-		assertThat(report.byMonth()).hasSize(1);
-		assertThat(report.byMonth().get(0).sales()).isEqualTo(2);
-		assertThat(report.byMonth().get(0).gain()).isEqualByComparingTo("30");
+		assertThat(report.byPeriod(PnlReport.DEFAULT_GRAIN)).hasSize(1);
+		assertThat(report.byPeriod(PnlReport.DEFAULT_GRAIN).get(0).sales()).isEqualTo(2);
+		assertThat(report.byPeriod(PnlReport.DEFAULT_GRAIN).get(0).gain()).isEqualByComparingTo("30");
 	}
 
 	@Test
@@ -155,8 +157,8 @@ class PnlPeriodsTest {
 	void lossesAreNotSwallowed() {
 		PnlReport report = reportOf(sale("2026-05-04", "A", "Alpha", "80", "100"));
 
-		assertThat(report.byMonth().get(0).gain()).isEqualByComparingTo("-20");
-		assertThat(report.byMonth().get(0).cumulative()).isEqualByComparingTo("-20");
+		assertThat(report.byPeriod(PnlReport.DEFAULT_GRAIN).get(0).gain()).isEqualByComparingTo("-20");
+		assertThat(report.byPeriod(PnlReport.DEFAULT_GRAIN).get(0).cumulative()).isEqualByComparingTo("-20");
 		assertThat(report.byInstrument().get(0).gain()).isEqualByComparingTo("-20");
 	}
 
@@ -165,7 +167,7 @@ class PnlPeriodsTest {
 	void emptyIsEmpty() {
 		PnlReport report = reportOf();
 
-		assertThat(report.byMonth()).isEmpty();
+		assertThat(report.byPeriod(PnlReport.DEFAULT_GRAIN)).isEmpty();
 		assertThat(report.byYear()).isEmpty();
 		assertThat(report.hasSales()).isFalse();
 	}
@@ -219,24 +221,22 @@ class PnlPeriodsTest {
 	@Test
 	@DisplayName("every grouping the page offers is carried into it")
 	void seriesCarriesEveryGrouping() {
-		PnlReport report = reportOf(sale("2026-05-04", "A", "Alpha", "110", "100"));
+		ReportDocument.Series series = ReportText.series(ReportDocuments.pnl(
+				reportOf(sale("2026-05-04", "A", "Alpha", "110", "100")), 25), "Over time");
 
-		assertThat(report.series()).containsOnlyKeys("day", "week", "month", "year");
-		assertThat(report.series().get("day")).hasSize(1);
+		assertThat(series.grains()).extracting(ReportDocument.Grain::key)
+				.containsExactly("day", "week", "month", "year");
+		assertThat(series.grains().getFirst().periods()).hasSize(1);
 	}
 
 	@Test
 	@DisplayName("the serialised series is already rounded, so the page never rounds a figure")
 	void seriesIsRoundedForTheClient() {
-		// A half-cent sent raw is rounded by JavaScript under different rules than the renderer
-		// uses, and the table and the chart beside it then disagree by a cent — with nothing on
-		// the page to say which is right.
-		PnlReport report = reportOf(sale("2026-05-04", "A", "Alpha", "100.125", "100"));
-
-		assertThat(report.series().get("month").get(0).gain())
-				.isEqualByComparingTo("0.13")
-				.satisfies(v -> assertThat(v.scale()).isEqualTo(2));
-		assertThat(report.series().get("month").get(0).cumulative().scale()).isEqualTo(2);
+		// A half-cent sent raw would be rounded by the browser under rules of its own, and the
+		// chart and the table would then disagree by a cent.
+		assertThat(ReportText.period(ReportDocuments.pnl(
+				reportOf(sale("2026-05-04", "A", "Alpha", "100.125", "100")), 25), "Over time", "month", "2026-05"))
+				.containsExactly("1", "0.13", "0.13", "—");
 	}
 
 	@Test

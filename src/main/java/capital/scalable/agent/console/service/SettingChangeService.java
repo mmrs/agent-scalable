@@ -120,6 +120,7 @@ public class SettingChangeService {
 
 	/** Under the lock {@link #confirm} holds, so a miss being counted cannot restore a replaced change. */
 	private synchronized void store(SettingChangeEntity change) {
+		this.applied.remove(change.username());   // an earlier change's answer must not stand in for this one's
 		this.changes.save(change);
 	}
 
@@ -131,6 +132,7 @@ public class SettingChangeService {
 	}
 
 	public synchronized void cancel(String user) {
+		this.applied.remove(user);
 		this.changes.deleteById(user);
 	}
 

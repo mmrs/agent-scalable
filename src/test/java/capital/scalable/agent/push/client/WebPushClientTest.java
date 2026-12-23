@@ -173,4 +173,18 @@ class WebPushClientTest {
 		System.arraycopy(raw, raw.length - length, scalar, 32 - length, length);
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(scalar);
 	}
+
+	@Test
+	@DisplayName("a message too long to send is a failed message, and only malformed keys end a subscription")
+	void longMessageKeepsTheBrowser() {
+		String key = Base64.getUrlEncoder().withoutPadding()
+				.encodeToString(WebPushClient.point((ECPublicKey) WebPushClient.ephemeral().getPublic()));
+		String auth = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[16]);
+		String endpoint = "https://fcm.googleapis.com/fcm/send/abc";
+
+		assertThat(client().send(new WebPushClient.Subscription(endpoint, key, auth), new byte[9000]).join())
+				.isEqualTo(WebPushClient.Outcome.FAILED);
+		assertThat(client().send(new WebPushClient.Subscription(endpoint, "AAAA", auth), new byte[9]).join())
+				.isEqualTo(WebPushClient.Outcome.GONE);
+	}
 }

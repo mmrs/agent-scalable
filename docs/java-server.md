@@ -7,7 +7,7 @@ configured, what it exposes and how it is deployed.
 
 ## Why it exists
 
-Two of the four absolute rules in `CLAUDE.md` were enforced by prose and by Claude Code-specific
+Two of the four absolute rules in `AGENTS.md` were enforced by prose and by Claude Code-specific
 config — `.claude/settings.json`, which points at `hooks/block-trading.py`. Neither is read by any other
 MCP host, and neither can be unit-tested. Rule 4 had no enforcement at all.
 
@@ -42,7 +42,7 @@ holds; see [Settings in the database](configuration.md#settings-in-the-database)
 application.yaml   protected settings and host paths
                    + every secret declared as ${VARIABLE}, no values
 settings-seed.yaml defaults for every other agent.* key — the agent section's
-                   37 bound keys among them — seeded into the `settings`
+                   30 bound keys among them — seeded into the `settings`
                    collection, which is what binds
 M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
                    and changed after that only through instrument_override
@@ -53,7 +53,7 @@ Every key the agent section binds is live. `AgentProperties` and the sections be
 `agent.security.*`). A key that looks live and is ignored is worse than no key, which is why the
 count above is pinned by a test rather than left to drift.
 
-`agent.chat.*` is bound separately, by `ChatProperties` — **22 chat keys**, plus the bot token and
+`agent.chat.*` is bound separately, by `ChatProperties` — **20 chat keys**, plus the bot token and
 the chat id, which are credentials and carry no default. Counting it apart keeps each number
 vouching for one thing. The chat tool allow-list is worth reading closely, because three of its
 entries are deliberate and easy to undo by accident:
@@ -90,41 +90,41 @@ never sees them, and a build-failing test keeps credential shapes out of every t
 | `agent.security.token` | Bearer token, min 32 chars. **No default** — absent means the server refuses to start. |
 | `server.address` | Must be a loopback address. A non-loopback value refuses to start, naming the address. |
 | `agent.broker.fixtures` | When set, no `sc` process is ever created; recorded envelopes are read instead. |
-| `agent.monitor.enabled` | `false` disables the scheduled cycle. Everything else keeps working. |
-| `agent.reports.output-dir` | Where briefs are written **and read back from**. Relative, so it resolves against the working directory: start the server from the repository root, or it writes beside the real archive and `report_list` returns nothing while the files sit elsewhere. |
-| `agent.scheduled-reports.*` | Which reports write themselves, and when: `pnl`, `portfolio` and `market`, each with `enabled` and a Berlin-time `cron`; `portfolio.research` too. `tick: "-"` turns the whole schedule off for a context. A cron that does not parse refuses to start, naming its key. |
+| `agent.monitor.enabled` | `false` disables the scheduled cycle and its two tools, and with them the scheduled read of holdings, watchlist and cash; `ingest_refresh` still reads them on request. Trades and the session keep their own schedules. |
+| `agent.ingest.*` | How often each broker dataset is read: `snapshot`, `transactions`, `session`, each a `cron`, live. `agent.ingest-floor.*`, in the yaml alone, is the fastest each may be set. |
+| `agent.research.*` | When the two researched briefs run: `portfolio` and `market`, each with `enabled` and Berlin-time `cron` entries. `tick: "-"` turns both off for a context. A cron that does not parse refuses to start, naming its key. |
 | `spring.mongodb.uri` | The database. Note the prefix — Spring Boot 4 binds `spring.mongodb`, not `spring.data.mongodb`, which now carries only gridfs and index settings. Set under the old name it binds nothing and the driver quietly uses localhost. |
 
 ---
 
 ## What it exposes
 
-32 MCP tools and six prompts — the daily market brief, and one per playbook. Nine of the tools
-carry over a terminal subcommand, and
-`FeatureSurfaceTest` maps those against the CLI and fails naming anything claimed but missing;
-the other twenty-three — `playbook_list`, `playbook_get`, `threshold_list`, `broker_session_status`,
-`broker_sign_in_read_only`, `background_status`,
-`usage_total`, `earnings_digest_send`, `monitor_sample_alert`, `report_send`, `report_volume`,
-`report_earnings_reaction`,
-`report_projection`, `earnings_last_report`, `instrument_override`, `reminder_create`, `reminder_list`,
-`reminder_stop`, `portfolio_backfill_income`, `portfolio_backfill_prices`, `portfolio_cash_flow`,
-`portfolio_backfill_cash` and `portfolio_backfill_account_value` — answer questions the CLI never had a command for.
+31 MCP tools and six prompts — the daily market brief, and one per playbook. Nine of the tools carry
+over a terminal subcommand, and `FeatureSurfaceTest` maps those against the CLI and fails naming
+anything claimed but missing; the other twenty-two — `playbook_list`, `playbook_get`,
+`threshold_list`, `broker_session_status`, `broker_sign_in_read_only`, `background_status`,
+`usage_total`, `earnings_digest_send`, `monitor_sample_alert`, `ingest_refresh`, `report_volume`,
+`report_earnings_reaction`, `report_projection`, `earnings_last_report`, `instrument_override`,
+`reminder_create`, `reminder_list`, `reminder_stop`, `portfolio_backfill_income`,
+`portfolio_backfill_prices`, `portfolio_cash_flow`, `portfolio_backfill_cash` and
+`portfolio_backfill_account_value` — answer questions the CLI never had a command for.
 
 Seven of them write. `instrument_override` sets a mute, a per-name threshold or a corrected
 market-data symbol, all per-instrument; `reminder_create` and `reminder_stop` record and withdraw
 messages the agent sends back to the user. None of those three reaches a safety setting or the
 broker.
 
-The four backfills write to the agent's own store like the rest. Three of them are the exception
-worth stating: they get what they write by reading the broker — income, chart and cash history —
-so they are the only writes here that cost a broker call. `portfolio_backfill_account_value` reads
-only the store and the archived reports.
+The four backfills write to the agent's own store like the rest. Three of them, with
+`ingest_refresh`, get what they write by reading the broker through the ingest layer, so they are
+the only tools that cost a broker call besides `monitor_run_cycle`. `portfolio_backfill_account_value`
+reads only the store. `report_portfolio` and `report_market` store a brief in `research`; no other
+report tool writes anything.
 
 - `portfolio_status`, `portfolio_explain_verdict` — holdings and the arithmetic behind a verdict
-- `report_portfolio`, `report_pnl`, `report_volume`, `report_projection`, `report_market`,
-  `report_earnings_reaction`, `report_list`,
-  `report_send` — the last sends a built report to the chat as a file, by kind rather
-  than by path, so a chat answer cannot name an arbitrary file to upload
+- `report_portfolio`, `report_market` — store a researched brief for the console to show
+- `report_pnl`, `report_volume`, `report_projection`, `report_earnings_reaction`,
+  `portfolio_cash_flow` — figures from the stores, the same the console's pages show
+- `ingest_refresh` — one dataset read from the broker now, within its floor
 - `monitor_run_cycle`, `monitor_sample_alert`, `background_status`
 - `broker_session_status`, `broker_sign_in_read_only` — the second only when the user asks, from
   Claude Code; it returns a read-only sign-in link for the user to finish
@@ -134,7 +134,7 @@ only the store and the archived reports.
   route a CLI with no skill mechanism and no MCP prompts still has
 
 **The chat bridge is built and runs in this server.** It answers by running a configured CLI
-headless: Claude Code inside the repository, where `CLAUDE.md`, the skills and the hook apply to
+headless: Claude Code inside the repository, where `AGENTS.md`, the skills and the hook apply to
 a chat answer exactly as they do to an interactive one; `agy` inside a private home the bridge
 builds for it, with its own allow-list and the hook's port. Each perimeter is borrowed rather
 than reimplemented, since re-creating one in Java is the kind of work whose subtle failure is the

@@ -1,213 +1,77 @@
 <!DOCTYPE html>
 <!--
-  The shared look of every report: tokens, header, hero card, cards, tables and chips.
-
-  Included after a report's own styles, so it restyles what they draw without touching what they
-  do — sorting, paging, groupings and charts keep their own rules. A report adopts it by including
-  "theme :: head" and using the header and hero markup the Portfolio Brief set.
+  The look of the pages served before sign-in, and of the error page: the app's own colours
+  (frontend/src/styles.css) with nothing but a card on them. They hold no account data.
 -->
 <html xmlns:th="http://www.thymeleaf.org" lang="en">
 <head>
-<!-- The theme the reader picked on Profile, on its own so the Portfolio Brief, which draws its
-     own look, can take it without the shared stylesheet. -->
-<th:block th:fragment="choice">
-	<!-- The reader's choice for this device (Profile), applied before the page draws so nothing
-	     flashes. Absent, or anywhere storage is off, the device's own setting decides. -->
-	<script>try { var theme = localStorage.getItem("theme"); if (theme === "dark" || theme === "light") { document.documentElement.setAttribute("data-theme", theme); } } catch (e) { }</script>
-	<style>
-		/* Date pickers and scrollbars follow the chosen theme, not only the device's. */
-		:root { color-scheme:light dark; }
-		:root[data-theme="light"] { color-scheme:light; }
-		:root[data-theme="dark"] { color-scheme:dark; }
-	</style>
-</th:block>
 <th:block th:fragment="head">
-	<th:block th:replace="~{fragments/theme :: choice}"></th:block>
-	<!-- Optional: offline, or in a viewer that blocks it, the system face below takes over. -->
+	<!-- The theme chosen on Profile, before the first paint so nothing flashes. -->
+	<script>try { var theme = localStorage.getItem("theme"); if (theme === "dark" || theme === "light") { document.documentElement.setAttribute("data-theme", theme); } } catch (e) { }</script>
 	<link rel="preconnect" href="https://fonts.googleapis.com"/>
 	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=optional"/>
 	<style>
-		/* Moving between pages fades one into the next instead of blanking in between. */
-		@view-transition { navigation: auto; }
-		::view-transition-old(root), ::view-transition-new(root) { animation-duration:.18s; }
-		/* --mono now names the text face: Inter's tabular figures keep a money column aligned
-		   digit for digit, which was the only reason the reports set numbers in Consolas. */
-		:root { --ink:#0b1220; --ink2:#475569; --muted:#8a94a6; --line:#e6e8ee; --bg:#f4f5f8;
-		        --card:#ffffff; --accent:#4f46e5; --up:#0a8a4a; --down:#c62f2f; --grid:#eceef1;
-		        --uptint:#e7f6ee; --downtint:#fdecec; --accenttint:rgba(79,70,229,.06);
-		        --warn:#8a6100; --warnline:#e8c37a; --violet:#7c3aed; --teal:#0f766e; --amber:#b45309;
-		        --shadow:0 1px 2px rgba(15,23,42,.04), 0 4px 16px rgba(15,23,42,.06);
-		        --text:Inter,-apple-system,'Segoe UI',Roboto,system-ui,sans-serif; --mono:var(--text); }
-		@media (prefers-color-scheme: dark) {
-			:root:not([data-theme="light"]) { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
-			        --card:#141821; --accent:#8b8cf8; --up:#3ccf85; --down:#ff7a7a; --grid:#1e2330;
-			        --uptint:rgba(60,207,133,.12); --downtint:rgba(255,122,122,.12);
-			        --accenttint:rgba(139,140,248,.08); --warn:#e0b96a; --warnline:#5c4a20;
-			        --violet:#b79cff; --teal:#5eead4; --amber:#f5b54a; --shadow:none; }
-		}
-		/* The same, when the reader chose dark on a device set to light. */
-		:root[data-theme="dark"] { --ink:#eef1f6; --ink2:#a3adbd; --muted:#6b7587; --line:#232836; --bg:#0b0d12;
-			        --card:#141821; --accent:#8b8cf8; --up:#3ccf85; --down:#ff7a7a; --grid:#1e2330;
-			        --uptint:rgba(60,207,133,.12); --downtint:rgba(255,122,122,.12);
-			        --accenttint:rgba(139,140,248,.08); --warn:#e0b96a; --warnline:#5c4a20;
-			        --violet:#b79cff; --teal:#5eead4; --amber:#f5b54a; --shadow:none; }
-		/* No double-tap zoom, so a quick second tap is a tap; pinch still zooms for whoever needs it. */
-		html { touch-action:manipulation; }
-		/* A phone zooms into any field under 16px when it is tapped; at 16px it stays put. */
-		@media (pointer:coarse) { input, select, textarea { font-size:16px !important; } }
-		body { background:var(--bg); color:var(--ink); font:15px/1.5 var(--text);
-		       font-feature-settings:"tnum" 1, "cv11" 1; -webkit-font-smoothing:antialiased; }
-		.wrap { padding:24px 16px 56px; }
-		.up { color:var(--up); } .down { color:var(--down); }
-
-		.top { display:flex; align-items:center; justify-content:space-between; gap:12px;
-		       flex-wrap:wrap; margin-bottom:18px; }
-		.brand { display:flex; align-items:center; gap:10px; min-width:0; }
-		/* The agent's mark: a drawing, not a letterform, so it carries its own background. */
-		.mark { flex:none; width:32px; height:32px; }
-		.mark svg { display:block; width:100%; height:100%; }
-		.top h1 { font-size:16px; font-weight:600; margin:0; }
-		.dateline { font-size:12.5px; color:var(--muted); }
-		/* Stamped on every artifact. UNKNOWN is stamped as UNKNOWN, never softened. */
-		.badges { display:flex; gap:6px; flex-wrap:wrap; margin:0; }
-		.badge { font-size:11px; font-weight:600; letter-spacing:.04em; padding:4px 10px;
-		         border-radius:999px; background:var(--card); border:1px solid var(--line);
-		         color:var(--ink2); white-space:nowrap; }
-		.badge::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%;
-		                 margin-right:6px; vertical-align:1px; background:var(--muted); }
-		.badge.ok { color:var(--ink2); border-color:var(--line); background:var(--card); }
-		.badge.ok::before { background:var(--up); }
-		.badge.agent { color:var(--ink2); border-color:var(--line); }
-		.badge.agent::before { background:var(--accent); }
-		.badge.warn { color:var(--warn); border-color:var(--warnline); }
-		.badge.warn::before { background:var(--warn); }
-
-		/* A soft lavender card on the light page, the deep indigo one on the dark: the deep one
-		   glared against white. */
-		.hero { --hero-ink:#1e1b4b; --hero-ink2:#6b6f9a; --hero-line:#e1e3f7;
-		        --hero-up:var(--up); --hero-uptint:var(--uptint);
-		        --hero-down:var(--down); --hero-downtint:var(--downtint);
-		        border-radius:20px; padding:22px 22px 18px; color:var(--hero-ink);
-		        background:linear-gradient(160deg,#eef0ff 0%,#f7f7ff 60%,#ffffff 100%);
-		        border:1px solid var(--hero-line); box-shadow:var(--shadow); }
-		@media (prefers-color-scheme: dark) {
-			:root:not([data-theme="light"]) .hero { --hero-ink:#ffffff; --hero-ink2:rgba(255,255,255,.65); --hero-line:rgba(255,255,255,.12);
-			        --hero-up:#7ef0b0; --hero-uptint:rgba(60,207,133,.18);
-			        --hero-down:#ffb0b0; --hero-downtint:rgba(255,122,122,.18);
-			        background:radial-gradient(120% 140% at 100% 0%, #3b3fd8 0%, #1e1b4b 45%, #0b1020 100%);
-			        border:0; box-shadow:0 10px 30px rgba(30,27,75,.25); }
-		}
-		/* The same, when the reader chose dark on a device set to light. */
-		:root[data-theme="dark"] .hero { --hero-ink:#ffffff; --hero-ink2:rgba(255,255,255,.65); --hero-line:rgba(255,255,255,.12);
-			        --hero-up:#7ef0b0; --hero-uptint:rgba(60,207,133,.18);
-			        --hero-down:#ffb0b0; --hero-downtint:rgba(255,122,122,.18);
-			        background:radial-gradient(120% 140% at 100% 0%, #3b3fd8 0%, #1e1b4b 45%, #0b1020 100%);
-			        border:0; box-shadow:0 10px 30px rgba(30,27,75,.25); }
-		.hero-l { font-size:13px; font-weight:500; color:var(--hero-ink2); }
-		.hero-v { font-size:38px; font-weight:700; letter-spacing:-.02em; margin:2px 0 8px;
-		          white-space:nowrap; }
-		.hero-v.up { color:var(--hero-up); } .hero-v.down { color:var(--hero-down); }
-		.hero-sub { font-size:13px; color:var(--hero-ink2); margin-top:4px; }
-		.hero-sub b { color:var(--hero-ink); font-weight:600; }
-		.minis { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:10px;
-		         margin-top:18px; padding-top:16px; border-top:1px solid var(--hero-line); }
-		.minis span { display:block; font-size:12px; color:var(--hero-ink2); }
-		.minis b { display:block; font-size:15px; font-weight:600; margin-top:2px; white-space:nowrap; }
-		.minis b.down { color:var(--hero-down); } .minis b.up { color:var(--hero-up); }
-
-		h2 { font-size:17px; font-weight:650; letter-spacing:-.01em; margin:30px 4px 10px; }
-		h2::before { content:none; }
-		.note { font-size:12.5px; color:var(--muted); }
-		.card, .headline { background:var(--card); border:1px solid var(--line); border-radius:16px;
-		                   box-shadow:var(--shadow); padding:16px; }
-		.warnbox, .callout { margin:14px 0; padding:12px 16px; border:1px solid var(--warnline);
-		                     border-radius:12px; color:var(--warn); background:var(--card); font-size:13px; }
-
-		/* Headline period cards: one hue per card, as a mark beside its label rather than a
-		   heavy top border. */
-		.strip { gap:10px; }
-		.strip > .stat { background:var(--card); border:1px solid var(--line); border-radius:16px;
-		                 box-shadow:var(--shadow); padding:14px 16px; }
-		.stat .k { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:600;
-		           letter-spacing:0; text-transform:none; color:var(--muted); }
-		.stat .k::before { content:""; flex:none; width:8px; height:8px; border-radius:3px;
-		                   background:var(--accent); }
-		.stat:nth-child(4n+2) .k::before { background:var(--teal); }
-		.stat:nth-child(4n+3) .k::before { background:var(--violet); }
-		.stat:nth-child(4n+4) .k::before { background:var(--amber); }
-		.stat .v { font-size:22px; font-weight:700; letter-spacing:-.01em; }
-		.stat .split { font-size:12.5px; }
-
-		.scroll { border:1px solid var(--line); border-radius:16px; background:var(--card);
-		          box-shadow:var(--shadow); }
-		table { font-size:13.5px; }
-		th, td { padding:10px 12px; border-bottom:1px solid var(--line); }
-		td { font-weight:500; }
-		tbody tr:last-child td { border-bottom:0; }
-		th:first-child, td:first-child { padding-left:16px; }
-		th:last-child, td:last-child { padding-right:16px; }
-		th { font-size:11.5px; font-weight:600; letter-spacing:0; text-transform:none; color:var(--muted); }
-		tbody tr:hover td { background:var(--accenttint); }
-		.logo { border-radius:5px; margin-right:8px; background:#fff; }
-
-		/* Chips and small controls: the grouping switch, the range inputs, the pager's buttons. */
-		.seg label, .plain { font-weight:600; font-size:12.5px; color:var(--ink2); padding:6px 13px;
-		                     border:1px solid var(--line); border-radius:999px; background:var(--card); }
-		.controls input, .controls select { border-radius:10px; padding:5px 9px; }
-		.chartcard { border:1px solid var(--line); border-radius:16px; background:var(--card);
-		             box-shadow:var(--shadow); padding:16px 14px 10px; }
-		.chartcard + .scroll, .chartcard + .sorttable, .chartcard + div > .scroll { margin-top:12px; }
-		.tip { border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.14); }
-
-		.foot { margin-top:36px; padding:16px 4px 0; border-top:1px solid var(--line);
-		        font-size:12px; color:var(--muted); line-height:1.6; display:block; }
-		.foot p, .foot .privacy { margin:0 0 6px; padding:0; border:0; font-size:12px; }
-		.foot .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between; }
-
-		/* After the 22px above, or it outranks the reports' own phone sizes and a seven-figure
-		   amount runs past the card's edge. */
-		@media (max-width:480px) { .stat .v { font-size:16px; } }
-		@media (max-width:520px) {
-			.hero-v { font-size:32px; }
-			.hero { padding:20px 18px 16px; }
-		}
+		:root { color-scheme:light dark; --ink:#0b1220; --ink2:#475569; --muted:#626c7e; --line:#e6e8ee; --bg:#f4f5f8; --card:#fff;
+		        --accent:#4f46e5; --accent-ink:#fff; --accenttint:rgba(79,70,229,.08); --down:#b92a2a; --downtint:rgba(185,42,42,.1);
+		        --glow:linear-gradient(160deg,#e6e8ff 0%,#f1f2ff 45%,transparent 100%);
+		        --shadow:0 1px 2px rgba(15,23,42,.05), 0 12px 32px rgba(15,23,42,.07); }
+		@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink:#eef1f6; --ink2:#a3adbd; --muted:#8a94a7; --line:#222736; --bg:#0b0d12; --card:#12151e;
+		        --accent:#8b8cf8; --accent-ink:#0b0d12; --accenttint:rgba(139,140,248,.12); --down:#ff7a7a; --downtint:rgba(255,122,122,.13);
+		        --glow:radial-gradient(90% 100% at 85% 0%,rgba(75,78,230,.55) 0%,rgba(40,38,110,.35) 45%,transparent 100%);
+		        --shadow:0 1px 0 rgba(255,255,255,.03) inset, 0 16px 40px rgba(0,0,0,.35); } }
+		:root[data-theme="light"] { color-scheme:light; }
+		:root[data-theme="dark"] { color-scheme:dark; --ink:#eef1f6; --ink2:#a3adbd; --muted:#8a94a7; --line:#222736; --bg:#0b0d12; --card:#12151e;
+		        --accent:#8b8cf8; --accent-ink:#0b0d12; --accenttint:rgba(139,140,248,.12); --down:#ff7a7a; --downtint:rgba(255,122,122,.13);
+		        --glow:radial-gradient(90% 100% at 85% 0%,rgba(75,78,230,.55) 0%,rgba(40,38,110,.35) 45%,transparent 100%);
+		        --shadow:0 1px 0 rgba(255,255,255,.03) inset, 0 16px 40px rgba(0,0,0,.35); }
+		* { box-sizing:border-box; }
+		html { touch-action:manipulation; -webkit-text-size-adjust:100%; }
+		body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 Inter,-apple-system,'Segoe UI',Roboto,system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+		body::before { content:''; position:fixed; inset:0 0 auto; height:340px; background:var(--glow); pointer-events:none;
+		               -webkit-mask-image:linear-gradient(#000,transparent); mask-image:linear-gradient(#000,transparent); }
+		main { position:relative; display:flex; flex-direction:column; justify-content:center; width:100%; max-width:420px; min-height:100vh; min-height:100dvh; margin:0 auto;
+		       padding:calc(24px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom)); }
+		.mark { width:56px; height:56px; margin-bottom:22px; } .mark svg { display:block; width:100%; height:100%; }
+		h1 { margin:0 0 6px; font-size:30px; font-weight:700; line-height:1.15; letter-spacing:-.03em; }
+		p { margin:0; color:var(--ink2); font-size:14px; } .small { margin-top:8px; font-size:12.5px; color:var(--muted); }
+		.panel { margin-top:22px; padding:20px; border:1px solid var(--line); border-radius:24px; background:var(--card); box-shadow:var(--shadow); }
+		.notice { margin-bottom:14px; padding:11px 14px; border-radius:14px; background:var(--accenttint); color:var(--ink); font-size:13.5px; }
+		.notice.bad { background:var(--downtint); color:var(--down); } .notice + .small { margin:-6px 2px 16px; }
+		label { display:block; margin-bottom:6px; font-size:13px; font-weight:600; color:var(--ink2); }
+		input { width:100%; height:50px; padding:0 15px; border:1px solid var(--line); border-radius:15px; background:var(--bg); color:var(--ink); font:inherit; font-size:16px; }
+		input:focus { outline:0; border-color:var(--accent); box-shadow:0 0 0 3px var(--accenttint); }
+		input.code { height:62px; padding:0 0 0 .4em; text-align:center; font-size:28px; font-weight:600; letter-spacing:.4em; }
+		.stack { display:grid; gap:10px; margin-top:16px; }
+		.btn { display:flex; align-items:center; justify-content:center; min-height:48px; padding:10px 16px; border:1px solid var(--line); border-radius:15px;
+		       background:none; color:var(--ink); font:inherit; font-size:14.5px; font-weight:600; text-decoration:none; cursor:pointer; }
+		.btn:hover { background:var(--accenttint); } .btn.primary { border-color:var(--accent); background:var(--accent); color:var(--accent-ink); }
+		:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+	</style>
+</th:block>
+<th:block th:fragment="pwa">
+	<link rel="manifest" th:href="@{/console/manifest.webmanifest}"/>
+	<link rel="icon" type="image/png" sizes="192x192" th:href="@{/console/icon-192.png}"/>
+	<link rel="apple-touch-icon" th:href="@{/console/icon-180.png}"/>
+	<meta name="apple-mobile-web-app-title" content="Portfolio"/>
+	<meta name="theme-color" content="#0b0d12"/>
+	<script>
+		// One post per form, and a sign it is under way: a second tap would spend a code twice.
+		document.addEventListener('submit', function (event) {
+			const form = event.target;
+			if (form.dataset.sent) { event.preventDefault(); return; }
+			form.dataset.sent = '1';
+			form.classList.add('busy');
+		});
+	</script>
+	<style>
+		form.busy .stack { opacity:.55; pointer-events:none; }
+		form.busy::after { content:""; display:block; width:20px; height:20px; margin:14px auto 0; border:2px solid var(--accent);
+		                   border-right-color:transparent; border-radius:50%; animation:spin .7s linear infinite; }
+		@keyframes spin { to { transform:rotate(360deg); } }
 	</style>
 </th:block>
 </head>
 <body>
-<!-- The agent's mark, one drawing for every report. The index page (ArchiveIndexService) carries
-     a copy: it does not render through this engine. -->
 <svg th:fragment="mark" viewBox="0 0 640 640" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Portfolio Agent"><defs><linearGradient id="pa-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16202b"/><stop offset="1" stop-color="#0a1117"/></linearGradient><clipPath id="pa-tile"><rect width="640" height="640" rx="128"/></clipPath><radialGradient id="pa-glow"><stop offset="0" stop-color="#5bedaf" stop-opacity=".55"/><stop offset="1" stop-color="#5bedaf" stop-opacity="0"/></radialGradient></defs><rect width="640" height="640" rx="128" fill="url(#pa-bg)"/><path d="M0 16.5H640M0 100H640M0 183.5H640M0 267H640M0 350.5H640M0 434H640M0 517.5H640M0 601H640M67 0V640M150.5 0V640M234 0V640M317.5 0V640M401 0V640M484.5 0V640M568 0V640" stroke="#1b2531" stroke-width="2" clip-path="url(#pa-tile)"/><circle cx="342" cy="67" r="42" fill="url(#pa-glow)"/><g fill="none" stroke="#4ee7a6" stroke-linecap="round" stroke-linejoin="round"><path d="M326 122V76" stroke-width="12"/><rect x="129.5" y="139" width="391.5" height="371" rx="72" fill="#16252c" stroke-opacity=".35" stroke-width="34"/><rect x="129.5" y="139" width="391.5" height="371" rx="72" stroke-width="13"/><rect x="80.5" y="322" width="37" height="94" rx="9" stroke-width="12" stroke="#58d6a7"/><rect x="532.5" y="322" width="37" height="94" rx="9" stroke-width="12" stroke="#58d6a7"/><rect x="187.5" y="226.5" width="275" height="196" rx="28" fill="#081410" stroke-width="11" stroke="#3fe2a3"/><path d="M228 374 283 323 325 354 425 262M383 262H425V304" stroke-width="16" stroke="#5bedaf"/><path d="M248 471H404" stroke-width="12" stroke-dasharray="19 15.25" stroke-opacity=".55"/></g><g fill="#4ee7a6"><circle cx="342" cy="67" r="16" fill="#70e2ae"/><circle cx="178" cy="187" r="11.5"/><circle cx="473" cy="187" r="11.5"/><circle cx="178" cy="462" r="11.5"/><circle cx="473" cy="462" r="11.5"/><circle cx="228" cy="374" r="13.5" fill="#5bedaf"/><circle cx="283" cy="323" r="13.5" fill="#5bedaf"/><circle cx="325" cy="354" r="13.5" fill="#5bedaf"/></g></svg>
-<!-- The header every report opens with: brand, title, dateline and the two mode stamps. -->
-<header class="top" th:fragment="header(title, dateline, report)">
-	<div class="brand">
-		<div class="mark"><svg th:replace="~{fragments/theme :: mark}"></svg></div>
-		<div>
-			<h1 th:text="${title}">Report</h1>
-			<div class="dateline" th:text="${dateline}">generated 00:00</div>
-		</div>
-	</div>
-	<!-- Absent only where the report carries no mode at all; null is never stamped as READ-ONLY. -->
-	<div class="badges" th:if="${report != null}">
-		<span class="badge" th:classappend="${report.sessionMode.name() != 'READ_ONLY'} ? 'warn' : 'ok'"
-		      th:text="'SC SESSION ' + ${report.sessionBadge()}">SC SESSION</span>
-		<span class="badge agent" th:text="'AGENT ' + ${report.agentMode}">AGENT</span>
-	</div>
-</header>
-
-<!-- Said on the file itself rather than in the message that carried it: a report is forwarded,
-     saved and synced away from whatever was said when it was sent. -->
-<footer class="foot" th:fragment="foot(left, right)">
-	<p class="privacy">A personal account statement, generated for its owner. If it reached you
-		and was not meant to, please delete it rather than keep or pass it on.</p>
-	<div class="row"><span th:text="${left}">Scalable Portfolio Agent</span><span
-	     th:text="${right}">date</span></div>
-</footer>
-
-<!-- The same footer for a page with nothing of the account on it, like the market brief. -->
-<footer class="foot" th:fragment="plainfoot(left, right)">
-	<div class="row"><span th:text="${left}">Scalable Portfolio Agent</span><span
-	     th:text="${right}">date</span></div>
-</footer>
 </body>
 </html>

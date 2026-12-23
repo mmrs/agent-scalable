@@ -14,7 +14,7 @@ import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
-import capital.scalable.agent.portfolio.service.PriceBackfillService;
+import capital.scalable.agent.ingest.service.PriceBackfillService;
 
 /**
  * The daily price bar kept for every tracked instrument, and how a gap in it is read.
@@ -121,7 +121,14 @@ public record PriceProperties(
 		@Positive(message = "agent.prices.backfill-coverage-pct must be positive")
 		@DecimalMax(value = "100", message = "agent.prices.backfill-coverage-pct cannot exceed 100 "
 				+ "— the expected count already ignores exchange holidays")
-		BigDecimal backfillCoveragePct) {
+		BigDecimal backfillCoveragePct,
+
+		/**
+		 * How long an answer that left the window short stands. Capture stops for a name dropped from
+		 * the watchlist, and the hole it leaves is one the broker can fill.
+		 */
+		@NotNull(message = "agent.prices.backfill-answer-stands is required")
+		Duration backfillAnswerStands) {
 
 	/**
 	 * How many columns the brief actually offers: the distinct spans, plus year-to-date.

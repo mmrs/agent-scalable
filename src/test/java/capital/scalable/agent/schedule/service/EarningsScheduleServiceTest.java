@@ -64,7 +64,7 @@ class EarningsScheduleServiceTest {
 		}
 
 		@Override
-		public Result deliverNoEarnings(String horizon, int candidates) {
+		public Result deliverNoEarnings(String horizon, int candidates, int small) {
 			this.order.add("none");
 			this.announcedNothing.add(horizon + "/" + candidates);
 			return new Result(1, 0);

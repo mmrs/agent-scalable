@@ -19,13 +19,7 @@ import capital.scalable.agent.reports.model.PortfolioReport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * The line under the brief's title: when it was generated, what it cost, and what it covers.
- *
- * <p>The date alone does not say how current a brief is — one generated at 09:00 and one at 17:30
- * carry the same date and describe different days — and the call count is the only place the
- * dominant running cost of this agent is visible on the artifact it paid for.
- */
+/** The figures are read as the page opens, so only the stored research carries a time. */
 class BriefDatelineTest {
 
 	/** These tests are about other parts of the brief; the columns only need to exist. */
@@ -50,18 +44,10 @@ class BriefDatelineTest {
 	}
 
 	@Test
-	@DisplayName("the dateline reads exactly as the previous system's did")
-	void datelineMatchesTheOldFormat() {
+	@DisplayName("a brief with no research behind it carries no time")
+	void datelineNamesTheMoment() {
 		assertThat(report(LocalTime.of(16, 17), 4, 24).dateline())
-				.isEqualTo("generated 16:17 · 4 CLI calls · 24 holdings");
-	}
-
-	@Test
-	@DisplayName("the hour and minute are zero-padded")
-	void timeIsPadded() {
-		// "generated 9:5" is not a time, and a brief built before ten in the morning is the
-		// common case rather than the edge one.
-		assertThat(report(LocalTime.of(9, 5), 4, 24).dateline()).contains("generated 09:05");
+				.isEqualTo("24 holdings");
 	}
 
 	@Test
@@ -74,11 +60,24 @@ class BriefDatelineTest {
 	}
 
 	@Test
-	@DisplayName("the call count is whatever the reads actually cost, including zero")
-	void callCountIsReported() {
-		// Zero is a real answer: a cached session mode and two failed optional reads can leave a
-		// snapshot cheaper than the constant anyone would have hardcoded.
-		assertThat(report(LocalTime.NOON, 0, 1).dateline()).contains("0 CLI calls");
-		assertThat(report(LocalTime.NOON, 9, 1).dateline()).contains("9 CLI calls");
+	@DisplayName("a stored brief names when it was researched")
+	void researchedAndFiguresAreTwoMoments() {
+		PortfolioReport base = report(LocalTime.of(20, 45), 0, 24);
+		PortfolioReport stored = new PortfolioReport(base.date(), base.currency(), base.sessionMode(),
+				base.agentMode(), base.totalValue(), base.cash(), base.unrealisedAbsolute(),
+				base.unrealisedPercent(), base.actionable(), base.holdings(), base.issues(),
+				base.findings(), base.researchOmitted(), base.generatedAt(), base.brokerCalls(),
+				base.dayChangeAbsolute(), base.dayChangePercent(), base.watchlist(), base.prices(),
+				base.windows(), base.defaultColumns(), base.calendar(), base.calendarDays(),
+				base.calendarCaveat(), java.time.LocalDateTime.of(2026, 8, 9, 16, 30));
+
+		assertThat(stored.dateline())
+				.isEqualTo("researched 09.08.2026 16:30 · 24 holdings");
+	}
+
+	@Test
+	@DisplayName("the brief never claims CLI calls: it reads the stored snapshot")
+	void noCallCount() {
+		assertThat(report(LocalTime.NOON, 9, 1).dateline()).doesNotContain("CLI call");
 	}
 }

@@ -1,5 +1,6 @@
 package capital.scalable.agent.schedule.service;
 
+import capital.scalable.agent.schedule.exception.StoreUnavailableException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashMap;
@@ -241,7 +242,11 @@ public class MonitorCycleService {
 					flags.newHigh(), flags.newLow(), gated.evidence().get(verdict.isin()));
 		}).toList();
 
-		this.journal.commit(moved.state(), gated.emitted(), announcements, deliver);
+		if (!this.journal.commit(moved.state(), gated.emitted(), announcements, deliver)
+				&& !moved.moves().isEmpty()) {
+			throw new StoreUnavailableException("Could not record " + moved.moves().size()
+					+ " watchlist move(s) before sending. Nothing was sent.", null);
+		}
 		deliverMoves.accept(moved.moves());
 		recordCompleted(now);
 

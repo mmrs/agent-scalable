@@ -17,10 +17,10 @@ secret/dev.yaml, secret/prod.yaml          the variable values — git-ignored
 The instrument table is not a file: it lives in the `instruments` MongoDB collection,
 seeded by migration 002 and changed through the `instrument_override` tool.
 
-`application.yaml` and the seed together declare **everything the application reads**,
-including each secret as a bare `${VARIABLE}` with no value; no key is in both. The profile files gate: dev points at a local
-database, prod imports the secrets file. `secret/*.yaml` contains nothing but variable
-assignments.
+`application.yaml` and the seed together declare **everything the application reads**, including
+each secret as a bare `${VARIABLE}` with no value; no key is in both. The profile files gate: dev
+points at a local database, prod imports the secrets file. `secret/*.yaml` contains nothing but
+variable assignments.
 
 The rule this keeps: nothing tracked ever holds a credential, and a build-failing test
 enforces it rather than a comment asking nicely.
@@ -56,21 +56,19 @@ list is an array, a duration a string such as `"5m"` — the shapes the yaml use
   key of `settings-seed.yaml` the collection lacks and adds the collection to Spring's
   environment, below the yaml files. An existing key is never overwritten by the seed; a
   default that must change for an existing database ships as a Mongock migration.
-- **Every 15 minutes**, and at once after a console save, `SettingsService` re-reads the whole collection. A change is validated
-  by binding every record as startup does, then applied whole and written to
-  `settings_audit` with source `sync`, and `output/reports/Settings/Settings.txt` is rewritten with
-  every value — one file, always the latest, as the copy outside the database (the history is
-  `settings_audit`'s). An invalid change is refused, the previous values stay in force,
-  and `background_status` says so under `settings`.
-- **Live or restart.** Most keys are read at the moment of use, so a change applies at
-  their next use: the watch band, the verdict lines and ladders, alert routing, prices,
-  projection, earnings, reminders, market hours, report names and sizes, and the P/L
-  notice's content, each scheduled report's on/off switch and times, the power warning's
-  delay, the session-expiry reminder's lifetime and lead, and the rate-limit cool-off.
-  `SettingsCatalogue.LIVE` lists them, each proven by a test that changes it and reads it back from its reader.
-  The other crons, intervals, the other job switches, the zones and connection settings (broker and
-  market clients, notifier, power watch) apply at the next start; `background_status` and the console list such a change as pending until
-  then.
+- **Every 15 minutes**, and at once after a console save, `SettingsService` re-reads the whole
+  collection. A change is validated by binding every record as startup does, then applied whole and
+  written to `settings_audit` with source `sync`. An invalid change is refused, the previous values
+  stay in force, and `background_status` says so under `settings`.
+- **Live or restart.** Most keys are read at the moment of use, so a change applies at their next
+  use: the watch band, the verdict lines and ladders, alert routing, prices, projection, earnings,
+  reminders, market hours, report sizes, and the P/L notice's content, the three ingest cadences,
+  each scheduled brief's on/off switch and times, the power warning's delay, the session-expiry
+  reminder's lifetime and lead, and the rate-limit cool-off. `SettingsCatalogue.LIVE` lists them,
+  each proven by a test that changes it and reads it back from its reader. The other crons,
+  intervals, the other job switches, the zones and connection settings (broker and market clients,
+  notifier, power watch) apply at the next start; `background_status` and the console list such a
+  change as pending until then.
 - **Protected keys** stay in `application.yaml`, which beats the database: chat and its
   allow-lists, `security`, `console`, `power.shutdown-after`, the read-only `broker.sign-in`,
   the broker CLI and session paths, `broker.fixtures`, `market.api-key`,
@@ -79,22 +77,22 @@ list is an array, a duration a string such as `"5m"` — the shapes the yaml use
   one reaches the seed. Profile files sit above the database too, so a key the dev or
   test profile overrides keeps its profile value.
 
-**From the console**, `/console/settings` lists every stored key with its value, the seed's
-default, live or restart, and whether it waits for a restart. Saving checks the value against what
-is stored, as the next sync and the next start bind it (less any key already refused there), and
-only then sends a six-digit code to the authorised Telegram chat; the change is written when that code comes back, within `console.login.code-ttl`
-and `attempts-per-code`. The write goes to the database, then the sync runs at once, so a live key
-is in force before the page reloads. A value that would break a stored set that binds today is
-refused before any code. If the stored set is already refused over another key (a bad mongosh
-edit), the value is still saved, and the page says it is not in force yet and why: repair each bad
-key in turn, and the held change applies with the sync that binds, recorded as the console's. A
-value that adds a problem of its own is always refused. While the stored set is refused the next
-start fails too, since startup binds what is stored: the page and `background_status` say so, and
-the repair is due before the nightly power cycle. A key that is not stored, is protected, or is held by a profile
-file or an environment variable is refused before any code. "Reset to default" writes the seed's
-value through the same code. The page's history is `settings_audit`, where a console change has
-source `console`. No MCP tool and no chat path writes settings; `OnlyTheConsoleWritesSettingsTest`
-fails the build if one could.
+**From the console**, `/console/settings` lists every stored key with its value, the seed's default,
+live or restart, and whether it waits for a restart. Saving checks the value against what is stored,
+as the next sync and the next start bind it (less any key already refused there), and only then
+sends a six-digit code to the authorised Telegram chat; the change is written when that code comes
+back, within `console.login.code-ttl` and `attempts-per-code`. The write goes to the database, then
+the sync runs at once, so a live key is in force before the page reloads. A value that would break a
+stored set that binds today is refused before any code. If the stored set is already refused over
+another key (a bad mongosh edit), the value is still saved, and the page says it is not in force yet
+and why: repair each bad key in turn, and the held change applies with the sync that binds, recorded
+as the console's. A value that adds a problem of its own is always refused. While the stored set is
+refused the next start fails too, since startup binds what is stored: the page and
+`background_status` say so, and the repair is due before the nightly power cycle. A key that is not
+stored, is protected, or is held by a profile file or an environment variable is refused before any
+code. "Reset to default" writes the seed's value through the same code. The page's history is
+`settings_audit`, where a console change has source `console`. No MCP tool and no chat path writes
+settings; `OnlyTheConsoleWritesSettingsTest` fails the build if one could.
 
 The page groups its sections under Alerts, Earnings & reminders, Reports & data and System, a
 section's on/off switch first, with a search across names and descriptions. Each value gets a
@@ -116,18 +114,18 @@ the address or a code, and a failed write is logged and never stops the action i
 
 The **Holdings & Watchlist** page (`/console/holdings`, 📈 in the drawer) lists every instrument the
 price store holds a day for, tagged Holding (open units in the stored trades, or held at the last
-earnings sweep), Watch (priced, never bought) or Sold, each with its newest stored price — on a trading day the
-last one the monitor saw — and a search by name, symbol or ISIN that filters as it is typed. Chips pick the view — All,
-Holdings, Watchlist, Sold, or ★ Starred, the names starred with the star on each row; the starred
-names and the view last used are kept in that browser, and the page opens on that view. The
-prices, and an open popup, refresh every thirty seconds while the page is in view. One
-opens in a popup over the list, with its logo where a report has already cached one, its stored
-daily prices as a line with the day's observed range, over presets or a chosen
-from and to date; hovering or tapping a day on the chart or in the table shows that day's open, high, low and
-close exactly as stored. Days seeded from the broker's chart show a close only, and a suspected
-split is marked. Beside it sit the last and next report dates from the stored earnings calendar, and the report
-dates inside the range are dotted on the chart.
-It reads the database through the `holdings` package and never asks the broker.
+earnings sweep), Watch (priced, never bought) or Sold, each with its newest stored price — on a
+trading day the last one the monitor saw — and a search by name, symbol or ISIN that filters as it
+is typed. Chips pick the view — All, Holdings, Watchlist, Sold, or ★ Starred, the names starred with
+the star on each row; the starred names and the view last used are kept in that browser, and the
+page opens on that view. The prices, and an open popup, are read again whenever a new snapshot is
+stored. One opens in a popup over the list, with its logo where one is cached, its stored daily
+prices as a line with the day's observed range, over presets or a chosen from and to date; hovering
+or tapping a day on the chart or in the table shows that day's open, high, low and close exactly as
+stored. Days seeded from the broker's chart show a close only, and a suspected split is marked.
+Beside it sit the last and next report dates from the stored earnings calendar, and the report dates
+inside the range are dotted on the chart. It reads the database through the `holdings` package and
+never asks the broker.
 
 The **Transactions** page (`/console/transactions`, 💸 in the drawer) lists every stored row of
 `broker_transactions` — buys, sells, deposits, withdrawals, dividends, interest, tax and tax refunds,
@@ -138,29 +136,28 @@ amount where the detail record was read; nothing is computed. It reads the datab
 `transactions` package and never asks the broker, so it shows what the syncs last wrote;
 `ConsoleIsWalledOffTest` keeps that package away from the broker client, its services, MCP and chat.
 
-The **Jobs** page (`/console/jobs`, ⏱️) lists every scheduled job from Spring's own registry, in
-one fixed order so a refresh never moves a card, and each scheduled report as a job of its own
-right after the report tick that runs it: its schedule, its next run, and its last ten runs, each
-with its length and outcome, and how many of the last day's ran clean, warned or failed. Every run
-is stored in `job_runs` and removed `agent.jobs.keep-runs-for` after it started (set in `application.yaml`,
-seven days: every job together writes about thirteen thousand rows a day), so the history survives
-a restart; the last day's runs are also held in memory, loaded on a scheduler thread as runs
-finish, so the page reads no database at all and refreshes every second even while it is
-unreachable. Runs are recorded by a decorator on the scheduler, and the warnings and errors a run
-logs are kept with it: most jobs here catch their own failures to stay scheduled, so a logged
-warning is how a failed run shows. A report runs as a nested run inside the tick: it shows as
-running while it generates (the 'running now' count names the report, not the tick around it),
-keeps its own warnings, and its outcome is stated by the scheduler, not read from its text, though
-a run that logged a warning reads as one, the warning as its note; with the tick off, or the report
-switched off, it shows as Off. The scheduler pushes the reports' names, crons and switches to the
-page's monitor, so a page view never calls into the scheduler. Any other job switched off in its
-settings is not scheduled and does not appear. The **Health** page, which like Jobs refreshes
-itself every second, (`/console/health`, 🩺) shows this process (profile, uptime, jar, Java), its
-memory, the host (load, CPU, memory, disk), the database (a ping every refresh, its size at most
-once a minute, its version once), the settings sync, the jobs and the power source. Neither looks
-at the broker or its session: the `jobs` and `health` packages are kept from the broker client, its
-services, MCP and chat by `ConsoleIsWalledOffTest`, like `transactions`, and from the `schedule`
-package too.
+The **Jobs** page (`/console/jobs`, ⏱️) lists every scheduled job from Spring's own registry, in one
+fixed order so a refresh never moves a card, and each scheduled brief as a job of its own right
+after the tick that runs it: its schedule, its next run, and its last ten runs, each with its length
+and outcome, and how many of the last day's ran clean, warned or failed. Every run is stored in
+`job_runs` and removed `agent.jobs.keep-runs-for` after it started (set in `application.yaml`, seven
+days: every job together writes about thirteen thousand rows a day), so the history survives a
+restart; the last day's runs are also held in memory, loaded on a scheduler thread as runs finish,
+so the page reads no database at all and refreshes every second even while it is unreachable. Runs
+are recorded by a decorator on the scheduler, and the warnings and errors a run logs are kept with
+it: most jobs here catch their own failures to stay scheduled, so a logged warning is how a failed
+run shows. A brief runs as a nested run inside the tick: it shows as running while it generates (the
+'running now' count names the brief, not the tick around it), keeps its own warnings, and its
+outcome is stated by the scheduler, not read from its text, though a run that logged a warning reads
+as one, the warning as its note; with the tick off, or the brief switched off, it shows as Off. The
+scheduler pushes the briefs' names, crons and switches to the page's monitor, so a page view never
+calls into the scheduler. Any other job switched off in its settings is not scheduled and does not
+appear. The **Health** page, which like Jobs refreshes itself every second, (`/console/health`, 🩺)
+shows this process (profile, uptime, jar, Java), its memory, the host (load, CPU, memory, disk), the
+database (a ping every refresh, its size at most once a minute, its version once), the settings
+sync, the jobs and the power source. Neither looks at the broker or its session: the `jobs` and
+`health` packages are kept from the broker client, its services, MCP and chat by
+`ConsoleIsWalledOffTest`, like `transactions`, and from the `schedule` package too.
 
 What a setting means comes from `settings-descriptions.yaml`, written for the person changing it,
 or else from the comment above the key in `settings-seed.yaml`. Every start writes the description
@@ -272,25 +269,36 @@ stays quiet until the reading moves far enough *away* from V — with a separate
 per direction, so you can chase gains while ignoring small pullbacks. "Up" means the P&L
 reading rose; "down" means it fell.
 
-Each list is a **ladder** indexed by the streak — the count of consecutive
-same-direction alerts. `up: [1.0, 0.7, 0.5]` asks 1.0 of the first continuation, 0.7 of
-the second, then 0.5 forever: the last entry repeats, so a one-element list is exactly a
-constant gate. The streak ends on a fire the other way, on losing standing (HOLD or
-mute), or when the reading gives back `run-reset-retrace-pct` percent of the streak's
-travel (start to furthest point since, sub-gate readings included) — checked every
-cycle, silently. Never by time. The ladders are tuned against the monitor's cadence (`monitor.cron`):
-retuning one means rethinking the other.
+Each list is a **ladder** indexed by the streak — the count of consecutive same-direction alerts.
+`up: [1.0, 0.7, 0.5]` asks 1.0 of the first continuation, 0.7 of the second, then 0.5 forever: the
+last entry repeats, so a one-element list is exactly a constant gate. The streak ends on a fire the
+other way, on losing standing (HOLD or mute), or when the reading gives back `run-reset-retrace-pct`
+percent of the streak's travel (start to furthest point since, sub-gate readings included) — checked
+every cycle, silently. Never by time. The ladders are tuned against the monitor's cadence
+(`ingest.snapshot.cron`): retuning one means rethinking the other.
 
 `min-abs-gain` suppresses a small SELL and deliberately does **not** touch a small BUY: a
 handful of euros of gain is noise, a dip worth averaging down into is not.
 
-### `monitor` — how often it looks
+### `ingest` — how often the broker is read
 
 ```yaml
+ingest:
+  snapshot:     { cron: "0 * * * * *" }      # holdings, watchlist, total, cash
+  transactions: { cron: "0 */10 * * * *" }   # trades, cash movements, income
+  session:      { cron: "0 */15 * * * *" }   # the session's mode
+ingest-floor:                                # application.yaml only, protected
+  snapshot: "30s"
+  session: "1m"
+  transactions: "2m"
 monitor:
-  cron: "0 * * * * *"
   rate-limit-cool-off: "15m"
 ```
+
+These three crons are the only schedules that read the broker, and every page, tool and brief is
+exactly as fresh as they are. Each is a console setting that applies from its next firing; `"-"` stops
+that read. A cron whose firings come closer than its `ingest-floor` is refused on save and on sync,
+and the floor itself is not on the console. The monitor evaluates its rules on each snapshot.
 
 One-minute polling is deliberate, not a leftover test setting. Cadence decides what the
 rules can *see*, not merely when you hear about it: a cycle only ever knows the price at
@@ -300,10 +308,10 @@ looks.
 
 The cost is broker read volume, which is the large majority of everything the agent does.
 
-`rate-limit-cool-off` is how long the monitor stops entirely once the broker refuses a read,
-and it is not the cron's window: `cron` is how often to look when looking is allowed,
-this is how long to stop when it is not. Without it, being refused makes the agent press
-harder — thousands of broker calls, with the monitor down.
+`rate-limit-cool-off` is how long every scheduled read stops once the broker refuses any of them for
+rate, and it is not the cron's window: a cron is how often to look when looking is allowed, this is
+how long to stop when it is not. Without it, being refused makes the agent press harder — thousands
+of broker calls, with the monitor down.
 
 ### `watch` — the watchlist band
 
@@ -329,10 +337,10 @@ alerts:
   browser-kinds: [SELL, BUY, WATCH, EARNINGS, REMINDER]
 ```
 
-A kind reaches a channel only if named for it; an empty list is a deliberately quiet
-channel, and every list is required. `browser-kinds` reaches the browsers that turned
-notifications on (see `push` below) with a title only, never an amount. On-request messages — samples, reports, health
-notices — bypass this. See [Alerts](alerts.md#per-channel-kinds).
+A kind reaches a channel only if named for it; an empty list is a deliberately quiet channel, and
+every list is required. `browser-kinds` reaches the browsers that turned notifications on (see
+`push` below) with a title only, never an amount. On-request messages — samples and health notices —
+bypass this. See [Alerts](alerts.md#per-channel-kinds).
 
 ### `push` — browser notifications
 
@@ -419,6 +427,10 @@ console:
     rotation-grace: "10s"
     sign-in-recheck: "1m"
     tracked-clients: 10000
+  events:
+    heartbeat: "20s"
+    lifetime: "10m"
+    max-connections: 20
 ```
 
 A second loopback port beside MCP's 8721. It answers `/console/**` only and MCP's port answers
@@ -433,37 +445,47 @@ Sign-in has no password. `login.email` is the one address that may sign in; a co
 email through the `spring.mail` sender or, on the page's second button, to the authorised
 Telegram chat. Any other address gets the same "check your email" page and nothing is sent.
 
-`codes-per-day` caps the sign-in codes over a rolling day as well, so someone who knows the address cannot guess hour after hour indefinitely: at most `codes-per-day` × `attempts-per-code` guesses a day. Settings codes have their own cap, `settings-codes-per-hour`, per signed-in user: only a session can ask for one, so it is looser than the sign-in cap. The guesses are not: wrong settings codes are held to `attempts-per-code` × `codes-per-hour` an hour across all codes (the budget before settings had a cap of their own), and past it the code dies and no new one is sent until the hour moves on.
-A code works once, for `code-ttl`, and `attempts-per-code` wrong tries kill it. `codes-per-hour`
-caps how many are issued, so a scanner cannot flood the inbox; `requests-per-window` per `window`
-caps sign-in posts per client. `codes-per-hour` counts the configured address alone; another
-address gets no code and leaves nothing behind, so no flood of them can reach that count. Every
-request is answered with the same page, whether a code went out, the address is not the one, or the
-window's codes are spent, and no database write or send happens before the answer for any of them;
-what differs is microseconds of in-memory work. A send that fails is logged, and the code page says
-to ask again, or wait, if nothing arrives. Anyone who knows the address can spend its codes, and
-keep doing so window after window: the cap protects the inbox and the code, not the owner's access.
-The owner is told on Telegram when the codes are spent, at most once an hour, and each attempt is
-logged; a notice that fails is tried again at the next refused request, one attempt at a time. A
-second lockout within the hour of a delivered notice is neither told nor logged. If that was not
-them, changing `CONSOLE_EMAIL` and restarting ends it. The limits
+`codes-per-day` caps the sign-in codes over a rolling day as well, so someone who knows the address
+cannot guess hour after hour indefinitely: at most `codes-per-day` × `attempts-per-code` guesses a
+day. Settings codes have their own cap, `settings-codes-per-hour`, per signed-in user: only a
+session can ask for one, so it is looser than the sign-in cap. The guesses are not: wrong settings
+codes are held to `attempts-per-code` × `codes-per-hour` an hour across all codes (the budget before
+settings had a cap of their own), and past it the code dies and no new one is sent until the hour
+moves on. A code works once, for `code-ttl`, and `attempts-per-code` wrong tries kill it.
+`codes-per-hour` caps how many are issued, so a scanner cannot flood the inbox;
+`requests-per-window` per `window` caps sign-in posts per client. `codes-per-hour` counts the
+configured address alone; another address gets no code and leaves nothing behind, so no flood of
+them can reach that count. Every request is answered with the same page, whether a code went out,
+the address is not the one, or the window's codes are spent, and no database write or send happens
+before the answer for any of them; what differs is microseconds of in-memory work. A send that fails
+is logged, and the code page says to ask again, or wait, if nothing arrives. Anyone who knows the
+address can spend its codes, and keep doing so window after window: the cap protects the inbox and
+the code, not the owner's access. The owner is told on Telegram when the codes are spent, at most
+once an hour, and each attempt is logged; a notice that fails is tried again at the next refused
+request, one attempt at a time. A second lockout within the hour of a delivered notice is neither
+told nor logged. If that was not them, changing `CONSOLE_EMAIL` and restarting ends it. The limits
 live in memory, so a restart resets them — which costs nothing, since it takes a minute and codes
 expire in five.
 
 A device stays signed in for `remember-for`, across deploys, however often it is used: its
-remember-me token rotates on every use and is stored only as a hash in `console_sign_ins`. The
-token replaced last, sent again, ends that device's sign-in only, since a browser that lost a
-renewal's cookie sends exactly that; an older replayed token ends every sign-in. The token from just before a rotation still counts for
-`rotation-grace`, so two requests in flight together are not mistaken for theft. Each request's
-sign-in check trusts what it last read for `sign-in-recheck`: an end made in the console applies at
-once, a row deleted by hand within that. While the database is out, a sign-in already known keeps
-its last answer until the database is back. The per-client limit and the settings code cap each
-track at most `tracked-clients` entries. The in-memory session behind it ends after
-`server.servlet.session.timeout` idle and is silently restored while the sign-in lasts. The
+remember-me token rotates on every use and is stored only as a hash in `console_sign_ins`. The token
+replaced last, sent again, ends that device's sign-in only, since a browser that lost a renewal's
+cookie sends exactly that; an older replayed token ends every sign-in. The token from just before a
+rotation still counts for `rotation-grace`, so two requests in flight together are not mistaken for
+theft. Each request's sign-in check trusts what it last read for `sign-in-recheck`: an end made in
+the console applies at once, a row deleted by hand within that. While the database is out, a sign-in
+already known keeps its last answer until the database is back. The per-client limit and the
+settings code cap each track at most `tracked-clients` entries. The in-memory session behind it ends
+after `server.servlet.session.timeout` idle and is silently restored while the sign-in lasts. The
 profile page lists each device's sign-in, named from what its browser says it is ("iPhone ·
 Safari"), and ends one or all. Signing in again in the same browser replaces that browser's sign-in
-rather than adding a second. The settings page is described under
-[Settings in the database](#settings-in-the-database).
+rather than adding a second. The settings page is described under [Settings in the
+database](#settings-in-the-database).
+
+An open page listens on `/console/api/events`, which names each dataset as it is stored and carries
+no figure; the page then reads as usual. A quiet line beats every `heartbeat`, ends after `lifetime`
+so the next one checks the sign-in anew, and past `max-connections` a page reads on a clock instead.
+Jobs and Health read every second.
 
 With no mail sender configured, the sign-in page offers Telegram alone; email returns once
 `CONSOLE_MAIL_USER` and `CONSOLE_MAIL_PASSWORD` are set. A signed-in visitor sent to a sign-in page,
@@ -482,9 +504,6 @@ console's with the user's cookies, and its server receives the console's `__Host
 only apps you trust under the same name; give anything less trusted its own Funnel port (443, 8443
 or 10000), which is a separate origin.
 
-`/console/reports` shows the report archive in a frame below the console's top bar and navigation
-drawer; the archive's own files stay untouched and are served under `/console/report/`.
-
 **Behind Funnel.** Funnel and Serve forward plain HTTP from loopback with `X-Forwarded-Proto` and
 `X-Forwarded-For`. `server.forward-headers-strategy: native` trusts those two from a loopback
 proxy only, so the visitor's address is the rightmost untrusted hop and a forged
@@ -493,8 +512,8 @@ proxy only, so the visitor's address is the rightmost untrusted hop and a forged
 carries can choose where a redirect points.
 
 **Headers and failures.** Console pages carry a Content-Security-Policy (`form-action 'self'`,
-`frame-ancestors 'self'`, `object-src 'none'`; only Google Fonts loads from outside),
-`Referrer-Policy: same-origin`, `X-Frame-Options: SAMEORIGIN` and HSTS. A form from before a
+`frame-ancestors 'none'`, `object-src 'none'`; only Google Fonts loads from outside),
+`Referrer-Policy: same-origin`, `X-Frame-Options: DENY` and HSTS. A form from before a
 restart carries a token the server no longer knows: it is sent back to its page marked expired,
 not refused with a bare 403. A request with no token at all is still refused. Errors show the
 console's own page with the status and a way back, never exception text.
@@ -544,16 +563,16 @@ usage:
 ```
 
 Declared on the `UsageEventEntity` entity (`@Indexed`, window through the `${agent.usage.retention}`
-placeholder — no literal in code) and applied by migration `M001`: `@EnableMongock` runs
-`M00N` change units once each, recorded in `mongockChangeLog`.
-Usage events, the chat transcript and the alert journal are the three collections that grow
-without bound, so their windows are what decide how large the database gets. The journal's is
-`agent.reports.journal-retention`, a year — it is the smallest of the three, since a silent
-cycle writes nothing, and the one most worth reading months later. Editing any of them after first deployment
-requires a new `M00N` migration, because a live index cannot be re-created with different options.
-So all three, with the earnings calendar's `agent.earnings.calendar.retention`, are protected and
-live in `application.yaml`, not on the console: an edit there saved a value that reached no index.
-M040 removed their copies from the `settings` collection.
+placeholder — no literal in code) and applied by migration `M001`: `@EnableMongock` runs `M00N`
+change units once each, recorded in `mongockChangeLog`. Usage events, the chat transcript and the
+alert journal are the three collections that grow without bound, so their windows are what decide
+how large the database gets. The journal's is `agent.reports.journal-retention`, a year — it is the
+smallest of the three, since a silent cycle writes nothing, and the one most worth reading months
+later. Editing any of them after first deployment requires a new `M00N` migration, because a live
+index cannot be re-created with different options. So all three, with the earnings calendar's
+`agent.earnings.calendar.retention`, are protected and live in `application.yaml`, not on the
+console: an edit there saved a value that reached no index. M040 removed their copies from the
+`settings` collection.
 
 ### `chat.audit-retention` — how long the transcript is kept
 
@@ -577,53 +596,29 @@ ever added.
 
 ```yaml
 reports:
-  output-dir: "output"
   max-news-per-instrument: 2
   upcoming-earnings-within: "21d"
   table-page-size: 25
-  portfolio-filename: "yyyyMMdd' - Portfolio Brief.html'"
-  pnl-filename: "yyyyMMdd' - Realized P&L.html'"
-  volume-filename: "yyyyMMdd' - Trading Volume.html'"
-  projection-filename: "yyyyMMdd' - Projection.html'"
-  cash-flow-filename: "yyyyMMdd' - Cash Flow.html'"
-  market-filename: "yyyyMMdd' - Daily Stock Report.html'"
-  alerts-filename: "yyyyMMdd' - Alert Journal.html'"
-  earnings-reaction-filename: "'Earnings Reaction.html'"
+  logos-enabled: true
+  journal-retention: "365d"            # application.yaml only
+  output-dir: "output/reports"         # application.yaml only; no report file is written any more, so nothing reads it
 ```
 
-`output-dir` is relative to the working directory, so **start the server from the
-repository root**. `index.html` sits at its root and each kind in a folder of its own, named for
-the filename's literal: `output/reports/Realized P&L/20261016 - Realized P&L.html`. Launched from anywhere else it writes beside the real archive rather than
-into it, and `report_list` finds nothing.
+The reports are console pages built from the stores when opened, and the briefs are records in
+`research`, kept `agent.research.retention` (365 days, protected: a TTL index is built once).
 
-`max-news-per-instrument` is enforced when the report is built, not requested of whoever
+`max-news-per-instrument` is enforced when a brief is stored, not requested of whoever
 did the research. The previous system had the same setting with only a skill instruction
 behind it, so the number in configuration and the number in the brief were unrelated.
 
 `upcoming-earnings-within` is how far ahead the portfolio and market briefs list reporting
 dates, for held and watched names alike, in one shared format. They are read from the stored
 earnings calendar, so a brief whose research came back empty still carries them; in the portfolio
-brief a date the researcher supplies fills in only for a holding the calendar has none for. The
-market brief takes followed and held from the last sweep's record, so it needs no broker read.
-
-`alerts-filename` names the alert journal's page, one file per day like the others.
-It used to be rendered inside `index.html`, which is rewritten only when a report is written —
-so the one thing on that page that changed hourly stood still from one model-written report to
-the next.
+brief a date the researcher supplies fills in only for a holding the calendar has none for. 
 
 `table-page-size` is how many rows a report table shows before it pages — the holdings, the
-watchlist and the per-instrument totals all grow with the account, and a brief that opens on
-two hundred rows is read by scrolling past it. Every table a reader can sort is paged, and one
-shorter than a page gets no controls at all.
-
-Paging is held back from viewers that run no script, exactly as click-to-sort is: the controls
-are built by the page, so a reader in Telegram's viewer keeps the whole table rather than a
-pager that does nothing. It hides rows and never removes them — every row is in the file, on
-every page, whoever opens it.
-
-The filename patterns are date formats, so the day a report was written is in its own name and
-a folder sorts chronologically. Changing one changes what `report_list` finds and the folder
-the kind is written to, which is why the pattern lives here rather than in each writer.
+watchlist and the per-instrument totals all grow with the account, and a page that opens on two
+hundred rows is read by scrolling past it. A table shorter than a page gets no controls at all.
 
 The brief's day change has no setting. Neither broker response carries a previous close, so
 recovering it would cost one quote call per name — roughly ninety extra reads and twenty
@@ -632,21 +627,19 @@ to gate and the column is always rendered. See `prices` below.
 
 ### Account value (no setting)
 
-The account's total and cash per day, for the projection report's *Lifetime P/L over time*
-chart, always kept. Like the price bars it costs **no** broker call: it keeps the broker total and cash the
-monitor cycle's snapshot already read. Every cycle overwrites the day's row, so a day keeps the
-last total read — one small write a minute, far inside the free tier's 100 operations a second.
-There is no session gate: an after-hours move is the account's real value, and a closed market's
-cycle reads no snapshot anyway. It is the monitor that writes, not the report: a report switched
-off leaves the series whole. Net contribution is not stored — it is recomputed per day from the cash history — so
-lifetime P/L per day is the kept total less what had been paid in by then.
+The account's total and cash per day, for the projection report's *Lifetime P/L over time* chart,
+always kept. Like the price bars it costs **no** broker call: it keeps the broker total and cash the
+monitor cycle's snapshot already read. Every cycle overwrites the day's row, so a day keeps the last
+total read — one small write a minute, far inside the free tier's 100 operations a second. A trading
+day alone keeps a row, and a closed market's cycle reads no snapshot anyway. It is the ingest that
+writes, not the page. Net contribution is not stored — it is recomputed per day from the cash
+history — so lifetime P/L per day is the kept total less what had been paid in by then.
 
 Days before capture began are filled once by `portfolio_backfill_account_value`, into
 `account_value_history` beside the kept days and never over them: the broker's own totals as
-archived Portfolio Briefs and Projections printed them, and a rebuild from the trade history at
-stored closes with cash walked back from the broker's own. The rebuild leaves out order fees and
-skips any day with an unpriced holding; the chart draws it dashed and states its gap to the
-reports.
+archived reports once printed them, and a rebuild from the trade history at stored closes with cash
+walked back from the broker's own. The rebuild leaves out order fees and skips any day with an
+unpriced holding; the chart draws it dashed and states its gap to the reports.
 
 ### `prices`
 
@@ -660,12 +653,21 @@ prices:
   backfill-batch: 5
   backfill-pause: "1s"
   backfill-coverage-pct: 90
+  backfill-answer-stands: "30d"
+  tick-retention: "10d"                # application.yaml only
+  hour-retention: "40d"                # application.yaml only
 ```
 
-The daily price bar the monitor records for every held and watched name. It costs **no**
-broker call: the cycle's holdings and watchlist reads already carry every price, and this
-only stops them being thrown away. That is what took a portfolio brief from 97 CLI calls to
-about five, and what makes week, month, year-to-date and one-year change answerable at all.
+The daily price bar the monitor records for every held and watched name. It costs **no** broker
+call: the cycle's holdings and watchlist reads already carry every price, and this only stops them
+being thrown away. That is what makes week, month, year-to-date and one-year change answerable at
+all.
+
+`tick-retention` is how long every cycle's own prices stay in `price_ticks`, one row a cycle, for the
+console's 24-hour and one-week charts: a week, and the weekend or holiday before it.
+`hour-retention` is the same for `price_hours`, one row an hour, for the one-month chart. The daily
+bar has no such window. Migrations `M051` and `M052` build them into the indexes, so neither is a
+console setting.
 
 `implausible-move-pct` is the day-over-day move beyond which a gap is examined rather than
 believed. It must stay below 50, and startup refuses a larger value: a 2-for-1 split halves
@@ -690,11 +692,12 @@ figure in every month but January. `default-columns` is how many of those window
 shows unasked; every window also offers an observed high/low range, off by default, because a
 range is a second question about the same span.
 
-The four `backfill-*` settings govern the one-time seed and the top-up behind
+The five `backfill-*` settings govern the one-time seed and the top-up behind
 `portfolio_backfill_prices`. `backfill-timeframe` is how far back to reach, `backfill-batch`
 how many names per broker call, and `backfill-pause` the wait between calls — it costs only
 wall time, and only for a job run by hand, since the seed runs on the request thread rather
-than the scheduler's, so a slow one cannot delay a cycle. `backfill-coverage-pct` is the share
+than the scheduler's, so a slow one cannot delay a cycle. `backfill-answer-stands` is how long
+an answer that still left gaps stands before the name is asked again. `backfill-coverage-pct` is the share
 of expected days a name must reach to count as covered; it sits below 100 because the expected
 count comes from calendar days — 180 days is 128 weekdays, the broker returns 127, and the
 difference is exchange holidays the agent keeps no calendar of. Zero timeframe switches the
@@ -731,8 +734,6 @@ chat:
   reply-timeout: "10s"
   error-backoff: "5s"
   max-error-backoff: "5m"
-  send-retries: 2
-  send-retry-backoff: "3s"
 ```
 
 `redact` omits euro amounts and share counts from replies, the way alerts are redacted —
@@ -740,7 +741,7 @@ a reply arrives on a lock screen.
 
 `header` puts the checked session mode, the agent mode, and the provider and model that
 produced the reply above every answer. On, since more than one provider can answer;
-`header-cache` bounds how often the session mode behind it is re-checked, and nothing else
+`header-cache` bounds how often the stored session mode behind it is re-read, and nothing else
 in the block is ever cached.
 
 `expire-replies-after` deletes the bot's **own** replies after that long; `0s` — the
@@ -754,34 +755,30 @@ answer's delivery: a follow-up inside the window is answered in the same headles
 session, so the model sees the prior turns; a later question starts fresh. `0s` switches
 continuity off.
 
-`2h` rather than a whole trading day, because per-answer cost grows across a conversation: on
-the metered provider a first question costs ~7.7k fresh input tokens and an eighth ~65k, since
-every follow-up re-sends the conversation and only about two thirds returns from cache. The audit log's usage figures are where that shows. The trade is memory:
-a follow-up past the window starts fresh.
+`2h` rather than a whole trading day, because per-answer cost grows across a conversation: on the
+metered provider a first question costs ~7.7k fresh input tokens and an eighth ~65k, since every
+follow-up re-sends the conversation and only about two thirds returns from cache. The audit log's
+usage figures are where that shows. The trade is memory: a follow-up past the window starts fresh.
 
 A resume the CLI refuses silently becomes a fresh session, marked `degraded` in the
 audit log; any other failure is final on the first attempt, since it would fail fresh
 too. Switching `redact` severs the stored conversation — a transcript written under the
 old posture is never resumed under the new one.
 
-The timeouts are three different waits. `poll-timeout` is the long-poll held open against
-Telegram; `answer-timeout` is how long one question may take, set at `10m` because a report
-rebuild researches the web before rendering and outlives `5m` — and because the
-poller takes one question at a time, it is also how long a wedged run blocks the next;
-`reply-timeout` is the much shorter wait on the send itself.
+The timeouts are three different waits. `poll-timeout` is the long-poll held open against Telegram;
+`answer-timeout` is how long one question may take, set at `10m` because a researched answer can
+outlive `5m` — and because the poller takes one question at a time, it is also how long a wedged run
+blocks the next; `reply-timeout` is the much shorter wait on the send itself.
 
 `error-backoff` and `max-error-backoff` are the growing wait while the bridge keeps failing,
 so a Telegram outage is not retried every five seconds for its whole duration.
 
-`send-retries` and `send-retry-backoff` apply to **file** sends only. Text sends are
-deliberately not retried: a 504 there may mean the message did arrive, and a duplicate alert
-is worse than a missing one, while a duplicate report file is only a nuisance. That asymmetry
-is the point of the setting.
+Sends are deliberately not retried: a 504 there may mean the message did arrive, and a
+duplicate alert is worse than a missing one.
 
-`playbooks` is the directory holding the one source of each playbook the chat model
-follows. `.claude/skills/<name>/SKILL.md` is a link into it, so Claude Code loads the same
-file natively; `playbook_list` and `playbook_get` serve it to any other CLI. Relative to
-the working directory, like the reports directory.
+`playbooks` is the directory holding the one source of each playbook the chat model follows.
+`.claude/skills/<name>/SKILL.md` is a link into it, so Claude Code loads the same file natively;
+`playbook_list` and `playbook_get` serve it to any other CLI. Relative to the working directory.
 
 `default-provider` and `providers` are the CLIs that may answer. Each entry under
 `providers.<name>` holds only what cannot be the same for two CLIs — `cli` (the adapter,
@@ -831,25 +828,25 @@ the model, the containment worked — but the only machine this agent runs on ha
 locally-runnable model was usable: a 3B never called a tool at all, and a 7B called one
 correctly and then reported an action it had not taken.
 
-The measurement that outlived it is worth keeping: a child's tool schemas are re-sent on
-every turn, and they dominate the prompt. Two servers' schemas — forty-five tools between
-them — cost roughly 10,120 tokens a turn against about 70 for the answer being asked for. If a provider ever needs to be made
-cheaper, narrowing what it is given beats trimming any prompt.
+The measurement that outlived it is worth keeping: a child's tool schemas are re-sent on every turn,
+and they dominate the prompt. Two servers' schemas — forty-five tools between them — cost roughly
+10,120 tokens a turn against about 70 for the answer being asked for. If a provider ever needs to be
+made cheaper, narrowing what it is given beats trimming any prompt.
 
-`database` is the database as chat may read it, and it is global: a credential belongs to
-the bridge, not to a CLI, so every provider's child gets the same one. `uri` is the
-connection string of a **read-only** Atlas user made for chat — `MONGO_CHAT_URI` in
-`secret/prod.yaml` — never the agent's writer, which no chat child inherits (`MONGO_URI`
-is withheld from the child's environment outright). Empty leaves the database server
-registered but unable to connect. The server is declared in each CLI's registration,
-`mcp/chat/claude.json` and `mcp/chat/antigravity.json`, so the pinned version and the `--readOnly` flag are reviewable in
-git rather than assembled in code. The flag is the second layer; the credential is the guard —
-specifically the *role* granted to that Atlas user, which lives in the Atlas console and is
-pinned nowhere in this repository, so widening it is a change nothing here will notice. Each chat
-child reads its own CLI's file — Claude Code through `--mcp-config` with `--strict-mcp-config`,
-so nothing registered elsewhere reaches it; agy from the home of its own. Reaching the tools still takes an
-allow-list entry per tool, which is yours: the Claude list under `providers.claude.extra-args`,
-the agy rules under `providers.antigravity.permissions`.
+`database` is the database as chat may read it, and it is global: a credential belongs to the
+bridge, not to a CLI, so every provider's child gets the same one. `uri` is the connection string of
+a **read-only** Atlas user made for chat — `MONGO_CHAT_URI` in `secret/prod.yaml` — never the
+agent's writer, which no chat child inherits (`MONGO_URI` is withheld from the child's environment
+outright). Empty leaves the database server registered but unable to connect. The server is declared
+in each CLI's registration, `mcp/chat/claude.json` and `mcp/chat/antigravity.json`, so the pinned
+version and the `--readOnly` flag are reviewable in git rather than assembled in code. The flag is
+the second layer; the credential is the guard — specifically the *role* granted to that Atlas user,
+which lives in the Atlas console and is pinned nowhere in this repository, so widening it is a
+change nothing here will notice. Each chat child reads its own CLI's file — Claude Code through
+`--mcp-config` with `--strict-mcp-config`, so nothing registered elsewhere reaches it; agy from the
+home of its own. Reaching the tools still takes an allow-list entry per tool, which is yours: the
+Claude list under `providers.claude.extra-args`, the agy rules under
+`providers.antigravity.permissions`.
 
 ### `broker`, `market`, `notifications`
 
@@ -857,7 +854,7 @@ the agy rules under `providers.antigravity.permissions`.
 broker:
   executable: "sc"
   timeout: "30s"
-  session-mode-ttl: "15m"
+  session-mode-ttl: "15m"   # retired, unread; see application.yaml
   session-file: "${user.home}/.config/scalable-cli/session.json"
   sign-in:
     link-wait: "30s"
@@ -869,7 +866,6 @@ broker:
   history-cache: "30d"
   reconcile-every: "24h"
   history-refetch-window: "36h"
-  history-sync-cron: "0 */10 * * * *"
   retry-attempts: 3
   retry-backoff: "2s"
   retry-multiplier: 4
@@ -909,10 +905,9 @@ reminder goes out `remind-before` ahead of that estimate. `cron` is how often th
 read, which costs no broker call; the test and dev profiles set it to `"-"`. Both messages invite
 the user to reply `/login`; neither starts a sign-in.
 
-Trade history has its own schedule, separate from the monitor and the earnings digest —
-see [Scheduling](scheduling.md#trade-history-sync). With caching on, `report_pnl`
-only ever reads what that sync last wrote; it never calls the broker itself. Three
-settings bound it:
+Trade history has its own schedule, separate from the monitor and the earnings digest — see
+[Scheduling](scheduling.md#trade-history-sync). `report_pnl` only ever reads what that sync last
+wrote; it never calls the broker itself. Four settings bound it:
 
 - `history-refetch-window` is re-asked on every sync tick, sliding from "now" rather
   than anchored to a calendar day — a trade inside it can still settle or be corrected
@@ -923,8 +918,8 @@ settings bound it:
   why it is hours wide rather than minutes — and a day and a half rather than half a
   day, because cash and income are stamped midnight UTC and can reach the feed late
   that same afternoon.
-- `history-sync-cron` is when that tick runs, which is the entire answer to
-  "how soon does a report reflect a trade I just made" — tighten this, not the report.
+- `ingest.transactions.cron` is when that tick runs, which is the entire answer to
+  "how soon does a page reflect a trade I just made" — tighten this, not the report.
 - `history-cache` is the age at which the whole cache is rebuilt from scratch, for the
   one thing a sliding window cannot catch: an OLD trade cancelled or corrected long
   after it was already cached.
@@ -932,9 +927,8 @@ settings bound it:
   the database rather than a timer, so a deploy neither re-runs a pass already done nor
   pushes the next one out. Zero switches the deep pass off entirely.
 
-Zero disables caching entirely — the sync then has nothing to do and ticks as a no-op,
-and `report_pnl` goes back to paging the full history itself on every call, which
-is the one case where it does still talk to the broker directly.
+A `history-cache` of zero disables caching: the sync then has nothing to do and ticks as a no-op,
+and the reports stay on what was last stored.
 
 `income-kinds` names the cash records counted as income. That sync tick's call carries **no
 type filter**, so these records already arrive with the trades — income costs no extra
@@ -965,11 +959,11 @@ A cash type in neither the setting nor the enum is left unstored — visible now
 than admitted under a name nobody chose — which means a `CASH_TRANSFER_IN` on an account that
 starts receiving them is absent from totals until both are updated.
 
-`enrichment-batch` is how many per-transaction detail reads one sync tick may spend
-attaching figures: withheld tax and fees to settled sales, and gross and withheld to income
-records. It is **one ceiling across both**, not one each — sales take slots first and income
-takes what is left — so a tick's detail spend does not grow because income exists. Backfill
-of existing history takes as many ticks as this allows.
+`enrichment-batch` is how many per-transaction detail reads one sync tick may spend attaching
+figures: withheld tax and fees to settled sales, gross and withheld to income records, and execution
+prices to trades. It is **one ceiling across all three**, spent in that order, so a tick's detail
+spend does not grow because a new figure wants reading. Backfill of existing history takes as many
+ticks as this allows.
 
 ```yaml
 market:
@@ -1005,10 +999,9 @@ reports:
   logo-max-bytes: 262144
 ```
 
-Logos are fetched once per instrument, cached on disk, and embedded in the portfolio
-brief as data URIs — the brief is a file and must not depend on a CDN being up to
-render. Fixture runs never fetch; a missing logo is simply omitted, never a broken
-image.
+Logos are fetched once per instrument, beside the page that first lists it and never before it, and
+cached on disk; the console serves them from there. Fixture runs never fetch; a missing logo shows
+the name's letter, never a broken image.
 
 ---
 
@@ -1047,22 +1040,22 @@ earnings:
 ```
 
 What the earnings reaction report measures. `windows` are trading days after the report, one column
-each, all from the close of the last session before the reporting date. A report before the open
-or during market hours counts the reporting date as day 1; one after the close, or at a time the
-provider does not give, counts the next session. 90 is longer than a quarter, so that column can span the next report,
-and the page says so. `active-until` is the window whose close moves a report from Active to
-History; it must be one of `windows`, and stays at 30 so the 90 column keeps filling in under
-History rather than holding every report in Active for months. Each row and History group also
-names the next stored reporting date for that name. `digest-windows` are the ones the digest's first
-slot names on the morning after they close, and each must be one of `windows`.
-`same-report-within` treats a name's entries this close together as one report: the earliest with
-an actual EPS is measured and the rest are set aside. `eps-mismatch-ratio` marks an estimate
-or actual more than this many times the largest actual of the stock's earlier quarters as not
-comparable. Those quarters come from the provider's per-symbol endpoint, asked once by the sweep
-after each report and kept in `earnings_history`. A fall is never marked, and a report with fewer
-than `eps-check-min-quarters` earlier quarters held reads as not checked: one quarter is no scale,
-and SpaceX's first profit after a single small loss was marked at one. Both figures stay shown,
-and nothing is converted.
+each, all from the close of the last session before the reporting date. A report before the open or
+during market hours counts the reporting date as day 1; one after the close, or at a time the
+provider does not give, counts the next session. 90 is longer than a quarter, so that column can
+span the next report, and the page says so. `active-until` is the window whose close moves a report
+from Active to History; it must be one of `windows`, and stays at 30 so the 90 column keeps filling
+in under History rather than holding every report in Active for months. Each row and History group
+also names the next stored reporting date for that name. `digest-windows` are the ones the digest's
+first slot names on the morning after they close, and each must be one of `windows`.
+`same-report-within` treats a name's entries this close together as one report: the earliest with an
+actual EPS is measured and the rest are set aside. `eps-mismatch-ratio` marks an estimate or actual
+more than this many times the largest actual of the stock's earlier quarters as not comparable.
+Those quarters come from the provider's per-symbol endpoint, asked once by the sweep after each
+report and kept in `earnings_history`. A fall is never marked, and a report with fewer than
+`eps-check-min-quarters` earlier quarters held reads as not checked: one quarter is no scale, and
+SpaceX's first profit after a single small loss was marked at one. Both figures stay shown, and
+nothing is converted.
 
 `lock-at-most-for` is the ShedLock ceiling — how long a tick's lock may outlive a crashed
 holder before the schedule frees itself. Above the slowest cycle, below two sync boundaries.
@@ -1091,78 +1084,35 @@ in code (`ProjectionProperties.Solver.DEFAULT`) — a root outside that is undet
 ## Scheduled reports
 
 ```yaml
-scheduled-reports:
+research:
   tick: "0 * * * * *"
-  pnl:        { enabled: true, cron: ["0 0/15 6-23 * * MON-FRI"] }
-  volume:     { enabled: true, cron: ["0 0/15 6-23 * * MON-FRI"] }
-  projection: { enabled: true, cron: ["0 15 6-23 * * MON-FRI"] }
-  cash-flow:  { enabled: true, cron: ["0 0/15 6-23 * * MON-FRI"] }
-  portfolio:  { enabled: true, cron: ["0 30 16 * * MON-FRI", "0 15 22 * * MON-FRI"], research: true }
-  market:     { enabled: true, cron: ["0 30 16 * * MON-FRI", "0 15 22 * * MON-FRI"] }
-  alerts:     { enabled: true, cron: ["0 0/15 6-23 * * MON-FRI"] }
-  earnings-reaction:
-    enabled: true
-    cron:
-      - "0 45 7 * * MON-FRI"
-      - "0 5 23 * * MON-FRI"
+  portfolio: { enabled: true, cron: ["0 30 16 * * MON-FRI", "0 15 22 * * MON-FRI"] }
+  market:    { enabled: true, cron: ["0 30 16 * * MON-FRI", "0 15 22 * * MON-FRI"] }
   model-provider: "antigravity"
   model-effort: "LOW"
-  # application.yaml only, protected, shaped like agent.chat.providers:
+  # application.yaml only, protected; providers is shaped like agent.chat.providers:
+  retention: "365d"
   providers:
     claude:      { model: "claude-sonnet-5-5" }
     antigravity: { model: "gemini-4-hydrogen" }
 ```
 
-Which reports write themselves. Every cron is Berlin wall time, following summer and winter
-time; `enabled: false` stops one kind, `tick: "-"` stops them all — the test and dev profiles
+When the two model-backed briefs run. Every cron is Berlin wall time, following summer and winter
+time; `enabled: false` stops one, `tick: "-"` stops both — the test and dev profiles
 do that, so a suite or a dev run never spends model tokens. A cron that does not parse refuses
-to start, naming its key, whether or not that kind is enabled.
+to start, naming its key, whether or not that brief is enabled.
 
-Each kind's `cron` is a list, one expression per item, and the kind fires at every one. Write the
+Each `cron` is a list, one expression per item, and the brief runs at every one. Write the
 list even for a single time: a bare string binds split at its commas, so `"0 5,45 7 * * MON-FRI"`
 written bare becomes two broken expressions — refused at start, never run.
 
-`portfolio.research` decides whether the brief carries per-holding news and earnings dates.
-They are researched by the chat model, so it costs tokens; false writes the numbers-only
-brief, which states the omission. The market brief is always researched and is the costliest,
-and runs twice: an hour into the US session, then at 22:15 after the close, rewriting the day's
-file — intraday index levels are often not findable, closing ones are.
-A research-free brief spends no tokens but reads the broker, like the tools. The P&L and the
-volume report read neither: both are built from the store.
+Both run twice: an hour into the US session, then at 22:15 after the close, since intraday index
+levels are often not findable and closing ones are. Each run is a record of its own in
+`research`. The market brief is the costliest thing the agent runs.
 
-The P&L runs every quarter hour through market hours rather than once after the close, because
-realized P/L moves whenever a sale settles and it costs no broker call to say so. Its 23:15
-firing must survive any change to that
-cron: it follows the 23:10 sync, it is the last before the host powers off at 23:30, and the
-close notice is written beside it.
+The other reports have no switch and no schedule: they are pages, built when opened.
 
-`volume` runs every quarter hour on the P&L's cadence: it reads the same trade cache, so more
-often would only re-render unchanged figures, and each run overwrites the day's file. Its 23:15
-firing must stay: it follows the 23:10 sync, which carries every fill up to the close.
-
-`projection` runs hourly at a quarter past by default, its 23:15 firing after the close so the
-day's last file carries the closing total. It spends no tokens, and while the monitor runs it
-reuses the monitor's last read of the total, cash and holdings, so a tighter schedule costs no
-broker call; outside those hours a run reads the three itself, beside the cached session check. A run without the total still writes its page, saying why,
-and is recorded as failed in `background_status`.
-
-`cash-flow` runs every quarter hour, like `volume`, keeping the 23:15 firing after the 23:10
-sync that carries the day's cash movements. It reads only the cash store: no broker call beyond the cached session check, no tokens, no chat
-message. Week, month and year run unbroken from the first stored movement, so a month with
-nothing in it is a zero row; a day with nothing in it has no row.
-
-`earnings-reaction` runs twice a weekday: at 07:45, after the 07:30 calendar refresh, so an actual
-published overnight shows by morning; and at 23:05, after the 23:00 session close and before the
-23:15 mains cut, when its windows get their closing bars. It reads the stored calendar and bars
-only. Its filename pattern is all literal, so the one file is rewritten in place rather than dated.
-
-`alerts` is the cheapest of the eight: it renders journal rows the monitor already wrote, so it
-spends no tokens and reads no portfolio — the session badge comes from the cache the monitor
-keeps warm — and runs every quarter hour instead of once a day. Bounded to market hours because
-that is when alerts fire. The quarter past is what makes the round cron safe: the 23:00 cycle
-still journals, and 23:15 is what renders the day with it.
-
-The model-backed kinds — the researched brief and the market brief — run on their own provider,
+The briefs run on their own provider,
 apart from chat. `model-provider` names one of `agent.chat.providers` (blank: chat's default
 provider), `model-effort` is `LOW`, `MEDIUM`, `HIGH` or `XHIGH`; both are console settings read at
 each run, and Telegram's `/use` moves neither. The model comes from `providers.<name>.model` in
@@ -1170,8 +1120,8 @@ each run, and Telegram's `/use` moves neither. The model comes from `providers.<
 entry, or startup fails naming it. The CLI, its allow-list and permissions are still the chat
 entry's.
 
-A firing missed while the host is off is not caught up, and a report already written after
-its firing time is not generated again. See [Scheduling](scheduling.md#scheduled-reports).
+A firing missed while the host is off is not caught up, and a brief already stored after its firing
+time is not generated again. See [Scheduling](scheduling.md#scheduled-reports).
 
 ## Per-holding overrides
 
@@ -1192,9 +1142,9 @@ instrument_override(isin="US0378331005", sellProfitPct=25,
 ticker from the broker, so without it there are no earnings at all while everything
 appears to work.
 
-`muted` silences an instrument entirely, held or watched. It still receives a
-verdict and still appears in reports; the verdict is simply never delivered, and the
-status marks it `muted` so suppression stays distinguishable from calm.
+`muted` silences an instrument entirely, held or watched. It still receives a verdict and still
+appears on every page; the verdict is simply never delivered, and the status marks it `muted` so
+suppression stays distinguishable from calm.
 
 The table refresh interval is `agent.instrument-table.refresh` — the ceiling on how
 stale a change made from another machine can be.
@@ -1210,8 +1160,9 @@ instrument.
 Spring binding **silently ignores an unknown key** where the previous TOML loader refused
 it, and a document whose `_id` is misspelt is exactly that. So verify rather than assuming:
 
-1. For a restart key, restart the server and confirm it starts; for a live one, wait up to
-   15 minutes (`agent.settings.reconcile`) and check `background_status` shows `settings` in step and nothing refused.
+1. For a restart key, restart the server and confirm it starts; for a live one, wait up to 15
+   minutes (`agent.settings.reconcile`) and check `background_status` shows `settings` in step and
+   nothing refused.
 2. Call `threshold_list` and check the value is what you wrote.
 3. Call `portfolio_status` and check the verdict changed the way you expected.
 

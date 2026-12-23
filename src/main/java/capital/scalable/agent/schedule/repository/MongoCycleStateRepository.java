@@ -51,4 +51,14 @@ public class MongoCycleStateRepository implements CycleStateRepository {
 			this.documents.applyCompleted(CycleStateEntity.CURRENT, when);
 		}
 	}
+
+	@Override
+	public Optional<Instant> lastPnlNotice() {
+		return this.documents.findById(CycleStateEntity.PNL_NOTICE).map(CycleStateEntity::lastCompleted);
+	}
+
+	@Override
+	public void recordPnlNotice(Instant when) {
+		this.documents.save(new CycleStateEntity(CycleStateEntity.PNL_NOTICE, when, null));
+	}
 }

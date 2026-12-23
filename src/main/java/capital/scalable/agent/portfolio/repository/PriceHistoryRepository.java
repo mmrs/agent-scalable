@@ -84,24 +84,25 @@ public interface PriceHistoryRepository {
 	 * @param earliest the oldest day held, whatever the window asked about — the stamp's
 	 *     companion, since a floor is only a floor relative to what was asked for
 	 * @param seededFrom the timeframe stamped on the oldest row, or null when no seed wrote it
+	 * @param askedAt when that request was made, or null when it was not kept
 	 */
-	record Coverage(int rows, LocalDate earliest, String seededFrom) {
+	record Coverage(int rows, LocalDate earliest, String seededFrom, Instant askedAt) {
 	}
 
 	Map<String, Coverage> coverage(List<String> isins, LocalDate from);
 
 	/**
-	 * Records that a request of this width was made and returned nothing new.
+	 * Records that a request of this width was made, and when.
 	 *
-	 * <p>Stamps the oldest row already stored, which is where {@link #seed} would have put it had
-	 * there been anything to write. An empty answer is still an answer, and without recording it
-	 * the instrument is asked again on every tick forever.
+	 * <p>Stamps the oldest row stored, whichever row the answer reached: that is the one
+	 * {@link #coverage} reads. An empty answer is still an answer, and unrecorded it is asked again
+	 * on every tick.
 	 *
 	 * @return whether a row existed to carry the stamp. False for an instrument with no rows at
 	 *     all — nothing has been observed or seeded for it yet, so there is nothing to mark and it
 	 *     is asked again until capture writes its first day.
 	 */
-	boolean markAsked(String isin, String timeframe);
+	boolean markAsked(String isin, String timeframe, Instant at);
 
 	/** The bar for exactly this day, if one was written. */
 	Optional<PriceBar> on(String isin, LocalDate date);

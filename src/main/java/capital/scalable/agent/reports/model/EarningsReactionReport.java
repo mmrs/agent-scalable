@@ -49,13 +49,9 @@ public record EarningsReactionReport(
 		return this.windows.get(this.windows.size() - 1);
 	}
 
-	public String sessionBadge() {
-		return this.sessionMode.label();
-	}
-
-	/** "generated 23:05 · 31 event(s)". */
+	/** "31 event(s)". */
 	public String dateline() {
-		return "generated " + this.generatedAt + " · " + events() + " event(s)";
+		return events() + " event(s)";
 	}
 
 	public String day(LocalDate date) {

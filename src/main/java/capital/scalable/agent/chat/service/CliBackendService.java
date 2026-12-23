@@ -215,6 +215,8 @@ public abstract class CliBackendService implements AnswerBackendService {
 		// Booked under the model that ran, not the chat model, when a caller replaced it.
 		String ran = Objects.isNull(overrides.model()) || overrides.model().isBlank() ? this.model
 				: overrides.model();
+		// Only the scheduled briefs run on a model and effort of their own.
+		String feature = overrides.isEmpty() ? "chat" : "research";
 		Path out = null;
 		Path err = null;
 		Path in = null;
@@ -273,8 +275,8 @@ public abstract class CliBackendService implements AnswerBackendService {
 				// A failed run that burned tokens still counts; one that reported no billing
 				// never reached the model, and booking it would fake a day of answers.
 				Map<String, Number> burned = figuresOf(parsed.usage());
-				if (!burned.isEmpty()) {
-					this.usage.record(UsageKind.API, ran, "chat", burned);
+				if (burned.values().stream().anyMatch(figure -> figure.doubleValue() > 0)) {
+					this.usage.record(UsageKind.API, ran, feature, burned);
 				}
 				String stderr = read(err).strip();
 				String detail = parsed.isError() && !parsed.text().isEmpty() ? parsed.text()
@@ -290,7 +292,7 @@ public abstract class CliBackendService implements AnswerBackendService {
 			}
 			// The figures travel with the count. An answer without accounting still counts —
 			// the model spoke, whatever its envelope forgot to say.
-			this.usage.record(UsageKind.API, ran, "chat", figuresOf(parsed.usage()));
+			this.usage.record(UsageKind.API, ran, feature, figuresOf(parsed.usage()));
 			// Read on the success path too. A CLI that refuses a tool and still exits 0 says so
 			// here or in the envelope; a clean run that wrote to stderr is worth a line in the log.
 			String stderr = read(err).strip();

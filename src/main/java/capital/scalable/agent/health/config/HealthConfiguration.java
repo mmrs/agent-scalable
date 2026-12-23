@@ -9,7 +9,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
+import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.service.SettingsService;
+import capital.scalable.agent.ingest.repository.IngestStateRepository;
 import capital.scalable.agent.config.SessionExpiryProperties;
 import capital.scalable.agent.health.service.HealthService;
 import capital.scalable.agent.health.service.SessionStatusService;
@@ -21,9 +23,9 @@ import capital.scalable.agent.platform.service.PowerSourceService;
 public class HealthConfiguration {
 
 	@Bean
-	HealthService healthService(MongoTemplate mongo, SettingsService settings, JobMonitorService jobs,
-			PowerSourceService power, Environment environment, Clock clock, ZoneId localZone) {
-		return new HealthService(mongo, settings, jobs, power, environment, clock, localZone);
+	HealthService healthService(MongoTemplate mongo, IngestStateRepository ingestStates, SettingsService settings, JobMonitorService jobs,
+			PowerSourceService power, Supplier<AgentProperties> agent, Environment environment, Clock clock, ZoneId localZone) {
+		return new HealthService(mongo, ingestStates, settings, jobs, power, agent, environment, clock, localZone);
 	}
 
 	@Bean

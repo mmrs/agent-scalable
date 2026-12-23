@@ -1,6 +1,7 @@
 package capital.scalable.agent.income.repository;
 
-import java.math.BigDecimal;
+import java.util.function.Predicate;
+import capital.scalable.agent.platform.model.StoredDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -112,7 +113,8 @@ public class MongoIncomeHistoryRepository implements IncomeHistoryRepository {
 	}
 
 	@Override
-	public void replaceWindow(LocalDateTime from, List<ObservedIncome> income, Instant at) {
+	public void replaceWindow(LocalDateTime from, List<ObservedIncome> income, Instant at,
+			Predicate<String> gone) {
 		Map<String, CachedIncomeEntity> prior = new HashMap<>();
 		this.documents.findByTypeAndKindInAndOccurredAtGreaterThanEqual(
 				TransactionType.CASH, INCOME_KINDS, from)
@@ -133,8 +135,9 @@ public class MongoIncomeHistoryRepository implements IncomeHistoryRepository {
 					income.size(), stale.size(), prior.size());
 			return;
 		}
-		this.documents.deleteAllById(stale);
-		stale.forEach(id -> log.info("Income {} ({}) no longer in the broker's window; removed.",
+		List<String> removed = stale.stream().filter(gone).toList();
+		this.documents.deleteAllById(removed);
+		removed.forEach(id -> log.info("Income {} ({}) no longer in the broker's window; removed.",
 				id, prior.get(id).name()));
 	}
 
@@ -158,14 +161,14 @@ public class MongoIncomeHistoryRepository implements IncomeHistoryRepository {
 		// the sync tick from the compact constructor.
 		this.documents.findByTypeAndKindInAndIdIn(TransactionType.CASH, INCOME_KINDS, List.of(id))
 				.forEach(stored -> this.documents.save(stored.enriched(
-						decimal(figures.grossAmount()), decimal(figures.taxAmount()),
+						StoredDecimal.of(figures.grossAmount()), StoredDecimal.of(figures.taxAmount()),
 						figures.at())));
 	}
 
 	private static CachedIncomeEntity toEntity(ObservedIncome observed, Instant at) {
 		return new CachedIncomeEntity(observed.txId(), observed.at(), TransactionType.CASH,
 				observed.kind().name(), observed.status(), observed.relatedIsin(), observed.name(),
-				observed.currency(), decimal(observed.amount()), at, null, null, null);
+				observed.currency(), StoredDecimal.of(observed.amount()), at, null, null, null);
 	}
 
 	/**
@@ -176,15 +179,7 @@ public class MongoIncomeHistoryRepository implements IncomeHistoryRepository {
 		return IncomeKind.of(entity.kind()).map(kind -> new StoredIncome(
 				new ObservedIncome(entity.id(), entity.occurredAt(), kind, entity.status(),
 						entity.relatedIsin(), entity.name(), entity.currency(),
-						plain(entity.amount())),
-				plain(entity.grossAmount()), plain(entity.taxAmount()), entity.enrichedAt()));
-	}
-
-	private static Decimal128 decimal(BigDecimal value) {
-		return Objects.isNull(value) ? null : new Decimal128(value);
-	}
-
-	private static BigDecimal plain(Decimal128 value) {
-		return Objects.isNull(value) ? null : value.bigDecimalValue();
+						StoredDecimal.read(entity.amount())),
+				StoredDecimal.read(entity.grossAmount()), StoredDecimal.read(entity.taxAmount()), entity.enrichedAt()));
 	}
 }

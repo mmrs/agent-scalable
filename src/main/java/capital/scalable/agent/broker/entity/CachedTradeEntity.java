@@ -81,7 +81,10 @@ public record CachedTradeEntity(
 		Decimal128 feeTotal,
 
 		/** When the detail record was fetched; null marks the trade as still awaiting enrichment. */
-		Instant enrichedAt) implements EnrichableTransaction {
+		Instant enrichedAt,
+
+		/** What one unit traded at, as the broker states it; null until its detail record is read. */
+		Decimal128 averagePrice) implements EnrichableTransaction {
 
 	public CachedTradeEntity {
 		// Stored so queries need not enumerate kinds, checked so it cannot disagree with the record
@@ -96,10 +99,10 @@ public record CachedTradeEntity(
 	/** The same trade with the detail record's figures attached. */
 	public CachedTradeEntity enriched(Decimal128 taxTotal, Decimal128 capitalGainsTax,
 			Decimal128 solidarityTax, Decimal128 churchTax, Decimal128 feeTotal,
-			Instant enrichedAt) {
+			Instant enrichedAt, Decimal128 averagePrice) {
 		return new CachedTradeEntity(this.id, this.occurredAt, this.type, this.isin, this.name,
 				this.kind, this.status, this.cancelled, this.quantity, this.amount, this.currency,
 				this.lastSyncedAt, taxTotal, capitalGainsTax, solidarityTax, churchTax, feeTotal,
-				enrichedAt);
+				enrichedAt, averagePrice);
 	}
 }

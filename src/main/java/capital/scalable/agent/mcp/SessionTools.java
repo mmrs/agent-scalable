@@ -2,9 +2,8 @@ package capital.scalable.agent.mcp;
 
 import lombok.RequiredArgsConstructor;
 
-import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.broker.service.SessionModeDetectorService;
+import capital.scalable.agent.health.service.StoredSessionModeService;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.stereotype.Service;
@@ -25,9 +24,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class SessionTools {
 
-	private final ScClient client;
-
-	private final SessionModeDetectorService modes;
+	private final StoredSessionModeService modes;
 
 	/**
 	 * @param mode READ-ONLY, READ-WRITE, UNKNOWN, NOT LOGGED IN, and so on — reported as
@@ -61,8 +58,14 @@ public class SessionTools {
 					+ "subject, or readOnlyProven=false as a broken or expired session, and never "
 					+ "tell the user to log in unless usable is false.")
 	public SessionStatus getSessionStatus() {
-		SessionModeDetectorService.Status status = this.modes.detect(this.client);
-		return new SessionStatus(status.session().label(), status.subject(), status.detail(),
-				status.session() == SessionMode.READ_ONLY, status.session().usable());
+		var checked = this.modes.current();
+		if (checked.isEmpty()) {
+			return new SessionStatus(SessionMode.UNKNOWN.label(), null,
+					"No session check has been stored yet.", false, SessionMode.UNKNOWN.usable());
+		}
+		StoredSessionModeService.Checked status = checked.get();
+		return new SessionStatus(status.mode().label(), status.subject(),
+				status.detail() + " (checked " + status.checkedAt() + ")",
+				status.mode() == SessionMode.READ_ONLY, status.mode().usable());
 	}
 }

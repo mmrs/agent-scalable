@@ -16,11 +16,14 @@ import capital.scalable.agent.income.model.IncomeKind;
 import capital.scalable.agent.income.model.ObservedIncome;
 import capital.scalable.agent.income.repository.IncomeHistoryRepository.StoredIncome;
 import capital.scalable.agent.reports.model.PnlReport;
-import capital.scalable.agent.reports.service.ReportRendererService;
+import capital.scalable.agent.reports.model.ReportDocument;
+import capital.scalable.agent.reports.model.ReportDocument.Table;
+import capital.scalable.agent.reports.service.ReportDocumentService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Income on the P&amp;L page: two tables, stated coverage, and no contact with the realized figures.
@@ -32,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PnlIncomeSectionTest extends BaseIT {
 
 	@Autowired
-	private ReportRendererService renderer;
+	private ReportDocumentService documents;
 
 	private static RealizedLedgerService.Sale sale(String isin, String name, String day,
 			String proceeds, String cost) {
@@ -142,12 +145,13 @@ class PnlIncomeSectionTest extends BaseIT {
 				.isEqualByComparingTo(new BigDecimal("2.12"));
 		assertThat(report.incomeFullyCovered()).isFalse();
 		assertThat(report.enrichedIncome()).isEqualTo(1);
-		assertThat(report.dateline())
+		String text = ReportText.of(this.documents.of(report));
+		assertThat(text)
 				.as("partial coverage has to be stated where the figure is read")
-				.contains("2 income record(s), 1 of 2 with the broker's figures");
-		assertThat(report.dateline())
-				.as("no tax bookings here, so none are claimed")
-				.doesNotContain("tax booking");
+				.contains("2 record(s), 1 of 2 carrying the gross and withheld figures");
+		assertThat(text)
+				.as("no tax bookings here, so none are listed")
+				.doesNotContain("Standalone tax bookings");
 	}
 
 	@Test
@@ -156,10 +160,10 @@ class PnlIncomeSectionTest extends BaseIT {
 		StoredIncome unenriched = income("CASH_9", "2026-08-05T00:00:00",
 				IncomeKind.DISTRIBUTION, "US1", "Unenriched", "5.00", null, null);
 
-		String html = this.renderer.render(report(List.of(), List.of(unenriched)));
+		String text = ReportText.of(this.documents.of(report(List.of(), List.of(unenriched))));
 
 		// Unknown and asked-and-none are different claims, and 0.00 states the second one.
-		assertThat(html).contains("Unenriched").contains("—");
+		assertThat(text).contains("Unenriched").contains("—");
 	}
 
 	@Test
@@ -172,11 +176,10 @@ class PnlIncomeSectionTest extends BaseIT {
 				"", "12.65", null, null);
 		PnlReport report = report(List.of(), List.of(DISTRIBUTION, INTEREST, refund));
 
-		assertThat(report.dateline())
-				.as("the dateline counts what the section counts, or the page carries two totals "
-						+ "for one thing")
-				.contains("2 income record(s)")
-				.contains("1 tax booking(s)");
+		assertThat(ReportText.of(this.documents.of(report)))
+				.as("the section counts income alone and lists the booking apart")
+				.contains("2 record(s). Net is what reached the account")
+				.contains("Standalone tax bookings");
 		assertThat(report.coverableIncome()).isEqualTo(2);
 		assertThat(report.incomeFullyCovered())
 				.as("both records a detail record can cover are covered")
@@ -215,8 +218,8 @@ class PnlIncomeSectionTest extends BaseIT {
 					.isEqualByComparingTo(new BigDecimal("8.42"));
 		});
 
-		String html = this.renderer.render(report);
-		assertThat(html).contains("Standalone tax bookings").contains("1 (+1 tax)")
+		String text = ReportText.of(this.documents.of(report));
+		assertThat(text).contains("Standalone tax bookings").contains("+1 tax")
 				.contains("8.42");
 	}
 
@@ -256,6 +259,7 @@ class PnlIncomeSectionTest extends BaseIT {
 		assertThat(report.incomeNet()).isEqualByComparingTo(new BigDecimal("9.95"));
 		assertThat(report.hasForeignCurrencyIncome()).isTrue();
 		assertThat(report.foreignCurrencyIncome()).isEqualTo(1);
+		assertThat(report.coverableIncome()).as("coverage counts what the totals do").isEqualTo(report.incomeRecords());
 		assertThat(report.incomeByInstrument())
 				.as("the tables read the same filtered list as the totals, or they disagree")
 				.singleElement()
@@ -265,23 +269,23 @@ class PnlIncomeSectionTest extends BaseIT {
 	@Test
 	@DisplayName("an account with no income says so, rather than showing measured zeroes")
 	void emptyIncomeReadsAsNone() {
-		String html = this.renderer.render(report(
-				List.of(sale("A", "Alpha", "2026-03-10", "1200", "1000")), List.of()));
+		String text = ReportText.of(this.documents.of(report(
+				List.of(sale("A", "Alpha", "2026-03-10", "1200", "1000")), List.of())));
 
-		assertThat(html).contains("No income records cached");
-		assertThat(html).doesNotContain("Income by year");
+		assertThat(text).contains("No income records cached");
+		assertThat(text).doesNotContain("Income by year");
 	}
 
 	@Test
 	@DisplayName("both tables and the year table reach the page")
 	void sectionRenders() {
-		String html = this.renderer.render(report(List.of(), List.of(DISTRIBUTION, INTEREST)));
+		String text = ReportText.of(this.documents.of(report(List.of(), List.of(DISTRIBUTION, INTEREST))));
 
-		assertThat(html).contains("By instrument")
+		assertThat(text).contains("By instrument")
 				.contains("Without an instrument")
 				.contains("Income by year")
 				.contains("BYD Co H")
-				.contains("INTEREST")
+				.contains("Interest")
 				.contains("12.07")
 				.contains("2.12");
 	}
@@ -289,40 +293,16 @@ class PnlIncomeSectionTest extends BaseIT {
 	@Test
 	@DisplayName("every income table is sortable, and opens on the order the reader expects")
 	void incomeTablesSortLikeTheRest() {
-		String html = this.renderer.render(report(List.of(),
+		ReportDocument document = this.documents.of(report(List.of(),
 				List.of(DISTRIBUTION, INTEREST,
 						income("t", "2023-04-02T09:00:00", IncomeKind.TAX_RETURN, null, null,
 								"7.64", null, null))));
 
-		// Money tables largest-first, year tables newest-first — declared beside the table so a
-		// reader with no script running sees the same order.
-		assertThat(html).contains("data-sort=\"4:num:desc\"")
-				.contains("data-sort=\"0:num:desc\"");
-		// Four income tables, none of them left as a plain grid. No sales here, so the realized
-		// tables above are absent: these four are the income ones.
-		//
-		// Matched without the closing quote: the by-instrument table carries a second class,
-		// having been made re-sortable where no script runs.
-		assertThat(html.split("class=\"sortable", -1).length - 1)
+		// Money tables largest-first, year tables newest-first.
+		assertThat(document.blocks()).filteredOn(Table.class::isInstance)
+				.extracting(block -> ((Table) block).sort(), block -> ((Table) block).descending())
 				.as("by instrument, without an instrument, by year, standalone tax bookings")
-				.isEqualTo(4);
-	}
-
-	@Test
-	@DisplayName("every income table can be re-sorted without script too")
-	void incomeTablesSortWithoutScript() {
-		String html = this.renderer.render(report(List.of(),
-				List.of(DISTRIBUTION, INTEREST,
-						income("t", "2023-04-02T09:00:00", IncomeKind.TAX_RETURN, null, null,
-								"7.64", null, null))));
-
-		for (String table : List.of("inc", "kind", "year", "tax")) {
-			assertThat(html).as("%s is reordered in its own grid", table)
-					.contains("#" + table + "-grid{grid-template-columns:")
-					.contains("id=\"srt-" + table + "-0-asc\"");
-		}
-		assertThat(html).as("nothing left sortable by script alone")
-				.doesNotContain("<table class=\"sortable\"");
+				.containsExactly(tuple(4, true), tuple(4, true), tuple(0, true), tuple(0, true));
 	}
 
 	@Test

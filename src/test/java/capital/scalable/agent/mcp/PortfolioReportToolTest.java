@@ -1,10 +1,12 @@
 package capital.scalable.agent.mcp;
 
+import capital.scalable.agent.reports.ReportText;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.IntStream;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -31,12 +33,24 @@ class PortfolioReportToolTest extends BaseIT {
 	@Autowired
 	private ReportTools tools;
 
+	@Autowired
+	private capital.scalable.agent.research.service.ResearchStoreService store;
+
+	private String page(java.util.List<ReportTools.Research> research) {
+		this.tools.buildPortfolioReport(research);
+		return ReportText.of(this.tools.portfolio(this.store.latest(capital.scalable.agent.research.model.ResearchKind.PORTFOLIO).orElseThrow()));
+	}
+
+	@BeforeEach
+	void storePortfolio() {
+		ingestFixtures();
+	}
+
 	@Test
 	@DisplayName("the brief carries the portfolio's total value, not a blank")
 	void carriesTotals() throws Exception {
 		// A brief whose headline figure is missing is worse than no brief: it looks complete.
-		String html = Files.readString(
-				Path.of(this.tools.buildPortfolioReport(null).path()));
+		String html = page(null);
 
 		assertThat(html).contains("Total value");
 		// The broker's own total, which includes cash — 45,089.60 of securities plus 3,180.22.
@@ -48,7 +62,7 @@ class PortfolioReportToolTest extends BaseIT {
 	@Test
 	@DisplayName("the brief renders every holding")
 	void rendersHoldings() throws Exception {
-		String html = Files.readString(Path.of(this.tools.buildPortfolioReport(null).path()));
+		String html = page(null);
 
 		assertThat(html).contains("NVIDIA").contains("Vanguard FTSE All-World");
 	}
@@ -64,8 +78,7 @@ class PortfolioReportToolTest extends BaseIT {
 						"https://example.invalid/" + i))
 				.toList();
 
-		String html = Files.readString(Path.of(this.tools.buildPortfolioReport(
-				List.of(new ReportTools.Research("US0378331005", five, null))).path()));
+		String html = page(List.of(new ReportTools.Research("US0378331005", five, null)));
 
 		assertThat(html).contains("Headline number 1").contains("Headline number 2");
 		assertThat(html).doesNotContain("Headline number 3").doesNotContain("Headline number 5");

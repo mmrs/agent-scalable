@@ -4,11 +4,14 @@ import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import lombok.RequiredArgsConstructor;
@@ -50,9 +53,17 @@ public class EarningsDigestService {
 	 */
 	private static final int LOOKBACK_DAYS = 1;
 
-	/** What one pass found, and what it looked at to find it. */
+	/**
+	 * What one pass found, and what it looked at to find it.
+	 *
+	 * @param small how many report but moved too little to card, so an empty pass is not an empty day
+	 */
 	public record Pass(List<EarningsHit> hits, int candidates, String horizon, String reason,
-			boolean evaluated) {
+			boolean evaluated, int small) {
+
+		public Pass(List<EarningsHit> hits, int candidates, String horizon, String reason, boolean evaluated) {
+			this(hits, candidates, horizon, reason, evaluated, 0);
+		}
 
 		/** The ordinary case: the pass ran and its emptiness, if any, is an answer. */
 		public Pass(List<EarningsHit> hits, int candidates, String horizon, String reason) {
@@ -119,17 +130,25 @@ public class EarningsDigestService {
 		}
 
 		LocalDate target = "tomorrow".equals(horizon) ? today.plusDays(1) : today;
-		List<Candidate> candidates = candidates(this.portfolio.snapshot());
+		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
+		if (snapshot.issues().contains(PortfolioService.NOTHING_STORED)) {
+			return Pass.unevaluated(horizon, "no portfolio read has been stored yet");
+		}
+		// One database read for the whole day rather than a provider request per candidate —
+		// ninety of them behind a 1100ms pacer on every scheduled pass. The sweep pays that cost
+		// once, off the critical path; a pass reads what it left.
+		List<EarningsCalendarRepository.Entry> stored = this.calendar.inRange(target, target);
+		List<Candidate> candidates = candidates(snapshot, stored);
 		if (candidates.isEmpty()) {
 			return new Pass(List.of(), 0, horizon,
 					"no holding or watchlist name maps to a finance symbol");
 		}
 
-		// One database read for the whole day rather than a provider request per candidate —
-		// ninety of them behind a 1100ms pacer on every scheduled pass. The sweep pays that cost
-		// once, off the critical path; a pass reads what it left.
-		List<EarningsHit> hits = hitsFor(candidates, this.calendar.inRange(target, target), horizon);
-		return new Pass(hits, candidates.size(), horizon, "ok");
+		List<EarningsHit> hits = hitsFor(candidates, stored, entry -> horizon);
+		int small = (int) candidates.stream().filter(each -> stored.stream()
+				.anyMatch(entry -> entry.symbol().equals(each.symbol()))).count() - hits.size();
+		return new Pass(hits, candidates.size(), horizon, small == 0 ? "ok"
+				: small + " more report but moved less than agent.earnings.move-alert-pct", true, small);
 	}
 
 	/**
@@ -146,11 +165,14 @@ public class EarningsDigestService {
 		LocalDate from = today.minusDays(DayOfWeek.MONDAY.equals(today.getDayOfWeek()) ? 3 : 1);
 		List<EarningsCalendarRepository.Entry> out = this.calendar.inRange(from, today.minusDays(1))
 				.stream().filter(EarningsCalendarRepository.Entry::reported).toList();
-		return hitsFor(candidates(this.portfolio.snapshot()), out, "yesterday");
+		return hitsFor(candidates(this.portfolio.snapshot(), out), out,
+				entry -> entry.date().equals(today.minusDays(1)) ? "yesterday"
+						: "on " + entry.date().getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH));
 	}
 
 	private List<EarningsHit> hitsFor(List<Candidate> candidates,
-			List<EarningsCalendarRepository.Entry> stored, String horizon) {
+			List<EarningsCalendarRepository.Entry> stored,
+			Function<EarningsCalendarRepository.Entry, String> horizon) {
 		BigDecimal threshold = this.earnings.get().moveAlertPct();
 		Map<String, EarningsCalendarRepository.Entry> reporting = new HashMap<>();
 		for (EarningsCalendarRepository.Entry entry : stored) {
@@ -175,7 +197,7 @@ public class EarningsDigestService {
 			hits.add(new EarningsHit(candidate.isin(), candidate.name(),
 					!StringUtils.hasText(candidate.ticker()) ? candidate.symbol()
 							: candidate.ticker(),
-					horizon, entry.reported(), false, change, candidate.price(),
+					horizon.apply(entry), entry.reported(), false, change, candidate.price(),
 					candidate.previousClose(), LOOKBACK_DAYS, candidate.currency(),
 					entry.epsEstimate(), entry.epsActual(), entry.epsCurrency(),
 					candidate.held() && this.earnings.get().includesPortfolioPnl()
@@ -215,7 +237,8 @@ public class EarningsDigestService {
 	 * broker supplies no ticker for most holdings, so the configured symbol table is what makes
 	 * this list non-empty at all.
 	 */
-	private List<Candidate> candidates(PortfolioService.Snapshot snapshot) {
+	private List<Candidate> candidates(PortfolioService.Snapshot snapshot,
+			List<EarningsCalendarRepository.Entry> stored) {
 		List<Candidate> rows = new ArrayList<>();
 		for (Holding holding : snapshot.holdings()) {
 			String symbol = symbolFor(holding.isin(), holding.ticker());
@@ -229,13 +252,28 @@ public class EarningsDigestService {
 		if (this.earnings.get().includesWatchlist()) {
 			for (WatchItem item : snapshot.watchlist()) {
 				String symbol = symbolFor(item.isin(), item.ticker());
-				if (Objects.isNull(symbol)) {
+				// A name that is held as well is already in, with its position's figures.
+				if (Objects.isNull(symbol) || rows.stream().anyMatch(row -> row.symbol().equals(symbol)
+						|| row.isin().equals(item.isin()))) {
 					continue;
 				}
 				rows.add(new Candidate(item.isin(), item.name(), item.ticker(), symbol,
-						item.dayChangePercent(), false, item.price(), item.previousClose(),
+						item.dayChangePercent(), snapshot.holdsUnpriced(item.isin()), item.price(), item.previousClose(),
 						item.currency(), null));
 			}
+		}
+		// Named by the broker without a price: it reports all the same. Without a ticker either, so
+		// a symbol the table lacks comes from the date stored while there was one.
+		for (String isin : snapshot.unpricedIsins()) {
+			String symbol = symbolFor(isin, stored.stream().filter(entry -> isin.equals(entry.isin()))
+					.map(EarningsCalendarRepository.Entry::symbol).findFirst().orElse(null));
+			boolean held = snapshot.holdsUnpriced(isin);
+			if (Objects.isNull(symbol) || !(held || this.earnings.get().includesWatchlist())
+					|| rows.stream().anyMatch(row -> row.symbol().equals(symbol) || row.isin().equals(isin))) {
+				continue;
+			}
+			rows.add(new Candidate(isin, Objects.requireNonNullElse(this.instruments.forIsin(isin).name(), symbol), null,
+					symbol, null, held, null, null, snapshot.currency(), null));
 		}
 		return rows;
 	}

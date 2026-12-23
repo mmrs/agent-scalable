@@ -6,11 +6,11 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.config.SettingsCatalogue;
+import capital.scalable.agent.ingest.service.IngestSchedulerService;
 import capital.scalable.agent.schedule.service.EarningsCalendarScheduleService;
 import capital.scalable.agent.schedule.service.EarningsScheduleService;
-import capital.scalable.agent.schedule.service.MonitorScheduleService;
-import capital.scalable.agent.schedule.service.ReportScheduleService;
-import capital.scalable.agent.schedule.service.TradeHistorySyncScheduleService;
+import capital.scalable.agent.schedule.service.ResearchScheduleService;
 
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.core.io.ClassPathResource;
@@ -28,19 +28,18 @@ class CronPlanTest {
 
 	/** Ticker method → the configuration key its annotation must reference. */
 	private static final Map<Class<?>, String> PLAN = Map.of(
-			MonitorScheduleService.class, "agent.monitor.cron",
-			TradeHistorySyncScheduleService.class, "agent.broker.history-sync-cron",
 			EarningsScheduleService.class, "agent.earnings.cron",
 			EarningsCalendarScheduleService.class, "agent.earnings.calendar.cron",
-			ReportScheduleService.class, "agent.scheduled-reports.tick");
+			ResearchScheduleService.class, "agent.research.tick");
 
-	/** The report kinds' own crons, read by the tick rather than by an annotation. */
+	/** The ingest cadences: read live by the trigger, so no annotation carries them. */
+	private static final java.util.List<String> LIVE_CRONS = java.util.List.of(
+			IngestSchedulerService.SNAPSHOT_CRON, IngestSchedulerService.TRANSACTIONS_CRON,
+			IngestSchedulerService.SESSION_CRON);
+
+	/** The briefs' own crons, read by the tick rather than by an annotation. */
 	private static final java.util.List<String> REPORT_CRONS = java.util.List.of(
-			"agent.scheduled-reports.pnl.cron", "agent.scheduled-reports.volume.cron",
-			"agent.scheduled-reports.projection.cron", "agent.scheduled-reports.cash-flow.cron",
-			"agent.scheduled-reports.portfolio.cron", "agent.scheduled-reports.market.cron",
-			"agent.scheduled-reports.alerts.cron",
-			"agent.scheduled-reports.earnings-reaction.cron");
+			"agent.research.portfolio.cron", "agent.research.market.cron");
 
 	@Test
 	@DisplayName("every ticker's annotation references its configured cron key, zoneless")
@@ -59,6 +58,14 @@ class CronPlanTest {
 	}
 
 	@Test
+	@DisplayName("every ingest cadence is a live setting, so a console change applies without a restart")
+	void ingestCadencesAreLive() {
+		assertThat(LIVE_CRONS).isNotEmpty().allMatch(SettingsCatalogue::isLive);
+		assertThat(LIVE_CRONS).as("a live cadence is not also an annotation")
+				.doesNotContainAnyElementsOf(PLAN.values());
+	}
+
+	@Test
 	@DisplayName("every configured cron expression parses")
 	void configuredExpressionsParse() throws IOException {
 		YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
@@ -68,7 +75,9 @@ class CronPlanTest {
 		var properties = yaml.getObject();
 		assertThat(properties).isNotNull();
 
-		for (String key : PLAN.values()) {
+		java.util.List<String> keys = new java.util.ArrayList<>(PLAN.values());
+		keys.addAll(LIVE_CRONS);
+		for (String key : keys) {
 			String expression = properties.getProperty(key);
 			assertThat(expression).as("%s is declared in the yaml or the seed", key).isNotBlank();
 			assertThat(CronExpression.isValidExpression(expression))

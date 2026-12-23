@@ -1,13 +1,13 @@
 ---
 name: market-report
-description: Produce the daily market brief — indices (incl. SOX), the core mega-caps, "what's moving markets", watchlist news, sentiment, and the server's upcoming watchlist earnings — rendered by the server into output/. Use for "market report", "markets brief", "daily stock report", "what's happening in the market today".
+description: Produce the daily market brief — indices (incl. SOX), the core mega-caps, "what's moving markets", watchlist news, sentiment, and the server's upcoming watchlist earnings — stored by the server for the console's Market brief page. Use for "market report", "markets brief", "daily stock report", "what's happening in the market today".
 ---
 
 # Daily market report
 
-A same-day markets brief. The split is fixed: **you research, the server renders.** The
-server holds no market data and cannot search; `report_market` renders exactly what
-you pass it, byte-stable styling included. There is no template to copy and no HTML to
+A same-day markets brief. The split is fixed: **you research, the server stores.** The
+server holds no market data and cannot search; `report_market` keeps exactly what
+you pass it. There is no template to copy and no HTML to
 write — that was the old system.
 
 ## Authoritative instructions
@@ -23,7 +23,7 @@ maintained next to the tool they feed. The essentials they enforce:
 - **Two things you must NOT research:** the holdings come from `portfolio_status`,
   and upcoming earnings are added to the brief by the server from its stored calendar —
   do not call `earnings_calendar` for this brief and do not pass any dates.
-- **Omit what you could not find.** Empty lists render honestly; an invented figure does
+- **Omit what you could not find.** Empty lists read honestly; an invented figure does
   not announce itself.
 
 ## What to gather (all same-day)
@@ -33,24 +33,27 @@ maintained next to the tool they feed. The essentials they enforce:
 2. **Core stocks** — the mega-caps, same figures.
 3. **What's moving markets** — 2–4 story cards, each with a source link.
 4. **Watchlist news** — material, non-routine items on held/watchlist names, each with a
-   source. Search every name, a few per query, not a sample; skip only what §3 already
-   covers.
+   source. Start each headline with the company's name ("Shell: sells UK North Sea business"):
+   the card shows nothing else that says whose news it is. Search every name, a few per query,
+   not a sample; skip only what §3 already covers.
 5. **Sentiment** — one paragraph on the day's tone.
+
+Research all five. What you name in the sentiment paragraph as moving the day belongs in §3 as a
+card with its source, and a mega-cap move you found belongs in §2.
 
 Decide whether the US session is open from the time you are given, never by assuming. A
 scheduled run's prompt opens with the Berlin and New York time; in chat, take it from the
 conversation's clock. The regular session is 09:30–16:00 New York time on weekdays. Inside it,
 use intraday levels and moves and say the time they are as of. Outside it (before the open,
-after the close, weekend or holiday), use the most recent close, set `marketsClosed`, and cover
-news since that close. Never set `marketsClosed` during the session.
+after the close, weekend or holiday), use the most recent close, set `asOfNote`
+to a sentence naming that close (its date and time), and cover
+news since that close. Never set `asOfNote` during the session.
 
 ## Build & deliver
 
-Call `report_market` with what you found. The result carries `path`, and the file
-in `output/reports/` is the deliverable — never a text rendering of it. Answering over Telegram,
-send it with `report_send` (`kind: "market"`), which delivers the newest of that kind;
-otherwise share the path with `SendUserFile`. Add a one-sentence summary. Do not email or
-post it anywhere. No auto-deletion — older reports stay.
+Call `report_market` with what you found. It stores the brief; the console's Research page
+shows it with the stored earnings dates beside it. Nothing is written to a file and nothing is sent.
+Add a one-sentence summary. Do not email or post it anywhere.
 
 ## Rules
 

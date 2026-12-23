@@ -65,14 +65,14 @@ class SettingsStoreTest {
 	void seedingNeverOverwrites() {
 		Map<String, Object> seed = SettingsStore.seed();
 		SettingsStore.seedMissing(this.settings, seed, NOW);
-		this.settings.updateOne(Filters.eq("_id", "agent.monitor.cron"),
+		this.settings.updateOne(Filters.eq("_id", "agent.ingest.snapshot.cron"),
 				Updates.set("value", "0 */5 * * * *"));
 		this.settings.deleteOne(Filters.eq("_id", "agent.earnings.tomorrow-from"));
 
 		assertThat(SettingsStore.seedMissing(this.settings, seed, NOW))
 				.containsExactly("agent.earnings.tomorrow-from");
 		assertThat(SettingsStore.read(this.settings))
-				.containsEntry("agent.monitor.cron", "0 */5 * * * *")
+				.containsEntry("agent.ingest.snapshot.cron", "0 */5 * * * *")
 				.containsEntry("agent.earnings.tomorrow-from", "23:45");
 	}
 
@@ -184,9 +184,9 @@ class SettingsStoreTest {
 				"agent.chat.providers.x.extra-args", "agent.no-such-key");
 		assertThat(SettingsCatalogue.isProtected("agent.C-HAT.Enabled")).isTrue();
 		assertThat(SettingsCatalogue.isProtected("agent.watchlist")).isFalse();
-		assertThat(SettingsCatalogue.isProtected("agent.scheduled-reports.providers.claude.model"))
+		assertThat(SettingsCatalogue.isProtected("agent.research.providers.claude.model"))
 				.as("the reports' models are the yaml's").isTrue();
-		assertThat(SettingsCatalogue.isProtected("agent.scheduled-reports.model-provider"))
+		assertThat(SettingsCatalogue.isProtected("agent.research.model-provider"))
 				.as("but which provider they use is the console's").isFalse();
 	}
 
@@ -194,10 +194,10 @@ class SettingsStoreTest {
 	@DisplayName("a placeholder value falls back to the seed, so the key is never left unset")
 	void placeholderFallsBackToTheSeed() {
 		SettingsStore.seedMissing(this.settings, SettingsStore.seed(), NOW);
-		this.settings.updateOne(new Document("_id", "agent.reports.pnl-filename"),
-				new Document("$set", new Document("value", "'${HOME}'.html")));
+		this.settings.updateOne(new Document("_id", "agent.pnl-notice.cron"),
+				new Document("$set", new Document("value", "'${HOME}'")));
 
 		assertThat(SettingsStore.read(this.settings))
-				.containsEntry("agent.reports.pnl-filename", SettingsStore.seed().get("agent.reports.pnl-filename"));
+				.containsEntry("agent.pnl-notice.cron", SettingsStore.seed().get("agent.pnl-notice.cron"));
 	}
 }

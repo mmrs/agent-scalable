@@ -1,5 +1,7 @@
 package capital.scalable.agent.broker.service;
 
+import java.util.function.Predicate;
+import capital.scalable.agent.broker.client.BrokerJson;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
@@ -79,6 +81,10 @@ public class TradeNormaliserService {
 	 */
 	private static final List<String> CASH_ADMITTED =
 			Stream.concat(COMPLETED.stream(), Stream.of("confirmed")).toList();
+
+	/** The statuses that say a booking will never happen; any other unknown one says nothing. */
+	private static final List<String> CANCELLED =
+			List.of("cancelled", "canceled", "rejected", "failed", "expired", "declined", "returned");
 
 	/** The admitted terminal spellings, exposed so the enrichment work list can be pinned. */
 	public static List<String> completedStatuses() {
@@ -266,6 +272,7 @@ public class TradeNormaliserService {
 				LocalDateTime.ofInstant(now, ZoneOffset.UTC).minus(this.historyRefetchWindow);
 		Harvest harvest = harvestSince(client, cold ? null : cutoff);
 		List<ObservedTrade> fetched = harvest.trades();
+		this.history.remove(harvest.cancelled());
 
 		// Every observed trade is kept, not only what is already behind the cut — a warm tick's
 		// own fetch never asks for anything earlier, so the old filter here meant nothing it
@@ -312,10 +319,33 @@ public class TradeNormaliserService {
 	 * network call worth decoupling from the report that reads it, and caching is not wired up
 	 * there in the first place.
 	 */
+	/** The client a fixture run reads recorded trades through; unset in production, where the store answers. */
+	private volatile ScClient fixtureReader;
+
+	public void readsFixturesWith(ScClient client) {
+		this.fixtureReader = client;
+	}
+
+	/**
+	 * The cached ledger, from the store. No broker call: a fixture run reads its recorded envelopes
+	 * through the client it was given, and without a store or a client the ledger is empty.
+	 */
+	public CachedLedger cachedForLedger() {
+		ScClient client = this.fixtureReader;
+		if (Objects.isNull(client)) {
+			return Objects.isNull(this.history) ? new CachedLedger(List.of(), Map.of(), 0) : cachedFromStore();
+		}
+		return cachedForLedger(client);
+	}
+
 	public CachedLedger cachedForLedger(ScClient client) {
 		if (Objects.isNull(this.history) || client.isOffline()) {
 			return new CachedLedger(fetch(client), Map.of(), 0);
 		}
+		return cachedFromStore();
+	}
+
+	private CachedLedger cachedFromStore() {
 		List<ObservedTrade> all = this.history.all();
 		// Excluded here rather than at the report, and before the FIFO matching rather than after:
 		// a foreign sale paired against euro lots produces a plausible realized figure, and no
@@ -354,20 +384,24 @@ public class TradeNormaliserService {
 	/**
 	 * Whether the broker says this trade is gone, asked before a stale row is deleted.
 	 *
-	 * <p>Only a definitive not-found counts. Every other outcome — a timeout, a rate limit, an
-	 * expired session — keeps the row, because none of them is evidence of anything and the cost
-	 * of guessing wrong is a trade that can never be re-fetched.
+	 * <p>Only a definitive not-found counts. A failed check keeps the row, because it is evidence of
+	 * nothing and a wrongly deleted trade can never be re-fetched. A rate limit or an ended session
+	 * ends the pass: the next check would be refused alike, and the pass is still owed.
 	 */
 	private static boolean confirmedGone(ScClient client, String txId) {
 		try {
 			client.run("broker transaction details", Map.of("transaction_id", txId));
 			return false;
 		}
+		catch (BrokerException.RateLimited | BrokerException.SessionExpired
+				| BrokerException.NotAllowListed | BrokerException.NotInstalled ex) {
+			throw ex;
+		}
 		catch (BrokerException.NotFound ex) {
 			return true;
 		}
 		catch (RuntimeException ex) {
-			log.warn("Could not confirm whether trade {} was retracted ({}); keeping it.", txId,
+			log.warn("Could not confirm whether transaction {} was retracted ({}); keeping it.", txId,
 					ex.getMessage());
 			return false;
 		}
@@ -400,7 +434,8 @@ public class TradeNormaliserService {
 	 * <p>Refusing costs a stale record until the next pass. Accepting costs the record, its
 	 * enrichment, and the detail call that has to be spent again.
 	 */
-	private void replaceIncomeWindow(LocalDateTime from, List<ObservedIncome> window, Instant now) {
+	private void replaceIncomeWindow(LocalDateTime from, List<ObservedIncome> window, Instant now,
+			Predicate<String> gone) {
 		if (Objects.isNull(this.income)) {
 			return;
 		}
@@ -415,13 +450,14 @@ public class TradeNormaliserService {
 					+ "the cache holds; keeping it and retrying next pass.");
 			return;
 		}
-		this.income.replaceWindow(from, window, now);
+		this.income.replaceWindow(from, window, now, gone);
 	}
 
 	/** Replaces the cash slice when the sink is wired, and does nothing when it is not. */
-	private void replaceCashWindow(LocalDateTime from, List<ObservedCashFlow> window, Instant now) {
+	private void replaceCashWindow(LocalDateTime from, List<ObservedCashFlow> window, Instant now,
+			Predicate<String> gone) {
 		if (Objects.nonNull(this.cash)) {
-			this.cash.replaceWindow(from, window, now);
+			this.cash.replaceWindow(from, window, now, gone);
 		}
 	}
 
@@ -457,6 +493,8 @@ public class TradeNormaliserService {
 		// Trimmed here because the fromTime flag is advisory: ignored, the answer is the whole
 		// history, and the replace below must never delete more than it re-inserts.
 		Harvest harvest = harvestSince(client, deepCutoff);
+		// First, so the guards below count only what the broker left unexplained.
+		this.history.remove(harvest.cancelled());
 		List<ObservedTrade> window = harvest.trades().stream()
 				.filter(observed -> !observed.at().isBefore(deepCutoff))
 				.toList();
@@ -472,14 +510,16 @@ public class TradeNormaliserService {
 					+ "the cache holds; keeping the cache and retrying next tick.");
 			return sorted(this.history.all());
 		}
-		this.history.replaceWindow(deepCutoff, window, now, id -> confirmedGone(client, id));
-		replaceIncomeWindow(deepCutoff, incomeWindow, now);
+		// A record merely missing from the list may sit on a lost page or carry a new date, and is kept.
+		Predicate<String> gone = id -> confirmedGone(client, id);
+		this.history.replaceWindow(deepCutoff, window, now, gone::test);
+		replaceIncomeWindow(deepCutoff, incomeWindow, now, gone);
 		// Replaced, not merely written. This path returns before the warm path's write, so a
 		// deposit first observed on a reconcile tick was never stored at all — and a replace is
 		// also the only thing that retracts a movement the broker has since cancelled.
 		replaceCashWindow(deepCutoff, harvest.cashFlows().stream()
 				.filter(observed -> !observed.at().isBefore(deepCutoff))
-				.toList(), now);
+				.toList(), now, gone);
 		this.history.stampReconciled(now);
 		log.info("Deep reconciliation: replaced the window from {} with {} trade(s).",
 				deepCutoff, window.size());
@@ -487,23 +527,6 @@ public class TradeNormaliserService {
 		List<ObservedTrade> all = new ArrayList<>(this.history.cachedBefore(deepCutoff));
 		all.addAll(window);
 		return sorted(all);
-	}
-
-	/**
-	 * The history from {@code from} onwards, asked of the broker rather than filtered here.
-	 *
-	 * <p>The endpoint takes a {@code fromTime}, which the agent never used — so paging four years to
-	 * reach yesterday was never necessary.
-	 *
-	 * <p>Every page of the filtered result is still followed to exhaustion. Stopping on reaching a
-	 * known day lost 8 of 700 sales: narrowing the request is safe, ending the walk early is not,
-	 * because the feed is not ordered strongly enough to make that sound.
-	 *
-	 * <p>A null asks for all of it, which is what a cold cache wants. If the CLI ignores the flag
-	 * the answer is the whole history, which the caller trims by date — slower, never wrong.
-	 */
-	public List<ObservedTrade> fetchSince(ScClient client, LocalDateTime from) {
-		return harvestSince(client, from).trades();
 	}
 
 	/**
@@ -558,9 +581,13 @@ public class TradeNormaliserService {
 		return sorted(observedPages(source, offline));
 	}
 
-	/** Both streams from one walk: what the ledger consumes, and what the income cache stores. */
+	/**
+	 * Both streams from one walk: what the ledger consumes, and what the income cache stores.
+	 *
+	 * @param cancelled ids the broker itself listed as cancelled; an unknown status is not one
+	 */
 	record Harvest(List<ObservedTrade> trades, List<ObservedIncome> income,
-			List<ObservedCashFlow> cashFlows) {
+			List<ObservedCashFlow> cashFlows, Set<String> cancelled) {
 	}
 
 	/** The same walk, stopping short of reducing each record to what the engine needs. */
@@ -583,6 +610,7 @@ public class TradeNormaliserService {
 		Set<String> seen = new HashSet<>();
 		Set<String> seenIncome = new HashSet<>();
 		Set<String> seenCash = new HashSet<>();
+		Set<String> cancelled = new HashSet<>();
 		String cursor = null;
 		for (int page = 0; page < MAX_PAGES; page++) {
 			Map<String, Object> flags = new LinkedHashMap<>();
@@ -615,6 +643,13 @@ public class TradeNormaliserService {
 				}
 			}
 
+			for (JsonNode record : items(raw)) {
+				if (BrokerJson.isTrue(record, "is_cancellation", "isCancellation")
+						|| CANCELLED.contains(lower(BrokerJson.text(record, STATUS)))) {
+					Optional.ofNullable(BrokerJson.text(record, TX_ID)).ifPresent(cancelled::add);
+				}
+			}
+
 			String next = cursorOf(raw);
 			// An unchanged cursor is a terminal page wearing a next-page sign. Following it
 			// re-fetches the same page forever.
@@ -629,7 +664,8 @@ public class TradeNormaliserService {
 			}
 			cursor = next;
 		}
-		return new Harvest(List.copyOf(all), List.copyOf(allIncome), List.copyOf(allCash));
+		return new Harvest(List.copyOf(all), List.copyOf(allIncome), List.copyOf(allCash),
+				Set.copyOf(cancelled));
 	}
 
 	/**
@@ -646,29 +682,29 @@ public class TradeNormaliserService {
 		List<ObservedCashFlow> movements = new ArrayList<>();
 
 		for (JsonNode record : items(raw)) {
-			if (isTrue(record, "is_cancellation", "isCancellation")) {
+			if (BrokerJson.isTrue(record, "is_cancellation", "isCancellation")) {
 				continue;
 			}
-			if (!CASH_ADMITTED.contains(lower(text(record, STATUS)))) {
+			if (!CASH_ADMITTED.contains(lower(BrokerJson.text(record, STATUS)))) {
 				continue;   // a booking that has not happened yet
 			}
-			if (Objects.nonNull(kindOf(lower(text(record, SIDE))))) {
+			if (Objects.nonNull(kindOf(lower(BrokerJson.text(record, SIDE))))) {
 				continue;   // a trade; the trade path owns it
 			}
-			Optional<CashFlowKind> kind = CashFlowKind.of(text(record, CASH_TYPE));
+			Optional<CashFlowKind> kind = CashFlowKind.of(BrokerJson.text(record, CASH_TYPE));
 			if (kind.isEmpty()) {
 				continue;   // income, fees, swaps — not money the user moved in or out
 			}
-			String rawWhen = text(record, WHEN);
+			String rawWhen = BrokerJson.text(record, WHEN);
 			LocalDate when = dateOf(rawWhen);
-			BigDecimal amount = decimal(record, AMOUNT);
+			BigDecimal amount = BrokerJson.decimal(record, AMOUNT);
 			if (Objects.isNull(when) || Objects.isNull(amount)) {
 				continue;
 			}
 
-			movements.add(new ObservedCashFlow(textOr(record, TX_ID, "?"),
-					timestampOf(rawWhen, when), kind.get(), textOr(record, STATUS, "unknown"),
-					textOr(record, NAME, ""), text(record, CURRENCY), amount));
+			movements.add(new ObservedCashFlow(BrokerJson.textOr(record, TX_ID, "?"),
+					timestampOf(rawWhen, when), kind.get(), BrokerJson.textOr(record, STATUS, "unknown"),
+					BrokerJson.textOr(record, NAME, ""), BrokerJson.text(record, CURRENCY), amount));
 		}
 		return movements;
 	}
@@ -677,21 +713,21 @@ public class TradeNormaliserService {
 		List<ObservedTrade> trades = new ArrayList<>();
 
 		for (JsonNode record : items(raw)) {
-			if (isTrue(record, "is_cancellation", "isCancellation")) {
+			if (BrokerJson.isTrue(record, "is_cancellation", "isCancellation")) {
 				continue;
 			}
-			if (!COMPLETED.contains(lower(text(record, STATUS)))) {
+			if (!COMPLETED.contains(lower(BrokerJson.text(record, STATUS)))) {
 				continue;   // a pending sale has not happened
 			}
-			Trade.Kind kind = kindOf(lower(text(record, SIDE)));
+			Trade.Kind kind = kindOf(lower(BrokerJson.text(record, SIDE)));
 			if (Objects.isNull(kind)) {
 				continue;   // dividends, fees, transfers — no position opened or closed
 			}
-			String rawWhen = text(record, WHEN);
+			String rawWhen = BrokerJson.text(record, WHEN);
 			LocalDate when = dateOf(rawWhen);
-			BigDecimal quantity = decimal(record, QUANTITY);
-			BigDecimal amount = decimal(record, AMOUNT);
-			String isin = text(record, ISIN);
+			BigDecimal quantity = BrokerJson.decimal(record, QUANTITY);
+			BigDecimal amount = BrokerJson.decimal(record, AMOUNT);
+			String isin = BrokerJson.text(record, ISIN);
 
 			if (Objects.isNull(when) || Objects.isNull(quantity) || Objects.isNull(amount)
 					|| Objects.isNull(isin) || quantity.compareTo(BigDecimal.ZERO) == 0) {
@@ -699,10 +735,10 @@ public class TradeNormaliserService {
 			}
 
 			trades.add(new ObservedTrade(
-					new Trade(when, isin, textOr(record, NAME, isin), kind,
+					new Trade(when, isin, BrokerJson.textOr(record, NAME, isin), kind,
 							quantity.abs(), amount),
-					timestampOf(rawWhen, when), textOr(record, TX_ID, "?"),
-					textOr(record, STATUS, "unknown"), false, text(record, CURRENCY)));
+					timestampOf(rawWhen, when), BrokerJson.textOr(record, TX_ID, "?"),
+					BrokerJson.textOr(record, STATUS, "unknown"), false, BrokerJson.text(record, CURRENCY)));
 		}
 		return trades;
 	}
@@ -721,31 +757,31 @@ public class TradeNormaliserService {
 		List<ObservedIncome> income = new ArrayList<>();
 
 		for (JsonNode record : items(raw)) {
-			if (isTrue(record, "is_cancellation", "isCancellation")) {
+			if (BrokerJson.isTrue(record, "is_cancellation", "isCancellation")) {
 				continue;
 			}
-			if (!COMPLETED.contains(lower(text(record, STATUS)))) {
+			if (!COMPLETED.contains(lower(BrokerJson.text(record, STATUS)))) {
 				continue;   // a booking that has not happened yet
 			}
-			if (Objects.nonNull(kindOf(lower(text(record, SIDE))))) {
+			if (Objects.nonNull(kindOf(lower(BrokerJson.text(record, SIDE))))) {
 				continue;   // a trade; the trade path owns it
 			}
-			Optional<IncomeKind> kind = IncomeKind.of(text(record, CASH_TYPE));
+			Optional<IncomeKind> kind = IncomeKind.of(BrokerJson.text(record, CASH_TYPE));
 			if (kind.isEmpty()) {
 				continue;   // deposits, withdrawals, fees, transfers — cash movement, not income
 			}
-			String rawWhen = text(record, WHEN);
+			String rawWhen = BrokerJson.text(record, WHEN);
 			LocalDate when = dateOf(rawWhen);
-			BigDecimal amount = decimal(record, AMOUNT);
+			BigDecimal amount = BrokerJson.decimal(record, AMOUNT);
 			if (Objects.isNull(when) || Objects.isNull(amount)) {
 				continue;
 			}
 
 			// The instrument stays null where the broker gives none — interest names nothing, and
 			// a guess would attribute income to a holding that never paid it.
-			income.add(new ObservedIncome(textOr(record, TX_ID, "?"), timestampOf(rawWhen, when),
-					kind.get(), textOr(record, STATUS, "unknown"), text(record, RELATED_ISIN),
-					textOr(record, NAME, ""), text(record, CURRENCY), amount));
+			income.add(new ObservedIncome(BrokerJson.textOr(record, TX_ID, "?"), timestampOf(rawWhen, when),
+					kind.get(), BrokerJson.textOr(record, STATUS, "unknown"), BrokerJson.text(record, RELATED_ISIN),
+					BrokerJson.textOr(record, NAME, ""), BrokerJson.text(record, CURRENCY), amount));
 		}
 		return income;
 	}
@@ -791,7 +827,7 @@ public class TradeNormaliserService {
 	private static String cursorOf(JsonNode raw) {
 		// Strings only: a `next: true` flag or a numeric page count is not a cursor, and passing
 		// its rendering back as `--cursor true` would at best fail the call and at worst loop.
-		JsonNode node = Objects.isNull(raw) ? null : first(raw, CURSOR);
+		JsonNode node = Objects.isNull(raw) ? null : BrokerJson.first(raw, CURSOR);
 		if (Objects.isNull(node) || !node.isString()) {
 			return null;
 		}
@@ -841,55 +877,6 @@ public class TradeNormaliserService {
 		}
 		JsonNode result = raw.get("result");
 		return Objects.isNull(result) ? List.of() : items(result);
-	}
-
-	private static JsonNode at(JsonNode record, String path) {
-		JsonNode node = record;
-		for (String segment : path.split("\\.")) {
-			if (Objects.isNull(node)) {
-				return null;
-			}
-			node = node.get(segment);
-		}
-		return (Objects.isNull(node) || node.isNull()) ? null : node;
-	}
-
-	private static JsonNode first(JsonNode record, String[] paths) {
-		for (String path : paths) {
-			JsonNode node = at(record, path);
-			if (Objects.nonNull(node)) {
-				return node;
-			}
-		}
-		return null;
-	}
-
-	private static String text(JsonNode record, String[] paths) {
-		JsonNode node = first(record, paths);
-		return (Objects.isNull(node) || node.isObject() || node.isArray()) ? null : node.asText();
-	}
-
-	private static String textOr(JsonNode record, String[] paths, String fallback) {
-		String value = text(record, paths);
-		return Objects.isNull(value) ? fallback : value;
-	}
-
-	private static BigDecimal decimal(JsonNode record, String[] paths) {
-		JsonNode node = first(record, paths);
-		if (Objects.isNull(node) || node.isObject() || node.isArray()) {
-			return null;
-		}
-		try {
-			return new BigDecimal(node.asText());
-		}
-		catch (NumberFormatException ex) {
-			return null;
-		}
-	}
-
-	private static boolean isTrue(JsonNode record, String... paths) {
-		JsonNode node = first(record, paths);
-		return Objects.nonNull(node) && node.isBoolean() && node.asBoolean();
 	}
 
 	private static String lower(String value) {

@@ -1,5 +1,6 @@
 package capital.scalable.agent.portfolio.service;
 
+import java.util.Set;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -55,7 +56,7 @@ class PositionCaptureServiceTest {
 	@Test
 	@DisplayName("a stored position answers the engine's own gain, as the broker's cost gives it")
 	void keepsTheBrokersCost() {
-		this.capture.capture(List.of(holding("A", "12", "10")), true, AT);
+		this.capture.capture(List.of(holding("A", "12", "10")), Set.of(), true, AT);
 
 		Holding back = PositionCaptureService.holdingOf(repository.findById("A").orElseThrow());
 		assertThat(back.unrealizedAbsolute()).isEqualByComparingTo("4");
@@ -65,12 +66,22 @@ class PositionCaptureServiceTest {
 	@Test
 	@DisplayName("a complete read drops a closed position; a faulty one keeps it")
 	void dropsOnlyOnACompleteRead() {
-		this.capture.capture(List.of(holding("A", "12", "10"), holding("B", "5", "4")), true, AT);
+		this.capture.capture(List.of(holding("A", "12", "10"), holding("B", "5", "4")), Set.of(), true, AT);
 
-		this.capture.capture(List.of(holding("A", "13", "10")), false, AT);
+		this.capture.capture(List.of(holding("A", "13", "10")), Set.of(), false, AT);
 		assertThat(repository.findAll()).extracting(PositionEntity::isin).containsExactlyInAnyOrder("A", "B");
 
-		this.capture.capture(List.of(holding("A", "13", "10")), true, AT);
+		this.capture.capture(List.of(holding("A", "13", "10")), Set.of(), true, AT);
 		assertThat(repository.findAll()).extracting(PositionEntity::isin).containsExactly("A");
+	}
+
+	@Test
+	@DisplayName("a holding without a price keeps its row while a sold one goes")
+	void anUnpricedHoldingHidesNoSale() {
+		this.capture.capture(List.of(holding("A", "12", "10"), holding("B", "5", "4"), holding("C", "5", "4")), Set.of(), true, AT);
+
+		this.capture.capture(List.of(holding("A", "13", "10")), Set.of("B"), true, AT);
+
+		assertThat(this.repository.findAll()).extracting(PositionEntity::isin).containsExactlyInAnyOrder("A", "B");
 	}
 }

@@ -8,7 +8,7 @@ description: Build the enriched daily portfolio brief — the deterministic Scal
 The numbers come from the server; you add only the one thing it cannot: recent **news**.
 Earnings dates for holdings and the watchlist come from the server's own calendar, so do not
 spend searches on them. Never compute or restate a figure — every euro and percentage is
-already in the deterministic report, and the server renders it.
+already in the stored data, and the console shows it.
 
 ## Steps
 
@@ -54,11 +54,10 @@ already in the deterministic report, and the server renders it.
    reportable — the tool's own contract says so. An empty list is for searches that
    failed, never for searches that were not run.
 
-4. **Deliver.** The result carries `path`, and the file in `output/reports/` is the deliverable —
-   never a text rendering of it. Answering over Telegram, send it with `report_send`
-   (`kind: "portfolio"`), which delivers the newest of that kind; otherwise share the
-   path with `SendUserFile`. Add a one-sentence summary that says how many holdings were
-   searched and how many had news. Do not email or post it anywhere.
+4. **Store.** `report_portfolio` stores the research; the console's Research page shows it beside
+   today's stored figures. Nothing is written to a file and nothing is sent. Add a one-sentence
+   summary that says how many holdings were searched and how many had news. Do not email or post it
+   anywhere.
 
 ## Rules
 

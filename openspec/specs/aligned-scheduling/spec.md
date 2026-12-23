@@ -9,14 +9,15 @@ ticker can ever execute concurrently, even if a second instance appears.
 
 ### Requirement: Tickers fire on configured cron expressions in the civil zone
 
-Each background ticker — the monitor cycle, the trade-history sync, the earnings digest tick,
-the earnings calendar sweep, the reminder tick, and the report-schedule tick — SHALL fire
-according to a cron expression declared in configuration, evaluated in the configured
-market-hours zone. No firing time is derived from process start.
+Each background ticker — each ingest dataset (the portfolio snapshot, the session mode and the
+transaction history), the earnings digest tick, the earnings calendar sweep, the reminder tick, and
+the report-schedule tick — SHALL fire according to a cron expression declared in configuration,
+evaluated in the configured market-hours zone. No firing time is derived from process start. An
+ingest ticker SHALL read its cron again before computing each next firing.
 
 #### Scenario: Sync lands on the boundary
 
-- **WHEN** the trade-history sync is configured for every tenth minute
+- **WHEN** the transaction-history ingest is configured for every tenth minute
 - **THEN** it fires at :00, :10, :20, :30, :40 and :50 of each hour in the market-hours
   zone, regardless of when the application started
 
@@ -35,9 +36,15 @@ market-hours zone. No firing time is derived from process start.
 
 #### Scenario: A scheduled report is owed while the process is restarting
 
-- **WHEN** a report's cron time passes while the application is down
-- **THEN** the report-schedule tick does not generate it after startup; that kind's next
-  generation is its next cron firing
+- **WHEN** a research kind's cron time passes while the application is down
+- **THEN** the report-schedule tick does not run it after startup; that kind's next run is its
+  next cron firing
+
+#### Scenario: An ingest cadence changes between firings
+
+- **WHEN** the snapshot ingest fires at 10:00 on a one-minute cadence and the cadence becomes five
+  minutes at 10:00:30
+- **THEN** the next snapshot ingest fires at 10:05
 
 ### Requirement: Cadence stays in configuration only
 

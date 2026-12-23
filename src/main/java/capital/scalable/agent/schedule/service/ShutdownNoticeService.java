@@ -109,10 +109,10 @@ public class ShutdownNoticeService {
 	public static String compose(Duration uptime, PowerReading reading) {
 		StringBuilder text = new StringBuilder("🛑 AGENT STOPPING");
 		if (Objects.nonNull(uptime)) {
-			text.append(" — up ").append(humanise(uptime));
+			text.append("\nup ").append(humanise(uptime));
 		}
 		if (reading.source() != PowerSource.UNKNOWN) {
-			text.append(" · host ")
+			text.append("\nhost ")
 					.append(reading.isOnMains() ? "on main power" : "on battery")
 					.append(Objects.isNull(reading.battery()) ? "" : ", at " + reading.battery() + "%");
 		}

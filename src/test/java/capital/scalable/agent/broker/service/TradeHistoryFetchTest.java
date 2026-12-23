@@ -400,4 +400,65 @@ class TradeHistoryFetchTest {
 				.containsExactlyInAnyOrder("seed", "recent");
 	}
 
+	@Test
+	@DisplayName("a stored trade the broker now lists as cancelled leaves the ledger")
+	void aCancelledTradeIsRemoved(@TempDir Path dir) throws IOException {
+		history.cache(List.of(new ObservedTrade(
+				new Trade(LocalDate.parse("2026-08-10"), "US3", "US3", Trade.Kind.BUY, BigDecimal.ONE, BigDecimal.TEN),
+				LocalDateTime.parse("2026-08-10T10:00:00"), "undone", "settled", false)),
+				Instant.parse("2026-08-10T00:00:00Z"));
+		// The stub answers its details too, so only the listing says it was cancelled.
+		String cli = script(dir, "{\"ok\": true, \"command\": \"broker.transactions\", \"data\": {\"items\": ["
+				+ trade("fresh", "2026-08-14T14:00:00Z") + ", "
+				+ trade("undone", "2026-08-10T10:00:00Z").replace("settled", "cancelled") + "]}}");
+		TradeNormaliserService normaliser = new TradeNormaliserService();
+		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofDays(2), Duration.ofDays(1),
+				Clock.fixed(Instant.parse("2026-08-15T12:00:00Z"), ZoneOffset.UTC));
+
+		normaliser.fetch(ScClient.live(cli, GUARD, Duration.ofSeconds(5)));
+
+		assertThat(history.all()).extracting(ObservedTrade::txId).containsExactly("fresh");
+	}
+
+	@Test
+	@DisplayName("a cancelled trade goes on an ordinary sync, and when it was the window's only one")
+	void aCancelledTradeNeedsNoDeepPass(@TempDir Path dir) throws IOException {
+		String cli = script(dir, "{\"ok\": true, \"command\": \"broker.transactions\", \"data\": {\"items\": ["
+				+ trade("undone", "2026-08-15T10:00:00Z").replace("settled", "cancelled") + "]}}");
+		for (Instant reconciled : List.of(Instant.parse("2026-08-15T11:00:00Z"), Instant.parse("2026-08-01T11:00:00Z"))) {
+			store("undone", "2026-08-15T10:00:00");
+			history.stampReconciled(reconciled);
+
+			normaliser().fetch(ScClient.live(cli, GUARD, Duration.ofSeconds(5)));
+
+			assertThat(history.all()).as("last reconciled " + reconciled).isEmpty();
+		}
+		assertThat(history.lastReconciled()).as("the deep pass finished").contains(Instant.parse("2026-08-15T12:00:00Z"));
+	}
+
+	@Test
+	@DisplayName("a status nobody knows is not a cancellation: the broker is asked, and still has the trade")
+	void anUnknownStatusDeletesNothing(@TempDir Path dir) throws IOException {
+		store("odd", "2026-08-10T10:00:00");
+		String cli = script(dir, "{\"ok\": true, \"command\": \"broker.transactions\", \"data\": {\"items\": ["
+				+ trade("fresh", "2026-08-14T14:00:00Z") + ", "
+				+ trade("odd", "2026-08-10T10:00:00Z").replace("settled", "partially_settled") + "]}}");
+
+		normaliser().fetch(ScClient.live(cli, GUARD, Duration.ofSeconds(5)));
+
+		assertThat(history.all()).extracting(ObservedTrade::txId).containsExactlyInAnyOrder("odd", "fresh");
+	}
+
+	private static void store(String id, String at) {
+		history.cache(List.of(new ObservedTrade(
+				new Trade(LocalDate.parse(at.substring(0, 10)), "US3", "US3", Trade.Kind.BUY, BigDecimal.ONE, BigDecimal.TEN),
+				LocalDateTime.parse(at), id, "settled", false)), Instant.parse("2026-08-10T00:00:00Z"));
+	}
+
+	private static TradeNormaliserService normaliser() {
+		TradeNormaliserService normaliser = new TradeNormaliserService();
+		normaliser.cacheHistoryWith(history, Duration.ofDays(60), Duration.ofDays(2), Duration.ofDays(1),
+				Clock.fixed(Instant.parse("2026-08-15T12:00:00Z"), ZoneOffset.UTC));
+		return normaliser;
+	}
 }

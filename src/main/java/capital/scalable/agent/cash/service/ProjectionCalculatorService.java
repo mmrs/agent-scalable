@@ -275,8 +275,8 @@ public class ProjectionCalculatorService {
 			return null;
 		}
 		if (Objects.isNull(components.unrealized())) {
-			return Breakdown.unavailable("The holdings could not be read, so the open positions' "
-					+ "part of lifetime P/L is unknown.");
+			return Breakdown.unavailable("The open positions' result is not known, so neither is their "
+					+ "part of lifetime P/L.");
 		}
 		BigDecimal named = components.realized().add(components.unrealized())
 				.add(components.income()).add(components.taxBookings());
@@ -333,6 +333,10 @@ public class ProjectionCalculatorService {
 		}
 		LocalDate first = flows.stream().map(flow -> flow.at().toLocalDate())
 				.min(LocalDate::compareTo).orElseThrow();
+		if (!first.isBefore(today)) {
+			return Rate.undetermined("The first cash movement is from today, so no time has passed to measure "
+					+ "a rate over.");
+		}
 		int count = flows.size() + 1;
 		double[] amounts = new double[count];
 		double[] years = new double[count];

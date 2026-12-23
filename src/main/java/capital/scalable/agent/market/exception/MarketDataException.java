@@ -29,6 +29,14 @@ public class MarketDataException extends RuntimeException {
 		}
 	}
 
+	/** The key itself was refused, so every further call would be too. */
+	public static class RejectedKey extends Unreachable {
+
+		public RejectedKey(String path) {
+			super("HTTP 401 from " + path + ": the provider refuses FINNHUB_API_KEY; check it", null);
+		}
+	}
+
 	/** No API key is configured, so the feature is unavailable rather than broken. */
 	public static class MissingApiKey extends MarketDataException {
 

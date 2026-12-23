@@ -24,6 +24,9 @@ public record CycleStateEntity(
 
 	public static final String CURRENT = "current";
 
+	/** The same stamp for the daily P/L notice: when a day was last announced. */
+	public static final String PNL_NOTICE = "pnl-notice";
+
 	public static CycleStateEntity first(Instant when) {
 		return new CycleStateEntity(CURRENT, when, 1L);
 	}

@@ -1,5 +1,6 @@
 package capital.scalable.agent.reminders.service;
 
+import capital.scalable.agent.config.ReminderProperties;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -41,6 +42,10 @@ class ReminderResolverServiceTest {
 
 	private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
+	private static final ReminderProperties SETTINGS = new ReminderProperties(true, Duration.ofHours(8),
+			"0 * * * * *", new ReminderProperties.Lead(1, LocalTime.of(8, 0)),
+			new ReminderProperties.Lead(0, LocalTime.of(21, 0)));
+
 	private static final String ISIN = "US6792951054";
 
 	/** A Monday, deliberately: the case a calendar-day offset gets wrong. */
@@ -50,7 +55,7 @@ class ReminderResolverServiceTest {
 		return new MarketHoursService(new AgentProperties(
 				new VerdictProperties(new BigDecimal("7.0"), new BigDecimal("-10.0"), null,
 						TestGates.realert("0.7", "0.5", "1.5", "3.0")),
-				new AgentProperties.MonitorProperties("0 * * * * *", Duration.ofMinutes(15)),
+				new AgentProperties.MonitorProperties(Duration.ofMinutes(15)), AgentProperties.IngestProperties.every("0 * * * * *"),
 				new AgentProperties.MarketHoursProperties("Europe/Berlin", LocalTime.of(7, 30),
 						LocalTime.of(23, 0),
 						List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
@@ -58,7 +63,7 @@ class ReminderResolverServiceTest {
 				null,
 				new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")),
 						List.of(new BigDecimal("3")), TestGates.RETRACE),
-				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "'Earnings Reaction.html'",
+				new AgentProperties.ReportProperties("output",
 						2, 25, Duration.ofDays(365)),
 				new AgentProperties.UsageProperties(Duration.ofDays(90))));
 	}
@@ -75,7 +80,7 @@ class ReminderResolverServiceTest {
 	}
 
 	private static ReminderResolverService resolverSeeing(EarningsCalendarRepository calendar) {
-		return new ReminderResolverService(calendar, marketHours(), BERLIN,
+		return new ReminderResolverService(calendar, marketHours(), SETTINGS, BERLIN,
 				Clock.fixed(Instant.parse("2026-08-27T06:00:00Z"), ZoneOffset.UTC));
 	}
 
@@ -169,7 +174,7 @@ class ReminderResolverServiceTest {
 
 		// The clock is the reporting day itself, which is when this has to still resolve.
 		ReminderResolverService onTheDay = new ReminderResolverService(calendar, marketHours(),
-				BERLIN, Clock.fixed(MONDAY_REPORT.atTime(7, 0).atZone(BERLIN).toInstant(),
+				SETTINGS, BERLIN, Clock.fixed(MONDAY_REPORT.atTime(7, 0).atZone(BERLIN).toInstant(),
 						ZoneOffset.UTC));
 
 		assertThat(onTheDay.resolve(sameDay)).hasValueSatisfying(due -> {
@@ -183,5 +188,21 @@ class ReminderResolverServiceTest {
 		assertThat(asked.getValue())
 				.as("asked as of the day itself, so the port must include that date")
 				.isEqualTo(MONDAY_REPORT);
+	}
+
+	@Test
+	@DisplayName("a report already sent or missed for is not named as the next one due")
+	void aSettledReportIsPassedOver() {
+		EarningsCalendarRepository calendar = Mockito.mock(EarningsCalendarRepository.class);
+		LocalDate next = LocalDate.of(2027, 3, 1);
+		Mockito.when(calendar.earliestAfter(ISIN, LocalDate.of(2026, 8, 27)))
+				.thenReturn(Optional.of(entry(MONDAY_REPORT)));
+		Mockito.when(calendar.earliestAfter(ISIN, MONDAY_REPORT.plusDays(1))).thenReturn(Optional.of(entry(next)));
+		ReminderEntity missed = new ReminderEntity("r1", ISIN, "look", AnchorKind.BEFORE_EARNINGS, null, 1,
+				LocalTime.of(8, 0), null, 0, null, MONDAY_REPORT, ReminderState.PENDING,
+				Instant.parse("2026-08-27T06:00:00Z"), "test", null, null);
+
+		assertThat(resolverSeeing(calendar).resolve(missed))
+				.hasValueSatisfying(due -> assertThat(due.event()).isEqualTo(next));
 	}
 }

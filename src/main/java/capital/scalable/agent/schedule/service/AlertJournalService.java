@@ -1,5 +1,6 @@
 package capital.scalable.agent.schedule.service;
 
+import com.mongodb.MongoWriteConcernException;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -56,15 +57,23 @@ public class AlertJournalService {
 	 * notice, for a housekeeping write.
 	 *
 	 * @param deliver invoked only after the new state is safely stored
+	 * @return whether the state is stored; anything else due from it waits when it is not
 	 * @throws StoreUnavailableException if the state cannot be saved and there was something to
 	 *     deliver — {@code deliver} is then not run
 	 */
-	public <T> void commit(AlertState state, List<Verdict> emitted, List<T> announcements,
+	public <T> boolean commit(AlertState state, List<Verdict> emitted, List<T> announcements,
 			Consumer<List<T>> deliver) {
 		try {
 			this.repository.save(state);
 		}
 		catch (RuntimeException ex) {
+			if (ex.getCause() instanceof MongoWriteConcernException) {
+				// Written, only not confirmed: the next cycle reads these as told, so tell them now.
+				log.warn("Alert state was written but not confirmed by the replica set; "
+						+ "the cycle continues.", ex);
+				deliver.accept(announcements);
+				return true;
+			}
 			if (!announcements.isEmpty()) {
 				throw new StoreUnavailableException("Could not record " + emitted.size()
 						+ " alert(s) before sending. Nothing was sent — sending first would repeat "
@@ -75,8 +84,9 @@ public class AlertJournalService {
 			// message behind it.
 			log.warn("Alert state was not recorded this cycle; nothing was due to be sent, and "
 					+ "the next cycle rewrites it.", ex);
-			return;
+			return false;
 		}
 		deliver.accept(announcements);
+		return true;
 	}
 }

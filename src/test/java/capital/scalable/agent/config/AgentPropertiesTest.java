@@ -1,5 +1,7 @@
 package capital.scalable.agent.config;
 
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import java.math.BigDecimal;
 import java.util.Arrays;
 
@@ -29,7 +31,9 @@ class AgentPropertiesTest {
 			"agent.verdict.realert.buy.up[0]=1.5",
 			"agent.verdict.realert.buy.down[0]=3.0",
 			"agent.verdict.realert.run-reset-retrace-pct=40",
-			"agent.monitor.cron=0 * * * * *",
+			"agent.ingest.snapshot.cron=0 * * * * *",
+			"agent.ingest.transactions.cron=0 */10 * * * *",
+			"agent.ingest.session.cron=0 */15 * * * *",
 			"agent.monitor.rate-limit-cool-off=15m",
 			"agent.usage.retention=90d",
 			"agent.reports.max-news-per-instrument=2",
@@ -45,14 +49,6 @@ class AgentPropertiesTest {
 			"agent.market-hours.days=MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY",
 			"agent.schedule.lock-at-most-for=15m",
 			"agent.reports.output-dir=output",
-			"agent.reports.portfolio-filename=yyyyMMdd',- Brief.html'",
-			"agent.reports.pnl-filename=yyyyMMdd',- PnL.html'",
-			"agent.reports.volume-filename=yyyyMMdd',- Volume.html'",
-			"agent.reports.projection-filename=yyyyMMdd',- Projection.html'",
-			"agent.reports.cash-flow-filename=yyyyMMdd',- Cash Flow.html'",
-			"agent.reports.market-filename=yyyyMMdd',- Market.html'",
-			"agent.reports.alerts-filename=yyyyMMdd',- Alert Journal.html'",
-			"agent.reports.earnings-reaction-filename='Earnings Reaction.html'",
 	};
 
 	private final ApplicationContextRunner runner = new ApplicationContextRunner()
@@ -166,5 +162,23 @@ class AgentPropertiesTest {
 	@Configuration(proxyBeanMethods = false)
 	@EnableConfigurationProperties(AgentProperties.class)
 	static class EnableAgentProperties {
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "agent.verdict.buy-dip-pct=7", "agent.verdict.sell-profit-pct=-5",
+			"agent.ingest.snapshot.cron=*/5 * * * *", "agent.market-hours.close=07:00",
+			"agent.reports.table-page-size=0" })
+	@DisplayName("a value that would turn the rules around or stop the reads in silence is refused")
+	void harmfulValueIsRefused(String entry) {
+		this.runner.withPropertyValues(without(entry.substring(0, entry.indexOf('='))))
+				.withPropertyValues(entry).run(context -> assertThat(context).hasFailed());
+	}
+
+	@Test
+	@DisplayName("a dash still switches a read off")
+	void dashStopsARead() {
+		this.runner.withPropertyValues(without("agent.ingest.session.cron"))
+				.withPropertyValues("agent.ingest.session.cron=-")
+				.run(context -> assertThat(context).hasNotFailed());
 	}
 }

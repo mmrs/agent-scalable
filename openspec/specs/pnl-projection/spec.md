@@ -157,69 +157,42 @@ assumed.
 
 ### Requirement: A generation costs three broker reads and no transaction call
 
-The system SHALL compute net contribution, realized P/L and income from the stores the sync
-already fills. A generation SHALL read from the broker only the account total, the cash balance
-and the holdings, beside the cached session check every report makes, and SHALL NOT issue a
-transaction or cash-history call.
+The system SHALL compute net contribution, realized P/L and income from the stores the ingest
+fills, and SHALL take the account total, the cash balance and the holdings from the stored
+portfolio snapshot and the session mode from the stored session state. A generation SHALL make no
+broker call of any kind.
 
 #### Scenario: A projection request reads only the totals
 
-- **WHEN** a projection is generated, on schedule or on request
-- **THEN** the broker calls made are the account-total, cash-balance and holdings reads and at
-  most the session check, and no transaction call is made
+- **WHEN** a projection is generated on request or its page is opened
+- **THEN** no broker call is made, and the page states the time of the snapshot it used
 
-### Requirement: The projection is rendered as an archived report
+#### Scenario: No snapshot stored
 
-Each generation SHALL write an HTML report into the report archive and list it on the archive
-index under its own kind. The report SHALL show net contribution, broker total and lifetime P/L with its breakdown,
-a chart of every scenario over the longest configured horizon, the horizon-by-scenario table, the
-exclusion list, and every notice the basis requirement names. It SHALL state the CLI session mode
-and the agent mode.
+- **WHEN** no portfolio snapshot has been stored yet
+- **THEN** the projection states that the broker total is unavailable and why, and computes no
+  lifetime P/L
+
+### Requirement: The projection is a console page
+
+The projection SHALL be a console page built when opened. It SHALL show net contribution, broker
+total and lifetime P/L with its breakdown, a chart of every scenario over the longest configured
+horizon, the horizon-by-scenario table, the exclusion list, and every notice the basis requirement
+names. It SHALL state the CLI session mode and the agent mode. It SHALL write no file.
 
 Every figure on the page SHALL come from the server. The page SHALL NOT compute or recompute a
 figure in the browser.
 
-#### Scenario: The report carries its stamps and basis
+#### Scenario: The page carries its stamps and basis
 
-- **WHEN** the report is written
+- **WHEN** the projection page is opened
 - **THEN** it states the session mode, the agent mode, the extrapolation and pre-tax notices, the
   history's date range and the assumed monthly contribution
 
-The archived page SHALL always assume no monthly contribution, so a day's report means one thing
-whoever asked for it. A projection requested with a contribution SHALL return its figures without
-writing or replacing an archived page.
+The page SHALL assume no monthly contribution unless the viewer sets one. A projection requested
+with a contribution SHALL return its figures and change nothing that is stored.
 
-#### Scenario: A what-if leaves the day's report alone
+#### Scenario: A what-if changes nothing stored
 
-- **WHEN** a projection is requested with a monthly contribution after the day's report was written
-- **THEN** the figures for that contribution are returned, and the archived page for the day is
-  unchanged
-
-#### Scenario: The report is sent on request
-
-- **WHEN** the user asks for the projection report to be sent
-- **THEN** the latest projection report is delivered as a file, as the other report kinds are
-
-### Requirement: The report is generated daily after the market close
-
-On every trading day the system SHALL generate the projection report once, after the market
-close, at a time configured in the scheduled-report settings, with no monthly contribution. The
-schedule SHALL have its own switch. A scheduled generation SHALL NOT push a message.
-
-A scheduled generation that fails SHALL record the reason where background status reports it, and
-SHALL NOT be retried in place.
-
-#### Scenario: A trading day gets one report after the close
-
-- **WHEN** a trading day's configured post-close time arrives and the schedule is enabled
-- **THEN** a projection report for that day is written to the archive, and no chat message is sent
-
-#### Scenario: A weekend gets none
-
-- **WHEN** the day is not a trading day
-- **THEN** no scheduled projection report is generated
-
-#### Scenario: A failed run is visible
-
-- **WHEN** the scheduled generation fails because the broker total cannot be read
-- **THEN** background status names the projection report and the reason
+- **WHEN** a projection is requested with a monthly contribution
+- **THEN** the figures for that contribution are returned and nothing is written

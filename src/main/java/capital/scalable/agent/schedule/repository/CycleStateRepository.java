@@ -21,4 +21,9 @@ public interface CycleStateRepository {
 	long count();
 
 	void recordCompleted(Instant when);
+
+	/** When the daily P/L notice last closed a day, or empty if it never has. */
+	Optional<Instant> lastPnlNotice();
+
+	void recordPnlNotice(Instant when);
 }

@@ -1,5 +1,6 @@
 package capital.scalable.agent.cash.repository;
 
+import java.util.function.Predicate;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -52,6 +53,10 @@ public interface CashFlowHistoryRepository {
 	 *
 	 * <p>Refuses a replace that would delete most of what it holds, the way the trade and income
 	 * paths do: a truncated fetch looks exactly like a window retracting wholesale.
+	 *
+	 * @param gone whether a record the window no longer lists may be deleted; one the broker still
+	 *     has may not, since no later pass is sure to fetch it again
 	 */
-	void replaceWindow(LocalDateTime from, List<ObservedCashFlow> movements, Instant at);
+	void replaceWindow(LocalDateTime from, List<ObservedCashFlow> movements, Instant at,
+			Predicate<String> gone);
 }

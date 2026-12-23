@@ -6,7 +6,6 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -144,73 +143,13 @@ public record VolumeReport(
 				this.trades.size()));
 	}
 
-	/**
-	 * One grouping, rendered whole — table rows and a finished chart.
-	 *
-	 * @param chart static SVG, so the card is not empty where no script runs
-	 */
-	public record Grain(String key, String label, String heading, boolean initial,
-			List<ByPeriod> rows, String chart) {
-	}
-
-	/** All four groupings, each rendered, so switching between them needs no script. */
-	public List<Grain> grains() {
-		List<Grain> out = new ArrayList<>();
-		for (Granularity granularity : Granularity.values()) {
-			List<ByPeriod> rows = byPeriod(granularity);
-			out.add(new Grain(granularity.key(), granularity.label(), granularity.heading(),
-					granularity == DEFAULT_GRAIN, rows, chart(rows)));
-		}
-		return List.copyOf(out);
-	}
-
-	private static String chart(List<ByPeriod> rows) {
-		return PeriodChart.lines(
-				rows.stream().map(ByPeriod::key).toList(),
-				// Volume last, so it is on top where a period with no sales makes it equal bought.
-				List.of(
-						new PeriodChart.Series("sellline",
-								rows.stream().map(ByPeriod::sold).toList()),
-						new PeriodChart.Series("buyline",
-								rows.stream().map(ByPeriod::bought).toList()),
-						new PeriodChart.Series("volline",
-								rows.stream().map(ByPeriod::volume).toList())),
-				"Traded volume, bought and sold per period",
-				"No trades to plot.");
-	}
-
-	/** Every grouping's rows, for the page's range filter to choose from. */
-	public Map<String, List<ByPeriod>> series() {
-		Map<String, List<ByPeriod>> out = new LinkedHashMap<>();
-		for (Granularity granularity : Granularity.values()) {
-			out.put(granularity.key(), byPeriod(granularity));
-		}
-		return out;
-	}
-
-	/**
-	 * The rules that make the grouping switch work without any script, in the P&amp;L's shape: the
-	 * sibling combinator, and unquoted keys because a {@code <style>} element is raw text.
-	 */
-	public String grainCss() {
-		return Granularity.switchCss();
-	}
-
 	public boolean hasTrades() {
 		return !this.trades.isEmpty();
 	}
 
-	public String sessionBadge() {
-		return this.sessionMode.label();
-	}
-
-	/** "generated 23:15 · 1 CLI call · 412 trade(s)". */
+	/** "412 trade(s)". */
 	public String dateline() {
-		String when = Objects.isNull(this.generatedAt) ? ""
-				: "generated %02d:%02d · ".formatted(this.generatedAt.getHour(),
-						this.generatedAt.getMinute());
-		String cost = this.brokerCalls <= 0 ? "" : "%d CLI calls · ".formatted(this.brokerCalls);
-		return when + cost + "%d trade(s)".formatted(this.trades.size());
+		return "%d trade(s)".formatted(this.trades.size());
 	}
 
 	/** The P&amp;L's rule: a sign where one is known, the code where it is not. */

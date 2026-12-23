@@ -30,8 +30,8 @@ public final class ChatHeaderService {
 	public static String render(SessionMode session, String provider, String model,
 			boolean fixtures) {
 		StringBuilder header = new StringBuilder(modeLine(session)).append('\n')
-				.append("🧠 <b>Model:</b> ").append(escape(TelegramMarkup.modelLabel(model)))
-				.append(" · ").append(escape(provider));
+				.append("🧠 <b>Model:</b> ").append(TelegramMarkup.escape(TelegramMarkup.modelLabel(model)))
+				.append(" · ").append(TelegramMarkup.escape(provider));
 		if (fixtures) {
 			header.append('\n').append("🧪 <b>Data:</b> fixtures — not live");
 		}
@@ -43,7 +43,7 @@ public final class ChatHeaderService {
 	 * two places a phone reads the mode cannot come to spell it differently.
 	 */
 	public static String modeLine(SessionMode session) {
-		return "🔐 <b>" + escape(session.label()) + "</b> " + symbol(session) + " · 🤖 " + AGENT_MODE;
+		return "🔐 <b>" + TelegramMarkup.escape(session.label()) + "</b> " + symbol(session) + " · 🤖 " + AGENT_MODE;
 	}
 
 	private static String symbol(SessionMode session) {
@@ -52,9 +52,5 @@ public final class ChatHeaderService {
 			case READ_WRITE, UNKNOWN -> "⚠️";
 			default -> "⛔";
 		};
-	}
-
-	private static String escape(String text) {
-		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 }

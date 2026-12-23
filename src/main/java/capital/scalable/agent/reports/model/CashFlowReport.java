@@ -188,42 +188,6 @@ public record CashFlowReport(
 				.map(all -> all.net().subtract(projection)));
 	}
 
-	/** One grouping, rendered whole — table rows and a finished chart. */
-	public record Grain(String key, String label, String heading, boolean initial,
-			List<ByPeriod> rows, String chart) {
-	}
-
-	/** All four groupings, each rendered, so switching between them needs no script. */
-	public List<Grain> grains() {
-		List<Grain> out = new ArrayList<>();
-		for (Granularity granularity : Granularity.values()) {
-			List<ByPeriod> rows = byPeriod(granularity);
-			out.add(new Grain(granularity.key(), granularity.label(), granularity.heading(),
-					granularity == DEFAULT_GRAIN, rows, chart(rows)));
-		}
-		return List.copyOf(out);
-	}
-
-	private static String chart(List<ByPeriod> rows) {
-		return PeriodChart.flows(
-				rows.stream().map(ByPeriod::key).toList(),
-				rows.stream().map(ByPeriod::in).toList(),
-				rows.stream().map(ByPeriod::out).toList(),
-				rows.stream().map(ByPeriod::net).toList(),
-				rows.stream().map(ByPeriod::cumulative).toList(),
-				"Cumulative net, and cash in, cash out and net per period below it",
-				"No cash movements to plot.");
-	}
-
-	/** Every grouping's rows, for the page's range filter to choose from. */
-	public Map<String, List<ByPeriod>> series() {
-		Map<String, List<ByPeriod>> out = new LinkedHashMap<>();
-		for (Granularity granularity : Granularity.values()) {
-			out.put(granularity.key(), byPeriod(granularity));
-		}
-		return out;
-	}
-
 	/** The movements summed, newest first, exactly as the broker labelled them. */
 	public List<ObservedCashFlow> movements() {
 		List<ObservedCashFlow> out = new ArrayList<>(this.history.movements());
@@ -231,20 +195,9 @@ public record CashFlowReport(
 		return List.copyOf(out);
 	}
 
-	public String grainCss() {
-		return Granularity.switchCss();
-	}
-
-	public String sessionBadge() {
-		return this.sessionMode.label();
-	}
-
-	/** "generated 23:15 · 136 movement(s)". */
+	/** "136 movement(s)". */
 	public String dateline() {
-		String when = Objects.isNull(this.generatedAt) ? ""
-				: "generated %02d:%02d · ".formatted(this.generatedAt.getHour(),
-						this.generatedAt.getMinute());
-		return when + "%d movement(s)".formatted(this.history.movements().size());
+		return "%d movement(s)".formatted(this.history.movements().size());
 	}
 
 	/** The P&amp;L's rule: a sign where one is known, the code where it is not. */

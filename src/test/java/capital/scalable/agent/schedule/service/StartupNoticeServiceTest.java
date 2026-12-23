@@ -1,12 +1,21 @@
 package capital.scalable.agent.schedule.service;
 
+import capital.scalable.agent.chat.service.AlertDeliveryService;
+import capital.scalable.agent.health.service.StoredSessionModeService;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.any;
+import java.util.Optional;
+import java.time.ZoneOffset;
+import java.time.Instant;
+import java.time.Clock;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.model.SessionMode;
-import capital.scalable.agent.reports.service.ReportArchiveService;
+import capital.scalable.agent.research.model.ResearchKind;
 import capital.scalable.agent.schedule.service.BackgroundStatusService.Component;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,7 +43,7 @@ class StartupNoticeServiceTest {
 		String text = StartupNoticeService.compose(
 				List.of(up("monitor"), up("earnings"), up("reports")), SessionMode.READ_ONLY);
 
-		assertThat(text).startsWith("🚀 Agent deployed — all services operational");
+		assertThat(text).startsWith("🚀 Agent deployed\nall services operational");
 		assertThat(text).contains("✅ monitor").contains("✅ earnings").contains("✅ reports");
 		assertThat(text).doesNotContain("⚠️");
 	}
@@ -48,7 +57,7 @@ class StartupNoticeServiceTest {
 				List.of(up("monitor"), down("earnings", "disabled by configuration"), up("reports")),
 				SessionMode.UNKNOWN);
 
-		assertThat(text).startsWith("🚀 Agent deployed — 1 of 3 services need attention");
+		assertThat(text).startsWith("🚀 Agent deployed\n1 of 3 services need attention");
 		assertThat(text).contains("⚠️ earnings — disabled by configuration");
 		assertThat(text).contains("✅ monitor");
 	}
@@ -147,6 +156,20 @@ class StartupNoticeServiceTest {
 	}
 
 	@Test
+	@DisplayName("no table line is wider than a phone, whatever a component has to say")
+	void linesFitAPhone() {
+		String text = StartupNoticeService.compose(List.of(up("monitor"), up("reminders"),
+				new Component("settings", true, true, "in step with the database; applies at the next start: "
+						+ "agent.watch.cron, agent.market-hours.zone"),
+				new Component("later", true, true, "a sentence nobody has shortened for the table yet")),
+				SessionMode.READ_ONLY);
+
+		String table = text.substring(text.indexOf("<pre>") + 5, text.indexOf("</pre>"));
+		assertThat(table.lines()).allSatisfy(line -> assertThat(line).hasSizeLessThanOrEqualTo(37));
+		assertThat(table).contains("✅ settings   saved; some apply at\n              the next start");
+	}
+
+	@Test
 	@DisplayName("a label longer than the column still keeps a space, and the column widens for all")
 	void longLabelKeepsItsSpace() {
 		String text = StartupNoticeService.compose(List.of(up("reports")), SessionMode.READ_ONLY,
@@ -161,9 +184,28 @@ class StartupNoticeServiceTest {
 	@DisplayName("no report label is wider than projection's, so the notice fits a phone")
 	void reportLabelsFitAPhone() {
 		// "earnings reaction" shipped once and wrapped every "next 06:00" onto its own line.
-		for (ReportArchiveService.Kind kind : ReportArchiveService.Kind.values()) {
-			assertThat(BackgroundStatusService.reportLabel(ReportScheduleService.label(kind)))
+		for (ResearchKind kind : ResearchKind.values()) {
+			assertThat(BackgroundStatusService.reportLabel(ResearchScheduleService.label(kind)))
 					.as(kind.name()).hasSizeLessThanOrEqualTo("projection".length());
 		}
+	}
+
+	@Test
+	@DisplayName("a check older than this start is not the session's mode now")
+	void anOldCheckIsUnknown() {
+		Instant start = Instant.parse("2026-12-23T06:25:00Z");
+		StoredSessionModeService modes = mock(StoredSessionModeService.class);
+		AlertDeliveryService delivery = mock(AlertDeliveryService.class);
+		when(delivery.notifyOperationalHtml(any())).thenReturn(new AlertDeliveryService.Result(1, 0));
+		StartupNoticeService notice = new StartupNoticeService(mock(BackgroundStatusService.class), delivery, modes,
+				Clock.fixed(start, ZoneOffset.UTC));
+
+		when(modes.current()).thenReturn(Optional.of(
+				new StoredSessionModeService.Checked(SessionMode.READ_ONLY, null, null, start.minusSeconds(60))));
+		assertThat(notice.announce()).contains("UNKNOWN").doesNotContain("READ-ONLY");
+
+		when(modes.current()).thenReturn(Optional.of(
+				new StoredSessionModeService.Checked(SessionMode.READ_ONLY, null, null, start.plusSeconds(5))));
+		assertThat(notice.announce()).contains("READ-ONLY");
 	}
 }

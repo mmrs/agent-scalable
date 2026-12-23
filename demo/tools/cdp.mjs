@@ -1,11 +1,11 @@
 // Drives headless Chrome over CDP: sets the demo sign-in cookie and captures console pages.
-// Usage: node cdp.mjs <outDir> <cookie> <dark:0|1> name=path ...
+// Usage: node cdp.mjs <outDir> <cookie> <dark:0|1> 'name|path|width|height or full|expression to run first' ...
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 
 const [outDir, cookie, dark, ...pages] = process.argv.slice(2);
 mkdirSync(outDir, { recursive: true });
-const port = 9333;
+const port = 9300 + Math.floor(Math.random() * 600);   // its own, never a browser an earlier run left
 const chrome = spawn('google-chrome', ['--headless=new', `--remote-debugging-port=${port}`, '--hide-scrollbars',
 	`--user-data-dir=${outDir}/.profile`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -30,14 +30,21 @@ await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-sch
 for (const spec of pages) {
 	const [name, path, w, h, scrollTo] = spec.split('|');
 	const mobile = Number(w) < 600;
-	await send('Emulation.setDeviceMetricsOverride', { width: Number(w), height: Number(h), deviceScaleFactor: 2, mobile });
-	await send('Page.navigate', { url: path.startsWith('file:') ? path : 'http://127.0.0.1:7180' + path });
+	const size = height => send('Emulation.setDeviceMetricsOverride', { width: Number(w), height, deviceScaleFactor: 2, mobile });
+	await size(h === 'full' ? 900 : Number(h));
+	await send('Page.navigate', { url: path.startsWith('file:') ? path : 'http://127.0.0.1:7180/agent-scalable' + path });
 	await sleep(3500);
 	if (scrollTo) { const ran = await send('Runtime.evaluate', { expression: scrollTo, returnByValue: true });
 		if (ran.result.exceptionDetails) { console.log('expression failed:', ran.result.exceptionDetails.exception?.description); }
 		await sleep(2500); }
+	if (h === 'full') {
+		const tall = await send('Runtime.evaluate', { expression: 'document.documentElement.scrollHeight', returnByValue: true });
+		await size(Math.min(tall.result.result.value, 2600));
+		await sleep(1200);
+	}
 	const shot = await send('Page.captureScreenshot', { format: 'png' });
 	writeFileSync(`${outDir}/${name}.png`, Buffer.from(shot.result.data, 'base64'));
 	console.log('captured', name);
 }
+await Promise.race([send('Browser.close'), sleep(2000)]);
 ws.close(); chrome.kill();

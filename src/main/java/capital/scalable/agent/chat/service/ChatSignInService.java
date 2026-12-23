@@ -1,5 +1,6 @@
 package capital.scalable.agent.chat.service;
 
+import java.util.concurrent.CountDownLatch;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Locale;
@@ -26,6 +27,9 @@ import capital.scalable.agent.schedule.service.SessionExpiryService;
 @RequiredArgsConstructor
 public class ChatSignInService {
 
+	/** How {@link #start()} opens its reply when nothing began. */
+	public static final String NOT_STARTED = "Couldn't start the sign-in";
+
 	private final ScClient client;
 
 	/** Uncached on purpose: a cached answer could describe the session this sign-in replaced. */
@@ -51,13 +55,28 @@ public class ChatSignInService {
 	 * not start. The outcome follows as a separate message when the user has finished.
 	 */
 	public String start() {
+		return start(() -> { });
+	}
+
+	/** @param begun run once a sign-in really began, and always before how it ended is told */
+	public String start(Runnable begun) {
+		CountDownLatch told = new CountDownLatch(1);
 		ScClient.SignInStart started;
 		try {
-			started = this.client.startReadOnlySignIn(this::finished);
+			started = this.client.startReadOnlySignIn(end -> {
+				awaitQuietly(told);
+				finished(end);
+			});
+			try {
+				begun.run();
+			}
+			finally {
+				told.countDown();
+			}
 		}
 		catch (RuntimeException ex) {
 			// A refusal or a missing CLI: said plainly, and nothing else happens.
-			return "Couldn't start the sign-in: " + ex.getMessage();
+			return NOT_STARTED + ": " + ex.getMessage();
 		}
 		if (Objects.isNull(started.link())) {
 			String printed = started.lines().isEmpty() ? "nothing"
@@ -71,6 +90,15 @@ public class ChatSignInService {
 				+ started.link() + "\n"
 				+ (code.isEmpty() ? "" : code + "\n")
 				+ "It waits up to " + this.timeout.toMinutes() + " minutes.";
+	}
+
+	private static void awaitQuietly(CountDownLatch latch) {
+		try {
+			latch.await();
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	/** Told once, from the sign-in's own thread, when it exits or is stopped. */

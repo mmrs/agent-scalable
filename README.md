@@ -11,7 +11,7 @@ it tells you.
 
 ![The agent in use: console, Telegram alerts and chat, reports](demo/showcase.gif)
 
-Telegram alerts and chat, the rendered reports and the console, all built from a simulated
+Telegram alerts and chat, the reports and the console, all built from a simulated
 account — no real figures. Every screen, desktop and phone, is in [`demo/`](demo/README.md).
 
 ## Features
@@ -43,16 +43,18 @@ account — no real figures. Every screen, desktop and phone, is in [`demo/`](de
 
 - The portfolio brief, a market brief, realized P&L from a FIFO ledger with withheld tax and
   income, trading volume, cash flow, a projection, the alert journal and the earnings reaction.
-- Each writes itself on its own weekday schedule, can be switched off, and lands in
-  `output/reports/`, one folder per kind, with an index.
+- They are pages of the console, built from the stored data each time one is opened. The two
+  briefs are researched by a model on weekday schedules and every run is kept, failed ones with
+  their reason.
 
 **The console**
 
 A web app for the phone and the desktop, installable as an app on either, with passwordless sign-in
 by a code sent to email or Telegram:
 
-- **Reports** and **Transactions** (every stored trade, deposit, dividend, interest and tax row,
-  with filters).
+- **Holdings** (prices, charts and report dates per name), **Reports**, **Transactions** (every
+  stored trade, deposit, dividend, interest and tax row, with filters) and a **Calendar** of
+  earnings dates and reminders. An open page updates when new data is stored.
 - **Settings**, grouped, each saved in place after a Telegram code; live settings apply at once,
   the rest after **Restart the agent**, itself behind a code.
 - **Session**: the broker sign-in, whether it is read-only, and a button that starts the
@@ -66,8 +68,9 @@ See [the console](docs/console.md).
 - Every broker read goes through the official `sc` CLI. There is no trading tool to call, a test
   fails the build if one appears, and a command guard and a hook refuse trading and sign-in verbs
   before any process starts. See [the safety model](docs/safety.md).
-- Trade history, prices and income are cached in MongoDB, so ad-hoc questions ("what did I pay
-  in tax in 2026?") need no report to exist.
+- One layer reads the broker, on schedules you set, and stores what it read in MongoDB. Pages,
+  chat and reports answer from there and say how old the data is, so opening a page never costs a
+  broker call.
 
 ## Quick start
 
@@ -88,11 +91,32 @@ java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
   --agent.security.token=any-token-of-at-least-32-characters
 ```
 
-Requirements: Java 25 or newer, Docker (tests and the local MongoDB), MongoDB, and the
-[`sc` CLI](https://github.com/ScalableCapital/scalable-cli) for a real account. Before any profile
-of your own: `cp secret/dev.yaml.example secret/dev.yaml` and fill in `MONGO_URI` and `AGENT_TOKEN`. Telegram, browser
-notifications and the console are optional and switched on by their secrets. Connecting your
-account, the console and running it as a service are in [Getting started](docs/getting-started.md).
+When the log says `Instrument table ready`, the server is up and its tools answer over MCP on port
+8080 from made-up holdings. The console's pages need one more build step, and its sign-in a way to
+send you a code; both are in [Getting started](docs/getting-started.md#try-it-offline-first).
+
+Requirements: Java 25 or newer, Docker (tests and the local MongoDB), MongoDB, and the [`sc`
+CLI](https://github.com/ScalableCapital/scalable-cli) for a real account. Before any profile of your
+own: `cp secret/dev.yaml.example secret/dev.yaml` and fill in `MONGO_URI` and `AGENT_TOKEN`.
+Telegram, browser notifications and the console are optional and switched on by their secrets.
+
+### From there to alerts on your phone
+
+1. **Secrets.** Copy `secret/prod.yaml.example` to `secret/prod.yaml`; fill in `MONGO_URI` and
+   `AGENT_TOKEN`.
+2. **Your account.** Switch CLI access on in the Scalable app, then sign in yourself, read-only:
+   [Connect your account](docs/getting-started.md#connect-your-account).
+3. **A Telegram bot.** Two minutes with @BotFather, step by step in [Alerts →
+   Setup](docs/alerts.md#setup). It carries the alerts, and the codes that confirm console changes.
+4. **Start it.** [Run it for real](docs/getting-started.md#run-it-for-real), then hand it to systemd
+   so it survives a restart.
+5. **The console.** Set `CONSOLE_EMAIL` and [open it](docs/getting-started.md#open-the-console) on
+   the machine itself.
+6. **From anywhere, if you like.** [Publish the console](docs/installation.md#console-from-a-phone-optional)
+   and add it to your Home Screen.
+
+Only steps 1, 2 and 4 are needed for the monitor to run. Afterwards **Health → Setup** in the
+console lists what is on, what is off, and the secret that turns each part on.
 
 ## Documentation
 
@@ -110,7 +134,7 @@ account, the console and running it as a service are in [Getting started](docs/g
 
 | Folder | What it holds |
 |---|---|
-| `output/` | Everything the agent generates, git-ignored: `reports/`, `logs/`, `logos/`, `deploy/` |
+| `output/` | Everything the agent generates, git-ignored: `logs/`, `logos/`, `deploy/` |
 | `secret/` | Your secrets, git-ignored; `*.yaml.example` shows each one |
 | `ai-instructions/` | How you want briefs written; copy the example, your copy stays out of git |
 | `playbooks/` | How the AI answers each kind of question |

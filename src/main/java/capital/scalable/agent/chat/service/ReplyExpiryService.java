@@ -15,7 +15,7 @@ import org.springframework.util.CollectionUtils;
 /**
  * Deletes the bot's own replies once their time is up.
  *
- * <p>For a shared or shoulder-surfed phone. Three limits, stated rather than implied, because each
+ * <p>For a shared or shoulder-surfed phone. Four limits, stated rather than implied, because each
  * one would otherwise be discovered as a surprise:
  *
  * <ul>
@@ -24,6 +24,8 @@ import org.springframework.util.CollectionUtils;
  * window by up to the long-poll timeout.
  * <li>it is a real deletion on every synced device, but not a shred — and the full exchange
  * remains in the audit log while that is on.
+ * <li>the queue is in memory and a deletion is tried once, so a restart or a failed call leaves
+ * the replies it covered in the chat.
  * </ul>
  */
 @RequiredArgsConstructor

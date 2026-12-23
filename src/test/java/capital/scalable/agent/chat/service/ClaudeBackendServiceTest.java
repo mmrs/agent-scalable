@@ -49,7 +49,7 @@ class ClaudeBackendServiceTest {
 				Duration.ofDays(30),
 				Duration.ofSeconds(30), Duration.ofMinutes(2), Duration.ofHours(8),
 				Duration.ofSeconds(10),
-				Duration.ofSeconds(5), Duration.ofMinutes(5), 0, Duration.ZERO, "token", "4242",
+				Duration.ofSeconds(5), Duration.ofMinutes(5), "token", "4242",
 				"playbooks",
 				new ChatProperties.DatabaseProperties(""));
 	}
@@ -325,6 +325,20 @@ class ClaudeBackendServiceTest {
 				UsageRecorderService.inMemory(Clock.systemUTC())).answer("hi", null))
 				.isInstanceOf(BackendException.class)
 				.hasMessageContaining("usage limit");
+	}
+
+	@Test
+	@DisplayName("an error envelope with no result says its errors, not its raw JSON")
+	void resultlessErrorSaysItsErrors() {
+		Path fake = fakeClaude("{\"subtype\":\"error_during_execution\",\"is_error\":true,"
+				+ "\"total_cost_usd\":0.4,\"errors\":[\"The tool server went away\"]}");
+
+		assertThatThrownBy(() -> new ClaudeBackendService(
+				properties(true, List.of(), fake.toString()), Path.of("."),
+				UsageRecorderService.inMemory(Clock.systemUTC())).answer("hi", null))
+				.isInstanceOf(BackendException.class)
+				.hasMessageContaining("The tool server went away")
+				.hasMessageNotContaining("total_cost_usd");
 	}
 
 	@Test

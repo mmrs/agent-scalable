@@ -63,6 +63,9 @@ public class SessionModeDetectorService {
 					+ "CLI binary. Not a broker-side scope — no `sc` command reports one.";
 
 	/** The CLI answered; it simply does not report scope. Distinct from a failed call. */
+	/** The detail prefix of a check that failed to reach an answer, which is no answer at all. */
+	public static final String COULD_NOT_DETERMINE = "could not determine: ";
+
 	public static final String NO_SCOPE_REPORTED =
 			"`sc` does not report session scope — read-only cannot be proven here. "
 					+ "Orders are blocked by the allow-list regardless.";
@@ -93,7 +96,7 @@ public class SessionModeDetectorService {
 		}
 		catch (BrokerException ex) {
 			// A failure to determine is not a determination of safety.
-			return new Status(SessionMode.UNKNOWN, null, "could not determine: " + ex.getMessage());
+			return new Status(SessionMode.UNKNOWN, null, COULD_NOT_DETERMINE + ex.getMessage());
 		}
 	}
 
@@ -110,6 +113,12 @@ public class SessionModeDetectorService {
 		return declaresReadOnly(this.sessionFile.declaredMode())
 				? new Status(SessionMode.READ_ONLY, reported.subject(), DECLARED_READ_ONLY)
 				: reported;
+	}
+
+	/** Whether the check failed rather than answered, so a stored answer should stand. */
+	public static boolean indeterminate(Status status) {
+		return status.session() == SessionMode.UNKNOWN && Objects.nonNull(status.detail())
+				&& status.detail().startsWith(COULD_NOT_DETERMINE);
 	}
 
 	/** Whether a mode the session file declares is the read-only one; never true for a write word. */

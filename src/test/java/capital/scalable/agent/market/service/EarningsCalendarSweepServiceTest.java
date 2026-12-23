@@ -1,5 +1,6 @@
 package capital.scalable.agent.market.service;
 
+import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import java.math.BigDecimal;
 import java.net.http.HttpTimeoutException;
 import java.time.Clock;
@@ -125,6 +126,9 @@ class EarningsCalendarSweepServiceTest {
 		public List<FinanceClient.Earnings> earnings(String symbol, LocalDate from, LocalDate to) {
 			this.asked.add(symbol);
 			this.spans.add(from + ".." + to);
+			if (this.rejectsKey) {
+				throw new MarketDataException.RejectedKey("/calendar/earnings");
+			}
 			if (this.refuse.contains(symbol)) {
 				throw new MarketDataException("HTTP 403 from /calendar/earnings");
 			}
@@ -134,6 +138,8 @@ class EarningsCalendarSweepServiceTest {
 			}
 			return this.answers.getOrDefault(symbol, List.of());
 		}
+
+		private boolean rejectsKey;
 
 		@Override
 		public Optional<String> estimateCurrency(String symbol) {
@@ -389,12 +395,27 @@ class EarningsCalendarSweepServiceTest {
 	}
 
 	@Test
+	@DisplayName("a refused key ends the sweep at the first symbol and marks nothing as swept")
+	void aRefusedKeyEndsTheSweep() {
+		StubProvider provider = new StubProvider();
+		provider.rejectsKey = true;
+
+		assertThatThrownBy(() -> sweepWith(provider, new StubFollowed("UNH", "META")).sweep())
+				.isInstanceOf(MarketDataException.RejectedKey.class);
+
+		assertThat(provider.asked).hasSize(1);
+		assertThat(calendar.readRefresh()).isEmpty();
+	}
+
+	@Test
 	@DisplayName("an unreachable symbol is recorded apart from the refused, and keeps its dates")
 	void unreachableSymbolIsNotRefused() {
 		// UNH timed out once on 24.10.2026 and was reported as refused by the provider, which
 		// pointed at changing its symbol when the next sweep was all it needed.
 		calendar.upsert(List.of(new Entry("UNH", "ISIN-UNH", "UNH Inc", LocalDate.of(2026, 11, 5),
 				new BigDecimal("1.0"), null, Instant.parse("2026-08-18T06:00:00Z"))));
+		calendar.writeRefresh(new EarningsCalendarRepository.Refresh(Instant.parse("2026-08-18T06:00:00Z"), 1, 0,
+				List.of(), List.of("UNH"), LocalDate.of(2026, 11, 5), List.of()));
 		StubProvider provider = new StubProvider();
 		provider.unreachable.add("UNH");
 		provider.refuse.add("6088.HK");
@@ -409,6 +430,7 @@ class EarningsCalendarSweepServiceTest {
 			assertThat(refresh.failedSymbols()).containsExactly("6088.HK");
 			assertThat(refresh.symbolsFailed()).isEqualTo(1);
 			assertThat(refresh.unreachableSymbols()).containsExactly("UNH");
+			assertThat(refresh.coveredTo()).as("its stored date stays readable").isEqualTo(LocalDate.of(2026, 11, 5));
 		});
 	}
 
@@ -909,5 +931,27 @@ class EarningsCalendarSweepServiceTest {
 		assertThat(history.read("TSM").orElseThrow().fetchedAt()).isEqualTo(CLOCK.instant());
 		assertThat(history.read("CSIQ")).isEmpty();
 		assertThat(swept.failedSymbols()).as("the calendar itself answered").isEmpty();
+	}
+
+	@Test
+	@DisplayName("with no name stored yet the sweep leaves no marker, so the next tick asks again")
+	void nothingFollowedIsNotASweep() {
+		sweepWith(new StubProvider(), new StubFollowed()).sweep();
+
+		assertThat(calendar.readRefresh()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("an actual filled from the quarters outlives a refresh whose row still has none")
+	void nearRefreshKeepsAFilledActual() {
+		LocalDate yesterday = TODAY.minusDays(1);
+		storedPassed("AVGO", yesterday, "1.30", "1.41");
+		StubProvider provider = new StubProvider();
+		provider.answers.put("AVGO", List.of(entry("AVGO", yesterday, "1.30", null)));
+
+		sweepWith(provider, new StubFollowed("AVGO")).refreshNear();
+
+		assertThat(calendar.latestOnOrBefore("ISIN-AVGO", TODAY)).hasValueSatisfying(
+				latest -> assertThat(latest.epsActual()).isEqualByComparingTo("1.41"));
 	}
 }

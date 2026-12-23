@@ -26,8 +26,8 @@ public class LiveSettingsConfiguration {
 
 	@Bean
 	@Primary
-	Supplier<ScheduledReportsProperties> liveScheduledReports(ObjectProvider<LiveSettings> settings) {
-		return () -> settings.getObject().get(ScheduledReportsProperties.class);
+	Supplier<ResearchProperties> liveScheduledReports(ObjectProvider<LiveSettings> settings) {
+		return () -> settings.getObject().get(ResearchProperties.class);
 	}
 
 	@Bean

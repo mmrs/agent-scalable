@@ -1,15 +1,17 @@
 package capital.scalable.agent.mcp;
 
+import capital.scalable.agent.ingest.service.IngestStateService;
+import capital.scalable.agent.ingest.model.IngestDataset;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,23 +22,23 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
-import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.cash.service.ProjectionCalculatorService;
 import capital.scalable.agent.cash.service.ProjectionService;
-import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.engine.service.RealizedLedgerService;
 import capital.scalable.agent.income.repository.IncomeHistoryRepository;
 import capital.scalable.agent.market.client.LogoCache;
+import capital.scalable.agent.research.entity.ResearchEntity;
+import capital.scalable.agent.research.model.ResearchKind;
+import capital.scalable.agent.research.service.ResearchStoreService;
 import capital.scalable.agent.market.model.ReportTime;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
-import capital.scalable.agent.portfolio.model.PriceWindow;
-import capital.scalable.agent.portfolio.model.WindowChange;
 import capital.scalable.agent.portfolio.service.PriceWindowService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
+import capital.scalable.agent.reports.model.ReportDocument;
 import capital.scalable.agent.reports.model.ReportFindings;
 import capital.scalable.agent.reports.model.VolumeReport;
 import capital.scalable.agent.reports.model.MarketReport;
@@ -44,11 +46,10 @@ import capital.scalable.agent.reports.model.Granularity;
 import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.reports.model.InstrumentPrices;
 import capital.scalable.agent.reports.model.PortfolioReport;
-import capital.scalable.agent.reports.model.ProjectionReport;
 import capital.scalable.agent.reports.model.UpcomingEarnings;
+import capital.scalable.agent.reports.service.BriefDocuments;
 import capital.scalable.agent.reports.service.EarningsReactionReportService;
-import capital.scalable.agent.reports.service.ReportArchiveService;
-import capital.scalable.agent.reports.service.ReportRendererService;
+import capital.scalable.agent.reports.service.ReportDocumentService;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -59,24 +60,29 @@ import org.springframework.util.StringUtils;
  * Building and finding reports.
  *
  * <p>The caller supplies research and nothing else. Every figure comes from the engine, and the
- * template is neither supplied nor reachable — so a report cannot contain a number the caller
+ * layout is neither supplied nor reachable — so a report cannot contain a number the caller
  * chose, and cannot be restyled into something that looks official but is not (design D9).
  *
  * <p>Hand-wired in {@code ScheduleConfiguration} rather than annotated (§7): the logo cache and
  * alert delivery are optional beans resolved through {@code ObjectProvider}, and the clock arrives
  * already zoned, since every use of it here stamps a civil date on a rendered report.
  */
-public class ReportTools {
+public class ReportTools implements BriefDocuments {
 
 	private final PortfolioService portfolio;
 
-	private final ReportRendererService renderer;
+	private final ReportDocumentService documents;
 
-	private final ReportArchiveService archive;
+	private final java.util.function.IntSupplier maxNews;
 
 	private final Clock clock;
 
-	private final ScClient client;
+	/** Where model-backed runs are kept; null in a run that wires none. */
+	private ResearchStoreService research;
+
+	public void setResearch(ResearchStoreService research) {
+		this.research = research;
+	}
 
 	private final TradeNormaliserService trades;
 
@@ -85,9 +91,6 @@ public class ReportTools {
 	private final RealizedLedgerService ledger;
 
 	private final LogoCache logos;
-
-	/** Null when no chat channel is configured — the reports still build, they just cannot be sent. */
-	private final AlertDeliveryService delivery;
 
 	/**
 	 * The price store's view, or null in a run that has none.
@@ -99,6 +102,12 @@ public class ReportTools {
 
 	public void setPrices(PriceWindowService prices) {
 		this.prices = prices;
+	}
+
+	private IngestStateService ingest;
+
+	public void setIngest(IngestStateService ingest) {
+		this.ingest = ingest;
 	}
 
 	/** The projection's inputs, or null in a run that wires none — the tool then says so. */
@@ -132,36 +141,27 @@ public class ReportTools {
 	}
 
 	/** Without an income store — the shape a test that only exercises realized figures wants. */
-	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
-			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedgerService ledger) {
-		this(portfolio, renderer, archive, clock, client, trades, ledger, null, null);
+	public ReportTools(PortfolioService portfolio, ReportDocumentService documents, java.util.function.IntSupplier maxNews,
+			Clock clock, TradeNormaliserService trades, RealizedLedgerService ledger) {
+		this(portfolio, documents, maxNews, clock, trades, ledger, null, null);
 	}
 
 	/**
-	 * @param logos embedded per-holding logos for the brief, or null to render without them —
+	 * @param logos where per-holding logos are kept, or null to do without them —
 	 *     which is also what a fixture run gets, since fetching a logo is a network call and
 	 *     offline means none happen
 	 */
-	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
-			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedgerService ledger,
+	public ReportTools(PortfolioService portfolio, ReportDocumentService documents, java.util.function.IntSupplier maxNews,
+			Clock clock, TradeNormaliserService trades, RealizedLedgerService ledger,
 			IncomeHistoryRepository income, LogoCache logos) {
-		this(portfolio, renderer, archive, clock, client, trades, ledger, income, logos, null);
-	}
-
-	public ReportTools(PortfolioService portfolio, ReportRendererService renderer, ReportArchiveService archive,
-			Clock clock, ScClient client, TradeNormaliserService trades, RealizedLedgerService ledger,
-			IncomeHistoryRepository income, LogoCache logos,
-			AlertDeliveryService delivery) {
 		this.portfolio = portfolio;
-		this.renderer = renderer;
-		this.archive = archive;
+		this.documents = documents;
+		this.maxNews = maxNews;
 		this.clock = clock;
-		this.client = client;
 		this.trades = trades;
 		this.ledger = ledger;
 		this.income = income;
 		this.logos = logos;
-		this.delivery = delivery;
 	}
 
 	/**
@@ -172,94 +172,6 @@ public class ReportTools {
 	 */
 	private List<IncomeHistoryRepository.StoredIncome> cachedIncome() {
 		return Objects.isNull(this.income) ? List.of() : this.income.all();
-	}
-
-	/** What became of a report asked for in chat. */
-	public record SentReport(String kind, String file, int sent, int failed, String reason) {
-	}
-
-	@McpTool(name = "report_send",
-			description = "Sends an already-built report to the configured chat as an HTML file. "
-					+ "Names a kind — portfolio, pnl, volume, projection, cash_flow, market, alerts or "
-					+ "earnings_reaction — and sends that kind's newest report, or the one for a given date. "
-					+ "earnings_reaction is one rolling file and takes no date. Build the report first if "
-					+ "none exists; this only sends what is already on disk.")
-	public SentReport sendReport(
-			@McpToolParam(description = "\"portfolio\", \"pnl\", \"volume\", \"projection\", "
-					+ "\"cash_flow\", \"market\", \"alerts\" or \"earnings_reaction\"", required = true)
-			String kind,
-			@McpToolParam(description = "ISO date such as 2026-08-10. Omitted sends the newest "
-					+ "report of that kind.", required = false) String date) {
-
-		ReportArchiveService.Kind chosen;
-		try {
-			// "cash flow" and "cash-flow" name the same kind as "cash_flow".
-			chosen = ReportArchiveService.Kind.valueOf((Objects.isNull(kind) ? "" : kind.strip())
-					.replaceAll("[\\s-]+", "_").toUpperCase(Locale.ROOT));
-		}
-		catch (IllegalArgumentException ex) {
-			return new SentReport(kind, null, 0, 0,
-					"No such report kind. Use portfolio, pnl, volume, projection, cash_flow, market, "
-							+ "alerts or earnings_reaction.");
-		}
-		if (Objects.isNull(this.delivery)) {
-			return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
-					"No delivery channel is configured.");
-		}
-
-		List<ReportArchiveService.Stored> stored = this.archive.list(chosen);
-		if (stored.isEmpty()) {
-			// "Build it first" is an instruction, so it may only be given where a tool can carry
-			// it out. The alert journal has no builder — it is written on its own schedule.
-			return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
-					chosen == ReportArchiveService.Kind.ALERTS
-							? "No alert journal has been written yet. It is written on its own "
-									+ "schedule, not on request, so there is nothing to build."
-							: chosen == ReportArchiveService.Kind.EARNINGS_REACTION
-							? "No earnings reaction report has been written yet. It is written "
-									+ "on its own weekday schedule after the close; "
-									+ "report_earnings_reaction writes it now where that tool "
-									+ "is granted."
-							: chosen == ReportArchiveService.Kind.CASH_FLOW
-							? "No cash flow report has been written yet. It is written on its own "
-									+ "weekday schedule, not on request; portfolio_cash_flow "
-									+ "answers the figures meanwhile."
-							: "No " + chosen.name().toLowerCase(Locale.ROOT)
-									+ " report has been built yet. Build it first, then send it.");
-		}
-
-		// A named date is matched against the archive's own filename for that day, so the date the
-		// user means and the file that is sent cannot drift apart.
-		ReportArchiveService.Stored pick = stored.get(0);
-		// One rolling file: every date would name the same file, which is not that day's page.
-		if (StringUtils.hasText(date) && chosen == ReportArchiveService.Kind.EARNINGS_REACTION) {
-			return new SentReport("earnings_reaction", null, 0, 0, "The earnings reaction report "
-					+ "is one rolling file with no per-day copies; send it without a date.");
-		}
-		if (StringUtils.hasText(date)) {
-			String wanted;
-			try {
-				wanted = this.archive.filenameFor(chosen, LocalDate.parse(date.strip()));
-			}
-			catch (DateTimeParseException ex) {
-				return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
-						"Not a date: " + date + ". Use 2026-08-10.");
-			}
-			pick = stored.stream().filter(s -> s.name().equals(wanted)).findFirst().orElse(null);
-			if (Objects.isNull(pick)) {
-				return new SentReport(chosen.name().toLowerCase(Locale.ROOT), null, 0, 0,
-						"No " + chosen.name().toLowerCase(Locale.ROOT)
-								+ " report for " + date.strip() + ".");
-			}
-		}
-
-		var result = this.delivery.deliverReport(pick.path(), "📄 <b>" + escape(pick.name()) + "</b>");
-		return new SentReport(chosen.name().toLowerCase(Locale.ROOT), pick.name(),
-				result.sent(), result.failed(), result.failed() > 0 ? "delivery failed" : "ok");
-	}
-
-	private static String escape(String text) {
-		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 
 	/**
@@ -336,46 +248,12 @@ public class ReportTools {
 		return Map.copyOf(out);
 	}
 
-	/**
-	 * Logos for everything the brief draws a row for.
-	 *
-	 * <p>Watchlist ISINs are included, not only held ones: the two tables sit on one page, and a
-	 * logo column that fills in for half of it reads as a rendering fault rather than as a
-	 * distinction between the halves.
-	 */
-	private Map<String, String> logosFor(
-			List<Verdict> holdings,
-			List<WatchItem> watchlist) {
-		if (Objects.isNull(this.logos) || this.client.isOffline()) {
-			return Map.of();
+	/** Keeps a logo for each name the brief lists, held and watched, for the console to serve. */
+	private void collectLogos(List<Verdict> holdings, List<WatchItem> watchlist) {
+		if (Objects.nonNull(this.logos)) {
+			this.logos.collect(Stream.concat(watchlist.stream().map(WatchItem::isin),
+					holdings.stream().map(Verdict::isin)).toList());
 		}
-		Map<String, String> out = new HashMap<>();
-		for (var watched : watchlist) {
-			this.logos.dataUriFor(watched.isin()).ifPresent(uri -> out.put(watched.isin(), uri));
-		}
-		for (Verdict holding : holdings) {
-			this.logos.dataUriFor(holding.isin()).ifPresent(uri -> out.put(holding.isin(), uri));
-		}
-		return out;
-	}
-
-	/**
-	 * Logos for the names the P&amp;L report lists.
-	 *
-	 * <p>Mostly names no longer held, so the brief's cache does not already cover them —
-	 * {@code dataUriFor} fetches a miss once and keeps it, and a name it cannot resolve is simply
-	 * left without a logo.
-	 */
-	private Map<String, String> logosFor(PnlReport pnl) {
-		if (Objects.isNull(this.logos) || this.client.isOffline()) {
-			return Map.of();
-		}
-		Map<String, String> out = new HashMap<>();
-		Stream.concat(pnl.byInstrument().stream().map(PnlReport.ByInstrument::isin),
-						pnl.currentYearLosses().stream().map(PnlReport.YearLoss::isin))
-				.distinct()
-				.forEach(isin -> this.logos.dataUriFor(isin).ifPresent(uri -> out.put(isin, uri)));
-		return out;
 	}
 
 	/**
@@ -384,7 +262,7 @@ public class ReportTools {
 	 *     total hides and which cannot be recovered from day-level series
 	 * @param yearGrossLosses the losing sales alone, negative
 	 */
-	public record BuiltPnl(String path, int sales, int unmatched, String total,
+	public record BuiltPnl(int sales, int unmatched, String total,
 			String yearGrossGains, String yearGrossLosses, String currency,
 
 			/**
@@ -401,7 +279,10 @@ public class ReportTools {
 			 * honest answer to "what did I make today" was that no tool computed one, while the
 			 * page it had just written did.
 			 */
-			Period today, Period thisWeek, Period thisMonth, Period thisYear) {
+			Period today, Period thisWeek, Period thisMonth, Period thisYear,
+
+			/** When the trades were last read from the broker. */
+			String dataAsOf) {
 	}
 
 	/**
@@ -428,13 +309,13 @@ public class ReportTools {
 	}
 
 	@McpTool(name = "report_pnl",
-			description = "Writes the realized profit-and-loss report: every sale matched FIFO "
+			description = "The realized profit-and-loss figures: every sale matched FIFO "
 					+ "against the oldest open purchases. Amounts are settled cash — net of the "
 					+ "tax the broker withheld at settlement; the stored per-sale tax makes the "
 					+ "before-withholding gross derivable. Order fees are billed as separate cash "
 					+ "transactions, never inside trade amounts. Sales with no matching purchase "
 					+ "are reported separately and excluded from the total, never given an "
-					+ "invented cost basis.")
+					+ "invented cost basis. The full report is the console's Realized P&L page.")
 	public BuiltPnl buildPnlReport() {
 		// Built entirely from the store: the trades are what the scheduled sync cached, the income
 		// beside them, and the FIFO matching is pure.
@@ -442,21 +323,15 @@ public class ReportTools {
 		// No position is read. This report shows none, and the snapshot that used to stand here
 		// bought a configured currency and two badges for four broker reads. What remains is the
 		// session check, which no artifact may skip.
-		long before = this.client.invocationCountOnThisThread();
 		PortfolioService.Stamp stamp = this.portfolio.stamp();
-		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger(this.client);
+		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger();
 		RealizedLedgerService.Report report = this.ledger.compute(
 				cached.trades(), stamp.currency(), cached.taxes());
-		long spent = this.client.invocationCountOnThisThread() - before;
 
 		LocalDate today = LocalDate.now(this.clock);
 		PnlReport pnl = PnlReport.from(today, LocalTime.now(this.clock),
-				stamp.sessionMode(), stamp.agentMode(), report, cachedIncome(), spent,
+				stamp.sessionMode(), stamp.agentMode(), report, cachedIncome(), 0,
 				cached.foreignCurrency());
-
-		String path = this.archive
-				.write(ReportArchiveService.Kind.PNL, today, this.renderer.render(pnl, logosFor(pnl)))
-				.toString();
 
 		// The year split the model computes for the page, returned here too so the chat answer and
 		// the rendered report can never disagree about it.
@@ -468,7 +343,7 @@ public class ReportTools {
 		// Scaled here, not just in the template. The total is a sum of gains whose cost per share came from
 		// a DECIMAL128 division, so it carries thirty-odd decimals — the rendered report rounds them away
 		// and this return value did not, leaving the chat backend quoting fractions of a cent.
-		return new BuiltPnl(path, report.sales().size(), report.unmatched().size(),
+		return new BuiltPnl(report.sales().size(), report.unmatched().size(),
 				report.total().setScale(2, RoundingMode.HALF_UP).toPlainString(),
 				gains.setScale(2, RoundingMode.HALF_UP).toPlainString(),
 				losses.setScale(2, RoundingMode.HALF_UP).toPlainString(),
@@ -486,7 +361,7 @@ public class ReportTools {
 				Period.from(pnl.current(Granularity.DAY)),
 				Period.from(pnl.current(Granularity.WEEK)),
 				Period.from(pnl.current(Granularity.MONTH)),
-				Period.from(pnl.current(Granularity.YEAR)));
+				Period.from(pnl.current(Granularity.YEAR)), this.ingest.asOf(IngestDataset.TRANSACTIONS));
 	}
 
 	/**
@@ -495,10 +370,11 @@ public class ReportTools {
 	 *
 	 * @param settledOnly sales counted at settled cash because their tax detail has not arrived
 	 * @param foreignCurrency trades left out because their currency is not the report's
+	 * @param dataAsOf when the trades were last read from the broker
 	 */
-	public record BuiltVolume(String path, int trades, String currency, long settledOnly,
+	public record BuiltVolume(int trades, String currency, long settledOnly,
 			long foreignCurrency, VolumePeriod today, VolumePeriod thisWeek,
-			VolumePeriod thisMonth, VolumePeriod thisYear) {
+			VolumePeriod thisMonth, VolumePeriod thisYear, String dataAsOf) {
 	}
 
 	/** One period's figures, already rounded by the report; volume is bought plus sold. */
@@ -517,65 +393,55 @@ public class ReportTools {
 	 * @param path the one rolling file, or null when the run wires no writer
 	 * @param unavailable why nothing was written, or null when it was
 	 */
-	public record BuiltReaction(String path, int events, String unavailable) {
+	public record BuiltReaction(int events, String unavailable) {
 	}
 
 	@McpTool(name = "report_earnings_reaction",
-			description = "Rewrites the earnings reaction report now — the price change 1, 5, 10, "
+			description = "How many earnings events the earnings reaction report measures now — the price change 1, 5, 10, "
 					+ "20, 30 and 90 trading days after each stored earnings report, held and watched "
-					+ "names — rather than waiting for its 07:45 or 23:05 weekday run. One rolling file. "
-					+ "Built from the stored calendar and stored daily bars: no broker read beyond "
-					+ "the session check, no market-data request.")
+					+ "names. The report itself is the console's Earnings reaction page. "
+					+ "Built from the stored calendar and stored daily bars: no broker read, "
+					+ "no market-data request.")
 	public BuiltReaction buildEarningsReactionReport() {
 		if (Objects.isNull(this.reactions)) {
-			return new BuiltReaction(null, 0, "No earnings reaction writer is wired in this run.");
+			return new BuiltReaction(0, "No earnings reaction report is wired in this run.");
 		}
-		EarningsReactionReportService.Built built = this.reactions.build();
-		return new BuiltReaction(built.path(), built.events(), null);
+		return new BuiltReaction(this.reactions.events(), null);
 	}
 
 	@McpTool(name = "report_volume",
-			description = "Writes the trading volume report — how much was bought and sold, per "
+			description = "The trading volume figures — how much was bought and sold, per "
 					+ "day, week, month and year — and returns today, this week, this month and "
 					+ "this year. A buy counts at its amount, a sale at its value before withheld "
 					+ "tax; volume is bought plus sold. Order fees are not counted. A null period "
-					+ "means nothing traded in it. Built from the cached trade history, no broker "
-					+ "read beyond the session check.")
+					+ "means nothing traded in it. Built from the stored trades; no broker read.")
 	public BuiltVolume buildVolumeReport() {
-		long before = this.client.invocationCountOnThisThread();
 		PortfolioService.Stamp stamp = this.portfolio.stamp();
-		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger(this.client);
-		long spent = this.client.invocationCountOnThisThread() - before;
+		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger();
 
 		LocalDate today = LocalDate.now(this.clock);
 		VolumeReport volume = VolumeReport.from(today, LocalTime.now(this.clock),
-				stamp.currency(), stamp.sessionMode(), stamp.agentMode(), cached, spent);
-		String path = this.archive
-				.write(ReportArchiveService.Kind.VOLUME, today, this.renderer.render(volume))
-				.toString();
-
-		return new BuiltVolume(path, volume.trades().size(), volume.currency(),
+				stamp.currency(), stamp.sessionMode(), stamp.agentMode(), cached, 0);
+		return new BuiltVolume(volume.trades().size(), volume.currency(),
 				volume.settledOnly(), volume.foreignCurrencyTrades(),
 				VolumePeriod.from(volume.current(Granularity.DAY)),
 				VolumePeriod.from(volume.current(Granularity.WEEK)),
 				VolumePeriod.from(volume.current(Granularity.MONTH)),
-				VolumePeriod.from(volume.current(Granularity.YEAR)));
+				VolumePeriod.from(volume.current(Granularity.YEAR)), this.ingest.asOf(IngestDataset.TRANSACTIONS));
 	}
 
 	/**
 	 * The projection as chat reads it: every figure the page shows, as scaled strings.
 	 *
-	 * @param path the page written, or null when a monthly contribution was supplied — the
-	 *     archived page is always the zero-contribution one
 	 * @param unavailable why nothing past net contribution is stated, or null when it is
 	 * @param breakdown lifetime P/L's parts, or null wherever lifetime P/L is
 	 */
-	public record BuiltProjection(String path, String currency, String netContribution,
+	public record BuiltProjection(String currency, String netContribution,
 			String netContributionAllStatuses, boolean historyComplete, String historyFrom,
 			String total, String cash, String lifetime, ProjectionBreakdown breakdown,
 			String ratePercent, String rateReason,
 			String monthlyContribution, List<ProjectionScenario> scenarios,
-			List<ProjectionExclusion> excluded, List<String> notices, String unavailable) {
+			List<ProjectionExclusion> excluded, List<String> notices, String unavailable, String dataAsOf) {
 	}
 
 	/**
@@ -605,19 +471,17 @@ public class ReportTools {
 					+ "lifetime P/L (the total less net contribution), the money-weighted annual "
 					+ "return, and the total projected over each configured horizon at the measured "
 					+ "rate, at zero and at any configured rate. Without monthlyContribution it "
-					+ "writes today's projection report and returns its path; with one it returns "
-					+ "the figures for that monthly amount and writes nothing. An extrapolation of "
+					+ "assumes none, as the console's Projection page does; with one it returns "
+					+ "the figures for that monthly amount. An extrapolation of "
 					+ "past cash flows, pre-tax on unrealized gains — not a forecast and not advice; "
 					+ "quote the notices with the figures. Lifetime P/L comes with its parts — "
 					+ "realized (the same total report_pnl states), unrealized, dividends and "
 					+ "interest, tax bookings, and other — which sum to it; quote them when the two "
-					+ "reports are compared. Takes the broker's total, cash balance and holdings from "
-					+ "the monitor's last read while it is fresh, else reads them, and nothing that "
-					+ "touches transactions.")
+					+ "reports are compared. Built from the stored snapshot and "
+					+ "histories; it never reads the broker.")
 	public BuiltProjection buildProjectionReport(
 			@McpToolParam(description = "Amount added at the end of every month, e.g. \"500\"; "
-					+ "negative for a monthly withdrawal. Omitted assumes none and writes the "
-					+ "report.", required = false) String monthlyContribution) {
+					+ "negative for a monthly withdrawal. Omitted assumes none.", required = false) String monthlyContribution) {
 		if (Objects.isNull(this.projection)) {
 			throw new IllegalStateException("The projection is not wired in this run.");
 		}
@@ -631,24 +495,12 @@ public class ReportTools {
 						+ ") is not a number; pass digits such as \"500\" or \"-200\".");
 			}
 		}
-		long before = this.client.invocationCountOnThisThread();
 		LocalDate today = LocalDate.now(this.clock);
 		ProjectionService.Generated generated = this.projection.generate(today, monthly);
-		long spent = this.client.invocationCountOnThisThread() - before;
 		ProjectionCalculatorService.Projection result = generated.projection();
 
-		String path = null;
-		if (Objects.isNull(monthly)) {
-			ProjectionReport report = new ProjectionReport(today, LocalTime.now(this.clock),
-					generated.stamp().sessionMode(), generated.stamp().agentMode(), result, spent,
-					generated.history(), generated.check(), this.clock.instant());
-			path = this.archive
-					.write(ReportArchiveService.Kind.PROJECTION, today, this.renderer.render(report))
-					.toString();
-		}
-
 		ProjectionCalculatorService.Contribution contribution = result.contribution();
-		return new BuiltProjection(path, result.currency(),
+		return new BuiltProjection(result.currency(),
 				plain(contribution.settled().net()),
 				contribution.basesAgree() ? null : plain(contribution.allStatuses().net()),
 				contribution.complete(),
@@ -679,7 +531,8 @@ public class ReportTools {
 								exclusion.kind().name(), plain(exclusion.amount()),
 								exclusion.description(), exclusion.pattern()))
 						.toList(),
-				result.notices(), result.unavailable());
+				result.notices(), result.unavailable(),
+				this.ingest.asOf(IngestDataset.SNAPSHOT, IngestDataset.TRANSACTIONS));
 	}
 
 	private static String plain(BigDecimal value) {
@@ -687,11 +540,17 @@ public class ReportTools {
 				: value.setScale(2, RoundingMode.HALF_UP).toPlainString();
 	}
 
-	public record BuiltMarket(String path, int sections) {
+	public record BuiltMarket(int sections, String storedFor) {
+	}
+
+	/** What a market run supplied, as stored; the page adds the stored earnings dates when opened. */
+	public record MarketFindings(String asOfNote, List<MarketReport.IndexLevel> indices,
+			List<MarketReport.IndexLevel> megaCaps, List<MarketReport.StoryCard> movingMarkets,
+			List<MarketReport.StoryCard> watchlistNews, String sentiment) {
 	}
 
 	@McpTool(name = "report_market",
-			description = "Writes the daily market brief from research you supply: indices, core "
+			description = "Stores the daily market brief from research you supply: indices, core "
 					+ "stocks, what is moving markets, watchlist news and sentiment. Upcoming "
 					+ "earnings are added by the server from its stored calendar. Supply only what "
 					+ "you actually researched, and omit the rest rather than estimating it.")
@@ -702,23 +561,35 @@ public class ReportTools {
 			List<MarketReport.IndexLevel> megaCaps,
 			@McpToolParam(description = "Market-moving stories, each with a source", required = false)
 			List<MarketReport.StoryCard> movingMarkets,
-			@McpToolParam(description = "News on watchlist names, each with a source", required = false)
+			@McpToolParam(description = "News on held and watchlist names, each with a source. Start "
+					+ "every headline with the company's name; the card shows no other name", required = false)
 			List<MarketReport.StoryCard> watchlistNews,
 			@McpToolParam(description = "One paragraph on the day's tone", required = false)
 			String sentiment,
-			@McpToolParam(description = "Set when markets were closed, so a stale close is not "
-					+ "presented as live", required = false) String asOfNote) {
+			@McpToolParam(description = "One sentence, such as 'US markets are closed; prices are "
+					+ "the close of 22 December, 16:00 New York'. Set it only when they are closed, so a "
+					+ "past close is not presented as live", required = false) String asOfNote) {
 
-		LocalDate today = LocalDate.now(this.clock);
-		MarketReport report = new MarketReport(today, LocalTime.now(this.clock), asOfNote,
-				indices, megaCaps, movingMarkets, watchlistNews, sentiment, marketEarnings(today),
-				Objects.isNull(this.calendar) ? null : this.calendarDays,
-				calendarCaveat(today));
+		MarketFindings findings = new MarketFindings(asOfNote, indices, megaCaps, movingMarkets,
+				watchlistNews, sentiment);
+		ResearchEntity stored = this.research.store(ResearchKind.MARKET, findings,
+				this.portfolio.stamp().agentMode());
+		return new BuiltMarket(sectionCount(marketReport(findings, LocalDate.now(this.clock),
+				stored.producedAt())), stored.day());
+	}
 
-		String path = this.archive.write(ReportArchiveService.Kind.MARKET, today,
-				this.renderer.render(report)).toString();
+	private MarketReport marketReport(MarketFindings found, LocalDate today, Instant producedAt) {
+		return new MarketReport(today, LocalTime.ofInstant(producedAt, this.clock.getZone()),
+				found.asOfNote(), found.indices(), found.megaCaps(), found.movingMarkets(),
+				found.watchlistNews(), found.sentiment(), marketEarnings(today),
+				Objects.isNull(this.calendar) ? null : this.calendarDays, calendarCaveat(today));
+	}
 
-		return new BuiltMarket(path, sectionCount(report));
+	/** The stored market brief as a document; the earnings dates beside it are today's stored ones. */
+	@Override
+	public ReportDocument market(ResearchEntity stored) {
+		MarketFindings found = this.research.read(stored, MarketFindings.class);
+		return this.documents.of(marketReport(found, LocalDate.parse(stored.day()), stored.producedAt()));
 	}
 
 	/**
@@ -740,7 +611,9 @@ public class ReportTools {
 		Map<String, UpcomingEarnings> soonest = new LinkedHashMap<>();
 		for (EarningsCalendarRepository.Entry entry
 				: this.calendar.inRange(today, today.plusDays(this.calendarDays))) {
-			if (entry.reported() || (Objects.nonNull(followed) && !followed.contains(entry.symbol()))) {
+			// Reported since is still to come on the brief's own day, when an older brief is opened.
+			if ((entry.reported() && !entry.date().isAfter(today))
+					|| (Objects.nonNull(followed) && !followed.contains(entry.symbol()))) {
 				continue;
 			}
 			UpcomingEarnings row = new UpcomingEarnings(entry.isin(), entry.name(), entry.date(),
@@ -785,23 +658,39 @@ public class ReportTools {
 	public record Headline(String headline, String source, String url) {
 	}
 
-	public record BuiltReport(String path, String type, int holdings, boolean researchIncluded) {
+	public record BuiltReport(String type, int holdings, boolean researchIncluded, String storedFor) {
 	}
 
 	@McpTool(name = "report_portfolio",
-			description = "Writes the portfolio brief to disk and returns its path. Figures come "
-					+ "from the engine and earnings dates from the stored calendar; supply research "
-					+ "only for news. Omit research entirely and the brief still renders, stating "
-					+ "the omission.")
+			description = "Stores the portfolio brief's research. The console's Research page shows it "
+					+ "beside figures read from the stored portfolio when it is opened, and earnings "
+					+ "dates from the stored calendar; supply research only for news. Omit research "
+					+ "entirely and the brief still renders, stating the omission.")
 	public BuiltReport buildPortfolioReport(
 			@McpToolParam(description = "Per-instrument news. Optional — omit if you have not "
 					+ "researched it.", required = false)
 			List<Research> research) {
 
-		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
-		ReportFindings findings = toFindings(research, this.archive.maxNewsPerInstrument());
-		LocalDate today = LocalDate.now(this.clock);
+		PortfolioService.Snapshot current = this.portfolio.snapshot();
+		ResearchEntity stored = this.research.store(ResearchKind.PORTFOLIO,
+				new PortfolioFindings(Objects.isNull(research) ? List.of() : research),
+				current.agentMode());
+		return new BuiltReport("portfolio", current.verdicts().size(),
+				!CollectionUtils.isEmpty(research), stored.day());
+	}
 
+	/** What a portfolio run supplied, as stored. */
+	public record PortfolioFindings(List<Research> research) {
+	}
+
+	/** The stored research beside today's stored figures, as a document; figures never come from the model. */
+	@Override
+	public ReportDocument portfolio(ResearchEntity stored) {
+		List<Research> research = Objects.isNull(stored) ? List.of()
+				: this.research.read(stored, PortfolioFindings.class).research();
+		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
+		ReportFindings findings = toFindings(research, this.maxNews.getAsInt());
+		LocalDate today = LocalDate.now(this.clock);
 		// Neither broker response carries a previous close, so without this the headline day change
 		// reads "—" however many rows are priced. It used to cost one quote per name — most of a
 		// hundred calls a brief; the store answers it for nothing, so it is no longer conditional.
@@ -829,14 +718,12 @@ public class ReportTools {
 				Objects.isNull(this.prices) ? List.of() : this.prices.defaultWindowKeys(),
 				upcoming(snapshot.holdings(), watchlist, findings, today),
 				Objects.isNull(this.calendar) ? null : this.calendarDays,
-				calendarCaveat(today));
+				calendarCaveat(today),
+				Objects.isNull(stored) ? null
+						: LocalDateTime.ofInstant(stored.producedAt(), this.clock.getZone()));
 
-		String path = this.archive
-				.write(ReportArchiveService.Kind.PORTFOLIO, today,
-						this.renderer.render(report, logosFor(snapshot.verdicts(), watchlist)))
-				.toString();
-
-		return new BuiltReport(path, "portfolio", snapshot.verdicts().size(), !findings.isEmpty());
+		collectLogos(snapshot.verdicts(), watchlist);
+		return this.documents.of(report);
 	}
 
 	/**
@@ -902,31 +789,12 @@ public class ReportTools {
 		}
 		LocalDate coveredTo = refresh.get().coveredTo();
 		if (Objects.isNull(coveredTo) || coveredTo.isBefore(today.plusDays(this.calendarDays))) {
-			return "The last calendar sweep saw dates only to "
-					+ (Objects.isNull(coveredTo) ? "none at all" : coveredTo) + ".";
+			return Objects.isNull(coveredTo) ? "The last calendar sweep saw no dates at all."
+					: "The last calendar sweep saw dates only to " + coveredTo + ".";
 		}
 		return null;
 	}
 
-	public record StoredReport(String type, String name, String path, String modified) {
-	}
-
-	@McpTool(name = "report_list",
-			description = "Every report written so far, newest first, by type.")
-	public List<StoredReport> listReports() {
-		return Arrays.stream(ReportArchiveService.Kind.values())
-				.flatMap(kind -> this.archive.list(kind).stream()
-						.map(stored -> new StoredReport(kind.name().toLowerCase(Locale.ROOT),
-								stored.name(), stored.path().toString(),
-								stored.modified().toString())))
-				.toList();
-	}
-
-	/**
-	 * @param maxNews the configured ceiling per instrument, applied here rather than asked for:
-	 *     the researcher is a model following a skill instruction, and an instruction is not a
-	 *     limit — the previous system's unenforced setting and its briefs were unrelated numbers.
-	 */
 	private static ReportFindings toFindings(List<Research> research, int maxNews) {
 		if (CollectionUtils.isEmpty(research)) {
 			return ReportFindings.none();

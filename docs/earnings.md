@@ -24,12 +24,12 @@ EarningsScheduleService → EarningsDigestService → AlertDeliveryService → d
 The first slot of the day (07:30 as shipped) also sends one short block ahead of the cards: each
 held or watched name whose 1- or 5-day reaction window closed at the last session, holdings first,
 with the change since the close before its report. The figures come from the same measurement as
-the earnings reaction report (`output/reports/Earnings Reaction/`), which holds 10, 20, 30 and 90 days as
+the console's Earnings reaction page, which holds 10, 20, 30 and 90 days as
 well. A morning with nothing closed sends no block, and later slots never repeat it.
 
 The same first slot also cards **yesterday's reporters**: each followed name dated on the last
 trading day (Friday through Sunday, on a Monday) that already has its actual EPS comes as a
-"Reported yesterday" card. The stored date can be a day late until the company has reported — on
+"Reported yesterday" card, or "Reported on Friday" when that was the day. The stored date can be a day late until the company has reported — on
 02.12.2026 Snowflake stood at the 3rd after reporting on the 2nd, so no pass carded it — and this
 is what still tells you. A name whose date merely passed, with no actual, stays quiet. A name the
 evening slot already carded is carded again; nothing records what was sent.
@@ -108,7 +108,8 @@ agent:
     days: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
     tomorrow-from: "23:45"   # at/after this a run checks TOMORROW. See "Horizon" below.
     cron: "0 * * * * *"      # when the schedule looks for a due slot: every minute
-    move-alert-pct: 0.0      # only card a move whose |%| reaches this (0 = every reporter)
+    move-alert-pct: 0.0      # only card a move whose |%| reaches this (0 = every reporter);
+                             # when no reporter reaches it, one line says so instead
     watchlist: true          # include watchlist names, not just held ones
     include-portfolio-pnl: true   # append the holding's unrealized %; held names only
 ```

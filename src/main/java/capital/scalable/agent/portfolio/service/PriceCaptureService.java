@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -12,15 +13,22 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
+
+import org.bson.types.Decimal128;
 
 import capital.scalable.agent.config.PriceProperties;
 import capital.scalable.agent.config.LiveSettings;
 import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
+import capital.scalable.agent.portfolio.entity.PriceHourEntity;
+import capital.scalable.agent.portfolio.entity.PriceTickEntity;
 import capital.scalable.agent.portfolio.model.PriceBar;
 import capital.scalable.agent.portfolio.repository.PriceHistoryRepository;
+import capital.scalable.agent.portfolio.repository.PriceHourRepository;
+import capital.scalable.agent.portfolio.repository.PriceTickRepository;
 import capital.scalable.agent.schedule.service.MarketHoursService;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,6 +63,10 @@ public class PriceCaptureService {
 
 	private final PriceHistoryRepository history;
 
+	private final PriceTickRepository ticks;
+
+	private final PriceHourRepository hourly;
+
 	private final PriceAnomalyService anomalies;
 
 	private final MarketHoursService hours;
@@ -65,20 +77,25 @@ public class PriceCaptureService {
 	private final Supplier<PriceProperties> properties;
 
 	@Autowired
-	public PriceCaptureService(PriceHistoryRepository history, PriceAnomalyService anomalies,
-			MarketHoursService hours, ZoneId localZone, LiveSettings settings) {
-		this(history, anomalies, hours, localZone, () -> settings.get(PriceProperties.class));
+	public PriceCaptureService(PriceHistoryRepository history, PriceTickRepository ticks,
+			PriceHourRepository hourly, PriceAnomalyService anomalies, MarketHoursService hours,
+			ZoneId localZone, LiveSettings settings) {
+		this(history, ticks, hourly, anomalies, hours, localZone, () -> settings.get(PriceProperties.class));
 	}
 
 	/** Fixed values, for a test. */
-	public PriceCaptureService(PriceHistoryRepository history, PriceAnomalyService anomalies,
-			MarketHoursService hours, ZoneId localZone, PriceProperties properties) {
-		this(history, anomalies, hours, localZone, () -> properties);
+	public PriceCaptureService(PriceHistoryRepository history, PriceTickRepository ticks,
+			PriceHourRepository hourly, PriceAnomalyService anomalies, MarketHoursService hours,
+			ZoneId localZone, PriceProperties properties) {
+		this(history, ticks, hourly, anomalies, hours, localZone, () -> properties);
 	}
 
-	private PriceCaptureService(PriceHistoryRepository history, PriceAnomalyService anomalies,
-			MarketHoursService hours, ZoneId localZone, Supplier<PriceProperties> properties) {
+	private PriceCaptureService(PriceHistoryRepository history, PriceTickRepository ticks,
+			PriceHourRepository hourly, PriceAnomalyService anomalies, MarketHoursService hours,
+			ZoneId localZone, Supplier<PriceProperties> properties) {
 		this.history = history;
+		this.ticks = ticks;
+		this.hourly = hourly;
 		this.anomalies = anomalies;
 		this.hours = hours;
 		this.localZone = localZone;
@@ -125,7 +142,21 @@ public class PriceCaptureService {
 		}
 
 		this.history.capture(observations, today, at);
+		keepTick(priced, at);
 		return observations.size();
+	}
+
+	/** After the day's bars and apart from them: a chart's missing minute must not cost a close. */
+	private void keepTick(List<Priced> priced, Instant at) {
+		try {
+			Map<String, Decimal128> prices = priced.stream()
+					.collect(Collectors.toMap(Priced::isin, one -> new Decimal128(one.price())));
+			this.ticks.save(new PriceTickEntity(at.toString(), at, prices));
+			this.hourly.save(new PriceHourEntity(at.truncatedTo(ChronoUnit.HOURS).toString(), at, prices));
+		}
+		catch (RuntimeException ex) {
+			log.warn("This cycle's prices were not kept for the short charts: {}", ex.getMessage());
+		}
 	}
 
 	/** One instrument's price for this cycle, with where it came from already forgotten. */

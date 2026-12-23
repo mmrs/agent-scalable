@@ -1,9 +1,9 @@
 package capital.scalable.agent.chat.service;
 
+import java.util.Locale;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,7 +40,7 @@ import capital.scalable.agent.config.ChatProperties;
  */
 @Slf4j
 @RequiredArgsConstructor
-public class ChatPollerService implements ChatBridgeStatusService {
+public class ChatPollerService implements ChatBridgeStatusService, ChatProviderSwitchService {
 
 	private final ChatProperties properties;
 
@@ -171,7 +171,7 @@ public class ChatPollerService implements ChatBridgeStatusService {
 
 	/** The command itself, and never a question that merely mentions a provider. */
 	static boolean isSwitchCommand(String text) {
-		return text.equals(SWITCH) || text.startsWith(SWITCH + " ");
+		return text.equalsIgnoreCase(SWITCH) || text.regionMatches(true, 0, SWITCH + " ", 0, SWITCH.length() + 1);
 	}
 
 	/**
@@ -207,49 +207,76 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		return "Available: " + String.join(", ", this.providers.names()) + ".";
 	}
 
+	/** The one chat the bridge answers, which the console's switch is for. */
+	private String ownChat() {
+		return Objects.toString(this.properties.id(), "").strip();
+	}
+
+	@Override
+	public List<Choice> choices() {
+		if (!isUsable()) {
+			return List.of();
+		}
+		String answering = activeProvider(ownChat()).name();
+		return this.providers.names().stream().flatMap(name -> this.providers.find(name).stream())
+				.map(each -> new Choice(each.name(), each.model(), each.name().equals(answering))).toList();
+	}
+
+	@Override
+	public Optional<String> refusal(String provider) {
+		return isUsable() ? refusal(activeProvider(ownChat()), provider)
+				: Optional.of("The chat bridge is off: " + unusableReason() + ".");
+	}
+
+	@Override
+	public Outcome use(String provider) {
+		return isUsable() ? choose(ownChat(), provider)
+				: new Outcome(false, "The chat bridge is off: " + unusableReason() + ".");
+	}
+
+	/** Why this switch cannot happen, naming what is available; empty when it can. */
+	private Optional<String> refusal(Provider current, String wanted) {
+		if (wanted.equals(current.name())) {
+			return Optional.of("Already answering with " + describe(current) + ".");
+		}
+		if (this.providers.find(wanted).isEmpty()) {
+			return Optional.of("No provider named \"" + wanted + "\". " + available() + " Still answering "
+					+ "with " + describe(current) + ".");
+		}
+		return this.providers.unavailableReason(wanted).map(reason -> "Can't switch to " + wanted + " — "
+				+ reason + ". Still answering with " + describe(current) + ".");
+	}
+
+	/** A refused switch, or one the store would not take, leaves the current choice standing. */
+	private Outcome choose(String chat, String wanted) {
+		Provider current = activeProvider(chat);
+		Optional<String> refused = refusal(current, wanted);
+		if (refused.isPresent()) {
+			return new Outcome(false, refused.get());
+		}
+		if (!rememberChoice(chat, wanted)) {
+			return new Outcome(false, "Couldn't store the switch to " + wanted + ". Still answering with "
+					+ describe(current) + ".");
+		}
+		// Severed, always: the stored pointer belongs to the previous provider, and no
+		// provider is ever handed an id another one issued.
+		forgetConversation(chat);
+		return new Outcome(true, "Now answering with " + describe(this.providers.find(wanted).orElseThrow())
+				+ ". The conversation starts fresh.");
+	}
+
 	/**
 	 * Applies the control command and confirms what happened. No model is involved: which CLI
 	 * answers is the last thing that should follow from the text of a question.
-	 *
-	 * <p>A refused switch — unknown name, provider not startable, store unreachable — leaves the
-	 * current choice standing and says so, naming what is available.
 	 */
 	private boolean switchProvider(String chat, String text) {
 		Provider current = activeProvider(chat);
-		String wanted = text.substring(SWITCH.length()).strip();
-		Optional<Provider> target = this.providers.find(wanted);
-		String unavailable = target
-				.flatMap(provider -> this.providers.unavailableReason(provider.name()))
-				.orElse(null);
-		Provider answering = current;
-		String reply;
-		if (wanted.isEmpty()) {
-			reply = "Answering with " + describe(current) + ". " + available();
-		}
-		else if (wanted.equals(current.name())) {
-			reply = "Already answering with " + describe(current) + ".";
-		}
-		else if (target.isEmpty()) {
-			reply = "No provider named \"" + wanted + "\". " + available() + " Still answering "
-					+ "with " + describe(current) + ".";
-		}
-		else if (Objects.nonNull(unavailable)) {
-			reply = "Can't switch to " + wanted + " — " + unavailable + ". Still answering with "
-					+ describe(current) + ".";
-		}
-		else if (!rememberChoice(chat, wanted)) {
-			reply = "Couldn't store the switch to " + wanted + ". Still answering with "
-					+ describe(current) + ".";
-		}
-		else {
-			// Severed, always: the stored pointer belongs to the previous provider, and no
-			// provider is ever handed an id another one issued.
-			forgetConversation(chat);
-			answering = target.get();
-			reply = "Now answering with " + describe(answering) + ". The conversation starts "
-					+ "fresh.";
-		}
-		String message = TelegramMarkup.toHtml(reply);
+		String wanted = text.substring(SWITCH.length()).strip().toLowerCase(Locale.ROOT);
+		Outcome outcome = wanted.isEmpty()
+				? new Outcome(false, "Answering with " + describe(current) + ". " + available())
+				: choose(chat, wanted);
+		Provider answering = outcome.switched() ? this.providers.find(wanted).orElse(current) : current;
+		String message = TelegramMarkup.toHtml(outcome.reply());
 		this.audit.record(new ChatAuditService.Entry(UUID.randomUUID().toString(), true, chat,
 				text, TelegramMarkup.htmlToPlain(message), currentMode().label(), null, null, null,
 				0, AnswerBackendService.Usage.NONE),
@@ -297,7 +324,7 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		if (isSwitchCommand(text)) {
 			return switchProvider(chat, text);
 		}
-		if (text.equals(LOGIN)) {
+		if (text.equalsIgnoreCase(LOGIN)) {
 			return startSignIn(chat, text);
 		}
 		Provider provider = activeProvider(chat);
@@ -362,7 +389,7 @@ public class ChatPollerService implements ChatBridgeStatusService {
 		// A refused tool leaves a hole the model may have papered over. The reply says which
 		// tool, so a complete-looking answer is never read as one.
 		if (!refusals.isEmpty()) {
-			answer = answer + "\n\n⚠️ Could not use " + String.join(", ", refusals)
+			answer = answer + "\n\n⚠️ Could not use `" + String.join("`, `", refusals) + "`"
 					+ " — whatever that would have supplied is missing from this answer.";
 		}
 		String message = compose(answer, provider);
@@ -569,7 +596,9 @@ public class ChatPollerService implements ChatBridgeStatusService {
 			// came back forever — one bad update stalling the queue, which this guard exists to stop.
 			try {
 				highest = Math.max(highest, update.updateId() + 1);
-				handle(update);
+				if (Objects.nonNull(update.chatId())) {   // null: an update that is no message
+					handle(update);
+				}
 			}
 			catch (RuntimeException ex) {
 				log.warn("Update {} failed: {}: {}", update.updateId(),
@@ -622,11 +651,8 @@ public class ChatPollerService implements ChatBridgeStatusService {
 	 */
 	private long skipBacklog() {
 		try {
-			List<Long> pending = new ArrayList<>();
-			for (TelegramClient.Update update : this.telegram.getUpdates(-1)) {
-				pending.add(update.updateId());
-			}
-			long resumed = UpdateOffsetService.skippingBacklog(pending).value();
+			long resumed = this.telegram.getUpdates(-1).stream()
+					.mapToLong(update -> update.updateId() + 1).max().orElse(0);
 			log.warn("The stored offset was unreadable — skipping the backlog, resuming at {}.",
 					resumed);
 			this.offsets.write(resumed);

@@ -54,7 +54,7 @@ public class ChildRootService {
 	/**
 	 * An empty directory the child runs in, instead of this repository.
 	 *
-	 * <p>This CLI reads no skills and no CLAUDE.md from a working directory — it is served
+	 * <p>This CLI reads no skills and no AGENTS.md from a working directory — it is served
 	 * everything through MCP — so pointing it at the repository offers it nothing.
 	 *
 	 * <p>It invites trouble instead: asked a real question, its first act was to list the
@@ -121,16 +121,25 @@ public class ChildRootService {
 		return this.root;
 	}
 
+	/** The host clears old files under its temp directory, the hook among them, while this runs. */
+	private boolean isIntact() {
+		return Files.isDirectory(workspace()) && Files.isSymbolicLink(this.root.resolve(TOKEN_FILE))
+				&& Stream.of(SETTINGS, MCP_CONFIG, HOOK_SCRIPT, HOOKS)
+						.allMatch(file -> Files.isRegularFile(this.root.resolve(file)))
+				&& (!Files.isDirectory(this.skills) || Files.isDirectory(this.root.resolve(SKILLS)));
+	}
+
 	/**
-	 * Builds the root once.
+	 * Builds the root once, and again if part of it has gone.
 	 *
 	 * @throws IllegalStateException naming what is missing — above all the sign-in file, which
 	 *     only the user can create: the provider is unavailable until they do
 	 */
 	public synchronized Path prepare() {
-		if (this.prepared) {
+		if (this.prepared && isIntact()) {
 			return this.root;
 		}
+		this.prepared = false;
 		// The port imports its matching from this file by absolute path, and a path that
 		// resolves nowhere leaves the child with a hook that denies everything. Checked here
 		// rather than at construction, so a broken checkout costs this provider and no more.
@@ -229,12 +238,15 @@ public class ChildRootService {
 	 * user's sign-in, so the shutdown hook removes the tree itself.
 	 */
 	private Path createRoot() throws IOException {
-		if (!this.rootCreated) {
+		if (!Files.isDirectory(this.root)) {
+			// Owner-only before anything is written: the registration inside carries the token.
 			Files.createDirectories(this.root);
 			if (this.root.getFileSystem().supportedFileAttributeViews().contains("posix")) {
 				Files.setPosixFilePermissions(this.root,
 						PosixFilePermissions.fromString("rwx------"));
 			}
+		}
+		if (!this.rootCreated) {
 			deleteOnShutdown(this.root);
 			this.rootCreated = true;
 		}

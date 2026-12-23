@@ -1,29 +1,25 @@
 package capital.scalable.agent.chat.client;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-import org.springframework.util.StringUtils;
 
 /**
  * Talks to Telegram: sends a message, and waits for one.
@@ -70,10 +66,6 @@ public class TelegramClient {
 
 	private final Duration reply;
 
-	private final int sendRetries;
-
-	private final Duration retryBackoff;
-
 	private Consumer<String> usage = name -> { };
 
 	public TelegramClient(String token, Duration longPoll) {
@@ -84,42 +76,21 @@ public class TelegramClient {
 		this(token, longPoll, reply, BASE);
 	}
 
-	public TelegramClient(String token, Duration longPoll, Duration reply, int sendRetries,
-			Duration retryBackoff) {
-		this(token, longPoll, reply, BASE, sendRetries, retryBackoff);
-	}
-
 	TelegramClient(String token, Duration longPoll, String base) {
 		this(token, longPoll, longPoll.plus(POLL_MARGIN), base);
 	}
 
 	/** No retries unless asked for: a caller that has not chosen a policy gets the old behaviour. */
 	TelegramClient(String token, Duration longPoll, Duration reply, String base) {
-		this(token, longPoll, reply, base, 0, Duration.ZERO);
-	}
-
-	TelegramClient(String token, Duration longPoll, Duration reply, String base, int sendRetries,
-			Duration retryBackoff) {
 		this.base = base;
 		this.token = Objects.isNull(token) ? "" : token.strip();
 		this.longPoll = longPoll;
 		this.reply = reply;
-		this.sendRetries = Math.max(0, sendRetries);
-		this.retryBackoff = Objects.isNull(retryBackoff) ? Duration.ZERO : retryBackoff;
 		this.http = HttpClient.newBuilder()
 				// Outlive the server-side long poll, or every wait reads as a failure.
 				.connectTimeout(longPoll.plus(CONNECT_MARGIN))
 				.build();
 	}
-
-	/**
-	 * A document is an upload, not a message, and cannot share the reply timeout.
-	 *
-	 * <p>Ten seconds is right for a few kilobytes of text and wrong for a report: a brief with an embedded
-	 * logo per row is several hundred kilobytes and takes twenty seconds to push, so the reply timeout cut
-	 * every one off mid-upload. It surfaced as "could not be reached" and was mistaken for a dead network.
-	 */
-	static final Duration UPLOAD_TIMEOUT = Duration.ofMinutes(3);
 
 	/**
 	 * Only {@code getUpdates} waits out the server-side long poll; everything else is a plain
@@ -130,7 +101,7 @@ public class TelegramClient {
 		if ("getUpdates".equals(method)) {
 			return this.longPoll.plus(POLL_MARGIN);
 		}
-		return "sendDocument".equals(method) ? UPLOAD_TIMEOUT : this.reply;
+		return this.reply;
 	}
 
 	/** Attach a tally. Optional. */
@@ -363,7 +334,9 @@ public class TelegramClient {
 			for (JsonNode node : result) {
 				JsonNode message = node.get("message");
 				if (Objects.isNull(message)) {
-					continue;   // edits, joins, reactions — nothing the agent answers
+					// Nothing to answer, but its id must reach the caller or it comes back for ever.
+					updates.add(new Update(node.path("update_id").asLong(), null, null));
+					continue;
 				}
 				JsonNode chat = message.get("chat");
 				updates.add(new Update(
@@ -389,113 +362,12 @@ public class TelegramClient {
 		return dispatch(method, request);
 	}
 
-	/**
-	 * Sends a file as a document — the reports, which are HTML and want opening rather than
-	 * quoting into a message.
-	 *
-	 * <p>Multipart rather than JSON: {@code sendDocument} takes the bytes in the body, and there is
-	 * no JSON spelling of an upload. The caller chooses the file; nothing here resolves a path, so
-	 * a chat answer cannot name one.
-	 */
-	public void sendDocument(String chatId, Path file, String caption) {
-		if (!isConfigured()) {
-			throw new TelegramException("No Telegram bot token is configured.");
-		}
-		this.usage.accept("sendDocument");
-
-		String boundary = "agent" + UUID.randomUUID().toString().replace("-", "");
-		byte[] body;
-		try {
-			body = multipart(boundary, chatId, file, caption);
-		}
-		catch (IOException ex) {
-			// The name, not the path: this message can reach the chat.
-			throw new TelegramException("sendDocument could not read " + file.getFileName(), ex);
-		}
-
-		HttpRequest request =
-				HttpRequest.newBuilder(URI.create(this.base + this.token + "/sendDocument"))
-						.timeout(timeoutFor("sendDocument"))
-						.header("Content-Type", "multipart/form-data; boundary=" + boundary)
-						.POST(HttpRequest.BodyPublishers.ofByteArray(body))
-						.build();
-		dispatchWithRetry("sendDocument", request);
-	}
-
-	/**
-	 * Sends again when the failure said nothing about the request.
-	 *
-	 * <p>Documents only, and the asymmetry is deliberate. A text send that times out may still have
-	 * been delivered, so retrying risks the same alert twice; a report is asked for by name, and a
-	 * duplicate file is a nuisance where a lost one is the failure actually seen.
-	 *
-	 * <p>The request is re-sent as built — {@code HttpRequest} is immutable and its byte-array body
-	 * publishes more than once, so no part of the upload has to be reassembled.
-	 */
-	private JsonNode dispatchWithRetry(String method, HttpRequest request) {
-		TelegramException last = null;
-		for (int attempt = 0; attempt <= this.sendRetries; attempt++) {
-			if (attempt > 0 && !pause()) {
-				break;   // interrupted; the caller's shutdown outranks another attempt
-			}
-			try {
-				return dispatch(method, request);
-			}
-			catch (TelegramException ex) {
-				if (!ex.isTransient()) {
-					throw ex;
-				}
-				last = ex;
-			}
-		}
-		throw last;
-	}
-
-	/** @return false when the wait was interrupted, so the loop stops rather than spinning */
-	private boolean pause() {
-		if (this.retryBackoff.isZero() || this.retryBackoff.isNegative()) {
-			return true;
-		}
-		try {
-			Thread.sleep(this.retryBackoff.toMillis());
-			return true;
-		}
-		catch (InterruptedException ex) {
-			Thread.currentThread().interrupt();
-			return false;
-		}
-	}
-
-	private static byte[] multipart(String boundary, String chatId, Path file,
-			String caption) throws IOException {
-		ByteArrayOutputStream out = new ByteArrayOutputStream();
-		out.write(field(boundary, "chat_id", chatId));
-		if (StringUtils.hasText(caption)) {
-			out.write(field(boundary, "caption", caption));
-			out.write(field(boundary, "parse_mode", "HTML"));
-		}
-		// Quotes stripped rather than escaped: a report filename carries a date and a literal, and
-		// a quote in one would be a bug worth losing rather than transporting.
-		String name = file.getFileName().toString().replace("\"", "");
-		out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"document\"; "
-				+ "filename=\"" + name + "\"\r\nContent-Type: text/html\r\n\r\n")
-				.getBytes(StandardCharsets.UTF_8));
-		out.write(Files.readAllBytes(file));
-		out.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
-		return out.toByteArray();
-	}
-
-	private static byte[] field(String boundary, String name, String value) {
-		return ("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n"
-				+ value + "\r\n").getBytes(StandardCharsets.UTF_8);
-	}
-
 	/** The send and the envelope, shared by every method — Telegram reports failure in the body. */
 	private JsonNode dispatch(String method, HttpRequest request) {
 		try {
 			HttpResponse<String> response =
 					this.http.send(request, HttpResponse.BodyHandlers.ofString());
-			JsonNode envelope = MAPPER.readTree(response.body());
+			JsonNode envelope = parsed(method, response);
 			// Telegram reports failure in the body; the status code alone is not the answer.
 			if (envelope.path("ok").asBoolean(false)) {
 				return envelope.get("result");
@@ -514,6 +386,17 @@ public class TelegramClient {
 		catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
 			throw new TelegramException(method + " was interrupted", ex);
+		}
+	}
+
+	/** A gateway in front of Telegram answers with a page, not JSON; that is a failed call like any other. */
+	private static JsonNode parsed(String method, HttpResponse<String> response) {
+		try {
+			return MAPPER.readTree(response.body());
+		}
+		catch (JacksonException ex) {
+			throw new TelegramException(method + " failed: HTTP " + response.statusCode() + " without a JSON body",
+					response.statusCode());
 		}
 	}
 
@@ -561,22 +444,6 @@ public class TelegramClient {
 			return this.errorCode == 409;
 		}
 
-		/**
-		 * Whether retrying the identical request could plausibly succeed.
-		 *
-		 * <p>A 5xx or a rate limit describes Telegram's moment, not the request. A 400 or a 413
-		 * describes the request and will fail identically forever — retrying one only turns a clear
-		 * failure into a slow one.
-		 *
-		 * <p>Code zero is our own transport: a genuine network error carries a cause, while an
-		 * unconfigured token carries none and must not be retried.
-		 */
-		public boolean isTransient() {
-			if (this.errorCode == 0) {
-				return getCause() instanceof IOException;
-			}
-			return this.errorCode == 429 || (this.errorCode >= 500 && this.errorCode < 600);
-		}
 	}
 
 	/**

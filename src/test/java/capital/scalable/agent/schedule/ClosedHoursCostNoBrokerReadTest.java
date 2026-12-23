@@ -28,6 +28,8 @@ import capital.scalable.agent.engine.service.RealertGateService;
 import capital.scalable.agent.engine.service.StatePrunerService;
 import capital.scalable.agent.engine.service.VerdictEngineService;
 import capital.scalable.agent.engine.service.WatchBandService;
+import capital.scalable.agent.ingest.service.SnapshotIngestService;
+import capital.scalable.agent.portfolio.model.StoredSnapshot;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.schedule.model.Announcement;
 import capital.scalable.agent.schedule.service.AlertJournalService;
@@ -99,20 +101,33 @@ class ClosedHoursCostNoBrokerReadTest {
 	private static final AgentProperties PROPERTIES = new AgentProperties(
 			new VerdictProperties(new BigDecimal("7.0"),
 					new BigDecimal("-10.0"), null, TestGates.realert("0.7", "0.5", "1.5", "3.0")),
-			new AgentProperties.MonitorProperties("0 * * * * *", Duration.ofMinutes(15)),
+			new AgentProperties.MonitorProperties(Duration.ofMinutes(15)), AgentProperties.IngestProperties.every("0 * * * * *"),
 			new AgentProperties.MarketHoursProperties("Europe/Berlin", LocalTime.of(7, 30),
 					LocalTime.of(23, 0),
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 							DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)), null,
 			new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")), List.of(new BigDecimal("3")), TestGates.RETRACE),
-			new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "'Earnings Reaction.html'", 2, 25, Duration.ofDays(365)),
+			new AgentProperties.ReportProperties("output", 2, 25, Duration.ofDays(365)),
 			new AgentProperties.UsageProperties(Duration.ofDays(90)));
 
-	/** Fails the test the moment anything asks it for a snapshot. */
+	/** Fails the test the moment anything asks the broker for a snapshot. */
+	private static final class UntouchableIngest extends SnapshotIngestService {
+
+		private UntouchableIngest() {
+			super(null, null, null, null, null, null, null, null, "EUR", null);
+		}
+
+		@Override
+		public StoredSnapshot ingest() {
+			throw new AssertionError("the broker was read for a cycle that was going to skip");
+		}
+	}
+
+	/** Never reached: the ingest above fails first. */
 	private static final class UntouchablePortfolio extends PortfolioService {
 
 		private UntouchablePortfolio() {
-			super(null, null, null, null, null, null, "EUR", null);
+			super(null, null, null, null, null, "EUR");
 		}
 
 		@Override
@@ -145,7 +160,7 @@ class ClosedHoursCostNoBrokerReadTest {
 				LiveSettings.of(PROPERTIES), InstrumentSettings.of());
 		Clock clock = Clock.fixed(now.toInstant(), BERLIN);
 		// An untripped breaker, so this test still measures only the market-hours check.
-		return new MonitorScheduleService(cycle, new UntouchablePortfolio(), new UntouchableDelivery(),
+		return new MonitorScheduleService(cycle, new UntouchableIngest(), new UntouchablePortfolio(), new UntouchableDelivery(),
 				clock, new RateLimitBreakerService(Duration.ofMinutes(15), clock));
 	}
 

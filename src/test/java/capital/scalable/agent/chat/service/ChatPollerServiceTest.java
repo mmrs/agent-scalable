@@ -1,6 +1,5 @@
 package capital.scalable.agent.chat.service;
 
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -163,7 +162,7 @@ class ChatPollerServiceTest {
 				Duration.ofDays(30), Duration.ofSeconds(1),
 				Duration.ofSeconds(1), window,
 				Duration.ofSeconds(1), Duration.ofSeconds(1),
-				Duration.ofMinutes(5), 0, Duration.ZERO,
+				Duration.ofMinutes(5),
 				"test-token", ALLOWED,
 				"playbooks",
 				new ChatProperties.DatabaseProperties(""));
@@ -192,7 +191,7 @@ class ChatPollerServiceTest {
 		List<ChatAuditEntity> written = new ArrayList<>();
 		RecordingTelegram telegram = new RecordingTelegram();
 		AnswerBackendService refusing = (question, resume) -> new AnswerBackendService.Answer(
-				"UNAVAILABLE", AnswerBackendService.Usage.NONE, null, false, List.of("WebSearch"));
+				"UNAVAILABLE", AnswerBackendService.Usage.NONE, null, false, List.of("WebSearch", "mcp__scalable__ingest_refresh"));
 
 		new ChatPollerService(properties(false, Duration.ZERO), telegram,
 				new ChatAuthorisationService(ALLOWED), registry(refusing), offsets, conversations, selections,
@@ -202,8 +201,8 @@ class ChatPollerServiceTest {
 				.handle(new TelegramClient.Update(1, ALLOWED, "what day is it?"));
 
 		// The reply says which tool, so a complete-looking answer is never read as one.
-		assertThat(telegram.sent.get(0)).contains("Could not use WebSearch");
-		assertThat(written.getLast().refusals()).containsExactly("WebSearch");
+		assertThat(telegram.sent.get(0)).contains("Could not use WebSearch, mcp__scalable__ingest_refresh");
+		assertThat(written.getLast().refusals()).containsExactly("WebSearch", "mcp__scalable__ingest_refresh");
 		assertThat(written.getLast().degraded()).as("a refusal is not lost continuity").isFalse();
 	}
 
@@ -909,7 +908,7 @@ class ChatPollerServiceTest {
 		ChatPollerService poller = pollerWith(telegram,
 				two(named("a", asked), named("b", asked), () -> { }), silentAudit());
 
-		poller.handle(new TelegramClient.Update(1, ALLOWED, "/use b"));
+		poller.handle(new TelegramClient.Update(1, ALLOWED, "/Use B"));
 		poller.handle(new TelegramClient.Update(2, ALLOWED, "status?"));
 
 		assertThat(telegram.sent.get(0)).contains("Now answering with b (model-b)");
@@ -1118,5 +1117,24 @@ class ChatPollerServiceTest {
 		assertThat(telegram.sent.get(0)).contains("Couldn't answer that")
 				.contains("the b provider is unavailable: no sign-in file")
 				.doesNotContain("from a");
+	}
+
+	@Test
+	@DisplayName("the console's switch is /use's own: same store, same refusals, conversation severed")
+	void consoleSwitchIsUse() {
+		conversations.write(ALLOWED, new ChatConversationRepository.Conversation("resume-a",
+				CLOCK.instant(), true, "a"));
+		ChatPollerService poller = pollerWith(new RecordingTelegram(),
+				two(answering("from a"), answering("from b"), () -> { }), silentAudit());
+
+		assertThat(poller.refusal("a")).hasValueSatisfying(why -> assertThat(why).contains("Already answering"));
+		assertThat(poller.refusal("c")).hasValueSatisfying(why -> assertThat(why).contains("No provider named"));
+		assertThat(poller.refusal("b")).isEmpty();
+		assertThat(poller.use("b").switched()).isTrue();
+
+		assertThat(selections.read(ALLOWED)).contains("b");
+		assertThat(conversations.read(ALLOWED)).isEmpty();
+		assertThat(poller.choices()).filteredOn(ChatProviderSwitchService.Choice::answering)
+				.extracting(ChatProviderSwitchService.Choice::name).containsExactly("b");
 	}
 }

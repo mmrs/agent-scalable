@@ -1,5 +1,7 @@
 package capital.scalable.agent.console.service;
 
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.ArgumentMatchers.any;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,6 +38,8 @@ class ConsoleSignInServiceTest {
 
 	private final LoginCodeDeliveryService delivery = mock(LoginCodeDeliveryService.class);
 
+	private final ActivityService activity = mock(ActivityService.class);
+
 	private final AtomicReference<String> sent = new AtomicReference<>();
 
 	private ConsoleSignInService service(ChatSignInService signIn) {
@@ -45,7 +49,7 @@ class ConsoleSignInServiceTest {
 		});
 		return new ConsoleSignInService(signIn, new TelegramCodeHold(this.delivery, LIMITS,
 				new LoginRateLimitService(LIMITS, CLOCK), CLOCK, "Nothing was started."),
-				mock(ActivityService.class));
+				this.activity);
 	}
 
 	private String code() {
@@ -56,7 +60,7 @@ class ConsoleSignInServiceTest {
 	@Test
 	@DisplayName("the right code starts the sign-in once and hands the page its link")
 	void codeStartsOnce() {
-		when(this.chat.start()).thenReturn("🔑 Read-only sign-in started. Open the link, sign in and approve "
+		when(this.chat.start(any())).thenReturn("🔑 Read-only sign-in started. Open the link, sign in and approve "
 				+ "in the app:\nhttps://secure.scalable.capital/device?code=ABCD\nCode: ABCD-1234\nIt waits up to 10 minutes.");
 		ConsoleSignInService service = service(this.chat);
 		service.propose("owner");
@@ -64,7 +68,7 @@ class ConsoleSignInServiceTest {
 		assertThat(service.confirm("owner", code())).hasValueSatisfying(started ->
 				assertThat(started.link()).isEqualTo("https://secure.scalable.capital/device?code=ABCD"));
 		assertThat(service.confirm("owner", code())).isEmpty();
-		verify(this.chat, times(1)).start();
+		verify(this.chat, times(1)).start(any());
 	}
 
 	@Test
@@ -75,7 +79,7 @@ class ConsoleSignInServiceTest {
 		String wrong = code().equals("000000") ? "111111" : "000000";
 
 		assertThat(service.confirm("owner", wrong)).isEmpty();
-		verify(this.chat, never()).start();
+		verify(this.chat, never()).start(any());
 	}
 
 	@Test
@@ -86,5 +90,17 @@ class ConsoleSignInServiceTest {
 		assertThat(service.available()).isFalse();
 		assertThatThrownBy(() -> service.propose("owner")).isInstanceOf(RefusedException.class);
 		verify(this.delivery, never()).sendTelegram(anyString());
+	}
+
+	@Test
+	@DisplayName("a sign-in that never began is refused with its reason, and leaves no attempt to wait for")
+	void notStartedIsRefused() {
+		when(this.chat.start(any())).thenReturn(ChatSignInService.NOT_STARTED + ": `sc` is not on PATH");
+		ConsoleSignInService service = service(this.chat);
+		service.propose("owner");
+
+		assertThatThrownBy(() -> service.confirm("owner", code())).isInstanceOf(RefusedException.class)
+				.hasMessageContaining("not on PATH");
+		verifyNoInteractions(this.activity);
 	}
 }

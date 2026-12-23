@@ -1,5 +1,10 @@
 package capital.scalable.agent.market.client;
 
+import java.nio.file.StandardCopyOption;
+import java.util.Comparator;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.List;
+import java.util.Collection;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,7 +16,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -47,6 +51,14 @@ public class LogoCache {
 
 	/** ISINs the source had no logo for, so each is asked about once per process. */
 	private final Set<String> unavailable = ConcurrentHashMap.newKeySet();
+
+	private final AtomicBoolean collecting = new AtomicBoolean();
+
+	/** Names the source did not answer for, asked after the others so one bad name holds up none. */
+	private final Set<String> unreached = ConcurrentHashMap.newKeySet();
+
+	/** The source itself is down by then. */
+	private static final int UNREACHED_IN_A_ROW = 3;
 
 	public LogoCache(Path directory, String urlTemplate, long maxBytes, Duration timeout) {
 		this.directory = directory;
@@ -138,15 +150,15 @@ public class LogoCache {
 		try {
 			HttpResponse<InputStream> response =
 					this.http.send(request, HttpResponse.BodyHandlers.ofInputStream());
-			if (response.statusCode() == 429 || response.statusCode() / 100 == 5) {
-				// The source did not answer the question; caching this as "no logo" makes a
-				// one-minute outage permanent for every name asked during it.
-				return Attempt.UNREACHABLE;
-			}
-			if (response.statusCode() / 100 != 2) {
-				return Attempt.ABSENT;   // the source answered, and the answer is "no logo"
-			}
 			try (InputStream body = response.body()) {
+				if (response.statusCode() == 429 || response.statusCode() / 100 == 5) {
+					// The source did not answer the question; caching this as "no logo" makes a
+					// one-minute outage permanent for every name asked during it.
+					return Attempt.UNREACHABLE;
+				}
+				if (response.statusCode() / 100 != 2) {
+					return Attempt.ABSENT;   // the source answered, and the answer is "no logo"
+				}
 				return readCapped(body).map(Attempt::of).orElse(Attempt.ABSENT);
 			}
 		}
@@ -181,7 +193,15 @@ public class LogoCache {
 	private void store(Path target, byte[] bytes) {
 		try {
 			Files.createDirectories(target.getParent());
-			Files.write(target, bytes);
+			// Moved into place whole: a half-written file would be served for good.
+			Path partial = Files.createTempFile(target.getParent(), "logo-", ".partial");
+			try {
+				Files.write(partial, bytes);
+				Files.move(partial, target, StandardCopyOption.ATOMIC_MOVE);
+			}
+			finally {
+				Files.deleteIfExists(partial);   // gone already once moved
+			}
 		}
 		catch (IOException ex) {
 			// An uncacheable logo is still a usable one; the next report just fetches again.
@@ -189,14 +209,38 @@ public class LogoCache {
 	}
 
 	/**
-	 * The logo as a data URI, ready to embed, or empty when there is none.
+	 * Fetches the missing logos of these names beside the caller, one run at a time.
 	 *
-	 * <p>Embedded rather than linked so a saved report stays self-contained: it renders with no
-	 * network, and opening an old brief does not quietly fetch anything.
+	 * <p>A page is built while this is asked, and an unreachable source once held it for a timeout per
+	 * name. Three in a row that cannot be reached end the run; the next page asks again, those last.
 	 */
-	public Optional<String> dataUriFor(String isin) {
-		return logoFor(isin).map(bytes -> "data:" + mimeOf(bytes) + ";base64,"
-				+ Base64.getEncoder().encodeToString(bytes));
+	public void collect(Collection<String> isins) {
+		List<String> missing = isins.stream().filter(Objects::nonNull).distinct()
+				.filter(isin -> cachedLogo(isin).isEmpty())
+				.sorted(Comparator.comparing(this.unreached::contains)).toList();
+		if (missing.isEmpty() || !this.collecting.compareAndSet(false, true)) {
+			return;
+		}
+		Thread.ofVirtual().name("logos").start(() -> {
+			try {
+				int inARow = 0;
+				for (String isin : missing) {
+					if (logoFor(isin).isPresent() || !isPlausibleIsin(isin)
+							|| this.unavailable.contains(canonical(isin))) {
+						this.unreached.remove(isin);
+						inARow = 0;
+						continue;
+					}
+					this.unreached.add(isin);
+					if (++inARow == UNREACHED_IN_A_ROW) {
+						return;
+					}
+				}
+			}
+			finally {
+				this.collecting.set(false);
+			}
+		});
 	}
 
 	/** Sniffed from the content, because the CDN's declared type is not always right. */

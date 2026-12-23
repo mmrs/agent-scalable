@@ -2,7 +2,6 @@ package capital.scalable.agent.portfolio.model;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.Objects;
 
 /**
  * One stored trading day, as the rest of the agent reads it.
@@ -32,18 +31,5 @@ public record PriceBar(
 
 	public boolean isSuspectedSplit() {
 		return this.anomaly == PriceAnomaly.SUSPECTED_SPLIT;
-	}
-
-	/**
-	 * The span between the day's extremes, or null when either is missing.
-	 *
-	 * <p>Observed extremes, so this is the range the agent saw — never presented as the day's
-	 * true high and low.
-	 */
-	public BigDecimal observedRange() {
-		if (Objects.isNull(this.high) || Objects.isNull(this.low)) {
-			return null;
-		}
-		return this.high.subtract(this.low);
 	}
 }

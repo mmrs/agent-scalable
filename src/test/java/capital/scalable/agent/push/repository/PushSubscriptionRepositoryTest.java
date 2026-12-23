@@ -60,5 +60,13 @@ class PushSubscriptionRepositoryTest {
 		assertThat(none.kinds()).isNotNull().isEmpty();
 		assertThat(none.takes(AlertKind.SELL, Instant.EPOCH)).isFalse();
 		assertThat(repository.findById("all").orElseThrow().kinds()).isNull();
+
+		assertThat(repository.setKinds("all", Set.of())).isEqualTo(1);
+		assertThat(repository.findById("all").orElseThrow().kinds()).isNotNull().isEmpty();
+		assertThat(repository.setKinds("none", null)).isEqualTo(1);
+		assertThat(repository.findById("none").orElseThrow().kinds()).isNull();
+		assertThat(repository.setKinds("none", null)).as("the same value again changes no row").isZero();
+		assertThat(repository.setKinds("gone", null)).isZero();
+		assertThat(repository.existsById("gone")).isFalse();
 	}
 }

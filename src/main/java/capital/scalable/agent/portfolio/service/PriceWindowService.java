@@ -125,8 +125,14 @@ public class PriceWindowService {
 		}
 		Map<String, List<PriceBar>> bars =
 				this.history.between(List.copyOf(prices.keySet()), readFrom(today), today);
-		LocalDate precedingTradingDay =
-				this.hours.previousTradingDay(today, PRECEDING_DAY_LOOKBACK).orElse(null);
+		// On a weekend or holiday the stored price is the last session's close, so "today" would be
+		// measured against that same close and read as no move. The session it closed is the day.
+		LocalDate sessionDay = this.hours.isTradingDay(today) ? today
+				: this.hours.previousTradingDay(today, PRECEDING_DAY_LOOKBACK).orElse(today);
+		// The newest day any of them has a price: one name's older bar is a stale quote, not a session.
+		LocalDate lastPriced = bars.values().stream().flatMap(List::stream).map(PriceBar::date)
+				.max(LocalDate::compareTo).filter(day -> !day.isBefore(today.minusDays(PRECEDING_DAY_LOOKBACK)))
+				.orElse(sessionDay);
 
 		Map<String, List<WindowChange>> changes = new LinkedHashMap<>();
 		Map<String, PriceBar> todays = new LinkedHashMap<>();
@@ -135,14 +141,19 @@ public class PriceWindowService {
 
 		prices.forEach((isin, price) -> {
 			List<PriceBar> forIsin = bars.getOrDefault(isin, List.of());
-			changes.put(isin, changesFrom(windows(), forIsin, price, today));
 			bar(forIsin, today).ifPresent(bar -> todays.put(isin, bar));
-			ranges.put(isin, extremesPerWindow(forIsin, today));
 			// Only when the baseline really is the day before. A row from further back is a
 			// multi-day move, and Holding.dayChangePercent() would present it as one day's with
 			// no date attached — the honest place for it is the DAY column, which names its own.
-			if (Objects.nonNull(precedingTradingDay)) {
-				bar(forIsin, precedingTradingDay)
+			//
+			// The day the price belongs to: measured from a day with no price, it would meet its own
+			// close. The bars name it, since the calendar does not know exchange holidays.
+			LocalDate priceDay = isCloseOf(forIsin, price, lastPriced) ? lastPriced : sessionDay;
+			LocalDate baseline = this.hours.previousTradingDay(priceDay, PRECEDING_DAY_LOOKBACK).orElse(null);
+			changes.put(isin, changesFrom(windows(), forIsin, price, priceDay, today));
+			ranges.put(isin, extremesPerWindow(forIsin, priceDay, today));
+			if (Objects.nonNull(baseline)) {
+				bar(forIsin, baseline)
 						.filter(bar -> positive(bar.close()))
 						.filter(bar -> !hasSuspectedSplitIn(forIsin, bar.date().plusDays(1), today))
 						.ifPresent(bar -> previousCloses.put(isin, bar.close()));
@@ -150,6 +161,17 @@ public class PriceWindowService {
 		});
 		return new PriceView(Map.copyOf(changes), Map.copyOf(todays), Map.copyOf(ranges),
 				Map.copyOf(previousCloses));
+	}
+
+	/** Whether the price is that day's close itself. */
+	private static boolean isCloseOf(List<PriceBar> bars, BigDecimal price, LocalDate day) {
+		return Objects.nonNull(price) && bar(bars, day).map(PriceBar::close)
+				.filter(close -> price.compareTo(close) == 0).isPresent();
+	}
+
+	/** Year-to-date counts from the reader's own year, every other window from the price's day. */
+	private static LocalDate baselineTarget(PriceWindow window, LocalDate priceDay, LocalDate today) {
+		return window.baselineTarget(window.isYearToDate() ? today : priceDay);
 	}
 
 	/**
@@ -194,13 +216,14 @@ public class PriceWindowService {
 	 * <p>A split inside the window is refused on the same grounds the change is: the high and the
 	 * low would come from either side of it, making the span wrong by the split ratio.
 	 */
-	private Map<String, ObservedRange> extremesPerWindow(List<PriceBar> bars, LocalDate today) {
+	private Map<String, ObservedRange> extremesPerWindow(List<PriceBar> bars, LocalDate priceDay,
+			LocalDate today) {
 		Map<String, ObservedRange> out = new LinkedHashMap<>();
 		for (PriceWindow window : windows()) {
 			// From the day AFTER the baseline. The change measures from that day, so including it
 			// in the range would make "1d range" span yesterday and today — wider than its own
 			// label, and visibly so the morning after a gap.
-			LocalDate from = window.baselineTarget(today).plusDays(1);
+			LocalDate from = baselineTarget(window, priceDay, today).plusDays(1);
 			out.put(window.extremesKey(), rangeOver(bars, from, today));
 		}
 		return Map.copyOf(out);
@@ -247,10 +270,10 @@ public class PriceWindowService {
 	}
 
 	private static List<WindowChange> changesFrom(List<PriceWindow> windows, List<PriceBar> bars,
-			BigDecimal price, LocalDate today) {
+			BigDecimal price, LocalDate priceDay, LocalDate today) {
 		List<WindowChange> out = new ArrayList<>();
 		for (PriceWindow window : windows) {
-			out.add(changeFrom(bars, price, today, window));
+			out.add(changeFrom(bars, price, priceDay, today, window));
 		}
 		return List.copyOf(out);
 	}
@@ -261,14 +284,14 @@ public class PriceWindowService {
 	 * <p>Pure, so the batched read and a single-instrument lookup cannot drift apart: both call
 	 * this, and it is the only place a window's rules live.
 	 */
-	private static WindowChange changeFrom(List<PriceBar> bars, BigDecimal price, LocalDate today,
-			PriceWindow window) {
+	private static WindowChange changeFrom(List<PriceBar> bars, BigDecimal price, LocalDate priceDay,
+			LocalDate today, PriceWindow window) {
 		if (!positive(price)) {
 			// Distinct from having no history: the store may hold a year for this name, and
 			// waiting will never supply a price the broker did not quote.
 			return WindowChange.unavailable(window, WindowChange.Unavailable.NOT_PRICED);
 		}
-		Optional<PriceBar> baseline = latestOnOrBefore(bars, window.baselineTarget(today));
+		Optional<PriceBar> baseline = latestOnOrBefore(bars, baselineTarget(window, priceDay, today));
 		if (baseline.isEmpty() || !positive(baseline.get().close())) {
 			return WindowChange.unavailable(window, WindowChange.Unavailable.NO_BASELINE);
 		}

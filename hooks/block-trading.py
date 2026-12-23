@@ -45,7 +45,7 @@ REASON = (
     "brokerage account.\n"
     "This agent is a monitor — it never trades, and never logs in. If you "
     "genuinely intend to do this, run it yourself in your own terminal.\n"
-    "Read-only data is available via ./sc-agent (status, lots, why, report)."
+    "Read-only data is available through the mcp__scalable__* tools."
 )
 
 

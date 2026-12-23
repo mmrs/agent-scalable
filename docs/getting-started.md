@@ -30,8 +30,8 @@ cannot. If it passes, everything below is a configuration problem rather than a 
 ## Try it offline first
 
 Before connecting a real account, run the server against synthetic fixtures. Start a local
-MongoDB, then **launch from the repository root** — the report directory is relative, and from
-anywhere else the reports land where `report_list` will not look:
+MongoDB, then **launch from the repository root** — `secret/`, `playbooks/` and `output/` are
+looked up from there:
 
 ```bash
 docker run -d --rm -p 27017:27017 --name agent-mongo mongo:7.0.28
@@ -56,9 +56,13 @@ real portfolio information, and the run uses its own `agent-scalable-fixtures` d
     --header "Authorization: Bearer any-token-of-at-least-32-characters"
   ```
 
-- **What healthy looks like:** `Instrument table ready` in the log, and `Registered tools: 30` —
-  the two monitor tools drop out with the monitor off; a full run registers 32.
-- Reports a fixture run writes go to `output/reports.offline/`, never beside real ones.
+- **What healthy looks like:** `Instrument table ready` in the log, and `Registered tools: 29` —
+  the two monitor tools drop out with the monitor off; a full run registers 31.
+- `./mvnw` does not build the console's front end. For its pages in a local run:
+  `cd frontend && npm ci && npm run build`, then copy the build to `target/classes/static/console/app`
+  before packaging. `bin/deploy.sh` does this itself.
+- **Signing in to the console in a fixture run** takes an email sender (`CONSOLE_EMAIL`,
+  `CONSOLE_MAIL_USER`, `CONSOLE_MAIL_PASSWORD`): nothing is sent to Telegram while fixtures are read.
 
 ## Configure it
 
@@ -116,8 +120,8 @@ One thing worth knowing: **no `sc` command reports the *scope* of a session.** T
 prints `Local read-only mode is active for this session.` once, and the session file records
 `mode: local_read_only`; every later command answers in an `{ok, command, data}` envelope that
 says nothing about scope. That file is where the agent reads it, so signing in with the flag
-above stamps `SC SESSION READ-ONLY` on every report, and `🔐 READ-ONLY ✅` on chat replies and the
-deploy notice — meaning the CLI was told to refuse writes and does, not that the broker narrowed
+above puts `🔐 READ-ONLY ✅` on chat replies and the deploy notice, and the mode on the console's
+Session page — meaning the CLI was told to refuse writes and does, not that the broker narrowed
 the token.
 
 Sign in without it and nothing declares a scope, so the badge reads `UNKNOWN` rather than
@@ -136,7 +140,7 @@ authenticates against nothing and reports the agent's own server as unreachable.
 
 Once it works, hand it to a supervisor rather than a terminal — a run tied to a shell dies
 with the shell. On Linux, install the user unit from `systemd/` ([Installation → The systemd
-units](installation.md)), then ship every change with `bin/deploy.sh`: it tests, packages,
+units](installation.md#the-systemd-units)), then ship every change with `bin/deploy.sh`: it tests, packages,
 publishes the jar to `output/deploy/` and restarts the unit. `bin/rollback.sh` steps back to an
 earlier jar.
 
@@ -144,17 +148,17 @@ One caution about reading the startup log: the Mongo driver connects lazily, so 
 logged while beans are wired do not prove the database answered. The markers that do are
 the boot-tick ones — `Instrument table ready` fires only after the seed migration and the
 synchronous boot ticks have actually read and written the store. The full set of markers
-a healthy launch shows is in [CLAUDE.md](../CLAUDE.md) under Deploying.
+a healthy launch shows is in [AGENTS.md](../AGENTS.md) under Deploying.
 
-The monitor then runs itself on the configured interval during market hours. There is no
+The monitor then runs itself on `agent.ingest.snapshot.cron` during market hours. There is no
 scheduler to install: the JVM keeps its own time. The supervisor above only starts the
 process and restarts it if it dies — supervision rather than timing.
 
 ## Open the console
 
-The console is the agent's browser side: reports, transactions, settings, health, jobs, the
-broker session and browser notifications. It listens on `127.0.0.1:7100` (7180 on the dev
-profile) and has no password: a six-digit code goes by email or to the Telegram chat.
+The console is the agent's browser side: holdings, reports, transactions, the calendar, settings,
+health, jobs, the broker session and browser notifications. It listens on `127.0.0.1:7100` (7180 on
+the dev profile) and has no password: a six-digit code goes by email or to the Telegram chat.
 
 1. Set `CONSOLE_EMAIL` in `secret/prod.yaml` (or `dev.yaml`) to the one address that may sign
    in. Empty refuses every sign-in.
@@ -163,7 +167,7 @@ profile) and has no password: a six-digit code goes by email or to the Telegram 
    `CONSOLE_MAIL_PASSWORD`). With neither, the sign-in page waits for a code that never arrives.
 3. Open `http://127.0.0.1:7100/` on the machine itself. That is all a first sign-in needs.
 4. Optional — from a phone or anywhere else: publish port 7100, for example with Tailscale
-   Funnel under the app's name ([Installation → Console from a phone](installation.md)), and set
+   Funnel under the app's name ([Installation → Console from a phone](installation.md#console-from-a-phone-optional)), and set
    `CONSOLE_PUBLIC_URL` to the host's address, such as `https://<machine>.<tailnet>.ts.net` — the
    app's name (`/agent-scalable`) is added for you when the sign-in email's link is built.
 
@@ -177,7 +181,7 @@ turns each one on. Start there when something seems missing.
 
 **Telegram** carries alerts and two-way questions, and its codes confirm every console change.
 Create a bot, then set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `secret/prod.yaml`; see
-[Alerts](alerts.md) and [Telegram bot](bot.md).
+[Alerts → Setup](alerts.md#setup) for each step and [Telegram bot](bot.md) for the chat.
 
 **Browser notifications**, on a computer or a phone: generate a key pair once and paste the three
 lines it prints into `secret/prod.yaml`, editing the `mailto:` address in the third — without
@@ -189,7 +193,7 @@ bin/vapid-keys.sh
 
 Restart, then turn notifications on from the console's **Profile** page in each browser that
 should receive them. On an iPhone, add the console to the Home Screen first. See
-[Alerts → Browser notifications](alerts.md).
+[Alerts → Browser notifications](alerts.md#browser-notifications).
 
 **Desktop banners** are the legacy offline channel, raised on the machine itself. They ship off
 (`agent.alerts.desktop-kinds: []`); name kinds there on the Settings page to turn them on.
@@ -202,6 +206,5 @@ copy stays out of git. Numbers never go there: thresholds are on the Settings pa
 
 ## Where its files go
 
-Everything the agent generates is under `output/`, which git ignores: `output/reports/` (one
-folder per report kind, with an `index.html`), `output/logs/`, `output/logos/` and
-`output/deploy/`, the published jars a service runs.
+Everything the agent generates is under `output/`, which git ignores: `output/logs/`,
+`output/logos/` and `output/deploy/`, the published jars a service runs.

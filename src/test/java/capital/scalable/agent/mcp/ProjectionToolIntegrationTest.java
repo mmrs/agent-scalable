@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -51,13 +52,16 @@ class ProjectionToolIntegrationTest extends BaseIT {
 	@Autowired
 	private MongoTemplate mongo;
 
+	@BeforeEach
+	void storePortfolio() {
+		ingestFixtures();
+	}
+
 	@Test
-	@DisplayName("without a contribution the report is written, carrying the broker's own total")
-	void writesTheReport() {
+	@DisplayName("without a contribution the figures carry the broker's own total")
+	void carriesTheTotal() {
 		ReportTools.BuiltProjection built = this.tools.buildProjectionReport(null);
 
-		assertThat(Path.of(built.path())).exists();
-		assertThat(built.path()).endsWith("Projection.html");
 		assertThat(built.total()).isEqualTo("48269.82");
 		assertThat(built.cash()).isEqualTo("3180.22");
 		assertThat(built.monthlyContribution()).isEqualTo("0.00");
@@ -67,16 +71,11 @@ class ProjectionToolIntegrationTest extends BaseIT {
 	}
 
 	@Test
-	@DisplayName("with a contribution the figures come back and the archive is left alone")
-	void whatIfWritesNothing() throws Exception {
-		Path written = Path.of(this.tools.buildProjectionReport(null).path());
-		Files.delete(written);
-
+	@DisplayName("with a contribution the figures follow it, and the tool writes no file either way")
+	void whatIfChangesOnlyTheFigures() throws Exception {
 		ReportTools.BuiltProjection built = this.tools.buildProjectionReport("500");
 
-		assertThat(built.path()).isNull();
 		assertThat(built.monthlyContribution()).isEqualTo("500.00");
-		assertThat(written).doesNotExist();
 	}
 
 	@Test

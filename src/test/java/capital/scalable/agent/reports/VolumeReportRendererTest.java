@@ -14,8 +14,9 @@ import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.TradeNormaliserService.CachedLedger;
 import capital.scalable.agent.engine.model.Trade;
+import capital.scalable.agent.reports.model.ReportDocument;
 import capital.scalable.agent.reports.model.VolumeReport;
-import capital.scalable.agent.reports.service.ReportRendererService;
+import capital.scalable.agent.reports.service.ReportDocumentService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -25,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class VolumeReportRendererTest extends BaseIT {
 
 	@Autowired
-	private ReportRendererService renderer;
+	private ReportDocumentService documents;
 
 	private static final Trade BUY = new Trade(LocalDate.of(2026, 10, 5), "US1", "Alpha",
 			Trade.Kind.BUY, BigDecimal.ONE, new BigDecimal("-1000"));
@@ -46,41 +47,38 @@ class VolumeReportRendererTest extends BaseIT {
 	}
 
 	@Test
-	@DisplayName("the session mode and agent mode are stamped, UNKNOWN as UNKNOWN")
+	@DisplayName("the page carries no mode badges: the console shows the session")
 	void stampsModes() {
-		String html = this.renderer.render(report(SessionMode.UNKNOWN, taxed(), 0, BUY, SELL));
+		String text = ReportText.of(this.documents.of(report(SessionMode.UNKNOWN, taxed(), 0, BUY, SELL)));
 
-		assertThat(html).contains("SC SESSION UNKNOWN").contains("AGENT MONITOR")
-				.doesNotContain("SC SESSION READ-ONLY");
+		assertThat(text).doesNotContain("SC SESSION").doesNotContain("AGENT MONITOR");
 	}
 
 	@Test
 	@DisplayName("the headline and table carry volume, bought and sold from the model")
 	void rendersFigures() {
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, taxed(), 0, BUY, SELL));
+		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, taxed(), 0, BUY, SELL)));
 
-		assertThat(html).contains("€2,250.00").contains("bought €1,000.00")
+		assertThat(text).contains("€2,250.00").contains("bought €1,000.00")
 				.contains("sold €1,250.00").contains("2 trade(s)");
 	}
 
 	@Test
-	@DisplayName("every grouping's static chart carries all three series and the legend names them")
+	@DisplayName("the chart carries all three series in every grouping")
 	void chartsThreeSeries() {
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, taxed(), 0, BUY, SELL));
+		ReportDocument.Series series = ReportText.series(
+				this.documents.of(report(SessionMode.READ_ONLY, taxed(), 0, BUY, SELL)), "Over time");
 
-		assertThat(html).contains("<polyline class=\"volline\"")
-				.contains("<polyline class=\"buyline\"").contains("<polyline class=\"sellline\"");
-		assertThat(html).contains(">Volume</span>").contains(">Bought</span>")
-				.contains(">Sold</span>");
-		assertThat(html).contains("data-grain=\"day\"").contains("data-grain=\"week\"")
-				.contains("data-grain=\"month\"").contains("data-grain=\"year\"");
+		assertThat(series.panels().getFirst().plots()).extracting(ReportDocument.Plot::label)
+				.containsExactlyInAnyOrder("Volume", "Bought", "Sold");
+		assertThat(series.grains()).extracting(ReportDocument.Grain::key).containsExactly("day", "week", "month", "year");
 	}
 
 	@Test
 	@DisplayName("the unenriched and foreign notices appear only when there is something to say")
 	void noticesFollowTheCounts() {
-		String quiet = this.renderer.render(report(SessionMode.READ_ONLY, taxed(), 0, BUY, SELL));
-		String loud = this.renderer.render(report(SessionMode.READ_ONLY, Map.of(), 3, BUY, SELL));
+		String quiet = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, taxed(), 0, BUY, SELL)));
+		String loud = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, Map.of(), 3, BUY, SELL)));
 
 		assertThat(quiet).doesNotContain("tax detail has not arrived")
 				.doesNotContain("in another currency");
@@ -94,12 +92,12 @@ class VolumeReportRendererTest extends BaseIT {
 		Trade old = new Trade(LocalDate.of(2026, 8, 14), "US1", "Alpha", Trade.Kind.BUY,
 				BigDecimal.ONE, new BigDecimal("-100"));
 
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, Map.of(), 0, old));
+		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, Map.of(), 0, old)));
 
 		// This week and this month are empty; the year and Overall hold the August buy, so their
 		// "sold €0.00" is a real zero inside a period that traded. There is no Today card.
-		assertThat(html.split(">No trades<", -1)).hasSize(3);
-		assertThat(html).contains("sold €0.00").doesNotContain(">Today<");
+		assertThat(text.split("No trades\n", -1)).hasSize(3);
+		assertThat(text).contains("sold €0.00").doesNotContain("Today");
 	}
 
 	@Test
@@ -107,14 +105,12 @@ class VolumeReportRendererTest extends BaseIT {
 	void leadsWithOverall() {
 		Trade old = new Trade(LocalDate.of(2025, 3, 14), "US1", "Alpha", Trade.Kind.BUY,
 				BigDecimal.ONE, new BigDecimal("-100"));
-		String html = this.renderer.render(report(SessionMode.READ_ONLY, taxed(), 0, BUY, SELL,
-				old));
+		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, taxed(), 0, BUY, SELL,
+				old)));
 
 		// BUY and SELL as in rendersFigures, plus a 100.00 buy from last year.
-		assertThat(html).containsPattern("<div class=\"k\">Overall</div>\\s*"
-				+ "<div class=\"v\">€2,350.00</div>\\s*<div class=\"split bought\">bought €1,100.00</div>\\s*"
-				+ "<div class=\"split sold\">sold €1,250.00</div>\\s*<div class=\"split\">3 trade\\(s\\)</div>");
-		assertThat(html.indexOf(">Overall<")).isLessThan(html.indexOf(">This week<"));
+		assertThat(text).contains("Overall\n€2,350.00\nbought €1,100.00\nup\nsold €1,250.00\ndown\n3 trade(s)");
+		assertThat(text.indexOf("Overall")).isLessThan(text.indexOf("This week"));
 	}
 
 	@Test
@@ -122,6 +118,6 @@ class VolumeReportRendererTest extends BaseIT {
 	void renderingIsDeterministic() {
 		VolumeReport report = report(SessionMode.READ_ONLY, taxed(), 0, BUY, SELL);
 
-		assertThat(this.renderer.render(report)).isEqualTo(this.renderer.render(report));
+		assertThat(ReportText.of(this.documents.of(report))).isEqualTo(ReportText.of(this.documents.of(report)));
 	}
 }

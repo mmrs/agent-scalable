@@ -1,9 +1,9 @@
 package capital.scalable.agent.broker.repository;
 
+import capital.scalable.agent.platform.model.StoredDecimal;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import lombok.extern.slf4j.Slf4j;
 import org.bson.types.Decimal128;
@@ -23,6 +24,7 @@ import capital.scalable.agent.broker.model.ObservedTrade;
 import capital.scalable.agent.engine.model.Trade;
 
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -97,7 +99,8 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 
 	private static CachedTradeEntity keepingEnrichment(CachedTradeEntity fresh,
 			CachedTradeEntity stored) {
-		if (Objects.isNull(stored) || Objects.isNull(stored.enrichedAt())) {
+		if (Objects.isNull(stored)
+				|| Objects.isNull(stored.enrichedAt()) && Objects.isNull(stored.averagePrice())) {
 			return fresh;
 		}
 		// A corrected amount or quantity means the stored tax describes a trade that no longer
@@ -113,7 +116,7 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 		}
 		return fresh.enriched(stored.taxTotal(), stored.capitalGainsTax(),
 				stored.solidarityTax(), stored.churchTax(), stored.feeTotal(),
-				stored.enrichedAt());
+				stored.enrichedAt(), stored.averagePrice());
 	}
 
 	private static boolean observationChanged(CachedTradeEntity fresh, CachedTradeEntity stored) {
@@ -126,6 +129,18 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 			return !Objects.equals(fresh, stored);
 		}
 		return fresh.bigDecimalValue().compareTo(stored.bigDecimalValue()) != 0;
+	}
+
+	@Override
+	public void remove(Set<String> ids) {
+		if (ids.isEmpty()) {
+			return;
+		}
+		// Read raw: an income or cash row does not fit the trade entity.
+		this.template.findAllAndRemove(Query.query(Criteria.where("_id").in(ids)), org.bson.Document.class,
+						this.template.getCollectionName(CachedTradeEntity.class))
+				.forEach(row -> log.info("Transaction {} ({}) was cancelled at the broker; removed.",
+						row.get("_id"), row.get("name")));
 	}
 
 	@Override
@@ -197,6 +212,35 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 	}
 
 	@Override
+	public List<String> unpriced(int limit) {
+		// `filled` as well, unlike the tax list: settlement restates an amount, not the price.
+		List<String> executed = Stream.concat(TERMINAL_SALE_STATUSES.stream(), Stream.of("filled")).toList();
+		Query query = Query.query(Criteria.where("type").is(TransactionType.SECURITY)
+				.and("kind").in(Trade.Kind.BUY.name(), Trade.Kind.SELL.name())
+				.and("status").in(executed)
+				.and("cancelled").is(false)
+				.and("averagePrice").is(null))
+				.with(Sort.by(Sort.Direction.DESC, "occurredAt", "_id")).limit(limit);
+		query.fields().include("_id");
+		return this.template.find(query, org.bson.Document.class,
+						this.template.getCollectionName(CachedTradeEntity.class)).stream()
+				.map(trade -> trade.getString("_id"))
+				.toList();
+	}
+
+	@Override
+	public void price(String id, BigDecimal averagePrice, BigDecimal fee) {
+		Update update = new Update().set("averagePrice", StoredDecimal.of(averagePrice));
+		if (Objects.nonNull(fee)) {
+			update.set("feeTotal", StoredDecimal.of(fee));
+		}
+		this.template.updateFirst(
+				Query.query(Criteria.where("_id").is(id)
+						.and("type").is(TransactionType.SECURITY)),
+				update, CachedTradeEntity.class);
+	}
+
+	@Override
 	public Map<String, BigDecimal> taxByTransaction() {
 		// Two fields via the template, not a repository projection: Spring Data backs an
 		// interface projection with the entity's own constructor, and a partial document has
@@ -237,11 +281,11 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 				Query.query(Criteria.where("_id").is(id)
 						.and("type").is(TransactionType.SECURITY)),
 				new Update()
-						.set("taxTotal", decimal(breakdown.taxTotal()))
-						.set("capitalGainsTax", decimal(breakdown.capitalGainsTax()))
-						.set("solidarityTax", decimal(breakdown.solidarityTax()))
-						.set("churchTax", decimal(breakdown.churchTax()))
-						.set("feeTotal", decimal(breakdown.feeTotal()))
+						.set("taxTotal", StoredDecimal.of(breakdown.taxTotal()))
+						.set("capitalGainsTax", StoredDecimal.of(breakdown.capitalGainsTax()))
+						.set("solidarityTax", StoredDecimal.of(breakdown.solidarityTax()))
+						.set("churchTax", StoredDecimal.of(breakdown.churchTax()))
+						.set("feeTotal", StoredDecimal.of(breakdown.feeTotal()))
 						.set("enrichedAt", breakdown.at()),
 				CachedTradeEntity.class);
 	}
@@ -250,15 +294,15 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 		Trade trade = observed.trade();
 		return new CachedTradeEntity(observed.txId(), observed.at(), TransactionType.SECURITY,
 				trade.isin(), trade.name(), trade.kind().name(), lower(observed.status()),
-				observed.cancelled(), decimal(trade.quantity()), decimal(trade.amount()),
-				observed.currency(), at, null, null, null, null, null, null);
+				observed.cancelled(), StoredDecimal.of(trade.quantity()), StoredDecimal.of(trade.amount()),
+				observed.currency(), at, null, null, null, null, null, null, null);
 	}
 
 	private static ObservedTrade toObserved(CachedTradeEntity stored) {
 		return new ObservedTrade(
 				new Trade(stored.occurredAt().toLocalDate(), stored.isin(), stored.name(),
-						Trade.Kind.valueOf(stored.kind()), big(stored.quantity()),
-						big(stored.amount())),
+						Trade.Kind.valueOf(stored.kind()), StoredDecimal.read(stored.quantity()),
+						StoredDecimal.read(stored.amount())),
 				stored.occurredAt(), stored.id(), stored.status(), stored.cancelled(),
 				stored.currency());
 	}
@@ -266,13 +310,5 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 	/** Stored lowered, the one spelling every status query matches — the feed mixes cases. */
 	private static String lower(String status) {
 		return Objects.isNull(status) ? null : status.toLowerCase(Locale.ROOT);
-	}
-
-	private static Decimal128 decimal(BigDecimal value) {
-		return Objects.isNull(value) ? null : new Decimal128(value);
-	}
-
-	private static BigDecimal big(Decimal128 value) {
-		return Objects.isNull(value) ? null : value.bigDecimalValue();
 	}
 }

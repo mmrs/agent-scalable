@@ -61,9 +61,12 @@ public class PowerScheduleService {
 		Optional<String> message = this.health.observe(reading, this.clock.instant());
 		message.ifPresent(text -> {
 			if (this.delivery.notifyOperational(text).sent() == 0) {
-				// A warning nobody received is owed again, and earns no all-clear meanwhile.
+				// Owed again either way; a warning nobody received earns no all-clear meanwhile.
 				log.warn("Power notice was not delivered: {}", text);
-				if (!reading.isOnMains()) {
+				if (reading.isOnMains()) {
+					this.health.allClearNotDelivered(text);
+				}
+				else {
 					this.health.warningNotDelivered();
 				}
 			}

@@ -15,7 +15,6 @@ import capital.scalable.agent.activity.entity.ActivityEventEntity.Kind;
 import capital.scalable.agent.activity.repository.ActivityEventRepository;
 import capital.scalable.agent.console.entity.SignInEntity;
 import capital.scalable.agent.console.repository.SignInRepository;
-import capital.scalable.agent.reports.service.ReportArchiveService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -23,18 +22,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ConsoleSessionsTest extends ConsoleIT {
 
 	@Autowired
-	private ReportArchiveService archive;
-
-	@Autowired
 	private SignInRepository signIns;
 
 	@Autowired
 	private ActivityEventRepository activity;
-
-	@BeforeEach
-	void writeArchive() throws Exception {
-		archiveRoot(this.archive.root());
-	}
 
 	@Test
 	@DisplayName("losing the in-memory session, as a deploy does, keeps the user signed in")
@@ -45,7 +36,7 @@ class ConsoleSessionsTest extends ConsoleIT {
 
 		this.browser.forget(SESSION);
 
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(200);
 		assertThat(this.browser.cookie(REMEMBER)).as("the token rotates on use").isNotEqualTo(before);
 	}
 
@@ -68,9 +59,9 @@ class ConsoleSessionsTest extends ConsoleIT {
 		this.browser = Browser.fresh();
 		signIn();
 
-		HttpResponse<String> profile = get(CONSOLE_PORT, "/console/profile", false);
+		HttpResponse<String> profile = get(CONSOLE_PORT, "/console/api/profile", false);
 		assertThat(profile.statusCode()).isEqualTo(200);
-		assertThat(profile.body()).contains(USER).contains("This device");
+		assertThat(profile.body()).contains(USER).contains("\"current\":true", "\"current\":false");
 		assertThat(this.signIns.findByUsernameOrderByStartedAtDesc(USER)).hasSize(2);
 		assertThat(phone).isNotNull();
 	}
@@ -88,12 +79,12 @@ class ConsoleSessionsTest extends ConsoleIT {
 				.filter(series -> !series.equals(seriesOf(laptop)))
 				.findFirst().orElseThrow();
 
-		String csrf = csrf("/console/profile");
+		String csrf = csrf("/console/api/me");
 		form(CONSOLE_PORT, "/console/profile/end", Map.of("series", phoneSeries, "_csrf", csrf));
 
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(200);
 		this.browser = phone;
-		HttpResponse<String> ended = get(CONSOLE_PORT, "/console/report/", false);
+		HttpResponse<String> ended = get(CONSOLE_PORT, "/console/api/me", false);
 		assertThat(ended.statusCode()).isEqualTo(302);
 		assertThat(ended.headers().firstValue("Location")).hasValueSatisfying(
 				location -> assertThat(location).contains("/console/login"));
@@ -107,12 +98,12 @@ class ConsoleSessionsTest extends ConsoleIT {
 		this.browser = Browser.fresh();
 		signIn();
 
-		String csrf = csrf("/console/profile");
+		String csrf = csrf("/console/api/me");
 		form(CONSOLE_PORT, "/console/profile/end-all", Map.of("_csrf", csrf));
 
 		for (Browser device : new Browser[] { phone, this.browser }) {
 			this.browser = device;
-			HttpResponse<String> response = get(CONSOLE_PORT, "/console/report/", false);
+			HttpResponse<String> response = get(CONSOLE_PORT, "/console/api/me", false);
 			assertThat(response.statusCode()).isEqualTo(302);
 		}
 		assertThat(this.signIns.findByUsernameOrderByStartedAtDesc(USER)).isEmpty();
@@ -128,14 +119,14 @@ class ConsoleSessionsTest extends ConsoleIT {
 		signIn();
 
 		this.browser = phone;
-		String csrf = csrf("/console/profile");
+		String csrf = csrf("/console/api/me");
 		HttpResponse<String> out = form(CONSOLE_PORT, "/console/logout", Map.of("_csrf", csrf));
 		assertThat(out.headers().firstValue("Location")).hasValueSatisfying(
 				location -> assertThat(location).endsWith("/console/login?signedout"));
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(302);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(302);
 
 		this.browser = laptop;
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(200);
 	}
 
 	@Test
@@ -147,17 +138,17 @@ class ConsoleSessionsTest extends ConsoleIT {
 
 		// The owner's next restored session rotates the token past the stolen value.
 		owner.forget(SESSION);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(200);
 
 		// The thief's token is the one replaced last, which a browser that lost a renewal also sends.
 		this.browser = Browser.fresh();
 		this.browser.plant(REMEMBER, stolen, CONSOLE_PORT);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(200);
 
 		// The owner's token was replaced by that recovery, so it is now the one presented late.
 		this.browser = owner;
 		owner.forget(SESSION);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(302);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(302);
 		assertThat(this.signIns.findByUsernameOrderByStartedAtDesc(USER)).isEmpty();
 	}
 
@@ -168,7 +159,7 @@ class ConsoleSessionsTest extends ConsoleIT {
 		signIn();
 		String lost = phone.cookie(REMEMBER);
 		phone.forget(SESSION);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(200);
 		this.browser = Browser.fresh();
 		Browser laptop = this.browser;
 		signIn();
@@ -178,13 +169,13 @@ class ConsoleSessionsTest extends ConsoleIT {
 		String before = this.signIns.findById(series).orElseThrow().tokenHash();
 		this.browser = Browser.fresh();
 		this.browser.plant(REMEMBER, lost, CONSOLE_PORT);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(200);
 		assertThat(this.signIns.findById(series).orElseThrow().tokenHash())
 				.as("the token the browser never received is replaced").isNotEqualTo(before);
 
 		this.browser = laptop;
 		laptop.forget(SESSION);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(200);
 		assertThat(this.signIns.findByUsernameOrderByStartedAtDesc(USER)).hasSize(2);
 	}
 
@@ -196,7 +187,7 @@ class ConsoleSessionsTest extends ConsoleIT {
 		signIn();
 		String lost = phone.cookie(REMEMBER);
 		phone.forget(SESSION);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(200);
 		this.browser = Browser.fresh();
 		Browser laptop = this.browser;
 		this.agent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130.0 Safari/537.36";
@@ -205,12 +196,12 @@ class ConsoleSessionsTest extends ConsoleIT {
 		this.agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36";
 		this.browser = Browser.fresh();
 		this.browser.plant(REMEMBER, lost, CONSOLE_PORT);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(302);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(302);
 
 		this.agent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130.0 Safari/537.36";
 		this.browser = laptop;
 		laptop.forget(SESSION);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(200);
 		assertThat(this.signIns.findByUsernameOrderByStartedAtDesc(USER)).singleElement()
 				.satisfies(signIn -> assertThat(signIn.series()).isEqualTo(seriesOf(laptop)));
 	}
@@ -222,20 +213,20 @@ class ConsoleSessionsTest extends ConsoleIT {
 		signIn();
 		String stolen = phone.cookie(REMEMBER);
 		phone.forget(SESSION);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(200);
 		phone.forget(SESSION);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(200);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(200);
 		this.browser = Browser.fresh();
 		Browser laptop = this.browser;
 		signIn();
 
 		this.browser = Browser.fresh();
 		this.browser.plant(REMEMBER, stolen, CONSOLE_PORT);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(302);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(302);
 
 		this.browser = laptop;
 		laptop.forget(SESSION);
-		assertThat(get(CONSOLE_PORT, "/console/report/", false).statusCode()).isEqualTo(302);
+		assertThat(get(CONSOLE_PORT, "/console/api/me", false).statusCode()).isEqualTo(302);
 		assertThat(this.signIns.findByUsernameOrderByStartedAtDesc(USER)).isEmpty();
 	}
 
@@ -250,10 +241,10 @@ class ConsoleSessionsTest extends ConsoleIT {
 	void oneBrowserIsOneDevice() throws Exception {
 		signIn();
 		// The same browser, still carrying its remember-me cookie, signs in with a fresh code.
-		String csrf = csrf("/console/settings");
+		String csrf = csrf("/console/api/me");
 		form(CONSOLE_PORT, "/console/login/send", Map.of("username", USER, "channel", "email", "_csrf", csrf));
 		form(CONSOLE_PORT, "/console/login/verify", Map.of("token", this.codes.getLast(),
-				"_csrf", csrf("/console/settings")));
+				"_csrf", csrf("/console/api/me")));
 
 		List<SignInEntity> live = this.signIns.findAll();
 		assertThat(live).singleElement().satisfies(signIn -> assertThat(signIn.device()).isNotBlank());
@@ -283,8 +274,8 @@ class ConsoleSessionsTest extends ConsoleIT {
 		this.activity.deleteAll();
 		signIn();
 
-		String csrf = csrf("/console/profile");
-		String page = get(CONSOLE_PORT, "/console/activity?filter=sign-ins", false).body();
+		String csrf = csrf("/console/api/me");
+		String page = get(CONSOLE_PORT, "/console/api/activity?filter=sign-ins", false).body();
 		form(CONSOLE_PORT, "/console/profile/end-all", Map.of("_csrf", csrf));
 
 		assertThat(this.activity.findAll()).extracting(ActivityEventEntity::kind)

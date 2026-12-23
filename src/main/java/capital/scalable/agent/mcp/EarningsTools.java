@@ -1,5 +1,6 @@
 package capital.scalable.agent.mcp;
 
+import java.util.stream.Stream;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
@@ -90,7 +91,7 @@ public class EarningsTools {
 	 * @param coveredFrom the first date the record reaches, when the range asked for began before
 	 *     it — the past counterpart of {@code coveredTo}, and the difference between "nobody
 	 *     reported then" and "we were not yet keeping the answer"
-	 * @param uncovered followed symbols the provider refused on the last sweep, so a caller knows
+	 * @param uncovered followed symbols the provider refused or did not answer for on the last sweep, so a caller knows
 	 *     this list is incomplete rather than complete and empty
 	 * @param neverReport followed instruments excluded because they do not report at all — funds.
 	 *     Not a gap, and nothing to act on, but named so their absence is visible as a decision
@@ -196,7 +197,7 @@ public class EarningsTools {
 		List<String> uncovered = uncoveredSymbols(marker);
 
 		return new EarningsReport(true,
-				reasonFor(freshness, hits.isEmpty(), coveredFrom, coveredTo), freshness.label(),
+				reasonFor(freshness, hits.isEmpty(), start, coveredFrom, coveredTo), freshness.label(),
 				freshness.refreshedAt(), earliest, start.toString(), end.toString(), coveredTo,
 				coveredFrom, uncovered, neverReportingSymbols(marker), List.copyOf(hits));
 	}
@@ -231,6 +232,12 @@ public class EarningsTools {
 					+ "nothing about whether the company has reported.", refused, null, null, null,
 					freshness.label(), freshness.refreshedAt(), earliest);
 		}
+		if (marker.stream().flatMap(refresh -> refresh.neverReport().stream())
+				.anyMatch(symbol.strip()::equalsIgnoreCase)) {
+			return new LastReport(false, "\"" + symbol.strip() + "\" is followed but does not report earnings, "
+					+ "as a fund does not.", symbol.strip(), null, null, null,
+					freshness.label(), freshness.refreshedAt(), earliest);
+		}
 		Optional<Set<String>> followed = followedSymbols(marker);
 		if (followed.isEmpty()) {
 			// The follow list is not recorded yet, so whether this name is one of yours is simply
@@ -253,7 +260,10 @@ public class EarningsTools {
 		// Through the ISIN, so a symbol corrected at some point still finds everything the
 		// instrument accumulated under its previous one.
 		Optional<String> isin = this.calendar.isinForSymbol(resolved);
-		return isin.flatMap(held -> this.calendar.latestOnOrBefore(held, today()))
+		// Today's entry counts once it states a result: until then the last report is the one before.
+		return isin.flatMap(held -> this.calendar.latestOnOrBefore(held, today())
+						.filter(entry -> entry.reported() || entry.date().isBefore(today()))
+						.or(() -> this.calendar.latestOnOrBefore(held, today().minusDays(1))))
 				.map(entry -> new LastReport(true, "ok", resolved, entry.date().toString(),
 						text(entry.epsEstimate()), text(entry.epsActual()), entry.epsCurrency(),
 						freshness.label(),
@@ -261,6 +271,9 @@ public class EarningsTools {
 				.orElseGet(() -> new LastReport(false, freshness.isCold()
 						? "The stored calendar has never been swept, so no reporting date is held "
 								+ "for " + resolved + " yet."
+						: marker.stream().anyMatch(refresh -> refresh.unreachableSymbols().contains(resolved))
+						? "The last sweep got no answer for " + resolved + ", so no reporting date is "
+								+ "held for it yet — this says nothing about whether it has reported."
 						: "No reporting date for " + resolved + " is held — the record reaches back "
 								+ "to " + (Objects.isNull(earliest) ? "nothing yet" : earliest)
 								+ ", and its last report is earlier than that.",
@@ -293,7 +306,7 @@ public class EarningsTools {
 	 * warning. Collapsing any pair of them would let the agent state a confident "nothing reports
 	 * next week" built from no data at all.
 	 */
-	private static String reasonFor(Freshness freshness, boolean empty, String coveredFrom,
+	private static String reasonFor(Freshness freshness, boolean empty, LocalDate start, String coveredFrom,
 			String coveredTo) {
 		if (freshness.isCold()) {
 			return "The stored calendar has never been swept, so nothing can be said about this "
@@ -317,6 +330,10 @@ public class EarningsTools {
 			return "Nothing is held for the part of this range before " + coveredFrom
 					+ ", which is where the record begins — that is not a report that nothing was "
 					+ "scheduled then.";
+		}
+		if (Objects.nonNull(coveredTo) && start.isAfter(LocalDate.parse(coveredTo))) {
+			return "The whole range is beyond the stored horizon, which ends on " + coveredTo
+					+ ", so nothing can be said about it yet.";
 		}
 		if (Objects.nonNull(coveredTo)) {
 			return "Nothing is scheduled up to " + coveredTo
@@ -366,10 +383,11 @@ public class EarningsTools {
 				.filter(Objects::nonNull);
 	}
 
-	/** Symbols the last full sweep was refused, so the answers can say where coverage is missing. */
+	/** Symbols the last full sweep got no answer for, so the answers can say where coverage is missing. */
 	private List<String> uncoveredSymbols(Optional<EarningsCalendarRepository.Refresh> marker) {
 		return marker
-				.map(EarningsCalendarRepository.Refresh::failedSymbols)
+				.map(refresh -> Stream.concat(refresh.failedSymbols().stream(),
+						refresh.unreachableSymbols().stream()).toList())
 				.orElseGet(List::of);
 	}
 
@@ -384,7 +402,7 @@ public class EarningsTools {
 	/** The refused symbol a caller's ticker means, or null when it is not one of them. */
 	private String refusedSymbol(String symbol,
 			Optional<EarningsCalendarRepository.Refresh> marker) {
-		return uncoveredSymbols(marker).stream()
+		return marker.stream().flatMap(refresh -> refresh.failedSymbols().stream())
 				.filter(failed -> failed.equalsIgnoreCase(symbol))
 				.findFirst()
 				.orElse(null);
@@ -430,10 +448,14 @@ public class EarningsTools {
 				? "tomorrow" : "today";
 
 		EarningsDigestService.Pass pass = this.digest.runOn(today(), when);
+		if (!pass.evaluated()) {
+			// Nothing was looked up, so "no earnings" would be a claim with nothing behind it.
+			return new DigestSent(pass.horizon(), 0, pass.candidates(), 0, 0, pass.reason());
+		}
 		// An empty pass still sends, matching the schedule: asking for the digest and getting no
 		// message back is the same ambiguity as a silent slot.
 		AlertDeliveryService.Result result = pass.hits().isEmpty()
-				? this.delivery.deliverNoEarnings(pass.horizon(), pass.candidates())
+				? this.delivery.deliverNoEarnings(pass.horizon(), pass.candidates(), pass.small())
 				: this.delivery.deliverEarnings(pass.hits());
 		return new DigestSent(pass.horizon(), pass.hits().size(), pass.candidates(),
 				result.sent(), result.failed(), pass.reason());

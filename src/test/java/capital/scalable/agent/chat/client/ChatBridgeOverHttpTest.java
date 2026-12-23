@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -12,7 +11,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -178,7 +176,7 @@ class ChatBridgeOverHttpTest {
 				Duration.ofDays(30),
 				Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofHours(8),
 				Duration.ofSeconds(1),
-				Duration.ofSeconds(1), Duration.ofMinutes(5), 0, Duration.ZERO, TOKEN, CHAT,
+				Duration.ofSeconds(1), Duration.ofMinutes(5), TOKEN, CHAT,
 				"playbooks",
 				new ChatProperties.DatabaseProperties(""));
 	}
@@ -248,6 +246,18 @@ class ChatBridgeOverHttpTest {
 		assertThat(of("getUpdates").get(1).body().get("offset").asLong())
 				.as("the second poll must acknowledge the first message, or it arrives again")
 				.isEqualTo(501L);
+	}
+
+	@Test
+	@DisplayName("an update that is no message is passed over, or it would come back on every poll")
+	void anEditedMessageAdvancesTheQueue() {
+		this.updateResponses.add("{\"ok\":true,\"result\":[{\"update_id\":700,\"edited_message\":{\"message_id\":7}}]}");
+
+		pollerWith((question, resume) -> {
+			throw new AssertionError("the model must not be asked");
+		}, offsets).runCycle();
+
+		assertThat(offsets.read()).contains(701L);
 	}
 
 	@Test

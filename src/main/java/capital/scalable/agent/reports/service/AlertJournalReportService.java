@@ -1,6 +1,5 @@
 package capital.scalable.agent.reports.service;
 
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -11,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.reports.model.AlertJournalReport;
+import capital.scalable.agent.reports.model.ReportDocument;
 import capital.scalable.agent.reports.repository.AlertJournalRepository;
 
 /**
@@ -31,33 +31,24 @@ public class AlertJournalReportService {
 
 	private final AlertJournalRepository journal;
 
-	private final ReportArchiveService archive;
-
-	private final ReportRendererService renderer;
+	private final ReportDocumentService documents;
 
 	private final Clock clock;
 
 	/**
 	 * The session mode as checked, never assumed: the reporting rule is that no report asserts
-	 * READ-ONLY without having looked. One {@code sc whoami}, cached, is its whole broker cost.
+	 * READ-ONLY without having looked. Read from the store, as the ingest last recorded it.
 	 */
 	private final Supplier<SessionMode> sessionMode;
 
-	/** Renders today, in the civil zone the journal stamps its days in. */
-	public Path write() {
-		return write(LocalDate.now(this.clock));
+	/** One day's page from the journal as it stands now. Writes nothing. */
+	public ReportDocument document(LocalDate date) {
+		return this.documents.of(AlertJournalReport.from(date, LocalDateTime.now(this.clock),
+				this.sessionMode.get(), this.journal.forDay(DAY.format(date))));
 	}
 
-	/**
-	 * Rewrites one day's page from the journal as it stands now.
-	 *
-	 * <p>The whole day every time rather than an append: a section can only be added to the
-	 * journal, so re-rendering is both the simplest and the only correct way to catch up.
-	 */
-	public Path write(LocalDate date) {
-		AlertJournalReport report = AlertJournalReport.from(date, LocalDateTime.now(this.clock),
-				this.sessionMode.get(), this.journal.forDay(DAY.format(date)));
-		return this.archive.write(ReportArchiveService.Kind.ALERTS, date,
-				this.renderer.render(report));
+	/** Today's, in the civil zone the journal stamps its days in. */
+	public ReportDocument document() {
+		return document(LocalDate.now(this.clock));
 	}
 }

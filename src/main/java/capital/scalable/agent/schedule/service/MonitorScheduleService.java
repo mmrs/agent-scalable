@@ -9,20 +9,17 @@ import java.util.Set;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.chat.service.AlertDeliveryService;
 import capital.scalable.agent.engine.service.WatchBandService;
+import capital.scalable.agent.ingest.service.SnapshotIngestService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
-import capital.scalable.agent.portfolio.service.AccountValueCaptureService;
-import capital.scalable.agent.portfolio.service.PositionCaptureService;
-import capital.scalable.agent.portfolio.service.PriceCaptureService;
 import capital.scalable.agent.reports.service.AlertArchiveService;
 import capital.scalable.agent.schedule.exception.StoreUnavailableException;
 import capital.scalable.agent.schedule.model.Announcement;
 
-import org.springframework.scheduling.annotation.Scheduled;
+
 
 /**
  * Runs the monitor on a schedule, in this process.
@@ -41,6 +38,8 @@ public class MonitorScheduleService {
 
 	private final MonitorCycleService cycle;
 
+	private final SnapshotIngestService ingest;
+
 	private final PortfolioService portfolio;
 
 	private final AlertDeliveryService delivery;
@@ -58,78 +57,14 @@ public class MonitorScheduleService {
 		this.journal = journal;
 	}
 
-	/** Optional, exactly as the journal is: unset, a cycle simply records no price bar. */
-	private PriceCaptureService prices;
+	/** Optional, exactly as the journal is: unset, a cycle keeps no prices, value or positions. */
+	private SnapshotCaptureService captures;
 
-	public void setPrices(PriceCaptureService prices) {
-		this.prices = prices;
+	public void setCaptures(SnapshotCaptureService captures) {
+		this.captures = captures;
 	}
 
-	/** Optional, as the price bars are: unset, a cycle keeps no account value. */
-	private AccountValueCaptureService accountValue;
-
-	public void setAccountValue(AccountValueCaptureService accountValue) {
-		this.accountValue = accountValue;
-	}
-
-	/** Optional, as the price bars are: unset, a cycle keeps no positions. */
-	private PositionCaptureService positions;
-
-	public void setPositions(PositionCaptureService positions) {
-		this.positions = positions;
-	}
-
-	/** The cycle's holdings as the broker gave them, kept for readers that must not ask the broker. */
-	private void capturePositions(PortfolioService.Snapshot snapshot) {
-		if (Objects.isNull(this.positions)) {
-			return;
-		}
-		try {
-			this.positions.capture(snapshot.holdings(), snapshot.issues().isEmpty(), this.clock.instant());
-		}
-		catch (RuntimeException ex) {
-			log.warn("Position capture skipped: {}", ex.getMessage());
-		}
-	}
-
-	/** The day's total and cash, from the same snapshot the bars come from. */
-	private void captureAccountValue(PortfolioService.Snapshot snapshot) {
-		if (Objects.isNull(this.accountValue)) {
-			return;
-		}
-		try {
-			this.accountValue.capture(snapshot.currency(), snapshot.totalValue(), snapshot.cash(),
-					this.clock.instant());
-		}
-		catch (RuntimeException ex) {
-			log.warn("Account value capture skipped: {}", ex.getMessage());
-		}
-	}
-
-	/**
-	 * Keeps the day's price bar from the snapshot this cycle already paid for.
-	 *
-	 * <p>Never allowed to fail the cycle. Alerts are the reason the monitor exists and the store is
-	 * a by-product of it; a database hiccup must cost a row of history, not a delivery.
-	 */
-	private void capturePrices(PortfolioService.Snapshot snapshot) {
-		if (Objects.isNull(this.prices)) {
-			return;
-		}
-		try {
-			this.prices.capture(snapshot.holdings(), snapshot.watchlist(), this.clock.instant());
-		}
-		catch (RuntimeException ex) {
-			log.warn("Price capture skipped: {}", ex.getMessage());
-		}
-	}
-
-	// Cron from configuration, clock-aligned so the next run reads off a wall clock; the zone
-	// is the scheduler's own — see ScheduleConfiguration#schedulerZone.
-	@Scheduled(cron = "${agent.monitor.cron}")
-	// The global agent.schedule.lock-at-most-for is the one lock policy; a per-ticker
-	// override is possible via the annotation, and deliberately not pre-wired.
-	@SchedulerLock(name = "monitor-cycle")
+	// Fired by IngestSchedulerService on the live agent.ingest.snapshot.cron, under the monitor-cycle lock.
 	public void runScheduledCycle() {
 		try {
 			MonitorCycleService.Outcome outcome = runOnce(false);
@@ -137,8 +72,12 @@ public class MonitorScheduleService {
 			// and nothing else, so treating it as recovery would clear the alarm every weekend while
 			// a dead session stayed dead.
 			if (outcome.ran()) {
-				this.breaker.reset();   // it read the account, so the limit has evidently cleared
-				this.health.observeSuccess().ifPresent(this.delivery::notifyOperational);
+				this.health.observeSuccess().ifPresent(text -> {
+					if (this.delivery.notifyOperational(text).sent() == 0) {
+						log.warn("The recovery notice was not delivered; the next cycle sends it again.");
+						this.health.recoveryNotDelivered(text);
+					}
+				});
 			}
 		}
 		catch (BrokerException.RateLimited ex) {
@@ -146,24 +85,30 @@ public class MonitorScheduleService {
 			// is worth retrying next minute, and this one is made worse by it. The cool-off was
 			// already started by whoever was refused; this reports it.
 			log.warn("Rate limited; cycles pause for {}s", this.breaker.secondsRemaining());
-			this.health.observeFailure(ex.getMessage())
-					.ifPresent(this.delivery::notifyOperational);
+			announceFailure(ex.getMessage());
 		}
 		catch (StoreUnavailableException ex) {
 			// Loud, but not fatal to the schedule. Nothing was sent, so nothing is duplicated
 			// when the store returns.
 			log.error("Monitor cycle stopped: {}", ex.getMessage());
-			this.health.observeFailure("state store unavailable: " + ex.getMessage())
-					.ifPresent(this.delivery::notifyOperational);
+			announceFailure("state store unavailable: " + ex.getMessage());
 		}
 		catch (RuntimeException ex) {
 			// A throwing scheduled task is never rescheduled, which would end monitoring with no
 			// signal beyond an absence of alerts.
 			log.error("Monitor cycle failed", ex);
 			// ...and a log file is not a signal to the person whose account this is.
-			this.health.observeFailure(ex.getMessage())
-					.ifPresent(this.delivery::notifyOperational);
+			announceFailure(ex.getMessage());
 		}
+	}
+
+	private void announceFailure(String reason) {
+		this.health.observeFailure(reason).ifPresent(text -> {
+			if (this.delivery.notifyOperational(text).sent() == 0) {
+				log.warn("The outage notice was not delivered; the next failure sends it again.");
+				this.health.downNotDelivered();
+			}
+		});
 	}
 
 	/** Written after delivery, so a journal failure can never cost an alert. */
@@ -228,19 +173,22 @@ public class MonitorScheduleService {
 		// refusal there left the cool-off unaware and the next tick reading again.
 		PortfolioService.Snapshot snapshot;
 		try {
+			this.ingest.ingest();
 			snapshot = this.portfolio.snapshot();
 		}
 		catch (BrokerException.RateLimited ex) {
-			this.breaker.trip();
+			if (ex.isRefusal()) {
+				this.breaker.trip();
+			}
 			throw ex;   // the caller still reports it; this only records that it happened
 		}
 
 		// Straight off the snapshot, before any verdict is formed: the bar records what the market
 		// showed, not what the agent decided about it. A muted instrument still has a price, and a
 		// cycle that announces nothing still saw the day.
-		capturePrices(snapshot);
-		captureAccountValue(snapshot);
-		capturePositions(snapshot);
+		if (Objects.nonNull(this.captures)) {
+			this.captures.capture(snapshot);
+		}
 
 		// Collected across both callbacks and written once. The cycle announces verdicts and
 		// watchlist moves through separate consumers, and journalling from each produced two

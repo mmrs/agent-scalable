@@ -1,17 +1,16 @@
 package capital.scalable.agent.cash.repository;
 
-import java.math.BigDecimal;
+import java.util.function.Predicate;
+import capital.scalable.agent.platform.model.StoredDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
-import org.bson.types.Decimal128;
 
 import capital.scalable.agent.broker.entity.TransactionType;
 import capital.scalable.agent.cash.entity.CachedCashFlowEntity;
@@ -87,10 +86,18 @@ public class MongoCashFlowHistoryRepository implements CashFlowHistoryRepository
 	}
 
 	@Override
-	public void replaceWindow(LocalDateTime from, List<ObservedCashFlow> movements, Instant at) {
+	public void replaceWindow(LocalDateTime from, List<ObservedCashFlow> movements, Instant at,
+			Predicate<String> gone) {
 		List<CachedCashFlowEntity> prior = this.documents
 				.findByTypeAndKindInAndOccurredAtGreaterThanEqual(
 						TransactionType.CASH, CASH_KINDS, from);
+		// The guard the trades and the income have: one cached movement passes the half rule below,
+		// so an answer that lost its pages would delete it.
+		if (movements.isEmpty() && !prior.isEmpty()) {
+			log.warn("Cash window replace refused: the broker returned no movements for a window "
+					+ "the cache holds {} of; keeping them and retrying next pass.", prior.size());
+			return;
+		}
 		// Upsert first, delete the stale rows after: a report reading concurrently sees the old
 		// window, the new one, or briefly their union — never a window-sized hole.
 		cache(movements, at);
@@ -110,15 +117,16 @@ public class MongoCashFlowHistoryRepository implements CashFlowHistoryRepository
 					movements.size(), stale.size(), prior.size());
 			return;
 		}
-		this.documents.deleteAllById(stale);
-		stale.forEach(id -> log.info("Cash movement {} no longer in the broker's window; removed.",
+		List<String> removed = stale.stream().filter(gone).toList();
+		this.documents.deleteAllById(removed);
+		removed.forEach(id -> log.info("Cash movement {} no longer in the broker's window; removed.",
 				id));
 	}
 
 	private static CachedCashFlowEntity toEntity(ObservedCashFlow observed, Instant at) {
 		return new CachedCashFlowEntity(observed.txId(), observed.at(), TransactionType.CASH,
 				observed.kind().name(), observed.status(), observed.description(),
-				observed.currency(), decimal(observed.amount()), at);
+				observed.currency(), StoredDecimal.of(observed.amount()), at);
 	}
 
 	/**
@@ -128,14 +136,6 @@ public class MongoCashFlowHistoryRepository implements CashFlowHistoryRepository
 	private static Optional<ObservedCashFlow> toObserved(CachedCashFlowEntity entity) {
 		return CashFlowKind.of(entity.kind()).map(kind -> new ObservedCashFlow(
 				entity.id(), entity.occurredAt(), kind, entity.status(), entity.name(),
-				entity.currency(), plain(entity.amount())));
-	}
-
-	private static Decimal128 decimal(BigDecimal value) {
-		return Objects.isNull(value) ? null : new Decimal128(value);
-	}
-
-	private static BigDecimal plain(Decimal128 value) {
-		return Objects.isNull(value) ? null : value.bigDecimalValue();
+				entity.currency(), StoredDecimal.read(entity.amount())));
 	}
 }

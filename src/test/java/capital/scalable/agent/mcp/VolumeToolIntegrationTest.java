@@ -1,6 +1,6 @@
 package capital.scalable.agent.mcp;
 
-import java.nio.file.Files;
+import capital.scalable.agent.reports.ReportText;
 import java.nio.file.Path;
 
 import org.junit.jupiter.api.DisplayName;
@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import capital.scalable.agent.BaseIT;
 import capital.scalable.agent.broker.client.ScClient;
+import capital.scalable.agent.reports.service.ReportPageService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -33,13 +34,14 @@ class VolumeToolIntegrationTest extends BaseIT {
 	@Autowired
 	private ScClient client;
 
+	@Autowired
+	private ReportPageService pages;
+
 	@Test
-	@DisplayName("the report is written and counts every settled trade in the fixtures")
+	@DisplayName("the figures count every settled trade in the fixtures")
 	void buildsFromFixtures() {
 		ReportTools.BuiltVolume built = this.tools.buildVolumeReport();
 
-		assertThat(Path.of(built.path())).exists();
-		assertThat(built.path()).endsWith("Trading Volume.html");
 		// 18 settled buys and 5 settled sales; the cancelled buy and the pending sale are not trades.
 		assertThat(built.trades()).isEqualTo(23);
 		// Offline carries no stored tax, so every sale is counted at settled cash and says so.
@@ -50,13 +52,10 @@ class VolumeToolIntegrationTest extends BaseIT {
 	@Test
 	@DisplayName("a cancelled order and a pending sale count toward nothing")
 	void cancelledAndPendingCountForNothing() throws Exception {
-		String html = Files.readString(Path.of(this.tools.buildVolumeReport().path()));
-
 		// July 2026 holds one settled €2,503.99 buy, a cancelled €29,000 buy and a pending
 		// €1,354 sale. Only the first is volume.
-		assertThat(html).containsPattern(
-				"<td>2026-07</td>\\s*<td>2,503.99</td>\\s*<td>2,503.99</td>\\s*<td>0.00</td>"
-						+ "\\s*<td>1</td>");
+		assertThat(ReportText.period(this.pages.volumeDocument(), "Over time", "month", "2026-07"))
+				.containsExactly("2503.99", "2503.99", "0.00", "1");
 	}
 
 	@Test

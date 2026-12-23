@@ -2,6 +2,7 @@ package capital.scalable.agent;
 
 import java.util.Set;
 
+import capital.scalable.agent.ingest.service.SnapshotIngestService;
 import org.junit.jupiter.api.BeforeEach;
 import com.github.dockerjava.api.model.Ulimit;
 
@@ -125,6 +126,18 @@ public abstract class BaseIT {
 				this.database.remove(new Query(), collection);
 			}
 		}
+	}
+
+	@Autowired
+	private SnapshotIngestService snapshotIngest;
+
+	/**
+	 * Reads the fixtures into the stored snapshot, as the ingest does in production. The readers
+	 * under test take what is stored, so a test that needs a portfolio calls this first; one that
+	 * asserts on an empty store does not.
+	 */
+	protected void ingestFixtures() {
+		this.snapshotIngest.ingest();
 	}
 
 	/** The container's own address — no test names a host or a port, and there is no fallback. */

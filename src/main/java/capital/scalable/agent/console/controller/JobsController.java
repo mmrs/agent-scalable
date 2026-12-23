@@ -10,9 +10,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
 
 import capital.scalable.agent.jobs.service.JobMonitorService;
 import capital.scalable.agent.jobs.service.JobMonitorService.Job;
@@ -40,6 +42,11 @@ public class JobsController {
 			long dayRuns, long dayWarned, long dayFailed) {
 	}
 
+	/** What the page draws, as {@code /console/api/jobs} answers it. */
+	public record JobsData(List<JobView> jobs, long scheduled, long failing, long warning, long running, String
+			now, String zone) {
+	}
+
 	private final JobMonitorService jobs;
 
 	private final ZoneId zone;
@@ -52,22 +59,25 @@ public class JobsController {
 		this.clock = clock;
 	}
 
+	/** The earlier address of the page, which is in the app now; its data is {@code /console/api/jobs}. */
 	@GetMapping("/console/jobs")
-	String jobs(Model model) {
+	String page(HttpServletRequest request) {
+		return AppController.moved(request, "jobs");
+	}
+
+	@GetMapping("/console/api/jobs")
+	@ResponseBody
+	JobsData data() {
 		List<Job> all = this.jobs.jobs();
 		List<JobView> views = all.stream().map(this::view).toList();
-		model.addAttribute("jobs", views);
-		model.addAttribute("scheduled", views.stream().filter(job -> !job.state().equals(JobMonitorService.OFF)).count());
-		model.addAttribute("failing", views.stream()
-				.filter(job -> job.state().equals(Outcome.ERROR.stored())).count());
-		model.addAttribute("warning", views.stream()
-				.filter(job -> job.state().equals(Outcome.WARN.stored())).count());
 		// One snapshot for the cards and the count; a tick running a report is counted once, as it.
-		model.addAttribute("running", all.stream()
-				.filter(job -> job.state().equals(JobMonitorService.RUNNING) && !job.hostsRunning()).count());
-		model.addAttribute("now", STAMP.format(this.clock.instant().atZone(this.zone)));
-		model.addAttribute("zone", this.zone.getId());
-		return "console/jobs";
+		return new JobsData(views,
+				views.stream().filter(job -> !job.state().equals(JobMonitorService.OFF)).count(),
+				views.stream() .filter(job -> job.state().equals(Outcome.ERROR.stored())).count(),
+				views.stream() .filter(job -> job.state().equals(Outcome.WARN.stored())).count(),
+				all.stream() .filter(job -> job.state().equals(JobMonitorService.RUNNING) && !job.hostsRunning()).count(),
+				STAMP.format(this.clock.instant().atZone(this.zone)),
+				this.zone.getId());
 	}
 
 	private JobView view(Job job) {

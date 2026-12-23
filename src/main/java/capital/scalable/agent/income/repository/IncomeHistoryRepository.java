@@ -1,5 +1,6 @@
 package capital.scalable.agent.income.repository;
 
+import java.util.function.Predicate;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -50,8 +51,12 @@ public interface IncomeHistoryRepository {
 	 * <p>Replace, not merge: a record no longer in the broker's window has been retracted, and an
 	 * upsert would keep it for ever. Enrichment is carried across by transaction id, and
 	 * everything before {@code from} is untouched.
+	 *
+	 * @param gone whether a record the window no longer lists may be deleted; one the broker still
+	 *     has may not, since no later pass is sure to fetch it again
 	 */
-	void replaceWindow(LocalDateTime from, List<ObservedIncome> income, Instant at);
+	void replaceWindow(LocalDateTime from, List<ObservedIncome> income, Instant at,
+			Predicate<String> gone);
 
 	/**
 	 * Records a detail fetch could still add figures to, oldest first, at most {@code limit}.

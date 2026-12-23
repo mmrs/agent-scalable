@@ -16,7 +16,7 @@ import org.springframework.util.StringUtils;
  *
  * <p>Telegram renders a small HTML subset and the model writes CommonMark. {@link #toHtml} converts
  * what it emits and escapes the rest — nothing passes through untouched, so a stray {@code <} can
- * neither become markup nor have the message rejected; {@link #toPlainText} is the fallback if it is.
+ * neither become markup nor have the message rejected; {@link #htmlToPlain} is the fallback if it is.
  *
  * <p>{@code UNIX_LINES} and {@code UNICODE_CHARACTER_CLASS} are deliberate: Java counts more
  * characters as line terminators than Python and fewer as word characters, so the defaults diverge on
@@ -32,10 +32,11 @@ public final class TelegramMarkup {
 	private static final Pattern MD_INLINE_CODE = Pattern.compile("`([^`\n]+)`", FLAGS);
 
 	private static final Pattern MD_LINK =
-			Pattern.compile("\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)", FLAGS);
+			Pattern.compile("\\[([^\\]]+)\\]\\((https?://[^)\\s\\x00]+)\\)", FLAGS);
 
-	private static final Pattern MD_BOLD =
-			Pattern.compile("(\\*\\*|__)(.+?)\\1", FLAGS | Pattern.DOTALL);
+	/** An underscore pair inside a word is a name's own, as in {@code mcp__scalable__find}. */
+	private static final Pattern MD_BOLD = Pattern.compile(
+			"(\\*\\*|(?<!\\w)__)(.+?)\\1(?!(?<=_)\\w)", FLAGS | Pattern.DOTALL);
 
 	private static final Pattern MD_ITALIC = Pattern.compile(
 			"(?<![\\w*_])[*_](?=\\S)(.+?)(?<=\\S)[*_](?![\\w*_])", FLAGS | Pattern.DOTALL);
@@ -131,9 +132,12 @@ public final class TelegramMarkup {
 		// The URL lands inside an attribute, so it needs the quote escaping the body text does
 		// not: a `"` in a query string would close href early and make Telegram reject the whole
 		// message. Only quotes — &, < and > were escaped above, and escaping again double-encodes.
-		result = replace(MD_LINK, result, match ->
-				"<a href=\"" + match.group(2).replace("\"", "&quot;") + "\">"
-						+ match.group(1) + "</a>");
+		//
+		// The tag waits in a slot, or an underscore pair in the URL would become italics inside it.
+		result = replace(MD_LINK, result, match -> {
+			slots.add("<a href=\"" + match.group(2).replace("\"", "&quot;") + "\">");
+			return "\0" + (slots.size() - 1) + "\0" + match.group(1) + "</a>";
+		});
 		result = replace(MD_BOLD, result, match -> "<b>" + match.group(2) + "</b>");
 		// Before italic: a `* ` bullet is not emphasis.
 		result = replace(MD_BULLET, result, match -> match.group(1) + "• ");
@@ -141,23 +145,6 @@ public final class TelegramMarkup {
 		result = replace(MD_QUOTE, result, match -> "");
 
 		result = replace(SLOT, result, match -> slots.get(Integer.parseInt(match.group(1))));
-		return tidy(result);
-	}
-
-	/** Flatten Markdown into clean plain text — the fallback when HTML is refused. */
-	public static String toPlainText(String text) {
-		if (!StringUtils.hasLength(text)) {
-			return text;
-		}
-		String result = replace(MD_FENCE, text, match -> match.group(1));
-		result = replace(MD_LINK, result, match -> match.group(1) + " (" + match.group(2) + ")");
-		result = replace(MD_BOLD, result, match -> match.group(2));
-		result = replace(MD_ITALIC, result, match -> match.group(1));
-		result = replace(MD_INLINE_CODE, result, match -> match.group(1));
-		result = replace(MD_HEADING, result, match -> "");
-		result = replace(MD_BULLET, result, match -> match.group(1) + "• ");
-		result = replace(MD_QUOTE, result, match -> "");
-		result = result.replace("**", "").replace("```", "");   // sweep any leftovers
 		return tidy(result);
 	}
 
@@ -257,7 +244,7 @@ public final class TelegramMarkup {
 	}
 
 	/** Escapes the three characters that can change how Telegram parses a message, and no more. */
-	private static String escape(String text) {
+	public static String escape(String text) {
 		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 

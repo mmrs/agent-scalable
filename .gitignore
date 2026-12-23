@@ -55,3 +55,7 @@ secret/*.yaml
 !secret/*.yaml.example
 notes/
 
+# The Angular front end: what npm fetches and ng builds.
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/

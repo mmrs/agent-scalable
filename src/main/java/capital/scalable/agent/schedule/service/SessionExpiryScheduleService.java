@@ -54,7 +54,8 @@ public class SessionExpiryScheduleService {
 	 * @return the message delivered, or empty when there was nothing new to say
 	 */
 	public Optional<String> observe() {
-		String fingerprint = this.sessionFile.sessionFingerprint();
+		SessionFileModeService.SignIn signIn = this.sessionFile.signIn();
+		String fingerprint = signIn.fingerprint();
 		SessionSightingEntity stored = fingerprint.isEmpty() ? null
 				: this.sightings.find(fingerprint).orElse(null);
 		SessionExpiryService.Outcome outcome =
@@ -69,7 +70,7 @@ public class SessionExpiryScheduleService {
 		else {
 			// What the sign-in declared, kept beside it: a sign-in from a terminal may not be read-only.
 			SessionSightingEntity base = Objects.nonNull(save) ? save : stored;
-			String mode = this.sessionFile.declaredMode();
+			String mode = signIn.mode();
 			boolean readOnly = SessionModeDetectorService.declaresReadOnly(mode);
 			if (Objects.nonNull(base) && (!mode.equals(base.mode()) || !Objects.equals(readOnly, base.readOnly())
 					|| Objects.nonNull(base.endedAt()))) {

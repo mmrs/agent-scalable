@@ -1,5 +1,8 @@
 package capital.scalable.agent.market.service;
 
+import java.util.Map;
+import java.util.HashMap;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -94,7 +97,8 @@ public class EarningsCalendarSweepService {
 		}
 		// Read before the new marker replaces it: a symbol is "newly" refused only relative to
 		// what the last sweep already knew.
-		List<String> refusedBefore = this.calendar.readRefresh()
+		Optional<EarningsCalendarRepository.Refresh> before = this.calendar.readRefresh();
+		List<String> refusedBefore = before
 				.map(EarningsCalendarRepository.Refresh::failedSymbols)
 				.orElseGet(List::of);
 
@@ -105,6 +109,11 @@ public class EarningsCalendarSweepService {
 
 		FollowedSymbolsService.Resolution resolution = this.followed.resolve();
 		List<FollowedSymbolsService.Followed> followed = resolution.followed();
+		if (followed.isEmpty() && resolution.neverReport().isEmpty()) {
+			// No snapshot is stored yet; a marker now would call an empty calendar fresh for a day.
+			return new Swept(0, 0, List.of(), List.of(), List.of(), "no followed name is stored yet", null,
+					List.of());
+		}
 		Swept fetched = fetchInto(followed, from, to, today, true);
 
 		List<String> newlyFailed = fetched.failedSymbols().stream()
@@ -117,8 +126,15 @@ public class EarningsCalendarSweepService {
 		// An instrument that left the followed set is never fetched again, so nothing else would
 		// ever retire its forward dates and they would be answered for as long as retention runs.
 		// Its past is left alone: that is history, true whether or not the name is still held.
-		this.calendar.removeUnfollowedFutures(today,
-				followed.stream().map(FollowedSymbolsService.Followed::symbol).toList());
+		//
+		// Holdings that all vanished at once may be a faulty read, so they are given one more sweep.
+		boolean lostEveryHolding = followed.stream().noneMatch(FollowedSymbolsService.Followed::held)
+				&& before.map(EarningsCalendarRepository.Refresh::heldSymbols).filter(held -> !held.isEmpty())
+						.isPresent();
+		if (!lostEveryHolding) {
+			this.calendar.removeUnfollowedFutures(today,
+					followed.stream().map(FollowedSymbolsService.Followed::symbol).toList(), resolution.unpriced());
+		}
 
 		// Nothing answered and something timed out: an outage, not a sweep. Writing the marker
 		// would call the calendar fresh for a day; leaving it lets the next tick try again.
@@ -131,7 +147,8 @@ public class EarningsCalendarSweepService {
 		this.calendar.writeRefresh(new EarningsCalendarRepository.Refresh(Instant.now(this.clock),
 				followed.size(), swept.failedSymbols().size(), swept.failedSymbols(),
 				followed.stream().map(FollowedSymbolsService.Followed::symbol).toList(),
-				swept.coveredTo(), resolution.neverReport(),
+				// Stored rather than swept: a name that did not answer keeps its rows.
+				this.calendar.latestDateHeld().orElse(null), resolution.neverReport(),
 				followed.stream().filter(FollowedSymbolsService.Followed::held)
 						.map(FollowedSymbolsService.Followed::symbol).toList(),
 				swept.unreachable()));
@@ -310,11 +327,19 @@ public class EarningsCalendarSweepService {
 						today.minusDays(this.earnings.get().calendar().movedWithinDays()),
 						today.minusDays(1));
 
+		// An actual filled from the past quarters stays when the calendar itself still states none.
+		Map<String, BigDecimal> actuals = new HashMap<>();
+		this.calendar.inRange(from, today).stream().filter(EarningsCalendarRepository.Entry::reported)
+				.forEach(entry -> actuals.put(entry.symbol() + entry.date(), entry.epsActual()));
+
 		for (FollowedSymbolsService.Followed instrument : followed) {
 			String symbol = instrument.symbol();
 			List<FinanceClient.Earnings> found;
 			try {
 				found = this.finance.earnings(symbol, from, to);
+			}
+			catch (MarketDataException.RejectedKey ex) {
+				throw ex;   // the same for every symbol: end the pass, and the Jobs page shows why
 			}
 			catch (MarketDataException.Unreachable ex) {
 				// Not a refusal: the symbol is fine and the next sweep asks again.
@@ -336,7 +361,9 @@ public class EarningsCalendarSweepService {
 				// The instrument's identity is stored beside the entry, so answering later needs
 				// no broker snapshot to say which holding a symbol belongs to.
 				stored.add(new EarningsCalendarRepository.Entry(symbol, instrument.isin(),
-						instrument.name(), entry.date(), entry.epsEstimate(), entry.epsActual(),
+						instrument.name(), entry.date(), entry.epsEstimate(),
+						Objects.isNull(entry.epsActual()) ? actuals.get(symbol + entry.date())
+								: entry.epsActual(),
 						entry.time(), currency, fetchedAt));
 			}
 			// Written before anything is removed, and per symbol rather than once at the end. The

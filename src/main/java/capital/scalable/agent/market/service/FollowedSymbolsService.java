@@ -1,5 +1,6 @@
 package capital.scalable.agent.market.service;
 
+import capital.scalable.agent.portfolio.model.UnpricedHolding;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -67,8 +68,13 @@ public class FollowedSymbolsService {
 	 * this whole store exists to prevent.
 	 *
 	 * @param neverReport instruments excluded because they do not report at all — funds
+	 * @param unpriced ISINs the broker named without a price: not swept, but not left either
 	 */
-	public record Resolution(List<Followed> followed, List<String> neverReport) {
+	public record Resolution(List<Followed> followed, List<String> neverReport, List<String> unpriced) {
+
+		public Resolution(List<Followed> followed, List<String> neverReport) {
+			this(followed, neverReport, List.of());
+		}
 	}
 
 	/**
@@ -95,12 +101,20 @@ public class FollowedSymbolsService {
 		for (Holding holding : snapshot.holdings()) {
 			add(resolved, seen, neverReport, holding.isin(), holding.name(), holding.ticker(), true);
 		}
+		// A name without a price today still reports, where the instrument table knows its symbol.
+		for (UnpricedHolding unpriced : UnpricedHolding.in(snapshot.issues())) {
+			add(resolved, seen, neverReport, unpriced.isin(), unpriced.name(), null, true);
+		}
 		if (this.earnings.get().includesWatchlist()) {
 			for (WatchItem item : snapshot.watchlist()) {
 				add(resolved, seen, neverReport, item.isin(), item.name(), item.ticker(), false);
 			}
+			for (String isin : snapshot.unpricedIsins()) {
+				add(resolved, seen, neverReport, isin,
+						Objects.toString(this.instruments.forIsin(isin).name(), symbolFor(isin, null)), null, false);
+			}
 		}
-		return new Resolution(List.copyOf(resolved), List.copyOf(neverReport));
+		return new Resolution(List.copyOf(resolved), List.copyOf(neverReport), snapshot.unpricedIsins());
 	}
 
 	private void add(List<Followed> resolved, LinkedHashSet<String> seen,

@@ -170,13 +170,13 @@ Write a `@Bean` method when the container cannot express the decision:
 - **the type is not ours** — `Clock`, `ConnectionDriver`, `SecurityFilterChain`,
   `ApplicationRunner`;
 - **which implementation is a runtime choice** — `answerBackend`, which returns a backend or a
-  lambda that explains why there is none, and the chat audit, which pairs the collection with a
-  file fallback;
+  lambda that explains why there is none, and the chat audit's repository, which a fixture run
+  replaces with one that keeps nothing;
 - **the object needs assembling after construction** — a collaborator set by a method call, as
   `FinanceClient` gets its usage recorder;
 - **a constructor argument is computed from another bean** — a derived value rather than the bean
-  itself, as `BackgroundStatusService` takes the report root that `ReportArchiveService` resolves.
-  Injecting the service instead would drag its properties into every test.
+  itself, as `BackgroundStatusService` takes the clock already set to the market's zone. Injecting
+  the properties instead would drag them into every test.
 
 When a class stays hand-wired, say why on the class. `BackgroundStatusService` carries that note;
 `StartupNoticeService` next to it is a plain `@Service` with `@Profile("prod")` and an
@@ -264,11 +264,11 @@ The module is the one the tool's class already declares — `PortfolioTools`, `R
 Renaming a tool is a breaking change to a public surface. It has to move together with the chat
 allow-list in `application.yaml`, the `permissions.allow` block in `.claude/settings.json`, the
 skills under `.claude/skills/`, `docs/`, and `FeatureSurfaceTest`'s CLI mapping. The first two are
-CLAUDE.md rule 4 and are the user's to edit.
+AGENTS.md rule 4 and are the user's to edit.
 
 ---
 
-## 12. Commit style and AI signatures live in `CLAUDE.md`
+## 12. Commit style and AI signatures live in `AGENTS.md`
 
 Deliberately not restated here. As a numbered convention titled "Commit messages…", the
 no-signature rule reads as commit-scoped, and a PR body then carries the footer. A rule about
@@ -279,7 +279,13 @@ something else.
 
 ## Safety rules override all of this
 
-`CLAUDE.md` states four absolute rules — never trade, never log in or out on your own, never invent a
+`AGENTS.md` states four absolute rules — never trade, never log in or out on your own, never invent a
 number, never change safety settings. Nothing in this file licenses touching what those
 protect. A refactor
 that would make the safety perimeter less enforceable is not a refactor worth having.
+
+
+## The `ingest` package
+
+Only `ingest` and `broker` may use `ScClient`. A new dataset gets an ingest service that stores it and
+records `ingest_state`; readers take the stored copy and state its age. `OnlyIngestReadsTheBrokerTest` enforces it.

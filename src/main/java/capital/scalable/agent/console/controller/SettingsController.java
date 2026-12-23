@@ -1,7 +1,10 @@
 package capital.scalable.agent.console.controller;
 
+import org.springframework.util.StringUtils;
+import org.springframework.util.MultiValueMap;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -14,15 +17,18 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.extern.slf4j.Slf4j;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.bind.annotation.ResponseBody;
 
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.config.SettingsCatalogue;
@@ -30,6 +36,8 @@ import capital.scalable.agent.config.SettingsStore;
 import capital.scalable.agent.config.repository.SettingAuditRepository;
 import capital.scalable.agent.config.service.SettingsService;
 import capital.scalable.agent.config.service.SettingsService.RefusedChangeException;
+import capital.scalable.agent.chat.service.ChatProviderSwitchService;
+import capital.scalable.agent.console.service.ChatProviderRequestService;
 import capital.scalable.agent.console.service.RestartRequestService;
 import capital.scalable.agent.console.service.TelegramCodeHold.RefusedException;
 import capital.scalable.agent.console.service.SettingChangeService;
@@ -55,8 +63,6 @@ public class SettingsController {
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm",
 			Locale.ROOT);
 
-	private static final String PAGE = "redirect:/console/settings";
-
 	/** One setting as the page shows it, with the control that edits it. */
 	public record Row(String key, String name, String label, String description, String value,
 			String fallback, boolean changed, boolean live, boolean pending, String running,
@@ -69,6 +75,7 @@ public class SettingsController {
 		}
 
 		/** The first sentence, shown before the rest is opened. */
+		@JsonProperty
 		public String summary() {
 			return SettingsController.summary(this.description);
 		}
@@ -79,13 +86,15 @@ public class SettingsController {
 	}
 
 	/** A group of settings under one heading, with what in it needs attention. */
-	public record Section(String id, String title, String icon, String description, List<Row> rows) {
+	public record Section(String id, String title, String icon, String description,
+			@JsonIgnore List<Row> rows) {
 
 		/**
 		 * The rows in their parts, in order. A section with no nested keys is one untitled part;
 		 * otherwise its section-wide settings come first under their own title, so a part's
 		 * settings never read as the section's, nor one part's as the next one's.
 		 */
+		@JsonProperty
 		public List<Part> parts() {
 			boolean nested = this.rows.stream().anyMatch(row -> !row.part().isEmpty());
 			List<Part> parts = new ArrayList<>();
@@ -107,14 +116,17 @@ public class SettingsController {
 			return List.copyOf(parts);
 		}
 
+		@JsonProperty
 		public long changed() {
 			return this.rows.stream().filter(Row::changed).count();
 		}
 
+		@JsonProperty
 		public long pending() {
 			return this.rows.stream().filter(Row::pending).count();
 		}
 
+		@JsonProperty
 		public long live() {
 			return this.rows.stream().filter(Row::live).count();
 		}
@@ -132,7 +144,8 @@ public class SettingsController {
 			Map.entry("🔔 Alerts", List.of("verdict", "watch", "pnl-notice", "power")),
 			Map.entry("📣 Where alerts go", List.of("alerts")),
 			Map.entry("📅 Earnings & reminders", List.of("earnings", "reminders")),
-			Map.entry("📊 Reports", List.of("scheduled-reports")),
+			Map.entry("📊 Research", List.of("research")),
+			Map.entry("📥 Broker data", List.of("ingest")),
 			Map.entry("💹 Market data", List.of("monitor", "market-hours")),
 			Map.entry("📈 Account", List.of("projection")));
 
@@ -141,21 +154,21 @@ public class SettingsController {
 			Map.entry("alerts", "Notification channels"), Map.entry("verdict", "Sell & buy lines"),
 			Map.entry("watch", "Watchlist moves"), Map.entry("pnl-notice", "Daily P/L notice"),
 			Map.entry("power", "Power warning"),
-			Map.entry("scheduled-reports", "Reports"),
+			Map.entry("research", "Research briefs"), Map.entry("ingest", "Broker ingest"),
 			Map.entry("market-hours", "Market hours"));
 
 	/** The title over a section's own settings where it also has parts; else "General". */
 	private static final Map<String, String> SECTION_WIDE = Map.of(
-			"scheduled-reports", "All reports", "earnings", "Digest", "verdict", "Lines",
+			"research", "All briefs", "earnings", "Digest", "verdict", "Lines",
 			"broker", "Connection");
 
 	/** A part's title where its key would read like code, by section and part. */
 	private static final Map<String, String> PART_TITLES = Map.ofEntries(
-			Map.entry("scheduled-reports.market", "Market brief"),
-			Map.entry("scheduled-reports.portfolio", "Portfolio brief"),
-			Map.entry("scheduled-reports.pnl", "Realized P/L"),
-			Map.entry("scheduled-reports.volume", "Trading volume"),
-			Map.entry("scheduled-reports.alerts", "Alert journal"),
+			Map.entry("research.market", "Market brief"),
+			Map.entry("research.portfolio", "Portfolio brief"),
+			Map.entry("ingest.snapshot", "Holdings, watchlist and cash"),
+			Map.entry("ingest.transactions", "Trades, cash movements and income"),
+			Map.entry("ingest.session", "Session mode"),
 			Map.entry("verdict.realert", "Re-alert"),
 			Map.entry("broker.session-expiry", "Sign-in expiry"));
 
@@ -167,20 +180,16 @@ public class SettingsController {
 	static String shownAs(String name) {
 		if (name.startsWith("reports.")) {
 			String leaf = name.substring("reports.".length());
-			if (leaf.endsWith("-filename")) {
-				return "scheduled-reports." + leaf.substring(0, leaf.length() - "-filename".length())
-						+ ".filename";
-			}
-			return "scheduled-reports." + switch (leaf) {
+			return "research." + switch (leaf) {
 				case "max-news-per-instrument" -> "portfolio." + leaf;
 				default -> leaf;
 			};
 		}
 		if (name.equals("prices.change-windows") || name.equals("prices.default-columns")) {
-			return "scheduled-reports." + name.substring("prices.".length());
+			return "research." + name.substring("prices.".length());
 		}
 		if (name.startsWith("earnings.reaction.") && !name.endsWith(".digest-windows")) {
-			return "scheduled-reports.earnings-reaction." + name.substring("earnings.reaction.".length());
+			return "research.earnings-reaction." + name.substring("earnings.reaction.".length());
 		}
 		return name;
 	}
@@ -216,7 +225,7 @@ public class SettingsController {
 			Map.entry("alerts", "📣"), Map.entry("watch", "👀"), Map.entry("verdict", "⚖️"),
 			Map.entry("monitor", "📡"), Map.entry("earnings", "📅"),
 			Map.entry("projection", "📈"), Map.entry("reports", "📄"),
-			Map.entry("scheduled-reports", "🗓️"), Map.entry("reminders", "⏰"),
+			Map.entry("research", "🗓️"), Map.entry("ingest", "📥"), Map.entry("reminders", "⏰"),
 			Map.entry("pnl-notice", "💰"), Map.entry("power", "🔌"), Map.entry("broker", "🏦"),
 			Map.entry("market-hours", "🕘"), Map.entry("usage", "📊"));
 
@@ -321,7 +330,8 @@ public class SettingsController {
 					.map(constant -> ((Enum<?>) constant).name()).toList();
 			Set<String> selected = value instanceof List<?> list
 					? list.stream().map(String::valueOf).collect(Collectors.toSet())
-					: Set.of();
+					// A list saved over an empty one is stored as its comma-separated text.
+					: StringUtils.commaDelimitedListToSet(Objects.toString(value, "").replace(" ", ""));
 			return new Widget("choices", options, selected, "", "", "1", 0);
 		}
 		if (type.orElse(null) instanceof Class<?> single && single.isEnum()) {
@@ -411,6 +421,8 @@ public class SettingsController {
 
 	private final RestartRequestService restarts;
 
+	private final ChatProviderRequestService chat;
+
 	private final SettingAuditRepository audit;
 
 	private final ZoneId zone;
@@ -419,18 +431,19 @@ public class SettingsController {
 	private final List<String> providers;
 
 	public SettingsController(SettingsService settings, SettingChangeService changes,
-			RestartRequestService restarts,
-			SettingAuditRepository audit, ZoneId localZone, ChatProperties chat) {
+			RestartRequestService restarts, ChatProviderRequestService chat,
+			SettingAuditRepository audit, ZoneId localZone, ChatProperties properties) {
 		this.settings = settings;
 		this.changes = changes;
 		this.restarts = restarts;
+		this.chat = chat;
 		this.audit = audit;
 		this.zone = localZone;
-		this.providers = List.copyOf(new TreeSet<>(chat.providers().keySet()));
+		this.providers = List.copyOf(new TreeSet<>(properties.providers().keySet()));
 	}
 
 	/** Names a chat provider, so it is picked from the ones configured rather than typed. */
-	static final String REPORT_PROVIDER = "agent.scheduled-reports.model-provider";
+	static final String REPORT_PROVIDER = "agent.research.model-provider";
 
 	/**
 	 * A choice of the configured providers. A value naming none of them — blank, or one since
@@ -448,8 +461,29 @@ public class SettingsController {
 	/** The latest changes shown on the page; the whole history is on the Activity page. */
 	private static final int RECENT = 5;
 
+	/** The earlier address of the page, which is in the app now; its data is {@code /console/api/settings}. */
 	@GetMapping("/console/settings")
-	String settings(Authentication user, Model model) {
+	String page(HttpServletRequest request) {
+		return AppController.moved(request, "settings");
+	}
+
+	/** A change waiting for its code. */
+	public record Held(String key, String value, String until) {
+	}
+
+	/** Who answers in Telegram, of the providers it may use, and a switch waiting for its code. */
+	public record ChatData(List<ChatProviderSwitchService.Choice> choices, String held, String until) {
+	}
+
+	/** Every setting in its group, and what waits: for a code, or for the next start. */
+	public record SettingsData(List<Group> groups, int total, long live, Set<String> pending, Held held,
+			String refusal, String lastSync, List<Change> history, long historyTotal, boolean restartable,
+			String restartHeld, ChatData chat, String zone) {
+	}
+
+	@GetMapping("/console/api/settings")
+	@ResponseBody
+	SettingsData data(Authentication user) {
 		Set<String> pending = this.settings.pendingRestart();
 		Map<String, String> descriptions = this.settings.descriptions();
 		Map<String, String> seedText = SettingsStore.descriptions();
@@ -477,32 +511,31 @@ public class SettingsController {
 						ICONS.getOrDefault(entry.getKey(), "⚙️"),
 						seedText.get("agent." + entry.getKey()), switchFirst(entry.getValue())))
 				.toList();
-		model.addAttribute("sections", sections);
-		model.addAttribute("groups", groups(sections));
-		model.addAttribute("total", this.settings.values().size());
-		model.addAttribute("liveCount", sections.stream().mapToLong(Section::live).sum());
-		model.addAttribute("pendingRestart", pending);
-		model.addAttribute("held", this.changes.pending(user.getName())
-				.map(change -> Map.of("key", change.key(),
-						"value", SettingsService.display(change.value()),
-						"until", STAMP.format(change.expiresAt().atZone(this.zone))))
-				.orElse(null));
-		model.addAttribute("refusal", this.settings.refusal()
-				.map(SettingsService.Refusal::reason).orElse(null));
-		model.addAttribute("lastSync", this.settings.lastSync()
-				.map(at -> STAMP.format(at.atZone(this.zone))).orElse(null));
 		var history = this.audit.findAllByOrderByAtDesc(PageRequest.of(0, RECENT));
-		model.addAttribute("history", history.stream()
-				.map(row -> new Change(STAMP.format(row.at().atZone(this.zone)), row.key(),
+		return new SettingsData(groups(sections), this.settings.values().size(),
+				sections.stream().mapToLong(Section::live).sum(), pending,
+				this.changes.pending(user.getName())
+						.map(change -> new Held(change.key(), SettingsService.display(change.value()),
+								stamp(change.expiresAt())))
+						.orElse(null),
+				this.settings.refusal().map(SettingsService.Refusal::reason).orElse(null),
+				this.settings.lastSync().map(this::stamp).orElse(null),
+				history.stream().map(row -> new Change(stamp(row.at()), row.key(),
 						SettingsService.display(row.oldValue()), SettingsService.display(row.newValue()),
-						row.source()))
-				.toList());
-		model.addAttribute("historyTotal", history.getTotalElements());
-		model.addAttribute("restartable", this.restarts.available());
-		model.addAttribute("restartHeld", this.restarts.pending(user.getName())
-				.map(until -> STAMP.format(until.atZone(this.zone))).orElse(null));
-		model.addAttribute("zone", this.zone.getId());
-		return "console/settings";
+						row.source())).toList(),
+				history.getTotalElements(), this.restarts.available(),
+				this.restarts.pending(user.getName()).map(this::stamp).orElse(null), chat(user.getName()),
+				this.zone.getId());
+	}
+
+	private ChatData chat(String user) {
+		var held = this.chat.pending(user);
+		return new ChatData(this.chat.choices(), held.map(ChatProviderRequestService.Pending::provider).orElse(null),
+				held.map(pending -> stamp(pending.until())).orElse(null));
+	}
+
+	private String stamp(Instant at) {
+		return STAMP.format(at.atZone(this.zone));
 	}
 
 	/**
@@ -510,189 +543,199 @@ public class SettingsController {
 	 * none at all when every entry is cleared; a duration as {@code amount} and {@code unit}.
 	 */
 	@PostMapping("/console/settings/propose")
-	String propose(Authentication user, @RequestParam String key,
-			@RequestParam(name = "value", required = false) List<String> values,
-			@RequestParam(required = false) String amount, @RequestParam(required = false) String unit,
-			RedirectAttributes flash) {
+	@ResponseBody
+	Answer propose(Authentication user, @RequestParam String key,
+			@RequestParam MultiValueMap<String, String> form,
+			@RequestParam(required = false) String amount, @RequestParam(required = false) String unit) {
+		// Off the whole form: a List<String> parameter splits a single value at its commas.
+		List<String> values = form.getOrDefault("value", List.of());
 		String value = Objects.nonNull(unit) && UNITS.contains(unit)
 				? Objects.toString(amount, "").strip() + unit
-				: String.join(",", Objects.requireNonNullElse(values, List.<String>of()).stream()
+				: String.join(",", values.stream()
 						.filter(entry -> !entry.isBlank()).toList());
+		if (this.settings.typeOf(key).flatMap(SettingsController::listElement).isPresent()
+				&& values.stream().anyMatch(each -> each.contains(","))) {
+			return Answer.refused("An entry cannot contain a comma, which separates entries. Add them one by one. "
+					+ "Nothing was changed.");
+		}
 		try {
 			this.changes.propose(user.getName(), key, value);
+			return Answer.done("");
 		}
 		catch (RefusedChangeException ex) {
-			flash.addFlashAttribute("error", ex.getMessage());
+			return Answer.refused(ex.getMessage());
 		}
 		catch (RuntimeException ex) {
-			failed("save", ex, flash);
+			return failed("save", ex);
 		}
-		return back(key, flash);
-	}
-
-	/**
-	 * Back to the setting that was acted on, its section open, so a change is never a hunt down the
-	 * page. Only a stored key becomes an anchor: the text comes from the request.
-	 */
-	private String back(String key, RedirectAttributes flash) {
-		String name = Objects.toString(key, "").strip();
-		if (!this.settings.values().containsKey(name)) {
-			return PAGE;
-		}
-		flash.addFlashAttribute("focus", name);
-		return PAGE + "#set-" + name;
 	}
 
 	@PostMapping("/console/settings/reset")
-	String reset(Authentication user, @RequestParam String key, RedirectAttributes flash) {
+	@ResponseBody
+	Answer reset(Authentication user, @RequestParam String key) {
 		try {
 			this.changes.reset(user.getName(), key);
+			return Answer.done("");
 		}
 		catch (RefusedChangeException ex) {
-			flash.addFlashAttribute("error", ex.getMessage());
+			return Answer.refused(ex.getMessage());
 		}
 		catch (RuntimeException ex) {
-			failed("reset", ex, flash);
+			return failed("reset", ex);
 		}
-		return back(key, flash);
 	}
 
 	@PostMapping("/console/settings/confirm")
-	String confirm(Authentication user, @RequestParam String code, RedirectAttributes flash) {
-		String key;
+	@ResponseBody
+	Answer confirm(Authentication user, @RequestParam String code) {
 		try {
-			key = this.changes.pending(user.getName()).map(SettingChangeService.Pending::key).orElse("");
-		}
-		catch (RuntimeException ex) {
-			failed("confirm", ex, flash);
-			return PAGE;
-		}
-		try {
-			Optional<SettingChangeService.Applied> applied = this.changes.confirm(user.getName(), code);
-			Optional<SettingChangeService.Applied> earlier = applied.isEmpty() && key.isEmpty()
-					? this.changes.justApplied(user.getName()) : Optional.empty();
-			if (applied.isPresent()) {
-				confirmed(applied.get(), flash);
-			}
-			else if (earlier.isPresent()) {
-				// A second post of a code already used, the first having found the change held.
-				confirmed(earlier.get(), flash);
-				key = earlier.get().key();
-			}
-			else {
-				flash.addFlashAttribute("error", "That code did not work. It may have "
-						+ "expired or been used up; nothing was changed. Save again for a new code.");
-			}
+			// Or a second post of a code already used; asking for a new change cleared any older answer.
+			return this.changes.confirm(user.getName(), code).or(() -> this.changes.justApplied(user.getName()))
+					.map(SettingsController::confirmed)
+					.orElseGet(() -> Answer.refused("That code did not work. It may have "
+							+ "expired or been used up; nothing was changed. Save again for a new code."));
 		}
 		catch (RefusedChangeException ex) {
-			flash.addFlashAttribute("error", ex.getMessage());
+			return Answer.refused(ex.getMessage());
 		}
 		catch (SettingChangeService.CodeSpentException ex) {
 			// The class only at warn, which the exception's message is: a Mongo message can carry
 			// the address. The trace goes to debug.
 			log.warn("Settings confirm failed: {}", ex.getMessage());
 			log.debug("Settings confirm failure", ex);
-			flash.addFlashAttribute("error", "Saving failed, and the code may be used up. The value "
+			return Answer.refused("Saving failed, and the code may be used up. The value "
 					+ "may not be stored: check it and the history, then save again for a new code.");
 		}
 		catch (RuntimeException ex) {
 			log.warn("Settings confirm failed: {}", ex.getClass().getSimpleName());
 			log.debug("Settings confirm failure", ex);
-			flash.addFlashAttribute("error", "That could not be checked just now. Nothing was changed, "
+			return Answer.refused("That could not be checked just now. Nothing was changed, "
 					+ "and the code still works until it expires: try it again.");
 		}
-		return back(key, flash);
 	}
 
-	private static void confirmed(SettingChangeService.Applied applied, RedirectAttributes flash) {
+	private static Answer confirmed(SettingChangeService.Applied applied) {
 		SettingsService.Saved saved = applied.saved();
 		String shown = SettingsService.display(applied.value());
+		if (saved.blocked().isPresent()) {
+			return Answer.refused(applied.key() + " is saved as " + shown + ", but not in force yet: "
+					+ saved.blocked().get());
+		}
 		String refused = saved.stillRefused().map(reason -> " Another stored value still keeps the "
 				+ "sync refused, and the next start fails until it is fixed: " + reason).orElse("");
-		if (saved.blocked().isPresent()) {
-			flash.addFlashAttribute("error", applied.key() + " is saved as " + shown
-					+ ", but not in force yet: " + saved.blocked().get());
-		}
-		else {
-			flash.addFlashAttribute("applied", applied.key() + " is now " + shown + ". "
-					+ (applied.live() ? "Live: it applies at its next use."
-							: saved.pendingRestart() ? "Saved: it applies at the next start, and is listed "
-									+ "as pending until then."
-									: "It is the value running now.")
-					+ refused);
-		}
+		return Answer.done(applied.key() + " is now " + shown + ". "
+				+ (applied.live() ? "Live: it applies at its next use."
+						: saved.pendingRestart() ? "Saved: it applies at the next start, and is listed "
+								+ "as pending until then."
+								: "It is the value running now.")
+				+ refused);
 	}
 
 	/**
 	 * Any failure of a settings action, said plainly and logged by class only: the stores are keyed
 	 * by the signed-in address, and a database message can carry it. The trace goes to debug.
 	 */
-	private static void failed(String action, RuntimeException ex, RedirectAttributes flash) {
+	private static Answer failed(String action, RuntimeException ex) {
 		log.warn("Settings {} failed: {}", action, ex.getClass().getSimpleName());
 		log.debug("Settings {} failure", action, ex);
-		flash.addFlashAttribute("error", "That could not be done just now. Nothing is known to have "
+		return Answer.refused("That could not be done just now. Nothing is known to have "
 				+ "changed; check the value and try again.");
 	}
 
 	@PostMapping("/console/settings/cancel")
-	String cancel(Authentication user, RedirectAttributes flash) {
-		String key = "";
+	@ResponseBody
+	Answer cancel(Authentication user) {
 		try {
-			key = this.changes.pending(user.getName()).map(SettingChangeService.Pending::key).orElse("");
 			this.changes.cancel(user.getName());
-			flash.addFlashAttribute("cancelled", true);
+			return Answer.done("Cancelled. Nothing was changed.");
 		}
 		catch (RuntimeException ex) {
-			failed("cancel", ex, flash);
+			return failed("cancel", ex);
 		}
-		return back(key, flash);
 	}
 
 	/** Sends the code for a restart; the settings waiting for a start apply once it is entered. */
 	@PostMapping("/console/settings/restart")
-	String restart(Authentication user, RedirectAttributes flash) {
+	@ResponseBody
+	Answer restart(Authentication user) {
 		try {
 			this.restarts.propose(user.getName());
+			return Answer.done("");
 		}
 		catch (RefusedException ex) {
-			flash.addFlashAttribute("restartError", ex.getMessage());
+			return Answer.refused(ex.getMessage());
 		}
 		catch (RuntimeException ex) {
 			log.warn("Restart request failed: {}", ex.getClass().getSimpleName());
 			log.debug("Restart request failure", ex);
-			flash.addFlashAttribute("restartError", "That could not be done just now. Nothing was "
-					+ "restarted; try again.");
+			return Answer.refused("That could not be done just now. Nothing was restarted; try again.");
 		}
-		return PAGE + "#restart";
 	}
 
 	@PostMapping("/console/settings/restart/confirm")
-	String confirmRestart(Authentication user, @RequestParam String code, RedirectAttributes flash) {
+	@ResponseBody
+	Answer confirmRestart(Authentication user, @RequestParam String code) {
 		try {
-			if (this.restarts.confirm(user.getName(), code)) {
-				flash.addFlashAttribute("restarting", true);
-			}
-			else {
-				flash.addFlashAttribute("restartError", "That code did not work. It may have expired or "
-						+ "been used up; nothing was restarted. Ask again for a new code.");
-			}
+			return this.restarts.confirm(user.getName(), code)
+					? Answer.done("Restarting. This page reloads by itself once the agent is back, "
+							+ "usually within a minute.")
+					: Answer.refused("That code did not work. It may have expired or "
+							+ "been used up; nothing was restarted. Ask again for a new code.");
 		}
 		catch (RefusedException ex) {
-			flash.addFlashAttribute("restartError", ex.getMessage());
+			return Answer.refused(ex.getMessage());
 		}
 		catch (RuntimeException ex) {
 			log.warn("Restart confirm failed: {}", ex.getClass().getSimpleName());
 			log.debug("Restart confirm failure", ex);
-			flash.addFlashAttribute("restartError", "That could not be checked just now. Nothing is "
+			return Answer.refused("That could not be checked just now. Nothing is "
 					+ "known to have restarted; reload the page in a minute and look.");
 		}
-		return PAGE + "#restart";
 	}
 
 	@PostMapping("/console/settings/restart/cancel")
-	String cancelRestart(Authentication user, RedirectAttributes flash) {
+	@ResponseBody
+	Answer cancelRestart(Authentication user) {
 		this.restarts.cancel(user.getName());
-		flash.addFlashAttribute("restartCancelled", true);
-		return PAGE + "#restart";
+		return Answer.done("Cancelled. Nothing was restarted.");
+	}
+
+	/** Sends the code for a switch of who answers in Telegram: {@code /use}, from here. */
+	@PostMapping("/console/settings/chat-provider")
+	@ResponseBody
+	Answer switchChat(Authentication user, @RequestParam String provider) {
+		try {
+			this.chat.propose(user.getName(), provider);
+			return Answer.done("");
+		}
+		catch (RefusedException ex) {
+			return Answer.refused(ex.getMessage());
+		}
+		catch (RuntimeException ex) {
+			return failed("chat provider", ex);
+		}
+	}
+
+	@PostMapping("/console/settings/chat-provider/confirm")
+	@ResponseBody
+	Answer confirmChat(Authentication user, @RequestParam String code) {
+		try {
+			return this.chat.confirm(user.getName(), code).map(Answer::done)
+					.orElseGet(() -> Answer.refused("That code did not work. It may have expired or been used up; "
+							+ "nothing was changed. Choose again for a new code."));
+		}
+		catch (RefusedException ex) {
+			return Answer.refused(ex.getMessage());
+		}
+		catch (RuntimeException ex) {
+			return failed("chat provider confirm", ex);
+		}
+	}
+
+	@PostMapping("/console/settings/chat-provider/cancel")
+	@ResponseBody
+	Answer cancelChat(Authentication user) {
+		this.chat.cancel(user.getName());
+		return Answer.done("Cancelled. Nothing was changed.");
 	}
 }

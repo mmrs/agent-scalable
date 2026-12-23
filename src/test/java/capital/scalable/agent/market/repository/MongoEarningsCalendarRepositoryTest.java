@@ -394,7 +394,7 @@ class MongoEarningsCalendarRepositoryTest {
 				entry("CRM", LocalDate.of(2026, 8, 26), "3.3", null),
 				entry("NVDA", LocalDate.of(2026, 8, 26), "2.1", null)));
 
-		calendar.removeUnfollowedFutures(TODAY, List.of("NVDA"));
+		calendar.removeUnfollowedFutures(TODAY, List.of("NVDA"), List.of());
 
 		assertThat(calendar.inRange(LocalDate.of(2020, 1, 1), TODAY.plusDays(365)))
 				.extracting(Entry::symbol, Entry::date)
@@ -410,7 +410,7 @@ class MongoEarningsCalendarRepositoryTest {
 		// forward calendar on the strength of one bad snapshot.
 		calendar.upsert(List.of(entry("NVDA", LocalDate.of(2026, 8, 26), "2.1", null)));
 
-		calendar.removeUnfollowedFutures(TODAY, List.of());
+		calendar.removeUnfollowedFutures(TODAY, List.of(), List.of());
 
 		assertThat(calendar.inRange(TODAY, TODAY.plusDays(365))).hasSize(1);
 	}
@@ -472,5 +472,17 @@ class MongoEarningsCalendarRepositoryTest {
 				.as("once the day has passed, the next one is the answer")
 				.hasValueSatisfying(found ->
 						assertThat(found.date()).isEqualTo(LocalDate.of(2027, 3, 2)));
+	}
+
+	@Test
+	@DisplayName("an instrument kept by its ISIN keeps its future dates under any symbol")
+	void keptIsinsKeepTheirFutures() {
+		calendar.upsert(List.of(
+				new Entry("OLD", "KEPT", "Kept", TODAY.plusDays(5), null, null, Instant.EPOCH),
+				new Entry("GONE", "LEFT", "Left", TODAY.plusDays(5), null, null, Instant.EPOCH)));
+
+		calendar.removeUnfollowedFutures(TODAY, List.of("NVDA"), List.of("KEPT"));
+
+		assertThat(calendar.inRange(TODAY, TODAY.plusDays(9))).extracting(Entry::symbol).containsExactly("OLD");
 	}
 }

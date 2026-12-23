@@ -16,8 +16,8 @@ was installed during or after that migration.
 | | |
 |---|---|
 | OS | Ubuntu 26.04 LTS, kernel 7.0.0 |
-| Login shell | zsh 5.9.2 (Homebrew), with oh-my-zsh |
-| Package managers | Homebrew 6.0.17 (`/home/linuxbrew/.linuxbrew`), apt, SDKMAN |
+| Login shell | zsh 5.9.3 (Homebrew), with oh-my-zsh |
+| Package managers | Homebrew 7.0.21 (`/home/linuxbrew/.linuxbrew`), apt, SDKMAN |
 | Remote access | Tailscale (apt), with Tailscale SSH on: `sudo tailscale set --ssh`. No sshd |
 
 **Homebrew is the default choice** for anything it has a formula for. apt is used where brew
@@ -32,14 +32,14 @@ handles multiple versions better than either.
 |---|---|---|---|
 | **JDK** | 26.0.2-amzn | SDKMAN | Everything. The build targets Java 25 (`<java.version>25</java.version>`), so a newer JDK compiles against the older release — that is expected, not drift. |
 | **Maven** | 3.9.11, wrapper only | `./mvnw` downloads it | The build. There is deliberately **no system `mvn`**; the wrapper pins the version. |
-| **`sc` CLI** | 1.0.0 | manual, `~/.local/bin` | Every broker read. Not on brew *here* — the `ScalableCapital/tap` formula is macOS-only, so Linux installs by hand. Replacing the binary drops the stored session, so an upgrade always costs a supervised sign-in — see [Connect your account](getting-started.md). |
-| **`claude` CLI** | 2.1.224 | Homebrew | The Telegram chat backend answers by running `claude -p`. |
+| **`sc` CLI** | 1.1.0 | manual, `~/.local/bin` | Every broker read. Not on brew *here* — the `ScalableCapital/tap` formula is macOS-only, so Linux installs by hand. The upgrade to 1.1.0 kept the stored session; if one is lost, sign in again — see [Connect your account](getting-started.md). |
+| **`claude` CLI** | 2.1.352 | Homebrew | The Telegram chat backend answers by running `claude -p`. |
 | **Docker engine** | 28.5.2, service enabled | apt (Docker's own repo) | The test suite and the local dev database. |
 | **mongosh** | 2.10.0 | apt | Inspecting Atlas and local databases by hand. |
 | **MongoDB Compass** | 1.49.14 | apt | Optional GUI for the same. |
-| **git** | 2.53.0 | apt | — |
-| **node** | 26.7.0 | Homebrew | Tooling only; the server itself needs none. |
-| **python3** | 3.14.7 | Homebrew / pyenv | Hooks — `hooks/block-trading.py` runs on every Bash command. |
+| **git** | 2.56.1 | Homebrew | — |
+| **node** | 26.15.1 | Homebrew | `npm` builds the console's front end into the jar at a deploy. The running server needs none. |
+| **python3** | 3.15.3 | Homebrew / pyenv | Hooks — `hooks/block-trading.py` runs on every Bash command. |
 | **openspec** | 2.4.1 | brew | Optional development tooling, not needed to build or run the agent; backs the `openspec-*` skills used to plan changes (in `.agents/skills/`, linked from `.claude/skills/`; chat is given only the playbook skills). `brew install openspec`; `openspec update` in the repo refreshes the generated skills. |
 
 **There is no MongoDB server installed locally.** `mongosh` is a client. The dev database runs
@@ -136,7 +136,7 @@ systemctl --user enable --now agent-scalable claude-remote
 loginctl enable-linger "$USER"      # so they start at boot with nobody logged in
 ```
 
-Chat and the model-backed reports can run on a long-lived Claude Code token: put
+Chat and the researched briefs can run on a long-lived Claude Code token: put
 `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) in `secret/prod.yaml`, which `run-prod.sh`
 exports. Nothing else gets it: the remote session needs the stored login (`claude auth login`)
 for Remote Control, and the token would take precedence over it.

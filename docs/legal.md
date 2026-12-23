@@ -63,12 +63,21 @@ The external communication is:
   in turn contacts Scalable Capital's API. This communication is governed by
   Scalable Capital's privacy policy and terms of service.
 - **Telegram** (optional): if you enable the Telegram channel, alert messages are
-  sent to Telegram's servers. Those messages contain only the company name, action
-  (SELL/BUY), and percentage reading — never euro amounts, share counts, or account
-  identifiers. Telegram's privacy policy governs that data.
-- **Anthropic** (optional): if the chat bot uses the `claude` backend, each question
-  — and the portfolio data the tools return while answering it — is sent to
-  Anthropic's API. See [Privacy](privacy.md).
+  sent to Telegram's servers. An alert carries the company name, action (SELL/BUY), market
+  price, percentage and threshold — never a position's value, a share count or an account
+  identifier. The P/L notice after the close carries the day's realized amount unless
+  `agent.pnl-notice.amounts` is false, and a chat reply carries whatever you asked for.
+  Telegram's privacy policy governs that data.
+- **Anthropic or Google** (optional): each chat question, and the portfolio data the tools return
+  while answering it, goes to the company behind the chosen provider: Anthropic for `claude`,
+  Google for `antigravity`. The scheduled briefs send it the names held and watched, without
+  amounts. See [Privacy](privacy.md).
+- **Finnhub** (optional): earnings dates are looked up by ticker symbol. Only symbols are
+  transmitted.
+- **Browser push services** (optional): a notification is encrypted to the browser that asked for
+  it, so the service that relays it cannot read it.
+- **The console's own path** (optional): Tailscale Funnel relays it, Gmail carries sign-in codes
+  where a sender is configured, and Google Fonts serves its typeface.
 - **Logo CDN** (optional): unless `agent.reports.logos-enabled` is set to false in
   the `settings` collection, logos are fetched by ISIN from `assets.parqet.com` and cached
   locally. Only ISINs are transmitted — no account data.

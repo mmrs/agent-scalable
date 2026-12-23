@@ -1,17 +1,21 @@
 package capital.scalable.agent.console;
 
+import capital.scalable.agent.portfolio.service.SnapshotStoreService;
+import capital.scalable.agent.portfolio.service.PositionCaptureService;
+import capital.scalable.agent.portfolio.repository.PositionRepository;
+import capital.scalable.agent.portfolio.model.StoredSnapshot;
+import capital.scalable.agent.portfolio.entity.PortfolioSnapshotEntity;
+import capital.scalable.agent.engine.model.Holding;
+import java.util.Set;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.bson.Document;
 import org.bson.types.Decimal128;
@@ -47,11 +51,20 @@ class ConsoleHoldingsTest extends ConsoleIT {
 	@Autowired
 	private EarningsCalendarRepository calendar;
 
+	@Autowired
+	private PositionRepository positions;
+
+	@Autowired
+	private SnapshotStoreService snapshots;
+
 	private final LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
 	@BeforeEach
 	void seedAndSignIn() throws Exception {
 		clear();
+		// What another test's portfolio read left would decide who is held and watched here.
+		this.positions.deleteAll();
+		this.mongo.dropCollection(PortfolioSnapshotEntity.class);
 		this.mongo.getCollection("instruments").insertMany(List.of(
 				new Document("_id", HELD).append("name", "Holdco Inc.").append("financeSymbol", "HLD"),
 				new Document("_id", WATCHED).append("name", "Watchco Inc.").append("financeSymbol", "WCH")));
@@ -67,6 +80,9 @@ class ConsoleHoldingsTest extends ConsoleIT {
 						new BigDecimal("1.25"), new BigDecimal("1.40"), ReportTime.AFTER_CLOSE, Instant.now()),
 				new EarningsCalendarRepository.Entry("HLD", HELD, "Holdco Inc.", this.today.plusDays(30),
 						new BigDecimal("1.50"), null, ReportTime.UNKNOWN, Instant.now())));
+		this.mongo.getCollection("ingest_state").replaceOne(new Document("_id", "SNAPSHOT"),
+				new Document("_id", "SNAPSHOT").append("lastSuccess", Date.from(Instant.parse("2026-11-05T10:00:00Z"))),
+				new com.mongodb.client.model.ReplaceOptions().upsert(true));
 		signIn();
 	}
 
@@ -78,37 +94,20 @@ class ConsoleHoldingsTest extends ConsoleIT {
 		this.mongo.getCollection("earnings_calendar").deleteMany(new Document("isin", new Document("$in", List.of(HELD, WATCHED))));
 	}
 
-	/** The ISINs of our two rows that arrive hidden. */
-	private static List<String> hidden(String page) {
-		List<String> found = new ArrayList<>();
-		Matcher row = Pattern.compile("<li[^>]*>").matcher(page);
-		while (row.find()) {
-			for (String isin : List.of(HELD, WATCHED)) {
-				if (row.group().contains(isin.toLowerCase(Locale.ROOT)) && row.group().contains("hidden")) {
-					found.add(isin);
-				}
-			}
-		}
-		return found;
-	}
-
-	private String page(String query) throws Exception {
-		return get(CONSOLE_PORT, "/console/holdings" + query, false).body();
+	/** The list endpoint's JSON: the page itself is a shell that fetches it. */
+	private String api() throws Exception {
+		return get(CONSOLE_PORT, "/console/api/holdings", false).body();
 	}
 
 	@Test
 	@DisplayName("the list tags a name with open units a holding and a priced name never bought a watch")
 	void listTagsHoldingAndWatch() throws Exception {
-		String all = page("");
+		String all = api();
 
-		assertThat(all).contains("Holdings &amp; Watchlist", "Holdco Inc.", "Watchco Inc.")
-				.doesNotContain("&amp;amp;");
+		assertThat(all).contains("Holdco Inc.", "Watchco Inc.");
 		assertThat(all.indexOf("Holdco Inc.")).as("holdings first").isLessThan(all.indexOf("Watchco Inc."));
 		assertThat(all).as("each row carries its newest stored price and its day").contains("183.55 USD", "02 Sep", "10.00 USD");
-		// Every row is sent so the page can filter as it is typed in; a filtered-out one arrives hidden.
-		assertThat(hidden(page("?tag=WATCH"))).containsExactly(HELD);
-		assertThat(hidden(page("?q=hld"))).as("the symbol searches too").containsExactly(WATCHED);
-		assertThat(hidden(all)).isEmpty();
+		assertThat(all).contains("\"tagClass\":\"holding\"", "\"tagClass\":\"watch\"", "\"synced\":\"2026-11-05T10:00:00Z\"");
 	}
 
 	@Test
@@ -130,9 +129,9 @@ class ConsoleHoldingsTest extends ConsoleIT {
 			this.calendar.writeRefresh(new EarningsCalendarRepository.Refresh(Instant.now(), 1, 0, List.of(),
 					List.of("SHR"), today.plusDays(30), List.of(), List.of("SHR")));
 
-			assertThat(get(CONSOLE_PORT, "/console/holdings/detail?isin=" + ordinary, false).body())
+			assertThat(get(CONSOLE_PORT, "/console/api/holdings/" + ordinary, false).body())
 					.contains("\"tagClass\":\"holding\"");
-			assertThat(get(CONSOLE_PORT, "/console/holdings/detail?isin=" + adr, false).body())
+			assertThat(get(CONSOLE_PORT, "/console/api/holdings/" + adr, false).body())
 					.contains("\"tagClass\":\"watch\"");
 		}
 		finally {
@@ -144,20 +143,16 @@ class ConsoleHoldingsTest extends ConsoleIT {
 	}
 
 	@Test
-	@DisplayName("the list offers Name, Gain % and Gain as sorts, and each row carries the keys they sort on")
+	@DisplayName("each row carries the keys the page sorts gains on")
 	void listIsSortable() throws Exception {
-		String all = page("");
-
-		assertThat(all).contains("id=\"hw-sort\"", "value=\"name\"", "value=\"gainpct\"", "value=\"gain\"",
-				"data-name=\"holdco inc.\"", "data-name=\"watchco inc.\"");
-		assertThat(all).as("a row with no cost carries no gain key, so it sorts last")
-				.doesNotContainPattern("data-gain(pct)?=\"[-0-9]");
+		assertThat(api()).as("a row with no cost carries no gain key, so it sorts last")
+				.contains("\"gainSortValue\":\"\"").doesNotContainPattern("\"gain(Percent)?SortValue\":\"[-0-9]");
 	}
 
 	@Test
 	@DisplayName("a popup's data carries the stored closes, marked close only, the report days and both report dates")
 	void detailCarriesHistoryAndReports() throws Exception {
-		String detail = get(CONSOLE_PORT, "/console/holdings/detail?isin=" + HELD, false).body();
+		String detail = get(CONSOLE_PORT, "/console/api/holdings/" + HELD, false).body();
 
 		assertThat(detail).contains("Holdco Inc.", "\"181.20\"", "\"183.55\"", "close only", "2026-09-02",
 				"\"tagClass\":\"holding\"", this.today.minusDays(10).toString(), this.today.plusDays(30).toString(),
@@ -167,19 +162,10 @@ class ConsoleHoldingsTest extends ConsoleIT {
 	}
 
 	@Test
-	@DisplayName("a link with an ISIN opens that instrument's popup on arrival, and the page never leaves the list")
-	void linkOpensThePopup() throws Exception {
-		String page = page("?isin=" + HELD);
-
-		assertThat(page).contains("data-open=\"" + HELD + "\"", "<dialog", "Holdco Inc.");
-		assertThat(page("?isin=NOPE")).as("an unknown ISIN opens nothing").doesNotContain("data-open=\"NOPE\"");
-	}
-
-	@Test
-	@DisplayName("an unknown ISIN, or a logo no report has cached, answers not found instead of failing")
+	@DisplayName("an unknown ISIN answers not found, and a logo no report has cached answers empty, not as an error")
 	void unknownThingsAreNotFound() throws Exception {
-		assertThat(get(CONSOLE_PORT, "/console/holdings/detail?isin=NOPE", false).statusCode()).isEqualTo(404);
-		assertThat(get(CONSOLE_PORT, "/console/holdings/logo?isin=" + HELD, false).statusCode()).isEqualTo(404);
+		assertThat(get(CONSOLE_PORT, "/console/api/holdings/NOPE", false).statusCode()).isEqualTo(404);
+		assertThat(get(CONSOLE_PORT, "/console/holdings/logo?isin=" + HELD, false).statusCode()).isEqualTo(204);
 	}
 
 	@Test
@@ -192,6 +178,61 @@ class ConsoleHoldingsTest extends ConsoleIT {
 		this.calendar.upsert(List.of(new EarningsCalendarRepository.Entry("WCH", WATCHED, "Watchco from calendar",
 				this.today.plusDays(5), null, null, ReportTime.UNKNOWN, Instant.now())));
 
-		assertThat(page("")).contains("Holdco from trades", "Watchco from calendar");
+		assertThat(api()).contains("Holdco from trades", "Watchco from calendar");
+	}
+
+	@Test
+	@DisplayName("the broker's own list decides who is held and watched, not old trades and prices")
+	void theStoredReadDecides() throws Exception {
+		Holding other = new Holding("ZZ0000000055", "Other", "OTH", BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ONE, "EUR");
+		new PositionCaptureService(this.positions).capture(List.of(other), Set.of(), true, Instant.now());
+		this.snapshots.replace(new StoredSnapshot(Instant.now(), "EUR", List.of(other), List.of(), null, null,
+				List.of(), List.of(), 0));
+		try {
+			assertThat(api()).as("units left over by a split are not a position").contains("Holdco Inc.", "\"tagClass\":\"sold\"")
+					.as("off the watchlist").doesNotContain("Watchco Inc.");
+			assertThat(get(CONSOLE_PORT, "/console/api/holdings/" + WATCHED, false).body())
+					.as("an old brief still links to it").contains("Watchco Inc.");
+		}
+		finally {
+			this.positions.deleteAll();
+			this.mongo.dropCollection(PortfolioSnapshotEntity.class);
+		}
+	}
+
+	@Test
+	@DisplayName("the short charts read each cycle's price, thinned over a week, and nothing until the span is covered")
+	void ticksCoverTheSpanOrNothing() throws Exception {
+		Instant newest = Instant.parse("2026-11-05T10:04:00Z");
+		var ticks = this.mongo.getCollection("price_ticks");
+		var hours = this.mongo.getCollection("price_hours");
+		ticks.drop();
+		hours.drop();
+		try {
+			for (var tick : Map.of(newest, "105", newest.minusSeconds(60), "104", newest.minusSeconds(120), "103").entrySet()) {
+				ticks.insertOne(tick(tick.getKey(), tick.getValue()));
+			}
+			String url = "/console/api/holdings/" + HELD + "/ticks";
+			assertThat(get(CONSOLE_PORT, url, false).body()).as("a day is not covered yet").isEqualTo("[]");
+
+			ticks.insertOne(tick(newest.minusSeconds(8 * 86_400), "90"));
+			assertThat(get(CONSOLE_PORT, url, false).body()).contains("90.00", "103.00", "104.00", "105.00");
+			assertThat(get(CONSOLE_PORT, url + "?span=WEEK", false).body())
+					.contains("90.00", "105.00").doesNotContain("103.00", "104.00");
+			assertThat(get(CONSOLE_PORT, url + "?span=MONTH", false).body()).as("no hours kept yet").isEqualTo("[]");
+			hours.insertMany(List.of(tick(newest.minusSeconds(32 * 86_400), "70"), tick(newest, "105")));
+			assertThat(get(CONSOLE_PORT, url + "?span=MONTH", false).body()).contains("70.00", "105.00")
+					.doesNotContain("90.00");
+			assertThat(get(CONSOLE_PORT, "/console/api/holdings/ZZ9999999999/ticks", false).statusCode()).isEqualTo(404);
+		}
+		finally {
+			ticks.drop();
+			hours.drop();
+		}
+	}
+
+	private static Document tick(Instant at, String price) {
+		return new Document("_id", at.toString()).append("at", Date.from(at))
+				.append("prices", new Document(HELD, new Decimal128(new BigDecimal(price))));
 	}
 }

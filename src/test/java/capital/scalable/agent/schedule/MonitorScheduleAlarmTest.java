@@ -53,7 +53,7 @@ class MonitorScheduleAlarmTest {
 		private int step;
 
 		ScriptedSchedule(AlertDeliveryService delivery) {
-			super(null, null, delivery, Clock.systemUTC(),
+			super(null, null, null, delivery, Clock.systemUTC(),
 					new RateLimitBreakerService(Duration.ZERO, Clock.systemUTC()));
 		}
 

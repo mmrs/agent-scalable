@@ -109,13 +109,13 @@ class MonitorCycleServiceTest {
 
 	private static final AgentProperties PROPERTIES = new AgentProperties(
 			THRESHOLDS,
-			new AgentProperties.MonitorProperties("0 * * * * *", Duration.ofMinutes(15)),
+			new AgentProperties.MonitorProperties(Duration.ofMinutes(15)), AgentProperties.IngestProperties.every("0 * * * * *"),
 			new AgentProperties.MarketHoursProperties("Europe/Berlin",
 					LocalTime.of(7, 30), LocalTime.of(23, 0),
 					List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
 							DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)), null,
 			new AgentProperties.WatchProperties(true, List.of(new BigDecimal("5")), List.of(new BigDecimal("3")), TestGates.RETRACE),
-				new AgentProperties.ReportProperties("output", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "yyyyMMdd", "'Earnings Reaction.html'", 2, 25, Duration.ofDays(365)),
+				new AgentProperties.ReportProperties("output", 2, 25, Duration.ofDays(365)),
 				new AgentProperties.UsageProperties(Duration.ofDays(90)));
 
 	private static Instant berlin(String when) {
@@ -277,6 +277,30 @@ class MonitorCycleServiceTest {
 	}
 
 	@Test
+	@DisplayName("a watchlist move is not sent when its new anchor cannot be stored")
+	void storeFailureDeliversNoMove() {
+		AlertStateRepository failing = mock(AlertStateRepository.class);
+		when(failing.load()).thenReturn(AlertState.of(Map.of(
+				new AlertKey("CA82509L1076", AlertKey.Kind.WATCHANCHOR), new BigDecimal("100"))));
+		doThrow(new IllegalStateException("connection refused")).when(failing).save(any());
+		List<WatchBandService.Move> sent = new ArrayList<>();
+		AgentProperties properties = new AgentProperties(THRESHOLDS, PROPERTIES.monitor(), PROPERTIES.ingest(),
+				PROPERTIES.marketHours(), null, new AgentProperties.WatchProperties(true,
+						List.of(new BigDecimal("5")), List.of(new BigDecimal("3")), TestGates.RETRACE),
+				PROPERTIES.reports(), PROPERTIES.usage());
+		MonitorCycleService cycle = new MonitorCycleService(new MarketHoursService(properties), new VerdictEngineService(),
+				new RealertGateService(new RealertLadderService()), new WatchBandService(new RealertLadderService()),
+				new StatePrunerService(), new ExtremeTrackerService(), new AlertJournalService(failing), cycleState,
+				extremeState, LiveSettings.of(properties), InstrumentSettings.of());
+
+		assertThatExceptionOfType(StoreUnavailableException.class).isThrownBy(() ->
+				cycle.run(berlin("2026-08-07T10:00:00"), List.of(), List.of(watched("120")), list -> { },
+						sent::addAll, false));
+
+		assertThat(sent).isEmpty();
+	}
+
+	@Test
 	@DisplayName("a receipt the replica set never confirms still leaves the cycle complete")
 	void unconfirmedReceiptCompletesTheCycle() {
 		// The primary applied the write; only the majority acknowledgement ran out of time. This is
@@ -362,7 +386,7 @@ class MonitorCycleServiceTest {
 	}
 
 	private static Fixture fixtureWithWatch(AgentProperties.WatchProperties watch) {
-		AgentProperties properties = new AgentProperties(THRESHOLDS, PROPERTIES.monitor(),
+		AgentProperties properties = new AgentProperties(THRESHOLDS, PROPERTIES.monitor(), PROPERTIES.ingest(),
 				PROPERTIES.marketHours(), null, watch,
 				PROPERTIES.reports(), PROPERTIES.usage());
 		AlertStateRepository alerts = alertState;
