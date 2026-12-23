@@ -21,8 +21,6 @@ public record AlertJournalReport(LocalDate date, LocalDateTime generatedAt,
 
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
 
-	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd.MM.yyyy");
-
 	/**
 	 * Always MONITOR, for the reason {@code PortfolioService} gives: no code path in this
 	 * application could act on another value.

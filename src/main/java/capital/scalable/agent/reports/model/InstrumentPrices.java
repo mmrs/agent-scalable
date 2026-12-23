@@ -1,6 +1,5 @@
 package capital.scalable.agent.reports.model;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;

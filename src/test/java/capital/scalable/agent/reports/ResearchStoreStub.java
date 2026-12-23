@@ -9,7 +9,6 @@ import capital.scalable.agent.research.model.ResearchKind;
 import capital.scalable.agent.research.service.ResearchStoreService;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 

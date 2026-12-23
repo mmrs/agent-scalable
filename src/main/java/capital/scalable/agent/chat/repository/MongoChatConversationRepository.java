@@ -41,16 +41,21 @@ public class MongoChatConversationRepository implements ChatConversationReposito
 
 	@Override
 	public void write(String chatId, Conversation conversation) {
-		ChatStateEntity state = this.documentRepository.findById(chatId)
-				.orElseGet(() -> ChatStateEntity.empty(chatId));
-		this.documentRepository.save(state.withConversation(conversation.resumeId(),
-				conversation.completedAt(), conversation.redacted(), conversation.provider()));
+		// The provider choice is on the same document and the console writes it from its own thread.
+		synchronized (this.documentRepository) {
+			ChatStateEntity state = this.documentRepository.findById(chatId)
+					.orElseGet(() -> ChatStateEntity.empty(chatId));
+			this.documentRepository.save(state.withConversation(conversation.resumeId(),
+					conversation.completedAt(), conversation.redacted(), conversation.provider()));
+		}
 	}
 
 	/** Clears the conversation's fields only: the chat's provider choice is not the CLI's to refuse. */
 	@Override
 	public void clear(String chatId) {
-		this.documentRepository.findById(chatId)
-				.ifPresent(state -> this.documentRepository.save(state.withoutConversation()));
+		synchronized (this.documentRepository) {
+			this.documentRepository.findById(chatId)
+					.ifPresent(state -> this.documentRepository.save(state.withoutConversation()));
+		}
 	}
 }

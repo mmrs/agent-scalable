@@ -6,6 +6,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import capital.scalable.agent.chat.service.ChatProviderSwitchService;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DisplayName("the settings page names each part of a section, so no setting reads as another's")
@@ -88,6 +90,24 @@ class SettingsLayoutTest {
 				.map(id -> new SettingsController.Section(id, id, "", null, List.of())).toList());
 
 		assertThat(groups).extracting(SettingsController.Group::title)
-				.containsExactly("Alerts", "Where alerts go", "Market data", "Account", "System");
+				.containsExactly("Alerts", "Telegram & notifications", "Market data", "Account", "System");
+	}
+
+	@Test
+	@DisplayName("who answers in Telegram is a choice beside the notification channels, and absent with one provider")
+	void chatProviderIsARowLikeAnyOther() {
+		var claude = new ChatProviderSwitchService.Choice("claude", "haiku", true);
+		var other = new ChatProviderSwitchService.Choice("antigravity", "gemini", false);
+		var chat = SettingsController.chatSection(List.of(other, claude)).orElseThrow();
+		var alerts = new SettingsController.Section("alerts", "alerts", "", null, List.of());
+
+		assertThat(SettingsController.groups(List.of(alerts, chat))).singleElement()
+				.satisfies(group -> assertThat(group.sections()).containsExactly(chat, alerts));
+		assertThat(chat.rows()).singleElement().satisfies(row -> {
+			assertThat(row.widget().kind()).isEqualTo("choice");
+			assertThat(row.widget().options()).containsExactly("antigravity", "claude");
+			assertThat(row.widget().selected()).containsExactly("claude");
+		});
+		assertThat(SettingsController.chatSection(List.of(claude))).isEmpty();
 	}
 }

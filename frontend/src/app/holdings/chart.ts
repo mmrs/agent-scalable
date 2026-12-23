@@ -3,6 +3,13 @@ import { Bar } from '../api';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/** The bar a chosen moment stands for: itself, else that day's bar, or its next price where the line has since moved on. */
+export function near(bars: Bar[], at: string | null): Bar | undefined {
+  if (!at) { return undefined; }
+  const day = bars.filter((b) => b[4] && b[0].slice(0, 10) === at.slice(0, 10));
+  return day.find((b) => b[0] === at) ?? (at.length > 10 ? day.find((b) => b[0] > at) : undefined) ?? day.at(-1);
+}
+
 /** Daily closes, or a price each few minutes, as a line, drawn at the box's own pixel size; the axis labels are round steps, not data. */
 @Component({
   selector: 'app-chart',
@@ -65,7 +72,8 @@ export class Chart {
   });
   protected readonly mark = computed(() => {
     const points = this.plot()?.points ?? [];
-    return points[this.at()] ?? points.find((p) => p.day === this.chosen()) ?? null;
+    const chosen = near(this.bars(), this.chosen())?.[0];
+    return points[this.at()] ?? points.find((p) => p.day === chosen) ?? null;
   });
 
   /** Where the marker stands; the newest day until one is chosen. */

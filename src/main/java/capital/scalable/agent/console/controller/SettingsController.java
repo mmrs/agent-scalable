@@ -136,13 +136,19 @@ public class SettingsController {
 	public record Group(String title, String icon, List<Section> sections) {
 	}
 
+	/** The section of who answers in Telegram, which is no key of the settings collection. */
+	private static final String CHAT = "chat";
+
+	/** The row of it, as the page asks for a switch and shows the one waiting. */
+	private static final String CHAT_PROVIDER = "chat-provider";
+
 	/**
 	 * Which group each section belongs to, in page order; anything unnamed goes to System. What
 	 * fires an alert apart from where it goes, the market data apart from the account.
 	 */
 	private static final List<Map.Entry<String, List<String>>> GROUPS = List.of(
 			Map.entry("🔔 Alerts", List.of("verdict", "watch", "pnl-notice", "power")),
-			Map.entry("📣 Where alerts go", List.of("alerts")),
+			Map.entry("💬 Telegram & notifications", List.of(CHAT, "alerts")),
 			Map.entry("📅 Earnings & reminders", List.of("earnings", "reminders")),
 			Map.entry("📊 Research", List.of("research")),
 			Map.entry("📥 Broker data", List.of("ingest")),
@@ -471,14 +477,10 @@ public class SettingsController {
 	public record Held(String key, String value, String until) {
 	}
 
-	/** Who answers in Telegram, of the providers it may use, and a switch waiting for its code. */
-	public record ChatData(List<ChatProviderSwitchService.Choice> choices, String held, String until) {
-	}
-
 	/** Every setting in its group, and what waits: for a code, or for the next start. */
 	public record SettingsData(List<Group> groups, int total, long live, Set<String> pending, Held held,
 			String refusal, String lastSync, List<Change> history, long historyTotal, boolean restartable,
-			String restartHeld, ChatData chat, String zone) {
+			String restartHeld, Held chatHeld, String zone) {
 	}
 
 	@GetMapping("/console/api/settings")
@@ -511,8 +513,10 @@ public class SettingsController {
 						ICONS.getOrDefault(entry.getKey(), "⚙️"),
 						seedText.get("agent." + entry.getKey()), switchFirst(entry.getValue())))
 				.toList();
+		List<Section> shown = new ArrayList<>(sections);
+		chatSection(this.chat.choices()).ifPresent(shown::add);
 		var history = this.audit.findAllByOrderByAtDesc(PageRequest.of(0, RECENT));
-		return new SettingsData(groups(sections), this.settings.values().size(),
+		return new SettingsData(groups(shown), this.settings.values().size(),
 				sections.stream().mapToLong(Section::live).sum(), pending,
 				this.changes.pending(user.getName())
 						.map(change -> new Held(change.key(), SettingsService.display(change.value()),
@@ -524,14 +528,27 @@ public class SettingsController {
 						SettingsService.display(row.oldValue()), SettingsService.display(row.newValue()),
 						row.source())).toList(),
 				history.getTotalElements(), this.restarts.available(),
-				this.restarts.pending(user.getName()).map(this::stamp).orElse(null), chat(user.getName()),
+				this.restarts.pending(user.getName()).map(this::stamp).orElse(null),
+				this.chat.pending(user.getName())
+						.map(held -> new Held(CHAT_PROVIDER, held.provider(), stamp(held.until()))).orElse(null),
 				this.zone.getId());
 	}
 
-	private ChatData chat(String user) {
-		var held = this.chat.pending(user);
-		return new ChatData(this.chat.choices(), held.map(ChatProviderRequestService.Pending::provider).orElse(null),
-				held.map(pending -> stamp(pending.until())).orElse(null));
+	/** Who answers in Telegram, edited as any provider here is; empty where there is nothing to choose. */
+	static Optional<Section> chatSection(List<ChatProviderSwitchService.Choice> choices) {
+		if (choices.size() < 2) {
+			return Optional.empty();
+		}
+		String answering = choices.stream().filter(ChatProviderSwitchService.Choice::answering)
+				.map(ChatProviderSwitchService.Choice::name).findFirst().orElse("");
+		String models = choices.stream().map(each -> each.name() + " (" + each.model() + ")")
+				.collect(Collectors.joining(", "));
+		Row row = new Row(CHAT_PROVIDER, CHAT_PROVIDER, "Model provider",
+				"Who answers in Telegram: the same choice as /use in the chat. A switch starts the conversation "
+						+ "fresh, and the briefs keep their own provider. Models: " + models + ".",
+				answering, "", false, true, false, null, null,
+				providerChoice(choices.stream().map(ChatProviderSwitchService.Choice::name).toList(), answering));
+		return Optional.of(new Section(CHAT, "Telegram chat", "💬", null, List.of(row)));
 	}
 
 	private String stamp(Instant at) {
@@ -703,9 +720,9 @@ public class SettingsController {
 	/** Sends the code for a switch of who answers in Telegram: {@code /use}, from here. */
 	@PostMapping("/console/settings/chat-provider")
 	@ResponseBody
-	Answer switchChat(Authentication user, @RequestParam String provider) {
+	Answer switchChat(Authentication user, @RequestParam String value) {
 		try {
-			this.chat.propose(user.getName(), provider);
+			this.chat.propose(user.getName(), value);
 			return Answer.done("");
 		}
 		catch (RefusedException ex) {

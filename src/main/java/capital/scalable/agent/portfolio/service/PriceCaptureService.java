@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -152,7 +153,12 @@ public class PriceCaptureService {
 			Map<String, Decimal128> prices = priced.stream()
 					.collect(Collectors.toMap(Priced::isin, one -> new Decimal128(one.price())));
 			this.ticks.save(new PriceTickEntity(at.toString(), at, prices));
-			this.hourly.save(new PriceHourEntity(at.truncatedTo(ChronoUnit.HOURS).toString(), at, prices));
+			String hour = at.truncatedTo(ChronoUnit.HOURS).toString();
+			// A name whose quote went stale within the hour keeps the last price it had in it.
+			Map<String, Decimal128> last = new HashMap<>(this.hourly.findById(hour).map(PriceHourEntity::prices)
+					.orElse(Map.of()));
+			last.putAll(prices);
+			this.hourly.save(new PriceHourEntity(hour, at, last));
 		}
 		catch (RuntimeException ex) {
 			log.warn("This cycle's prices were not kept for the short charts: {}", ex.getMessage());

@@ -2,9 +2,7 @@ package capital.scalable.agent.ingest.service;
 
 import capital.scalable.agent.income.model.IncomeKind;
 import capital.scalable.agent.income.model.ObservedIncome;
-import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;

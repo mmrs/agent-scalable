@@ -207,9 +207,25 @@ public class ChatPollerService implements ChatBridgeStatusService, ChatProviderS
 		return "Available: " + String.join(", ", this.providers.names()) + ".";
 	}
 
+	private volatile boolean looping;
+
 	/** The one chat the bridge answers, which the console's switch is for. */
 	private String ownChat() {
 		return Objects.toString(this.properties.id(), "").strip();
+	}
+
+	/** Set as the poll loop starts; without it a switch would be stored and nobody would answer. */
+	public void started() {
+		this.looping = true;
+	}
+
+	/** Why nothing would answer after a switch; empty when the loop runs. */
+	private Optional<String> down() {
+		if (!isUsable()) {
+			return Optional.of("The chat bridge is off: " + unusableReason() + ".");
+		}
+		return this.looping ? Optional.empty() : Optional.of("The chat bridge is not running: its default "
+				+ "provider " + this.providers.defaultName() + " could not start. Nothing was switched.");
 	}
 
 	@Override
@@ -224,14 +240,12 @@ public class ChatPollerService implements ChatBridgeStatusService, ChatProviderS
 
 	@Override
 	public Optional<String> refusal(String provider) {
-		return isUsable() ? refusal(activeProvider(ownChat()), provider)
-				: Optional.of("The chat bridge is off: " + unusableReason() + ".");
+		return down().or(() -> refusal(activeProvider(ownChat()), provider));
 	}
 
 	@Override
 	public Outcome use(String provider) {
-		return isUsable() ? choose(ownChat(), provider)
-				: new Outcome(false, "The chat bridge is off: " + unusableReason() + ".");
+		return down().map(why -> new Outcome(false, why)).orElseGet(() -> choose(ownChat(), provider));
 	}
 
 	/** Why this switch cannot happen, naming what is available; empty when it can. */

@@ -303,6 +303,7 @@ public class ChatConfiguration {
 			Thread thread = new Thread(() -> loop(poller, supervisor), "chat-poller");
 			thread.setDaemon(true);
 			thread.start();
+			poller.started();
 			Provider standard = providers.defaultProvider();
 			log.info("Chat bridge up — provider={} model={} providers={}.", standard.name(),
 					standard.model(), providers.names());

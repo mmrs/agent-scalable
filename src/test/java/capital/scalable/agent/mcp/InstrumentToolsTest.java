@@ -197,6 +197,11 @@ class InstrumentToolsTest {
 		this.tools.setInstrumentOverride(APPLE, null, new BigDecimal("25"), new BigDecimal("-15"), null,
 				"only sell Apple above 25%", null, null);
 
+		this.tools.setInstrumentOverride(APPLE, null, null, new BigDecimal("-15"), null,
+				"the normal sell line, the same buy line", null, true);
+		assertThat(this.table.forIsin(APPLE).verdictSellProfitPct()).isNull();
+		assertThat(this.table.forIsin(APPLE).verdictBuyDipPct()).isEqualByComparingTo("-15");
+
 		this.tools.setInstrumentOverride(APPLE, null, null, null, null, "the normal line again", null, true);
 
 		assertThat(this.table.forIsin(APPLE).verdictSellProfitPct()).isNull();

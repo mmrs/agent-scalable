@@ -90,9 +90,11 @@ phone's home screen. Each image shows the desktop page at 1280 px beside the sam
 | ![Holdings and watchlist](console/console-holdings.png) | **Holdings & Watchlist** (`console-holdings.png`). Every instrument with stored prices, tagged holding, watch or sold, searchable and starrable. The page updates by itself when a new read is stored. Stored figures only. |
 | ![Holdings, dark](console/console-holdings-dark.png) | **The same page in dark** (`console-holdings-dark.png`). Every page follows the system theme. |
 | ![A holding's history](console/console-holdings-detail.png) | **A holding's history** (`console-holdings-detail.png`). One opens beside the list, or as a popup on a phone: its closes over a chosen range, a day's open, high, low and close, and its last and next report dates. |
+| ![The last 24 hours](console/console-holdings-day.png) | **The last 24 hours** (`console-holdings-day.png`). 24h and 1W draw the price at each cycle, 1M one an hour. The prices between two closes in this capture were seeded for the demo. |
 | ![Transactions](console/console-transactions.png) | **Transactions** (`console-transactions.png`). Every stored deposit, withdrawal, dividend, interest and tax row, filtered by type, direction, name or ISIN, and dates. Stored figures only — the page never asks the broker. |
 | ![Calendar](console/console-calendar.png) | **Calendar** (`console-calendar.png`). The month's stored report dates, held names marked apart from watched ones. |
 | ![Settings](console/console-settings.png) | **Settings** (`console-settings.png`). Every tunable, grouped. ⚡ live keys apply at once, the rest at the next start; each change waits for a code sent to Telegram, and **Restart the agent** applies the waiting ones. |
+| ![Who answers in Telegram](console/console-settings-chat.png) | **Who answers in Telegram** (`console-settings-chat.png`). The chat's provider, picked like any other setting and confirmed with a Telegram code: `/use`, from the console. |
 | ![Settings, dark](console/console-settings-dark.png) | **Settings, dark** (`console-settings-dark.png`). |
 | ![Health](console/console-health.png) | **Health** (`console-health.png`). Setup first — each optional part on or off and the secret that turns it on, never its value — then the process, host, database, settings sync, jobs and power, refreshed every second. |
 | ![Session](console/console-session.png) | **Session** (`console-session.png`). The broker sign-in as last recorded: whether it declared read-only, its estimated end and reminder, and the read-only sign-in of `/login`, behind a Telegram code. A sign-in that is not read-only shows ⚠️ and is reported to Telegram once. |
@@ -151,21 +153,26 @@ live state, and with fixtures set no `sc` process is ever created.
 
 Then, through any MCP client on port 8899:
 
-1. `ingest_refresh`, then `portfolio_backfill_cash` and `portfolio_backfill_income`. Without them
+1. `ingest_refresh` with `dataset` `SNAPSHOT`, then `portfolio_backfill_cash` and `portfolio_backfill_income`. Without them
    Transactions is empty and the projection has no contribution.
 2. `report_market` and `report_portfolio` with their research, dated today. The research is written
    by hand from public sources, since the scheduled runs are off.
 
+The Telegram chat row in Settings shows only with the chat on. For the pictures, start the server
+again with a made-up token and a proxy nothing listens on, so no message can leave the machine:
+`--agent.chat.enabled=true --TELEGRAM_BOT_TOKEN=0:demo --TELEGRAM_CHAT_ID=1`, and
+`-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=9` before `-jar`.
+
 And take every picture in one go, from the console on port 7180:
 
 ```bash
-demo/tools/shoot.sh /tmp/shots              # every console and report picture
+demo/tools/shoot.sh /tmp/shots 2026-12-22   # every picture; the day the briefs were stored, else today
 python3 demo/tools/make_console_gif.py demo/console demo/assets/logo.jpg demo/console.gif
 python3 demo/tools/make_gif.py . demo/console demo/showcase.gif
 ```
 
 `shoot.sh` seeds what a fixture run cannot make (`seed.js`: a broker sign-in on record, two
-subscribed browsers, a day of activity) and a remembered console sign-in, straight into the
+subscribed browsers, a day of activity, the prices between two closes) and a remembered console sign-in, straight into the
 fixtures database. `capture.sh` and `cdp.mjs` drive headless Chrome through all pages in one browser
 session, because a second one would present the replaced token and sign every device out.
 `compose.py` lays each desktop and phone pair side by side.
@@ -181,4 +188,5 @@ fixture run keeps no trade cache and so never stores the tax each sale's detail 
 day change is zero, because the simulated account has a single reading for the day.
 
 The account runs to 21 December 2026 (`END` in `generate.py`; seeded, so the same account comes out
-every time). Every console and report picture was taken on 22.12.2026.
+every time). Every console and report picture was taken on 23.12.2026, with the
+briefs of the day before.

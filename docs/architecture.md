@@ -181,10 +181,7 @@ recomputed every time, so a cached row is re-judged rather than trusted.
 
 ### One seam per platform difference
 
-`Platform` and `SupervisorDescriptorService` are where "what operating system is this" lives. A
-launchd agent and a systemd unit come out of one class, with
-each one's escaping applied — XML entities for the plist, doubled `%` for systemd, because a
-directory named `R&D` is legal on a filesystem and fatal in an unescaped plist.
+`Platform` is where "what operating system is this" lives.
 
 ---
 

@@ -23,7 +23,6 @@ import capital.scalable.agent.engine.model.Holding;
 import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
-import capital.scalable.agent.market.exception.MarketDataException;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 
 import static org.assertj.core.api.Assertions.assertThat;

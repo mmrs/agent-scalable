@@ -25,7 +25,6 @@ import capital.scalable.agent.schedule.service.EarningsDigestService;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 
 /**
  * Which of the instruments you follow report earnings on a given day.

@@ -161,22 +161,15 @@ jobs on macOS and the previous system used it for the other one.
 | Frequency | spawns a fresh process every minute | starts one process, once |
 | Who keeps time | launchd | the JVM, with `@Scheduled` |
 
-A `StartInterval` creeping into the supervisor definition would spawn a second server
-every minute, each monitoring the same account. A test asserts it is absent.
-
-`SupervisorDescriptorService` renders the definition for the platform it is on — a launchd
-agent on macOS, a systemd unit on Linux. Those are the two the server runs on; any
-other host gets instructions to start it by hand rather than a supervisor file. One
-seam, and the values are escaped for each: XML entities for the plist,
-doubled `%` for systemd, because a directory named `R&D` is legal on a filesystem and
-fatal in an unescaped plist.
+A `StartInterval` in the supervisor's own file would spawn a second server every minute, each
+monitoring the same account.
 
 **The application never touches the supervisor.** Nothing in it runs `launchctl` or
 `systemctl`, writes into `~/Library/LaunchAgents`, or checks what is loaded; the server
 behaves identically whether launchd, systemd or a terminal started it.
-`SupervisorDescriptorService` only renders the text — no command emits the file, so installing
-supervision means writing the definition out yourself and loading it, the operator's own
-deliberate action. The commands below assume that file is already in place.
+The Linux unit is `systemd/agent-scalable.service`; on macOS write a LaunchAgent plist that runs
+`bin/run-prod.sh` with `KeepAlive`. Installing either is the operator's own deliberate action, and the
+commands below assume the file is already in place.
 
 ### macOS
 
@@ -188,7 +181,7 @@ launchctl load ~/Library/LaunchAgents/com.scalable-agent.server.plist
 launchctl list | grep scalable
 ```
 
-The definition sets `PATH` explicitly. A supervised process never sees a login shell's
+Set `PATH` in the plist explicitly. A supervised process never sees a login shell's
 environment, and `java` is usually not on the bare one — which presents as a service that
 starts and immediately dies.
 
@@ -201,10 +194,8 @@ journalctl --user -u agent-scalable -f
 
 `Restart=always`, `RestartSec=10`, and the working directory set explicitly.
 
-The deployed unit runs `bin/run-prod.sh` rather than the `java -jar` line
-`SupervisorDescriptorService` renders, because that script already owns PATH and reads
-`secret/prod.yaml` — see [Deploying](../AGENTS.md). The descriptor stays the generic
-form for a host that has neither. `loginctl enable-linger` is set, so the unit starts
+The unit runs `bin/run-prod.sh` rather than a `java -jar` line, because that script already owns PATH
+and reads `secret/prod.yaml` — see [Deploying](../AGENTS.md). `loginctl enable-linger` is set, so the unit starts
 at boot rather than at login; without it nothing monitors until somebody logs in.
 
 ---

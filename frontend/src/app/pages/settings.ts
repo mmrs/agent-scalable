@@ -10,7 +10,7 @@ interface Section { id: string; title: string; icon: string; description: string
 interface SettingsData {
   groups: { title: string; icon: string; sections: Section[] }[]; total: number; live: number; pending: string[]; held: Held | null; refusal: string | null; lastSync: string | null;
   history: { at: string; key: string; from: string; to: string; source: string }[]; historyTotal: number; restartable: boolean; restartHeld: string | null; zone: string;
-  chat: { choices: { name: string; model: string; answering: boolean }[]; held: string | null; until: string | null };
+  chatHeld: Held | null;
 }
 
 /** Every setting in its section; a change, and a restart, waits for a code sent to Telegram. */
@@ -21,7 +21,7 @@ interface SettingsData {
     <app-page heading="Settings" about="Every change is confirmed with a code sent to Telegram.">
       @if (settings.data(); as d) {
         @if (d.refusal) { <app-note [of]="{ said: '', error: 'A change in the database was refused, and the previous values are still in force. The next start will fail until it is fixed: ' + d.refusal }" /> }
-        @if (d.held; as h) { @if (!about()) { <button type="button" class="waiting" (click)="show(h.key)"><b>A change waits for its code</b>{{ h.key }}</button> } }
+        @if (d.held ?? d.chatHeld; as h) { @if (!about()) { <button type="button" class="waiting" (click)="show(h.key)"><b>A change waits for its code</b>{{ h.key }}</button> } }
         <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" (input)="query.set($any($event.target).value)"></label>
         @for (g of blocks(); track g.title) {
           <h2 class="daycap">{{ g.title }}</h2>
@@ -33,23 +33,13 @@ interface SettingsData {
                 @if (isOpen(s.id)) {
                   <div class="inside">@if (s.description) { <p class="quiet">{{ s.description }}</p> }
                     @for (p of s.parts; track p.title) { @if (p.title) { <h3>{{ p.title }}</h3> }
-                      @for (r of p.rows; track r.key) { <app-setting [id]="'set-' + r.key" [row]="r" [held]="d.held?.key === r.key ? d.held : null" [answer]="about() === r.key ? answer() : null" [busy]="busy()" (ask)="ask(r.key, $event)" /> } }</div>
+                      @for (r of p.rows; track r.key) { <app-setting [id]="'set-' + r.key" [row]="r" [held]="d.held?.key === r.key ? d.held : d.chatHeld?.key === r.key ? d.chatHeld : null" [answer]="about() === r.key ? answer() : null" [busy]="busy()" (ask)="ask(r.key, $event)" /> } }</div>
                 }
               </section>
             }
           </div>
         } @empty { <div class="blank">No setting matches.</div> }
 
-        @if (d.chat.choices.length > 1) {
-          <section class="panel first"><h2>Who answers in Telegram</h2>
-            <app-note [of]="chatAnswer()" />
-            @if (d.chat.until) { <app-code [until]="d.chat.until" label="Switch" [busy]="busy()" (enter)="chat('settings/chat-provider/confirm', { code: $event })" (stop)="chat('settings/chat-provider/cancel')">Answer with {{ d.chat.held }}?</app-code> }
-            @else {
-              @for (c of d.chat.choices; track c.name) { <div class="who"><p><b>{{ c.name }}</b><small>{{ c.model }}</small></p>
-                @if (c.answering) { <em>Answering</em> } @else { <button type="button" class="btn" [attr.aria-label]="'Switch to ' + c.name" [disabled]="busy()" (click)="chat('settings/chat-provider', { provider: c.name })">Switch</button> }</div> }
-              <p class="quiet">The same choice as /use in the chat. The conversation starts fresh after a switch; the briefs keep their own provider.</p>
-            }</section>
-        }
         @if (d.restartable) {
           <section class="panel first" id="restart"><h2>Restart</h2>
             <app-note [of]="restartAnswer()" />
@@ -78,7 +68,6 @@ interface SettingsData {
     em { flex: none; padding: 2px 9px; border-radius: 99px; background: var(--accenttint); color: var(--accent); font-size: 12px; font-style: normal; font-weight: 600; } em.warn { background: color-mix(in srgb, var(--amber) 14%, transparent); color: var(--amber); }
     .inside { padding: 0 16px 6px; } h3 { margin: 14px 0 10px; font-size: 13px; font-weight: 600; color: var(--accent); }
     .waiting { position: relative; display: block; width: 100%; margin-bottom: 14px; padding: 13px 16px; border: 1px solid var(--accent); border-radius: 16px; background: var(--accenttint); text-align: left; font-size: 12.5px; overflow-wrap: anywhere; } .waiting b { display: block; font-size: 14px; }
-    .who { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px; border-top: 1px solid var(--line); } h2 + app-note + .who { border: 0; } .who p { margin: 0; min-width: 0; } .who b { display: block; font-size: 14.5px; } .who small { overflow-wrap: anywhere; } .who + .quiet { margin: 10px 0 0; }
     .first { margin-top: 26px; } .change { padding: 11px 0; border-top: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; } h2 + .change { border: 0; padding-top: 0; } .change b { font-weight: 600; } .change p { margin: 2px 0; } s, small { color: var(--muted); } strong { color: var(--up); font-weight: 600; } .change + .btn { margin-top: 6px; }
     .spin { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(1turn); } }
     @media (max-width: 860px) { .name { padding: 10px 14px; } .first { margin-top: 18px; } }
@@ -93,7 +82,6 @@ export class Settings {
   /** The setting last acted on, and what the action answered. */
   protected readonly about = signal('');
   protected readonly answer = signal<Answer | null>(null);
-  protected readonly chatAnswer = signal<Answer | null>(null);
   protected readonly restartAnswer = signal<Answer | null>(null);
   protected readonly restarting = signal(false);
   protected readonly sure = signal(false);
@@ -129,16 +117,12 @@ export class Settings {
   }
   protected async ask(key: string, { path, fields }: Ask): Promise<void> {
     this.busy.set(true);
-    const done = await this.api.act(path, fields);
+    // Who answers in Telegram is /use, not a stored setting, so it has addresses of its own.
+    const at = key === 'chat-provider' ? path.replace('settings', 'settings/chat-provider').replace('/propose', '') : path;
+    const done = await this.api.act(at, fields);
     await this.settings.refresh().catch(() => {});
     this.about.set(key);
     this.answer.set(done);
-    this.busy.set(false);
-  }
-  protected async chat(path: string, fields: Record<string, string> = {}): Promise<void> {
-    this.busy.set(true);
-    this.chatAnswer.set(await this.api.act(path, fields));
-    await this.settings.refresh().catch(() => {});
     this.busy.set(false);
   }
   protected async restart(path: string, code?: string): Promise<void> {

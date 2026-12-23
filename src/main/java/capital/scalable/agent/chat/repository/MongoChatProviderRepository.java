@@ -31,8 +31,11 @@ public class MongoChatProviderRepository implements ChatProviderRepository {
 
 	@Override
 	public void write(String chatId, String provider) {
-		ChatStateEntity state = this.documents.findById(chatId)
-				.orElseGet(() -> ChatStateEntity.empty(chatId));
-		this.documents.save(state.withProvider(provider));
+		// The conversation is on the same document, written by the poller as this may be by the console.
+		synchronized (this.documents) {
+			ChatStateEntity state = this.documents.findById(chatId)
+					.orElseGet(() -> ChatStateEntity.empty(chatId));
+			this.documents.save(state.withProvider(provider));
+		}
 	}
 }

@@ -195,11 +195,6 @@ public record EarningsProperties(
 			return this.backfillWithin.toDays();
 		}
 
-		/** Days of retention, as {@link java.time.LocalDate} arithmetic needs them. */
-		public long retentionDays() {
-			return this.retention.toDays();
-		}
-
 		/** Null is left to the {@code @NotNull} messages above rather than reported twice. */
 		private boolean anyNull() {
 			return Objects.isNull(this.horizon) || Objects.isNull(this.retention)

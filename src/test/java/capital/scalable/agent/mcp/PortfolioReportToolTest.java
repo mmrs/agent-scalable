@@ -1,7 +1,6 @@
 package capital.scalable.agent.mcp;
 
 import capital.scalable.agent.reports.ReportText;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.IntStream;

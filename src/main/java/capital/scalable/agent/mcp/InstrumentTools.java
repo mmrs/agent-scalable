@@ -91,7 +91,7 @@ public class InstrumentTools {
 			Long expectedVersion,
 
 			@McpToolParam(description = "true removes this one's own sell and buy lines, so it follows "
-					+ "the global ones again", required = false)
+					+ "the global ones again. To put only one back, name the line to keep beside it", required = false)
 			Boolean useGlobalLines) {
 
 		String key = requireIsin(isin);
@@ -107,10 +107,6 @@ public class InstrumentTools {
 		}
 
 		boolean global = Boolean.TRUE.equals(useGlobalLines);
-		if (global && (Objects.nonNull(sellProfitPct) || Objects.nonNull(buyDipPct))) {
-			throw new IllegalArgumentException("useGlobalLines removes this instrument's own lines, so it cannot "
-					+ "come with a new one. Nothing was changed.");
-		}
 
 		InstrumentEntity current = this.instruments.find(key).orElse(null);
 		List<InstrumentEntity.Change> changes = new ArrayList<>();
@@ -123,12 +119,12 @@ public class InstrumentTools {
 		if (Objects.nonNull(sellProfitPct) || global) {
 			changes.add(change(now, why, "verdictSellProfitPct",
 					text(Objects.isNull(current) ? null : current.verdictSellProfitPct()),
-					global ? null : sellProfitPct.toPlainString()));
+					Objects.isNull(sellProfitPct) ? null : sellProfitPct.toPlainString()));
 		}
 		if (Objects.nonNull(buyDipPct) || global) {
 			changes.add(change(now, why, "verdictBuyDipPct",
 					text(Objects.isNull(current) ? null : current.verdictBuyDipPct()),
-					global ? null : buyDipPct.toPlainString()));
+					Objects.isNull(buyDipPct) ? null : buyDipPct.toPlainString()));
 		}
 		if (Objects.nonNull(financeSymbol)) {
 			changes.add(change(now, why, "financeSymbol",

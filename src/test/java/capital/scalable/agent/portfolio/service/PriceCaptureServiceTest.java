@@ -507,6 +507,19 @@ class PriceCaptureServiceTest {
 	}
 
 	@Test
+	@DisplayName("a name missing from the hour's last cycle keeps the price it had in that hour")
+	void hourKeepsANameThatWentStale() {
+		observe("100", WEDNESDAY, 10, 0);
+		hourly.save(new capital.scalable.agent.portfolio.entity.PriceHourEntity(hourly.findAll().getFirst().id(),
+				berlin(WEDNESDAY, 10, 0), java.util.Map.of("STALE", new org.bson.types.Decimal128(7))));
+
+		observe("101", WEDNESDAY, 10, 1);
+
+		assertThat(hourly.findAll()).singleElement().satisfies(hour -> assertThat(hour.prices()).hasSize(2)
+				.containsEntry("STALE", new org.bson.types.Decimal128(7)));
+	}
+
+	@Test
 	@DisplayName("a cycle whose minute prices cannot be stored still records the day's bar")
 	void aLostTickCostsNoBar() {
 		PriceTickRepository broken = org.mockito.Mockito.mock(PriceTickRepository.class);

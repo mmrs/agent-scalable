@@ -186,9 +186,8 @@ whatever currency the broker returns — no conversion is performed.
 ## Windows: the JVM runs, the broker CLI is the constraint
 
 The scheduling objection is gone — the monitor is a `@Scheduled` task inside the JVM, so
-there is no `cron` or POSIX process model to depend on. `SupervisorDescriptorService` emits
-launchd on macOS and systemd on Linux; Windows lands in UNKNOWN and gets a
-"no supervisor known" comment, not a service definition.
+there is no `cron` or POSIX process model to depend on. The repository ships a
+systemd unit for Linux; Windows would need its own.
 
 What remains is the `sc` CLI itself, which has no native Windows build. So the agent runs
 under **WSL** on Windows, and that is a broker constraint rather than an agent one. Native

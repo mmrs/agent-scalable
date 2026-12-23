@@ -1,7 +1,6 @@
 package capital.scalable.agent.mcp;
 
 import java.math.BigDecimal;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDateTime;

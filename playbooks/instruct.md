@@ -15,7 +15,8 @@ per-name sell or buy line, or a wrong market-data symbol. This is a stored chang
 on every machine, needs no restart, and takes effect on the next monitor cycle. Four fields are
 writable — `muted`, `sellProfitPct`, `buyDipPct`, `financeSymbol` — and a `reason` is required,
 because it is what a later brief cites when the holding behaves differently. To put a holding back
-on the global sell and buy lines, pass `useGlobalLines: true` instead of a line of its own.
+on the global sell and buy lines, pass `useGlobalLines: true` instead of a line of its own;
+to keep one of its two lines, pass that line with it.
 
 **Everything global → the `settings` collection, changed by the user on the console's
 Settings page.** The `agent.verdict` thresholds (`sell-profit-pct`, `buy-dip-pct`,

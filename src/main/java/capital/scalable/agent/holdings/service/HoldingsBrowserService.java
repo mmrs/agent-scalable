@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.Period;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
@@ -20,6 +22,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 import org.bson.Document;
 import org.bson.types.Decimal128;
@@ -36,6 +39,7 @@ import org.springframework.util.StringUtils;
 import capital.scalable.agent.broker.entity.CachedTransaction;
 import capital.scalable.agent.config.entity.InstrumentEntity;
 import capital.scalable.agent.engine.model.Holding;
+import capital.scalable.agent.engine.model.WatchItem;
 import capital.scalable.agent.config.repository.InstrumentRepository;
 import capital.scalable.agent.holdings.model.FollowedInstrument;
 import capital.scalable.agent.holdings.model.FollowedInstrument.Tag;
@@ -180,17 +184,17 @@ public class HoldingsBrowserService {
 
 	/** A short chart: its span, where its prices are kept, and the least time between two of them. */
 	public enum Span {
-		DAY(Duration.ofDays(1), PriceTickEntity.COLLECTION, Duration.ofMinutes(1)),
-		WEEK(Duration.ofDays(7), PriceTickEntity.COLLECTION, Duration.ofMinutes(5)),
-		MONTH(Duration.ofDays(31), PriceHourEntity.COLLECTION, Duration.ofHours(1));
+		DAY(Period.ofDays(1), PriceTickEntity.COLLECTION, Duration.ofMinutes(1)),
+		WEEK(Period.ofDays(7), PriceTickEntity.COLLECTION, Duration.ofMinutes(5)),
+		MONTH(Period.ofMonths(1), PriceHourEntity.COLLECTION, Duration.ofHours(1));
 
-		private final Duration length;
+		private final Period length;
 
 		private final String collection;
 
 		private final Duration every;
 
-		Span(Duration length, String collection, Duration every) {
+		Span(Period length, String collection, Duration every) {
 			this.length = length;
 			this.collection = collection;
 			this.every = every;
@@ -206,11 +210,17 @@ public class HoldingsBrowserService {
 	 * price before the span. Empty when nothing that old is kept, so half a span never reads as a whole.
 	 */
 	public List<Tick> ticks(String isin, Span span) {
+		// No longer followed has no newest price to find, and looking would read every row there is.
+		if (this.snapshots.latest().filter(read -> Stream.concat(read.holdings().stream().map(Holding::isin),
+				read.watchlist().stream().map(WatchItem::isin)).noneMatch(isin::equals)
+				&& !read.unpricedIsins().contains(isin)).isPresent()) {
+			return List.of();
+		}
 		Optional<Tick> newest = lastTick(span, isin, null);
 		if (newest.isEmpty()) {
 			return List.of();
 		}
-		Instant from = newest.get().at().minus(span.length);
+		Instant from = newest.get().at().atOffset(ZoneOffset.UTC).minus(span.length).toInstant();
 		Optional<Tick> before = lastTick(span, isin, from);
 		if (before.isEmpty()) {
 			return List.of();

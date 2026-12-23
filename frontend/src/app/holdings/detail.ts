@@ -3,7 +3,7 @@ import { Api, Bar, InstrumentDetail, Report, recall, remember } from '../api';
 import { Live } from '../live';
 import { Logo } from '../logo';
 import { Roll } from '../roll';
-import { Chart } from './chart';
+import { Chart, near } from './chart';
 import { Stocks } from './stocks';
 import { HoldingsStore } from './store';
 
@@ -55,8 +55,8 @@ function shift(date: string, months: number): string {
             <label>To <input type="date" [min]="d.bars[0][0]" [max]="l[0]" [value]="to()" (change)="range(from(), $any($event.target).value)"></label></div>
           @if (extremes(); as x) {
             <div class="pair three"><div><small>Change in period</small>@if (change(); as c) { <b [class]="c.way">{{ c.percent }}</b><small>since {{ c.since }}</small> } @else { <b class="quiet">–</b><small>{{ split() ? 'a possible split' : 'one stored day' }}</small> }</div>
-              <div><small>High in period</small><b class="up">{{ x.high }}</b><small>{{ day(x.highDay) }}</small></div>
-              <div><small>Low in period</small><b class="down">{{ x.low }}</b><small>{{ day(x.lowDay) }}</small></div></div>
+              <div><small>High in period</small><b class="up">{{ x.high }}</b><small>{{ brief(x.highDay) }}</small></div>
+              <div><small>Low in period</small><b class="down">{{ x.low }}</b><small>{{ brief(x.lowDay) }}</small></div></div>
           }
         } @else { <p class="none">No prices stored for this instrument.</p> }
         <div class="pair">
@@ -67,7 +67,7 @@ function shift(date: string, months: number): string {
           <h3>Every stored day</h3>
           <div class="table"><table><thead><tr><th>Day</th><th>Open</th><th>High</th><th>Low</th><th>Close</th></tr></thead><tbody>
             @for (b of newest(); track b[0]) {
-              <tr [class.on]="b[0] === chosen()" (click)="choose(b[0])"><td>{{ b[0] }}@if (note(b)) { <em>{{ note(b) }}</em> }@if (reportDates().has(b[0])) { <em class="eps">Report</em> }</td>
+              <tr [class.on]="b[0] === chosen()?.slice(0, 10)" (click)="choose(b[0])"><td>{{ b[0] }}@if (note(b)) { <em>{{ note(b) }}</em> }@if (reportDates().has(b[0])) { <em class="eps">Report</em> }</td>
                 <td>{{ b[1] || '–' }}</td><td>{{ b[2] || '–' }}</td><td>{{ b[3] || '–' }}</td><td [class]="move(b)"><b>{{ b[4] || '–' }}</b></td></tr>
             }</tbody></table></div>
           <p class="foot">Prices in {{ d.currency || 'the instrument’s currency' }}. Close is green above the stored day before, red below. 24h and 1W draw the agent’s own checks and 1M one price an hour, once enough of them are stored, and the daily closes until then. Open, high and low are what the agent saw between its checks, not the exchange’s range. “Close only” days came from the broker’s chart. “Split?” marks a gap that looks like a stock split: prices either side may be on different scales.</p>
@@ -129,13 +129,14 @@ export class Detail {
   });
   protected readonly read = computed(() => {
     const at = this.hover() ?? this.chosen();
-    return [...this.line(), ...this.shown()].find((b) => b[0] === at) ?? this.line().at(-1) ?? null;
+    return [...this.line(), ...this.shown()].find((b) => b[0] === at) ?? near(this.line(), at) ?? this.line().at(-1) ?? null;
   });
   /** The extremes are stored values themselves, kept as the strings stored. */
   protected readonly extremes = computed(() => {
-    const stored = this.shown().filter((b) => b[4]);
-    // Over 24 hours the day before is only what the change is measured from.
-    const bars = !this.custom() && this.months() === -1 ? stored.slice(-1) : stored;
+    const day = !this.custom() && this.months() === -1, drawn = this.line() !== this.shown();
+    const stored = (day && drawn ? this.line() : this.shown()).filter((b) => b[4]);
+    // Over 24 hours of daily closes, the day before is only what the change is measured from.
+    const bars = day && !drawn ? stored.slice(-1) : stored;
     if (!bars.length) { return null; }
     const high = (b: Bar) => b[2] || b[4], low = (b: Bar) => b[3] || b[4];
     const h = bars.reduce((a, b) => (Number(high(b)) > Number(high(a)) ? b : a)), l = bars.reduce((a, b) => (Number(low(b)) < Number(low(a)) ? b : a));
@@ -143,12 +144,12 @@ export class Detail {
   });
   /** A gap that looks like a split puts the two ends on different scales. */
   protected readonly split = computed(() => this.shown().slice(1).some((b) => b[5] === 'split?'));
-  /** From the period's first stored close to its last. */
+  /** From the first price drawn to the last. */
   protected readonly change = computed(() => {
-    const bars = this.shown().filter((b) => b[4]);
+    const bars = this.line().filter((b) => b[4]);
     if (bars.length < 2 || this.split() || !Number(bars[0][4])) { return null; }
     const percent = ((Number(bars.at(-1)![4]) / Number(bars[0][4]) - 1) * 100).toFixed(2), way = Math.sign(Number(percent));
-    return { percent: (way > 0 ? '+' : way < 0 ? '−' : '') + percent.replace('-', '') + '%', way: way > 0 ? 'up' : way < 0 ? 'down' : '', since: this.day(bars[0][0]).slice(0, bars[0][0].slice(0, 4) === bars.at(-1)![0].slice(0, 4) ? 6 : undefined) };
+    return { percent: (way > 0 ? '+' : way < 0 ? '−' : '') + percent.replace('-', '') + '%', way: way > 0 ? 'up' : way < 0 ? 'down' : '', since: this.brief(bars[0][0]) };
   });
 
   constructor() {
@@ -185,7 +186,12 @@ export class Detail {
   /** Today's price needs no date; an older one says whose day it is. */
   protected today(): string { return new Date().toLocaleDateString('sv'); }
   protected day(date: string): string { return `${date.slice(8, 10)} ${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}${date.slice(10)}`; }
-  protected note(b: Bar): string { return b[5] ? (b[5] === 'split?' ? 'Split?' : 'Close only') : ''; }
+  /** Without this year's number, and with the time where there is one. */
+  protected brief(date: string): string { return this.day(date).replace(' ' + this.last()?.[0].slice(0, 4), ''); }
+  protected note(b: Bar): string {
+    const split = b[5] === 'split?' || (b[0].length > 10 && this.shown().some((d) => d[5] === 'split?' && d[0] === b[0].slice(0, 10)));
+    return split ? 'Split?' : b[5] ? 'Close only' : '';
+  }
   protected eps(date: string) { return this.reportDates().get(date.slice(0, 10)); }
   protected money(v: string, currency: string): string {
     return v === '' ? '–' : (v.startsWith('-') ? '−' : '') + (SIGNS[currency] ?? (currency ? currency + ' ' : '')) + v.replace(/^-/, '');

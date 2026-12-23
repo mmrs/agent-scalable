@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.MongoBackedIT;
 import capital.scalable.agent.chat.entity.ChatAuditEntity;
 import capital.scalable.agent.broker.entity.CachedTransaction;
-import capital.scalable.agent.income.entity.CachedIncomeEntity;
 import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.ChatProperties;
 import capital.scalable.agent.config.EarningsProperties;

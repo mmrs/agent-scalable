@@ -1127,6 +1127,9 @@ class ChatPollerServiceTest {
 		ChatPollerService poller = pollerWith(new RecordingTelegram(),
 				two(answering("from a"), answering("from b"), () -> { }), silentAudit());
 
+		assertThat(poller.use("b").switched()).as("nobody would answer").isFalse();
+		assertThat(poller.refusal("b")).hasValueSatisfying(why -> assertThat(why).contains("not running"));
+		poller.started();
 		assertThat(poller.refusal("a")).hasValueSatisfying(why -> assertThat(why).contains("Already answering"));
 		assertThat(poller.refusal("c")).hasValueSatisfying(why -> assertThat(why).contains("No provider named"));
 		assertThat(poller.refusal("b")).isEmpty();

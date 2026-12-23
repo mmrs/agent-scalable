@@ -32,10 +32,10 @@ interface JobsData { jobs: Job[]; scheduled: number; failing: number; warning: n
               @if (j.last && j.last.note && j.last.outcome !== 'ok') { <p class="note {{ j.last.outcome }}">{{ j.last.note }}</p> }
             </summary>
             <div class="more">
-              <h3>Recent runs</h3>
+              <h2>Recent runs</h2>
               @for (r of j.runs; track $index) { <div class="line"><i class="{{ r.outcome }}"></i><span>{{ r.at }}</span><small>{{ r.ago }}</small><b>{{ r.took }}</b></div> }
               @empty { <small>None recorded yet.</small> }
-              <h3>Warnings and errors</h3>
+              <h2>Warnings and errors</h2>
               @for (l of j.logs; track $index) { <div class="log"><u class="{{ l.level === 'ERROR' ? 'error' : 'warn' }}">{{ l.level }}</u> <small>{{ l.at }}</small><p>{{ l.message }}</p></div> }
               @empty { <small>None in its recent runs.</small> }
             </div>
@@ -59,7 +59,7 @@ interface JobsData { jobs: Job[]; scheduled: number; failing: number; warning: n
     u { text-decoration: none; font-weight: 600; } u.warn { color: var(--amber); } u.error { color: var(--down); }
     i.ok { background: var(--up); } i.warn { background: var(--amber); } i.error { background: var(--down); } i.running { background: var(--accent); }
     .note { margin: 12px 0 0; padding: 9px 12px; border-radius: 12px; font-size: 12.5px; overflow-wrap: anywhere; color: var(--ink2); background: color-mix(in srgb, var(--amber) 12%, transparent); } .note.error { background: var(--downtint); }
-    .more { padding: 0 16px 16px; border-top: 1px solid var(--line); } h3 { margin: 16px 0 6px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+    .more { padding: 0 16px 16px; border-top: 1px solid var(--line); } .more h2 { margin: 16px 0 6px; font-size: 13px; font-weight: 600; color: var(--ink2); }
     .line { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px; } .line i { flex: none; width: 8px; height: 8px; border-radius: 50%; } .line b { margin-left: auto; font-weight: 600; }
     .log { padding: 7px 0; font-size: 12.5px; } .log p { margin: 2px 0 0; overflow-wrap: anywhere; color: var(--ink2); }
     @media (max-width: 860px) { .tally { margin-bottom: 10px; padding: 9px 4px; } .tally b { font-size: 20px; } summary { padding: 12px 13px; } details { margin-bottom: 8px; } .day { margin-top: 10px; } }

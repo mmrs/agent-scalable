@@ -12,6 +12,7 @@ FRAMES = [
     (f'{CONSOLE}/console-drawer.png', None, 'The console', 'Every page one menu away, on the desktop and the phone'),
     (f'{CONSOLE}/console-reports.png', None, 'Console · Reports', 'Each is built from the stored data the moment you open it'),
     (f'{CONSOLE}/console-holdings-detail.png', None, 'Console · Holdings', 'Every instrument with stored prices; one opens to its history'),
+    (f'{CONSOLE}/console-holdings-day.png', None, 'Console · The last 24 hours', 'The price at each cycle, beside a week and a month'),
     (f'{REPO}/demo/agent/telegram-alerts.png', None, 'Telegram alerts', 'Sell and buy lines, re-alerts, watchlist moves'),
     (f'{REPO}/demo/agent/telegram-chat.png', None, 'Two-way chat', 'Ask in Telegram; every figure comes from the tools'),
     (f'{REPO}/demo/reports/report-portfolio-brief.png', 0.30, 'Portfolio brief', 'Every holding, its verdict and the arithmetic behind it'),

@@ -1,6 +1,5 @@
 package capital.scalable.agent.mcp;
 
-import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;

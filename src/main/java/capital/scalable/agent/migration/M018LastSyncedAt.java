@@ -1,7 +1,6 @@
 package capital.scalable.agent.migration;
 
 import java.util.List;
-import java.util.Map;
 
 import io.mongock.api.annotations.ChangeUnit;
 import io.mongock.api.annotations.Execution;

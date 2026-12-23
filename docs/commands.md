@@ -357,7 +357,8 @@ whose name carries an order verb.
 ### `instrument_override`
 
 The server's one write path: mute or unmute one holding or watched name, give it its
-own sell or buy line or take both off again (`useGlobalLines`), or correct the symbol its
+own sell or buy line or take them off again (`useGlobalLines`; name one line with it to keep that one),
+or correct the symbol its
 earnings are looked up under. Stored in
 the database, so it applies on every machine, needs no restart, and takes effect on the
 next monitor cycle. A `reason` is required — it is what a later brief cites when the

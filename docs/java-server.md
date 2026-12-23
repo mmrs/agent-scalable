@@ -153,8 +153,5 @@ boot has no graphical session to unlock a keyring with, and reading the file wor
 On macOS that still means a **LaunchAgent** and not a LaunchDaemon, which runs outside the user
 session and never sees that directory.
 
-`SupervisorDescriptorService` generates launchd and systemd definitions from one definition — the
-server runs on macOS and Linux only, and any other host renders instructions to start it by
-hand. Each sets an explicit absolute `PATH`, because a supervisor never sees a login shell's.
-It only renders the text — installing and loading the file is the operator's own action, never the
-application's. See [Scheduling](scheduling.md).
+The supervisor's file sets an explicit absolute `PATH`, because a supervisor never sees a login shell's.
+Installing and loading it is the operator's own action, never the application's. See [Scheduling](scheduling.md).
