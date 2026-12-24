@@ -42,7 +42,7 @@ class PushSubscriptionRepositoryTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static PushSubscriptionEntity browser(String id, Set<AlertKind> kinds) {

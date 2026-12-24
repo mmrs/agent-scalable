@@ -80,7 +80,7 @@ public final class IngestFixtures implements AutoCloseable {
 	}
 
 	public void reset() {
-		this.mongo.dropDatabase();
+		this.mongo.emptyDatabase();
 	}
 
 	@Override

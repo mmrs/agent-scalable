@@ -63,7 +63,7 @@ class MongoTradeHistoryRepositoryTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static ObservedTrade observed(String txId, String day, String time, String isin,

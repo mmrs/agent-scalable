@@ -84,7 +84,7 @@ class TradeHistorySyncScheduleServiceTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static Path script(Path dir, String stdout) throws IOException {

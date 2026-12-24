@@ -55,7 +55,7 @@ class MongoUsageEventRepositoryTest {
 
 	@BeforeEach
 	void startClean() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static UsageEventDocumentRepository broken() {

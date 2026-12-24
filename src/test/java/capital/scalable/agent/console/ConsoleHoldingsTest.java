@@ -201,19 +201,23 @@ class ConsoleHoldingsTest extends ConsoleIT {
 	}
 
 	@Test
-	@DisplayName("the short charts read each cycle's price, thinned over a week, and nothing until the span is covered")
-	void ticksCoverTheSpanOrNothing() throws Exception {
+	@DisplayName("the short charts read each cycle's price, thinned over a week; a day may be part covered, a longer span not")
+	void onlyADayMayBePartCovered() throws Exception {
 		Instant newest = Instant.parse("2026-11-05T10:04:00Z");
 		var ticks = this.mongo.getCollection("price_ticks");
 		var hours = this.mongo.getCollection("price_hours");
 		ticks.drop();
 		hours.drop();
 		try {
-			for (var tick : Map.of(newest, "105", newest.minusSeconds(60), "104", newest.minusSeconds(120), "103").entrySet()) {
+			String url = "/console/api/holdings/" + HELD + "/ticks";
+			ticks.insertOne(tick(newest, "105"));
+			assertThat(get(CONSOLE_PORT, url, false).body()).as("one price draws no line").isEqualTo("[]");
+			for (var tick : Map.of(newest.minusSeconds(60), "104", newest.minusSeconds(120), "103").entrySet()) {
 				ticks.insertOne(tick(tick.getKey(), tick.getValue()));
 			}
-			String url = "/console/api/holdings/" + HELD + "/ticks";
-			assertThat(get(CONSOLE_PORT, url, false).body()).as("a day is not covered yet").isEqualTo("[]");
+			assertThat(get(CONSOLE_PORT, url, false).body()).as("what there is of the day")
+					.contains("103.00", "104.00", "105.00");
+			assertThat(get(CONSOLE_PORT, url + "?span=WEEK", false).body()).as("a week is not covered yet").isEqualTo("[]");
 
 			ticks.insertOne(tick(newest.minusSeconds(8 * 86_400), "90"));
 			assertThat(get(CONSOLE_PORT, url, false).body()).contains("90.00", "103.00", "104.00", "105.00");

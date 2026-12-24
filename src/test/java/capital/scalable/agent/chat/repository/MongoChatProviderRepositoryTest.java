@@ -45,7 +45,7 @@ class MongoChatProviderRepositoryTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	@Test

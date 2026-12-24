@@ -88,7 +88,7 @@ class ChatPollerServiceTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 		// Seeded to zero: the retired in-memory double never read empty, and an empty store sends
 		// the poller down the backlog-resync path these tests are not about.
 		offsets.write(0);

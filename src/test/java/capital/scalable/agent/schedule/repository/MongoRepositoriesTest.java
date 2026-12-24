@@ -47,7 +47,7 @@ class MongoRepositoriesTest extends RepositoryContract {
 
 	@BeforeEach
 	void startClean() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	@Override

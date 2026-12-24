@@ -114,7 +114,9 @@ public final class ReportDocuments {
 		blocks.add(new Stats(List.of(
 				new Stat("Winning sales", "+" + money(sign, year.grossGains()), "up", List.of()),
 				new Stat("Losing sales", money(sign, year.grossLosses()), "down", List.of()),
-				new Stat("Net", money(sign, year.gain()), tone(year.gain()), List.of()),
+				new Stat("Net", money(sign, year.gain()), tone(year.gain()), List.of(line("avg "
+						+ money(sign, year.gain().divide(BigDecimal.valueOf(12), 2, RoundingMode.HALF_UP))
+						+ " / month"))),
 				new Stat("Tax withheld", year.taxKnown() ? money(sign, year.taxWithheld()) : null, null,
 						year.taxKnown() ? List.of() : List.of(line("not yet known"))))));
 		List<PnlReport.YearLoss> losses = report.currentYearLosses();

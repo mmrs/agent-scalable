@@ -63,7 +63,7 @@ class IncomeReportIsDeterministicTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static ObservedIncome one(String id, String when, IncomeKind kind, String isin,
@@ -95,7 +95,7 @@ class IncomeReportIsDeterministicTest {
 	}
 
 	private static PnlReport writtenInOrder(List<ObservedIncome> order) {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 		// One at a time, so the write order is genuinely the order given rather than one batch
 		// the driver may reorder internally.
 		order.forEach(record -> income.cache(List.of(record), Instant.parse("2026-08-24T00:00:00Z")));

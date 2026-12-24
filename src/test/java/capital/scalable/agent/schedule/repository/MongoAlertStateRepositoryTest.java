@@ -56,7 +56,7 @@ class MongoAlertStateRepositoryTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	@Test

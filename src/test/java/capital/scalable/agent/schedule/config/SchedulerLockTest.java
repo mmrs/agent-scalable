@@ -38,7 +38,7 @@ class SchedulerLockTest {
 
 	@AfterAll
 	static void close() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 		mongo.close();
 	}
 

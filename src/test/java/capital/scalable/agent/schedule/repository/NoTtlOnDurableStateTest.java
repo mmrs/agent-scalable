@@ -70,7 +70,7 @@ class NoTtlOnDurableStateTest {
 
 	@BeforeEach
 	void startClean() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	@Test

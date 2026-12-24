@@ -207,7 +207,8 @@ public class HoldingsBrowserService {
 
 	/**
 	 * The instrument's prices over the span ending at its newest one, oldest first, opened by the last
-	 * price before the span. Empty when nothing that old is kept, so half a span never reads as a whole.
+	 * price before the span. When nothing that old is kept, a day is what there is of it, and a week or a
+	 * month is empty: the daily closes cover those better than a few stored hours.
 	 */
 	public List<Tick> ticks(String isin, Span span) {
 		// No longer followed has no newest price to find, and looking would read every row there is.
@@ -222,7 +223,7 @@ public class HoldingsBrowserService {
 		}
 		Instant from = newest.get().at().atOffset(ZoneOffset.UTC).minus(span.length).toInstant();
 		Optional<Tick> before = lastTick(span, isin, from);
-		if (before.isEmpty()) {
+		if (before.isEmpty() && span != Span.DAY) {
 			return List.of();
 		}
 		Map<Long, Tick> steps = new LinkedHashMap<>();
@@ -231,9 +232,10 @@ public class HoldingsBrowserService {
 			Tick tick = tick(isin, row);
 			steps.put(tick.at().getEpochSecond() / span.every.toSeconds(), tick);
 		}
-		List<Tick> found = new ArrayList<>(List.of(before.get()));
+		List<Tick> found = new ArrayList<>(before.stream().toList());
 		found.addAll(steps.values());
-		return found;
+		// One price draws no line.
+		return found.size() < 2 ? List.of() : found;
 	}
 
 	private Optional<Tick> lastTick(Span span, String isin, Instant upTo) {

@@ -46,7 +46,7 @@ class SettingsStoreTest {
 
 	@BeforeEach
 	void empty() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 		this.settings = mongo.template().getCollection(SettingsStore.COLLECTION);
 	}
 

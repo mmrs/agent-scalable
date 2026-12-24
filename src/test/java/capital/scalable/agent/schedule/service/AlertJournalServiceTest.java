@@ -63,7 +63,7 @@ class AlertJournalServiceTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 

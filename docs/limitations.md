@@ -104,7 +104,8 @@ What that means, precisely:
   ends between two cycles leaves no trace. These are never the exchange's true daily range,
   and the brief labels them observed.
 - **The 24h, 1W and 1M charts** draw the price at each cycle, kept ten days in `price_ticks`; a week is
-  thinned to one price every five minutes, and a month to one an hour, kept forty days in `price_hours`. Until a span is covered, the chart draws the daily closes.
+  thinned to one price every five minutes, and a month to one an hour, kept forty days in `price_hours`. Until a week or a month is
+  covered, its chart draws the daily closes; 24h draws from the first price kept.
 - **Backfill is shallow.** `portfolio_backfill_prices` seeds closes from the broker's chart
   history (daily granularity reaches six months back at most, close only — no range), and
   observation fills forward from there. One-year change therefore takes months to become

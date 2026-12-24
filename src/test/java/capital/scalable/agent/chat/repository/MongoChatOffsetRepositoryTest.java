@@ -48,7 +48,7 @@ class MongoChatOffsetRepositoryTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	@Test

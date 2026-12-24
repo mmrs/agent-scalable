@@ -49,7 +49,7 @@ class AccountValueCaptureServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 		this.capture = new AccountValueCaptureService(repository, BERLIN);
 	}
 

@@ -62,7 +62,7 @@ class AccountValueHistoryServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 		List<ObservedCashFlow> movements = List.of(
 				flow(DAY.minusDays(10), CashFlowKind.DEPOSIT, "1000", "Sent from Revolut"),
 				flow(DAY.plusDays(1), CashFlowKind.DEPOSIT, "500", "Sent from Revolut"),

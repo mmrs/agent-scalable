@@ -115,7 +115,7 @@ class EarningsReactionServiceTest {
 
 	@BeforeEach
 	void clear() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 		bars(OTHER, "50");
 		// Followed, so its bars are read, but its only report is still ahead.
 		report("OTHER", OTHER, LocalDate.of(2027, 1, 20), ReportTime.UNKNOWN, "1", null);

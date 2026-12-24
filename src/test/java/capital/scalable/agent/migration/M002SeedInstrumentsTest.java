@@ -48,7 +48,7 @@ class M002SeedInstrumentsTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 

@@ -50,7 +50,7 @@ class MongoReminderRepositoryTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static ReminderEntity pending(String isin, Integer limit) {

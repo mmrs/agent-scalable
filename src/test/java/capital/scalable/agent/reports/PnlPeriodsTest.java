@@ -240,6 +240,18 @@ class PnlPeriodsTest {
 	}
 
 	@Test
+	@DisplayName("the year's net carries its monthly average, over twelve")
+	void netCarriesTheMonthlyAverage() {
+		ReportDocument page = ReportDocuments.pnl(reportOf(
+				sale("2026-02-01", "A", "Alpha", "1330", "100"),   // +1230
+				sale("2026-03-01", "B", "Beta", "70", "100")), 25);   // -30
+
+		assertThat(page.blocks()).filteredOn(ReportDocument.Stats.class::isInstance).first()
+				.extracting(block -> ((ReportDocument.Stats) block).stats().get(2).lines().getFirst().text())
+				.isEqualTo("avg €100.00 / month");
+	}
+
+	@Test
 	@DisplayName("the year's losses are named by instrument, with the worst exit dated")
 	void yearLossesAreNamed() {
 		// The by-instrument table nets a name's losses away inside its total, so a losing-sales

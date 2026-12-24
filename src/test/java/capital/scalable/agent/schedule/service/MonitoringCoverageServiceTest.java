@@ -83,7 +83,7 @@ class MonitoringCoverageServiceTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 

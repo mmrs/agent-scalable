@@ -70,7 +70,7 @@ class TradeHistoryFetchTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	/**

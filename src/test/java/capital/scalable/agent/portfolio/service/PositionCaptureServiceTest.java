@@ -45,7 +45,7 @@ class PositionCaptureServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 		this.capture = new PositionCaptureService(repository);
 	}
 

@@ -48,7 +48,7 @@ class AlertStateSurvivesRestartTest {
 	private static void startFromEmpty() {
 		MongoTestSupport.Handle handle = MongoTestSupport.connectTo(DATABASE);
 		PROCESSES.add(handle);
-		handle.dropDatabase();
+		handle.emptyDatabase();
 	}
 
 	@Test

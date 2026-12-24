@@ -92,7 +92,7 @@ class ClosedHoursCostNoBrokerReadTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 

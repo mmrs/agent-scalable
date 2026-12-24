@@ -50,7 +50,7 @@ class MongoCycleStateRepositoryTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	@Test

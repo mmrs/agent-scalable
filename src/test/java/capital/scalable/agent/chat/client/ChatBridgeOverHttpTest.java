@@ -91,7 +91,7 @@ class ChatBridgeOverHttpTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 		// Seeded to zero: an empty store sends the poller down the backlog-resync path these
 		// tests are not about.
 		offsets.write(0);

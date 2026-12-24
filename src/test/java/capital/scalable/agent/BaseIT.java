@@ -104,7 +104,7 @@ public abstract class BaseIT {
 
 	@DynamicPropertySource
 	static void mongo(DynamicPropertyRegistry registry) {
-		registry.add("spring.mongodb.uri", () -> mongo().getConnectionString());
+		registry.add("spring.mongodb.uri", BaseIT::mongoConnectionString);
 	}
 
 	@Autowired
@@ -142,6 +142,8 @@ public abstract class BaseIT {
 
 	/** The container's own address — no test names a host or a port, and there is no fallback. */
 	public static String mongoConnectionString() {
-		return mongo().getConnectionString();
+		String uri = mongo().getConnectionString();
+		// Not waiting for the disk on every write: a throwaway database has nothing to survive.
+		return uri + (uri.contains("?") ? "&" : "?") + "w=1&journal=false";
 	}
 }

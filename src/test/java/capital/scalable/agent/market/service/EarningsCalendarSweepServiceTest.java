@@ -85,7 +85,7 @@ class EarningsCalendarSweepServiceTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	/** A provider whose answers the test dictates, recording exactly what it was asked. */

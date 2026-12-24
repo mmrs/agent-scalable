@@ -45,7 +45,7 @@ class IngestStateServiceTest {
 
 	@BeforeEach
 	void empty() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static IngestStateService at(Instant now) {

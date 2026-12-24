@@ -50,7 +50,7 @@ class MongoAlertJournalRepositoryTest {
 
 	@BeforeEach
 	void startClean() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static AlertJournalEntity sectionAt(String at, String name) {

@@ -53,7 +53,7 @@ class MongoInstrumentRepositoryTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static InstrumentEntity.Change change(String field, String to) {

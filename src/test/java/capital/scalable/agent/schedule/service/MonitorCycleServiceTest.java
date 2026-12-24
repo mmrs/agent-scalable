@@ -98,7 +98,7 @@ class MonitorCycleServiceTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");

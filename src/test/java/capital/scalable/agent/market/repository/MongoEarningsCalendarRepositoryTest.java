@@ -65,7 +65,7 @@ class MongoEarningsCalendarRepositoryTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static Entry entry(String symbol, LocalDate date, String estimate, String actual) {

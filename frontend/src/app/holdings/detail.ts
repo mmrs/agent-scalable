@@ -42,6 +42,7 @@ function shift(date: string, months: number): string {
           <div class="ranges" role="group" aria-label="Period">
             @for (p of periods; track p.months) { <button type="button" [class.on]="!custom() && months() === p.months" (click)="pick(p.months)">{{ p.label }}</button> }
           </div>
+          @if (waiting()) { <div class="wait" aria-busy="true"><i class="read"></i><i class="chart"></i></div> } @else {
           <div class="read" aria-live="polite">
             @if (read(); as b) {
               <b class="day">{{ day(b[0]) }}</b>
@@ -51,9 +52,10 @@ function shift(date: string, months: number): string {
             }
           </div>
           <app-chart [bars]="line()" [reports]="reportDates()" [chosen]="chosen()" (hover)="hover.set($event)" (choose)="chosen.set($event)" />
+          }
           <div class="dates"><label>From <input type="date" [min]="d.bars[0][0]" [max]="l[0]" [value]="from()" (change)="range($any($event.target).value, to())"></label>
             <label>To <input type="date" [min]="d.bars[0][0]" [max]="l[0]" [value]="to()" (change)="range(from(), $any($event.target).value)"></label></div>
-          @if (extremes(); as x) {
+          @if (waiting()) { <div class="wait"><i class="tile"></i></div> } @else if (extremes(); as x) {
             <div class="pair three"><div><small>Change in period</small>@if (change(); as c) { <b [class]="c.way">{{ c.percent }}</b><small>since {{ c.since }}</small> } @else { <b class="quiet">–</b><small>{{ split() ? 'a possible split' : 'one stored day' }}</small> }</div>
               <div><small>High in period</small><b class="up">{{ x.high }}</b><small>{{ brief(x.highDay) }}</small></div>
               <div><small>Low in period</small><b class="down">{{ x.low }}</b><small>{{ brief(x.lowDay) }}</small></div></div>
@@ -70,7 +72,7 @@ function shift(date: string, months: number): string {
               <tr [class.on]="b[0] === chosen()?.slice(0, 10)" (click)="choose(b[0])"><td>{{ b[0] }}@if (note(b)) { <em>{{ note(b) }}</em> }@if (reportDates().has(b[0])) { <em class="eps">Report</em> }</td>
                 <td>{{ b[1] || '–' }}</td><td>{{ b[2] || '–' }}</td><td>{{ b[3] || '–' }}</td><td [class]="move(b)"><b>{{ b[4] || '–' }}</b></td></tr>
             }</tbody></table></div>
-          <p class="foot">Prices in {{ d.currency || 'the instrument’s currency' }}. Close is green above the stored day before, red below. 24h and 1W draw the agent’s own checks and 1M one price an hour, once enough of them are stored, and the daily closes until then. Open, high and low are what the agent saw between its checks, not the exchange’s range. “Close only” days came from the broker’s chart. “Split?” marks a gap that looks like a stock split: prices either side may be on different scales.</p>
+          <p class="foot">Prices in {{ d.currency || 'the instrument’s currency' }}. Close is green above the stored day before, red below. 24h and 1W draw the agent’s own checks and 1M one price an hour. 24h starts at the first one stored; 1W and 1M draw the daily closes until enough are. Open, high and low are what the agent saw between its checks, not the exchange’s range. “Close only” days came from the broker’s chart. “Split?” marks a gap that looks like a stock split: prices either side may be on different scales.</p>
         }
       } @else {
         <header>
@@ -114,12 +116,15 @@ export class Detail {
   });
   protected readonly to = computed(() => this.custom()?.to ?? this.last()?.[0] ?? '');
   protected readonly shown = computed(() => (this.detail()?.bars ?? []).filter((b) => b[0] >= this.from() && b[0] <= this.to()));
-  /** The stored prices of a short period, as bars with a time and only a close; and what they were read for. */
-  private readonly ticks = signal<{ isin: string; months: number; bars: Bar[] } | null>(null);
+  /** Each short period's stored prices once read, as bars with a time and only a close; kept, so going back to one draws at once. */
+  private readonly ticks = signal<{ isin: string; read: Record<number, Bar[] | undefined> }>({ isin: '', read: {} });
+  private readonly drawn = computed(() => { const t = this.ticks(); return t.isin === this.isin() ? t.read[this.months()] : undefined; });
+  /** Not answered yet: the daily closes drawn meanwhile would be another line, gone a moment later. */
+  protected readonly waiting = computed(() => !this.custom() && !!SPANS[this.months()] && !this.drawn());
   /** What the chart draws: the short periods' own prices where stored, else the daily closes. */
   protected readonly line = computed(() => {
-    const t = this.ticks();
-    return t?.bars.length && !this.custom() && t.isin === this.isin() && t.months === this.months() ? t.bars : this.shown();
+    const bars = this.custom() ? undefined : this.drawn();
+    return bars?.length ? bars : this.shown();
   });
   protected readonly newest = computed(() => [...this.shown()].reverse());
   protected readonly reportDates = computed(() => new Map((this.detail()?.reportDays ?? []).map((r) => [r.date, r])));
@@ -171,12 +176,16 @@ export class Detail {
     // The reader may have opened another name while this one was on its way.
     if (this.isin() === isin) { this.detail.set(d); this.failed.set(false); }
   }
-  /** Unread, the daily closes stand in. */
+  /** Unread, what was read before stays, else the daily closes stand in. */
   private async loadTicks(isin: string, months: number): Promise<void> {
     const span = SPANS[months];
     if (!span) { return; }
     const rows = await this.api.get<[string, string][]>(`holdings/${encodeURIComponent(isin)}/ticks?span=${span}`).catch(() => null);
-    if (rows && this.isin() === isin && this.months() === months) { this.ticks.set({ isin, months, bars: rows.map(([at, price]): Bar => [at, '', '', '', price, '']) }); }
+    if (this.isin() !== isin) { return; }
+    this.ticks.update((t) => {
+      const read = t.isin === isin ? t.read : {};
+      return { isin, read: { ...read, [months]: rows?.map(([at, price]): Bar => [at, '', '', '', price, '']) ?? read[months] ?? [] } };
+    });
   }
   protected pick(months: number): void { this.custom.set(null); this.months.set(months); remember('detail.months', months); }
   /** The period last picked, for any stock. */

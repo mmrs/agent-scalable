@@ -80,7 +80,7 @@ class IncomeSyncTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	/** A stub `sc` that counts its own invocations into a file, so the call count is assertable. */
@@ -337,7 +337,7 @@ class IncomeSyncTest {
 
 		// The deep pass asks for 30 days, which reaches back past the stamp. Nothing is owed yet,
 		// so drop the stamp to make one due — exactly what 24h of elapsed time does.
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 		seedWarm("2026-08-01T11:00:00Z");
 		normaliser("2026-08-15T12:00:00Z").fetch(client);
 

@@ -40,7 +40,7 @@ class MongoSessionSightingRepositoryTest {
 
 	@BeforeEach
 	void empty() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	@Test

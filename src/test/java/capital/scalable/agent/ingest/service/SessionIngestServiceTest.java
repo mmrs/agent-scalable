@@ -59,7 +59,7 @@ class SessionIngestServiceTest {
 
 	@BeforeEach
 	void empty() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	/** Answers whatever it is told to, so the test decides what the check found. */

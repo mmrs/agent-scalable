@@ -53,7 +53,7 @@ class MongoExtremeStateRepositoryTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static ExtremeTrackerService.Extreme extreme(String high, String low) {

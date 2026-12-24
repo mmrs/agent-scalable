@@ -88,7 +88,7 @@ class AccountValueBackfillServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 		LocalDate monday = TODAY.minusDays(2);
 		LocalDate tuesday = TODAY.minusDays(1);
 

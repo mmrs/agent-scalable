@@ -67,7 +67,7 @@ class IncomeBackfillServiceTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	/** Records its own argv, so what was asked of the broker is assertable. */

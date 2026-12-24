@@ -68,7 +68,7 @@ class IncomeEnrichmentServiceTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static ScClient client(Path dir, String stdout) throws IOException {

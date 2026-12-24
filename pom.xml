@@ -210,7 +210,10 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
-					<argLine>-Dspring.profiles.active=test</argLine>
+					<argLine>-Dspring.profiles.active=test -Xmx1g</argLine>
+					<!-- Two, each with its own test database. More, or no heap cap, starves the live agent
+						on the same machine: six used all 15 GB on 23.12.2026. -->
+					<forkCount>2</forkCount>
 				</configuration>
 			</plugin>
 		</plugins>

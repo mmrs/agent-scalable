@@ -96,7 +96,7 @@ class RateLimitPausesCyclesTest {
 
 	@BeforeEach
 	void requireDatabase() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 

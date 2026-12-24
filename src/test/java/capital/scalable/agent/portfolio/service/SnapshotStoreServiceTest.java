@@ -45,7 +45,7 @@ class SnapshotStoreServiceTest {
 
 	@BeforeEach
 	void empty() {
-		mongo.dropDatabase();
+		mongo.emptyDatabase();
 	}
 
 	private static final Holding APPLE = new Holding("US0378331005", "Apple", "AAPL", new BigDecimal("3"),
