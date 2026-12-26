@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
-import capital.scalable.agent.reports.model.ReportFindings;
 import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.reports.model.PortfolioReport;
 
@@ -40,11 +39,11 @@ class BriefDatelineTest {
 		return new PortfolioReport(LocalDate.of(2026, 8, 9), "EUR", SessionMode.READ_ONLY,
 				"MONITOR", new BigDecimal("1000"), new BigDecimal("10"), new BigDecimal("100"),
 				new BigDecimal("11.1"), List.of(), all, List.of(),
-				ReportFindings.none(), true, at, calls, null, null, List.of(), Map.of(), WINDOWS, DEFAULTS);
+				at, calls, null, null, List.of(), Map.of(), WINDOWS, DEFAULTS);
 	}
 
 	@Test
-	@DisplayName("a brief with no research behind it carries no time")
+	@DisplayName("the overview names no moment: the page states how old its data is")
 	void datelineNamesTheMoment() {
 		assertThat(report(LocalTime.of(16, 17), 4, 24).dateline())
 				.isEqualTo("24 holdings");
@@ -57,22 +56,6 @@ class BriefDatelineTest {
 		// disagree — which is the only way this line can lie.
 		assertThat(report(LocalTime.NOON, 5, 3).dateline()).contains("3 holdings");
 		assertThat(report(LocalTime.NOON, 5, 0).dateline()).contains("0 holdings");
-	}
-
-	@Test
-	@DisplayName("a stored brief names when it was researched")
-	void researchedAndFiguresAreTwoMoments() {
-		PortfolioReport base = report(LocalTime.of(20, 45), 0, 24);
-		PortfolioReport stored = new PortfolioReport(base.date(), base.currency(), base.sessionMode(),
-				base.agentMode(), base.totalValue(), base.cash(), base.unrealisedAbsolute(),
-				base.unrealisedPercent(), base.actionable(), base.holdings(), base.issues(),
-				base.findings(), base.researchOmitted(), base.generatedAt(), base.brokerCalls(),
-				base.dayChangeAbsolute(), base.dayChangePercent(), base.watchlist(), base.prices(),
-				base.windows(), base.defaultColumns(), base.calendar(), base.calendarDays(),
-				base.calendarCaveat(), java.time.LocalDateTime.of(2026, 8, 9, 16, 30));
-
-		assertThat(stored.dateline())
-				.isEqualTo("researched 09.08.2026 16:30 · 24 holdings");
 	}
 
 	@Test

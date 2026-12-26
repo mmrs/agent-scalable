@@ -1,6 +1,6 @@
 ---
 name: portfolio-report
-description: Build the enriched daily portfolio brief — the deterministic Scalable report, its stored earnings dates, plus recent news per holding. Use for "portfolio report", "portfolio brief with news", "generate my portfolio report", "what's the news on my holdings". For quick numbers only, the `report_portfolio` tool with no research is enough and needs no skill.
+description: Build the enriched daily portfolio brief — recent news per holding, stored by day for the console. Use for "portfolio report", "portfolio brief with news", "generate my portfolio report", "what's the news on my holdings". For quick numbers only, the `portfolio_status` tool is enough and needs no skill.
 ---
 
 # Build the enriched portfolio brief
@@ -36,8 +36,11 @@ already in the stored data, and the console shows it.
      truncates beyond that ceiling, so extra research is wasted effort rather than a longer
      brief.
    - **Next earnings date** — optional, and only for a holding you happen to see a
-     confirmed date for. The brief lists the stored calendar's dates on its own; a date you
-     send is used only where the calendar has none. Never guess.
+     confirmed date for. The brief shows it with that name's news; the stored calendar's dates
+     are on the Portfolio overview page. A date already past is dropped. Never guess.
+   - **Mark each item's `sentiment`**: `POSITIVE`, `NEGATIVE` or `NEUTRAL`, for what the news
+     means for the company. Judge the news, not the article's tone or the day's price move;
+     mixed or unclear is `NEUTRAL`.
    Every news item needs a source URL.
 
 3. **Check coverage, then build.** Before calling the tool, list the held symbols you have
@@ -47,15 +50,16 @@ already in the stored data, and the console shows it.
    ```json
    [{"isin": "US0378331005",
      "news": [{"headline": "Beat Q3 estimates, guided higher",
-               "source": "Reuters", "url": "https://…"}],
+               "source": "Reuters", "url": "https://…", "sentiment": "POSITIVE"}],
      "nextEarnings": "2026-10-29"}]
    ```
-   Include only holdings you found something for. A headline without a `url` is not
-   reportable — the tool's own contract says so. An empty list is for searches that
-   failed, never for searches that were not run.
+   Include every holding whose search worked, with an empty `news` list where nothing recent
+   came up. Leave out a holding whose search failed; when every search failed, `research` itself
+   is an empty list. That is how the brief tells a quiet day from a search that never ran. A
+   headline without a `url` is not reportable — the tool's own contract says so.
 
-4. **Store.** `report_portfolio` stores the research; the console's Research page shows it beside
-   today's stored figures. Nothing is written to a file and nothing is sent. Add a one-sentence
+4. **Store.** `report_portfolio` stores the research; the console's Portfolio brief page
+   shows it under its day. Nothing is written to a file and nothing is sent. Add a one-sentence
    summary that says how many holdings were searched and how many had news. Do not email or post it
    anywhere.
 
@@ -66,7 +70,6 @@ already in the stored data, and the console shows it.
 - **Cite every news claim** with a source link. No source → do not include it.
 - **Never guess an earnings date.** Unconfirmed → leave it out.
 - **Web failure must not block the brief.** If searches fail, call the tool with no
-  research — the brief renders, says news was omitted, and still lists the earnings
-  dates. Tell the user plainly that news was skipped.
+  research — the run is stored and says it found none. Tell the user plainly that news was skipped.
 - These are mechanical threshold verdicts, not investment advice. Do not editorialise
   the SELL/BUY/HOLD into confidence.

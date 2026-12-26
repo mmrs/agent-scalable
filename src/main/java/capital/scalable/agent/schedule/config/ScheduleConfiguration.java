@@ -42,6 +42,7 @@ import capital.scalable.agent.income.repository.IncomeHistoryRepository;
 import capital.scalable.agent.market.client.FinanceClient;
 import capital.scalable.agent.market.client.LogoCache;
 import capital.scalable.agent.mcp.PortfolioTools;
+import capital.scalable.agent.holdings.service.HoldingsBrowserService;
 import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.platform.Platform;
 import capital.scalable.agent.platform.service.DesktopNotifierService;
@@ -371,7 +372,7 @@ public class ScheduleConfiguration {
 			ObjectProvider<LogoCache> logos,
 			PriceWindowService prices,
 			ProjectionService projection, EarningsReactionReportService reactions,
-			EarningsCalendarRepository calendar, IngestStateService ingest,
+			EarningsCalendarRepository calendar, IngestStateService ingest, HoldingsBrowserService holdings,
 			@Value("${agent.reports.upcoming-earnings-within}") Duration upcomingWithin) {
 		// Zoned: every use of the clock in here is the date and time stamped on a rendered report.
 		ReportTools tools = new ReportTools(portfolio, documents,
@@ -385,6 +386,7 @@ public class ScheduleConfiguration {
 		tools.setProjection(projection);
 		tools.setReactions(reactions);
 		tools.setCalendar(calendar, upcomingWithin);
+		tools.setNames(() -> holdings.names());
 		return tools;
 	}
 

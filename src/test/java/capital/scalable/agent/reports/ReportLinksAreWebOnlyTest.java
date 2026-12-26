@@ -4,7 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.reports.model.MarketReport;
-import capital.scalable.agent.reports.model.ReportFindings;
+import capital.scalable.agent.reports.model.PortfolioBrief;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -36,12 +36,12 @@ class ReportLinksAreWebOnlyTest {
 	@Test
 	@DisplayName("the brief's news items sit behind the same boundary")
 	void newsItemsAreCoveredToo() {
-		assertThat(new ReportFindings.NewsItem("h", "s", "javascript:x").url()).isNull();
-		assertThat(new ReportFindings.NewsItem("h", "s", "https://ok.example").url())
+		assertThat(new PortfolioBrief.NewsItem("h", "s", "javascript:x", null).url()).isNull();
+		assertThat(new PortfolioBrief.NewsItem("h", "s", "https://ok.example", null).url())
 				.isEqualTo("https://ok.example");
 	}
 
 	private static MarketReport.StoryCard card(String url) {
-		return new MarketReport.StoryCard("headline", "summary", "source", url);
+		return new MarketReport.StoryCard("headline", "summary", "source", url, null);
 	}
 }

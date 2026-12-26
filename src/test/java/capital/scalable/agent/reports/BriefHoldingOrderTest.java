@@ -14,7 +14,6 @@ import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.reports.model.PortfolioReport;
-import capital.scalable.agent.reports.model.ReportFindings;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -43,7 +42,7 @@ class BriefHoldingOrderTest {
 		return new PortfolioReport(LocalDate.of(2026, 8, 22), "EUR", SessionMode.READ_ONLY,
 				"MONITOR", new BigDecimal("1000"), new BigDecimal("10"), new BigDecimal("100"),
 				new BigDecimal("11.1"), List.of(), List.of(holdings), List.of(),
-				ReportFindings.none(), true, LocalTime.NOON, 5, null, null, List.of(), Map.of(),
+				LocalTime.NOON, 5, null, null, List.of(), Map.of(),
 				WINDOWS, List.of("D1", "D7"));
 	}
 

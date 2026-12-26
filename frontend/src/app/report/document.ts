@@ -8,7 +8,7 @@ export type Block =
   | { kind: 'note'; text: string; warn: boolean; summary: string | null; items: string[] }
   | { kind: 'heading'; text: string; side: string | null }
   | TableBlock | SeriesBlock
-  | { kind: 'cards'; cards: { isin: string | null; title: string | null; value: string | null; change: string | null; tone: Tone; text: string | null; links: { text: string; href: string | null }[] }[] }
+  | { kind: 'cards'; cards: { isin: string | null; title: string | null; value: string | null; change: string | null; tone: Tone; text: string | null; links: { text: string; href: string | null; sentiment: { text: string; tone: Tone } | null }[] }[] }
   | { kind: 'shares'; shares: { name: string; value: string; percent: number }[] }
   | { kind: 'signals'; groups: { action: string; text: string; signals: { isin: string; name: string; prices: string; rule: string; percent: string; tone: Tone }[] }[] }
   | { kind: 'cycles'; cycles: { at: string; meta: string; entries: { kind: string; tone: Tone; name: string; text: string }[] }[] };

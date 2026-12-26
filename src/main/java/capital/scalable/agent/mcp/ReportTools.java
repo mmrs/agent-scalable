@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +22,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import capital.scalable.agent.broker.service.TradeNormaliserService;
@@ -34,17 +39,17 @@ import capital.scalable.agent.market.client.LogoCache;
 import capital.scalable.agent.research.entity.ResearchEntity;
 import capital.scalable.agent.research.model.ResearchKind;
 import capital.scalable.agent.research.service.ResearchStoreService;
-import capital.scalable.agent.market.model.ReportTime;
 import capital.scalable.agent.market.repository.EarningsCalendarRepository;
 import capital.scalable.agent.portfolio.service.PriceWindowService;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.reports.model.ReportDocument;
-import capital.scalable.agent.reports.model.ReportFindings;
 import capital.scalable.agent.reports.model.VolumeReport;
 import capital.scalable.agent.reports.model.MarketReport;
 import capital.scalable.agent.reports.model.Granularity;
+import capital.scalable.agent.reports.model.NewsSentiment;
 import capital.scalable.agent.reports.model.PnlReport;
 import capital.scalable.agent.reports.model.InstrumentPrices;
+import capital.scalable.agent.reports.model.PortfolioBrief;
 import capital.scalable.agent.reports.model.PortfolioReport;
 import capital.scalable.agent.reports.model.UpcomingEarnings;
 import capital.scalable.agent.reports.service.BriefDocuments;
@@ -104,6 +109,13 @@ public class ReportTools implements BriefDocuments {
 		this.prices = prices;
 	}
 
+	/** Every followed or once traded instrument's name by ISIN; a brief outlives the holding it is about. */
+	private Supplier<Map<String, String>> names = Map::of;
+
+	public void setNames(Supplier<Map<String, String>> names) {
+		this.names = names;
+	}
+
 	private IngestStateService ingest;
 
 	public void setIngest(IngestStateService ingest) {
@@ -124,7 +136,7 @@ public class ReportTools implements BriefDocuments {
 		this.reactions = reactions;
 	}
 
-	/** The stored earnings calendar, or null in a run that wires none — the brief then lists research dates only. */
+	/** The stored earnings calendar, or null in a run that wires none. */
 	private EarningsCalendarRepository calendar;
 
 	private int calendarDays;
@@ -648,24 +660,27 @@ public class ReportTools implements BriefDocuments {
 			String isin,
 			@McpToolParam(description = "Recent material news, each with a source URL", required = false)
 			List<Headline> news,
-			@McpToolParam(description = "Next earnings date, ISO, used only where the stored "
-					+ "calendar has none. Omit unless confirmed — it is better absent than guessed.",
+			@McpToolParam(description = "Next earnings date, ISO, shown with that name's news. "
+					+ "Omit unless confirmed — it is better absent than guessed.",
 					required = false)
 			String nextEarnings) {
 	}
 
 	/** @param url every item is attributable; one without a source is not reportable */
-	public record Headline(String headline, String source, String url) {
+	public record Headline(String headline, String source, String url,
+			@McpToolParam(description = "POSITIVE, NEGATIVE or NEUTRAL: what the news means for the company. "
+					+ "NEUTRAL when mixed or unclear", required = false)
+			String sentiment) {
 	}
 
 	public record BuiltReport(String type, int holdings, boolean researchIncluded, String storedFor) {
 	}
 
 	@McpTool(name = "report_portfolio",
-			description = "Stores the portfolio brief's research. The console's Research page shows it "
-					+ "beside figures read from the stored portfolio when it is opened, and earnings "
-					+ "dates from the stored calendar; supply research only for news. Omit research "
-					+ "entirely and the brief still renders, stating the omission.")
+			description = "Stores the portfolio brief's research. The console's Portfolio brief page "
+					+ "lists it by day, each name beside that day's stored price change; the holdings "
+					+ "and earnings dates are on its Portfolio overview page. Supply research only for "
+					+ "news. Omit it entirely and the run is stored all the same, saying none was supplied.")
 	public BuiltReport buildPortfolioReport(
 			@McpToolParam(description = "Per-instrument news. Optional — omit if you have not "
 					+ "researched it.", required = false)
@@ -683,13 +698,57 @@ public class ReportTools implements BriefDocuments {
 	public record PortfolioFindings(List<Research> research) {
 	}
 
-	/** The stored research beside today's stored figures, as a document; figures never come from the model. */
+	/** One run's research as stored, biggest mover first; the moves are the store's, never the model's. */
 	@Override
 	public ReportDocument portfolio(ResearchEntity stored) {
-		List<Research> research = Objects.isNull(stored) ? List.of()
-				: this.research.read(stored, PortfolioFindings.class).research();
+		LocalDate day = LocalDate.parse(stored.day());
+		List<Research> supplied = this.research.read(stored, PortfolioFindings.class).research();
+		// A model may send one entry per headline; a name is one card, under one cap.
+		Collection<Research> research = supplied.stream()
+				.filter(entry -> Objects.nonNull(entry) && Objects.nonNull(entry.isin()))
+				.map(entry -> new Research(entry.isin(), Objects.requireNonNullElse(entry.news(), List.of()),
+						Objects.isNull(nextReport(entry, day)) ? null : entry.nextEarnings()))
+				.filter(entry -> !entry.news().isEmpty() || Objects.nonNull(entry.nextEarnings()))
+				.collect(Collectors.toMap(Research::isin, Function.identity(), ReportTools::merged,
+						LinkedHashMap::new))
+				.values();
+		PriceWindowService.DayMoves moves = Objects.isNull(this.prices) ? PriceWindowService.DayMoves.NONE
+				: this.prices.movesOn(research.stream().map(Research::isin).toList(), day);
+		Map<String, String> names = this.names.get();
+		List<PortfolioBrief.Item> items = research.stream()
+				.map(entry -> new PortfolioBrief.Item(entry.isin(), names.getOrDefault(entry.isin(), entry.isin()),
+						moves.percents().get(entry.isin()), news(entry), nextReport(entry, day)))
+				.sorted(Comparator.comparing(item -> Objects.isNull(item.move()) ? BigDecimal.ONE.negate()
+						: item.move().abs(), Comparator.reverseOrder()))
+				.toList();
+		return this.documents.of(new PortfolioBrief(day,
+				LocalDateTime.ofInstant(stored.producedAt(), this.clock.getZone()), stored.model(),
+				!supplied.isEmpty(), moves.from(), items));
+	}
+
+	private static Research merged(Research first, Research second) {
+		return new Research(first.isin(), Stream.concat(first.news().stream(), second.news().stream()).toList(),
+				Objects.isNull(first.nextEarnings()) ? second.nextEarnings() : first.nextEarnings());
+	}
+
+	/** A date before the run's own day is the last report, not the next one. */
+	private static LocalDate nextReport(Research entry, LocalDate day) {
+		LocalDate date = parseDate(entry.nextEarnings());
+		return Objects.isNull(date) || date.isBefore(day) ? null : date;
+	}
+
+	/** Capped here: an instruction to a model is not a limit. */
+	private List<PortfolioBrief.NewsItem> news(Research entry) {
+		return entry.news().stream()
+				.map(item -> new PortfolioBrief.NewsItem(item.headline(), item.source(), item.url(),
+						NewsSentiment.of(item.sentiment())))
+				.limit(Math.max(0, this.maxNews.getAsInt())).toList();
+	}
+
+	/** The account as last read, every figure the store's. */
+	@Override
+	public ReportDocument overview() {
 		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
-		ReportFindings findings = toFindings(research, this.maxNews.getAsInt());
 		LocalDate today = LocalDate.now(this.clock);
 		// Neither broker response carries a previous close, so without this the headline day change
 		// reads "—" however many rows are priced. It used to cost one quote per name — most of a
@@ -708,7 +767,6 @@ public class ReportTools implements BriefDocuments {
 				snapshot.totalValue(), snapshot.cash(), snapshot.unrealisedAbsolute(),
 				snapshot.unrealisedPercent(),
 				snapshot.actionable(), snapshot.verdicts(), snapshot.issues(),
-				findings, findings.isEmpty(),
 				LocalTime.now(this.clock), snapshot.brokerCalls(),
 				snapshot.dayChangeAbsolute(), snapshot.dayChangePercent(), watchlist,
 				pricesFor(holdings, watched, view),
@@ -716,24 +774,21 @@ public class ReportTools implements BriefDocuments {
 				// with, whatever the configuration says afterwards.
 				Objects.isNull(this.prices) ? List.of() : this.prices.windows(),
 				Objects.isNull(this.prices) ? List.of() : this.prices.defaultWindowKeys(),
-				upcoming(snapshot.holdings(), watchlist, findings, today),
+				upcoming(snapshot.holdings(), watchlist, today),
 				Objects.isNull(this.calendar) ? null : this.calendarDays,
-				calendarCaveat(today),
-				Objects.isNull(stored) ? null
-						: LocalDateTime.ofInstant(stored.producedAt(), this.clock.getZone()));
+				calendarCaveat(today));
 
 		collectLogos(snapshot.verdicts(), watchlist);
 		return this.documents.of(report);
 	}
 
 	/**
-	 * The soonest unreported date per held or watched name inside the window, from the store; then
-	 * a researched date, inside the window, for a holding with no stored row there at all.
+	 * The soonest unreported date per held or watched name inside the window, from the store.
 	 *
 	 * <p>Rows for a name no longer followed are left out: the store keeps them for five years.
 	 */
 	private List<UpcomingEarnings> upcoming(List<Holding> holdings, List<WatchItem> watchlist,
-			ReportFindings findings, LocalDate today) {
+			LocalDate today) {
 		if (Objects.isNull(this.calendar)) {
 			return List.of();
 		}
@@ -743,9 +798,7 @@ public class ReportTools implements BriefDocuments {
 		Map<String, String> watched = new LinkedHashMap<>();
 		watchlist.forEach(item -> watched.put(item.isin(), item.name()));
 		Map<String, UpcomingEarnings> soonest = new LinkedHashMap<>();
-		Set<String> stored = new HashSet<>();
 		for (EarningsCalendarRepository.Entry entry : this.calendar.inRange(today, end)) {
-			stored.add(entry.isin());
 			boolean isHeld = held.containsKey(entry.isin());
 			if (entry.reported() || (!isHeld && !watched.containsKey(entry.isin()))) {
 				continue;
@@ -755,15 +808,6 @@ public class ReportTools implements BriefDocuments {
 					StringUtils.hasText(name) ? name : entry.name(), entry.date(), entry.time(), isHeld);
 			soonest.merge(entry.isin(), row, (a, b) -> a.date().isAfter(b.date()) ? b : a);
 		}
-		held.forEach((isin, name) -> {
-			ReportFindings.InstrumentFindings found = findings.forIsin(isin);
-			if (stored.contains(isin) || Objects.isNull(found) || Objects.isNull(found.nextEarnings())
-					|| found.nextEarnings().isBefore(today) || found.nextEarnings().isAfter(end)) {
-				return;
-			}
-			soonest.put(isin, new UpcomingEarnings(isin, name, found.nextEarnings(),
-					ReportTime.UNKNOWN, true));
-		});
 		return UpcomingEarnings.soonestFirst(soonest.values());
 	}
 
@@ -793,27 +837,6 @@ public class ReportTools implements BriefDocuments {
 					: "The last calendar sweep saw dates only to " + coveredTo + ".";
 		}
 		return null;
-	}
-
-	private static ReportFindings toFindings(List<Research> research, int maxNews) {
-		if (CollectionUtils.isEmpty(research)) {
-			return ReportFindings.none();
-		}
-		Map<String, ReportFindings.InstrumentFindings> byIsin = new LinkedHashMap<>();
-		for (Research entry : research) {
-			if (Objects.isNull(entry) || Objects.isNull(entry.isin())) {
-				continue;
-			}
-			List<ReportFindings.NewsItem> news = Objects.isNull(entry.news()) ? List.of()
-					: entry.news().stream()
-							.map(item -> new ReportFindings.NewsItem(item.headline(), item.source(),
-									item.url()))
-							.limit(Math.max(0, maxNews))
-							.toList();
-			byIsin.put(entry.isin(), new ReportFindings.InstrumentFindings(news, null,
-					parseDate(entry.nextEarnings())));
-		}
-		return new ReportFindings(byIsin);
 	}
 
 	/** An unparseable date is absent, never guessed into something plausible. */

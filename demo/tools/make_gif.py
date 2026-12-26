@@ -15,7 +15,7 @@ FRAMES = [
     (f'{CONSOLE}/console-holdings-day.png', None, 'Console · The last 24 hours', 'The price at each cycle, beside a week and a month'),
     (f'{REPO}/demo/agent/telegram-alerts.png', None, 'Telegram alerts', 'Sell and buy lines, re-alerts, watchlist moves'),
     (f'{REPO}/demo/agent/telegram-chat.png', None, 'Two-way chat', 'Ask in Telegram; every figure comes from the tools'),
-    (f'{REPO}/demo/reports/report-portfolio-brief.png', 0.30, 'Portfolio brief', 'Every holding, its verdict and the arithmetic behind it'),
+    (f'{REPO}/demo/reports/report-portfolio-overview.png', 0.30, 'Portfolio overview', 'Every holding, its verdict and the arithmetic behind it'),
     (f'{REPO}/demo/reports/report-realized-pnl.png', 0.30, 'Realized P&L', 'FIFO over the full trade history'),
     (f'{REPO}/demo/reports/report-projection.png', 0.30, 'Projection', 'Lifetime P/L in parts and where it is heading'),
     (f'{REPO}/demo/reports/report-earnings-reaction.png', 0.30, 'Earnings reaction', 'The price change after each stored earnings report'),

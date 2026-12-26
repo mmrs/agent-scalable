@@ -10,6 +10,7 @@ import capital.scalable.agent.reports.model.CashFlowReport;
 import capital.scalable.agent.reports.model.EarningsReactionReport;
 import capital.scalable.agent.reports.model.MarketReport;
 import capital.scalable.agent.reports.model.PnlReport;
+import capital.scalable.agent.reports.model.PortfolioBrief;
 import capital.scalable.agent.reports.model.PortfolioReport;
 import capital.scalable.agent.reports.model.ProjectionReport;
 import capital.scalable.agent.reports.model.ReportDocument;
@@ -62,5 +63,9 @@ public class ReportDocumentService {
 
 	public ReportDocument of(PortfolioReport report) {
 		return ReportDocuments.portfolio(report, pageSize());
+	}
+
+	public ReportDocument of(PortfolioBrief brief) {
+		return ReportDocuments.brief(brief, pageSize());
 	}
 }

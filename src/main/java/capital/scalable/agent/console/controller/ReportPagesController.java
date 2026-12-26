@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
 import capital.scalable.agent.holdings.service.HoldingsBrowserService;
 import capital.scalable.agent.reports.service.AlertJournalReportService;
+import capital.scalable.agent.reports.service.BriefDocuments;
 import capital.scalable.agent.reports.service.CashFlowReportService;
 import capital.scalable.agent.reports.service.EarningsReactionReportService;
 import capital.scalable.agent.reports.service.ReportPageService;
@@ -42,6 +43,8 @@ public class ReportPagesController {
 	}
 
 	private static final List<Page> PAGES = List.of(
+			new Page("🧭", "Portfolio overview", "Value, holdings, signals, watchlist and coming earnings as they stand now.",
+					"/console/reports/portfolio"),
 			new Page("💶", "Realized P&L", "Every sale matched against the oldest open purchases, with income and tax.",
 					"/console/reports/pnl"),
 			new Page("🔁", "Trading volume", "How much was bought and sold, by day, week, month and year.",
@@ -52,7 +55,7 @@ public class ReportPagesController {
 					"/console/reports/projection"),
 			new Page("📅", "Earnings reaction", "The price change after each stored earnings report.",
 					"/console/reports/earnings-reaction"),
-			new Page("💼", "Portfolio brief", "The model's research on your holdings, beside today's stored figures.",
+			new Page("💼", "Portfolio brief", "Each run's news on your holdings, with that day's price change.",
 					"/console/research/portfolio"),
 			new Page("🌍", "Market brief", "Indices, movers and watchlist news from the daily run.",
 					"/console/research/market"),
@@ -66,17 +69,20 @@ public class ReportPagesController {
 
 	private final AlertJournalReportService alerts;
 
+	private final BriefDocuments briefs;
+
 	private final HoldingsBrowserService holdings;
 
 	private final TransactionBrowserService transactions;
 
 	public ReportPagesController(ReportPageService pages, CashFlowReportService cashFlow,
-			EarningsReactionReportService reactions, AlertJournalReportService alerts,
+			EarningsReactionReportService reactions, AlertJournalReportService alerts, BriefDocuments briefs,
 			HoldingsBrowserService holdings, TransactionBrowserService transactions) {
 		this.pages = pages;
 		this.cashFlow = cashFlow;
 		this.reactions = reactions;
 		this.alerts = alerts;
+		this.briefs = briefs;
 		this.holdings = holdings;
 		this.transactions = transactions;
 	}
@@ -116,7 +122,7 @@ public class ReportPagesController {
 	private Instant synced(String page) {
 		return switch (page) {
 			case "pnl", "volume", "cash-flow" -> this.transactions.lastSynced();
-			case "earnings-reaction" -> this.holdings.lastSynced();
+			case "portfolio", "earnings-reaction" -> this.holdings.lastSynced();
 			case "projection" -> older(this.holdings.lastSynced(), this.transactions.lastSynced());
 			default -> null;
 		};
@@ -132,6 +138,7 @@ public class ReportPagesController {
 
 	ReportDocument document(String page) {
 		return switch (page) {
+			case "portfolio" -> this.briefs.overview();
 			case "pnl" -> this.pages.pnlDocument();
 			case "volume" -> this.pages.volumeDocument();
 			case "cash-flow" -> this.cashFlow.document();

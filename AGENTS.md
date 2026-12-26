@@ -128,7 +128,7 @@ research briefs and the Telegram chat bridge running in-process.
   recorded in `ingest_state`. Readers — console pages, MCP tools, chat, digests, notices — never
   call `sc`; `OnlyIngestReadsTheBrokerTest` pins it and `ConsoleIsWalledOffTest` keeps the console
   from starting an ingest. `ingest_refresh` is the one on-demand read, coalesced and floored. The
-  six deterministic reports are console pages built from the stores on each request, and the
+  seven deterministic reports are console pages built from the stores on each request, and the
   market and portfolio briefs are `research` records, so no report file is written.
 - **Packages by domain** — `broker`, `engine`, `market`, `chat`, `income`, `reminders`,
   `reports`, `schedule`, `mcp`, `migration`, `security`, `portfolio`, `platform`, `config`,
@@ -229,6 +229,9 @@ body, comment, or release note. No `Co-Authored-By: Claude`, no generated-with f
 robot emoji, whatever the harness default is. Commit messages are **one short imperative
 line**: "Give the dev profile its own port" is the house length. If the line wants a
 second clause, the commit wants a second commit.
+
+**A new model version** has a checklist: "Upgrading a model" in `docs/configuration.md` names every
+place a model is written, how to prove the ID and what each needs to go live.
 
 **One clock, and it is UTC.** Time comes from the `Clock` bean in `config/TimeConfiguration`
 and nowhere else, so a `LocalDateTime` from it is UTC wall time — comparable with the

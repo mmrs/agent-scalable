@@ -325,7 +325,7 @@ public class ResearchScheduleService {
 					omitted ? "stored without research: the model supplied none" : "stored with research");
 			return;
 		}
-		// The page still shows today's figures; what failed is the research, and says so.
+		// The portfolio overview needs no run; what failed is the research, and its row says so.
 		log.warn("Scheduled portfolio research failed ({})", failure.get());
 		record(ResearchKind.PORTFOLIO, JobMonitorService.Outcome.ERROR, "failed: " + failure.get());
 	}

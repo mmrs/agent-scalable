@@ -58,10 +58,12 @@ question the CLI never had a command for: "what rules are actually in force righ
 ### `report_portfolio`
 
 Stores the portfolio brief: the research you pass, news items per holding, as one record in
-`research`. The console's Portfolio brief page shows it beside the holdings with cost basis, price,
-P/L and verdict, the watchlist, the price changes over each window and the coming earnings dates,
-all read from the store when the page is opened. Without research it is stored all the same, and
-says so.
+`research`. The console's Portfolio brief page lists the runs by day; one opens to its news, each
+name with that day's stored price change and each item marked Positive, Negative or Neutral by the
+model that read it. The holdings with cost basis, price, P/L and verdict, the
+watchlist, the price changes over each window and the coming earnings dates are the Portfolio
+overview page, read from the store when it is opened. Without research it is stored all the same,
+and says none was supplied.
 
 That split is deliberate. The server cannot search the web, so it cannot silently
 invent a headline; whoever calls it does the research and the server keeps exactly
@@ -209,7 +211,7 @@ enrichment that runs with each sync tick, inside that tick's shared detail-read 
 ### `report_market`
 
 Indices, mega-caps, what is moving markets, watchlist news, sentiment, upcoming earnings. Same split
-as the brief: the caller researches, the server stores, and the console's Market brief page shows
+as the brief: the caller researches and marks each story Positive, Negative or Neutral, the server stores, and the console's Market brief page shows
 it. See the `daily_market_brief` prompt below, which tells a host exactly what to gather.
 
 ---

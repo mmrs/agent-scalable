@@ -64,13 +64,14 @@ page is cut at the foot.
 
 | | |
 | --- | --- |
-| ![Portfolio brief](reports/report-portfolio-brief.png) | **Portfolio brief** (`report-portfolio-brief.png`). Totals, the names past their sell or buy line with the arithmetic behind each, the news the research found, the allocation, every holding and the watchlist. |
+| ![Portfolio overview](reports/report-portfolio-overview.png) | **Portfolio overview** (`report-portfolio-overview.png`). The account as it stands now: totals, the names past their sell or buy line with the arithmetic behind each, the allocation, every holding, the watchlist and the coming earnings. |
+| ![Portfolio brief](reports/report-portfolio-brief.png) | **Portfolio brief** (`report-portfolio-brief.png`). One run's news on the holdings, each item marked Positive, Negative or Neutral by the model that read it, beside that day's price change. |
 | ![Realized P&L](reports/report-realized-pnl.png) | **Realized P&L** (`report-realized-pnl.png`). First in, first out: each sale is paired with the oldest shares still held. By day, week, month and year. |
 | ![Trading volume](reports/report-trading-volume.png) | **Trading volume** (`report-trading-volume.png`). Money in and out per day, week, month and year. A buy is money going in, not a loss, so it is not coloured as one. |
 | ![Cash flow](reports/report-cash-flow.png) | **Cash flow** (`report-cash-flow.png`). Money paid in and taken out, as the broker labelled each movement, with the cumulative net. |
 | ![Projection](reports/report-projection.png) | **Projection** (`report-projection.png`). Lifetime P/L split into its parts, the money-weighted return over the whole cash history, and where the total goes at that rate and at zero. An extrapolation, and it says so. |
 | ![Earnings reaction](reports/report-earnings-reaction.png) | **Earnings reaction** (`report-earnings-reaction.png`). How each followed name moved in the days after it reported. |
-| ![Market brief](reports/report-market-daily.png) | **Market brief** (`report-market-daily.png`). The indices, the large companies, what is moving markets and the watchlist's news. The model researches; the server checks and stores. These are public figures of 22 December 2026, with news researched for ASML and SAP only. |
+| ![Market brief](reports/report-market-daily.png) | **Market brief** (`report-market-daily.png`). The indices, the large companies, what is moving markets and the watchlist's news, each item marked Positive, Negative or Neutral. The model researches; the server checks and stores. These are public figures of 22 December 2026, with news researched for ASML and SAP only. |
 
 ## Console
 
@@ -185,8 +186,9 @@ a report that is new.
 
 Two gaps in the pictures are honest, not faults. The P&L's **Tax withheld** is empty, because a
 fixture run keeps no trade cache and so never stores the tax each sale's detail record states. The
-day change is zero, because the simulated account has a single reading for the day.
+day change is zero, as is each price change in the brief, because the simulated account has a single reading for the day.
 
 The account runs to 21 December 2026 (`END` in `generate.py`; seeded, so the same account comes out
-every time). Every console and report picture was taken on 23.12.2026, with the
-briefs of the day before.
+every time). The Reports, menu, Portfolio overview and brief
+pictures were taken on 25.12.2026, the rest on 23.12.2026, all with the briefs of 22.12.2026. Those briefs were
+stored before news carried a mark, so theirs were added by hand.

@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.WatchItem;
-import capital.scalable.agent.reports.model.ReportFindings;
 import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.reports.model.PortfolioReport;
 
@@ -44,7 +43,7 @@ class BriefWatchlistTest {
 		return new PortfolioReport(LocalDate.of(2026, 8, 9), "EUR", SessionMode.READ_ONLY,
 				"MONITOR", new BigDecimal("1000"), new BigDecimal("10"), new BigDecimal("100"),
 				new BigDecimal("11.1"), List.of(), List.of(), List.of(),
-				ReportFindings.none(), true, LocalTime.NOON, 4, null, null, List.of(watchlist), Map.of(), WINDOWS, DEFAULTS);
+				LocalTime.NOON, 4, null, null, List.of(watchlist), Map.of(), WINDOWS, DEFAULTS);
 	}
 
 	@Test

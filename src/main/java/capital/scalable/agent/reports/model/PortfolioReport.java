@@ -4,7 +4,6 @@ import java.util.Locale;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -16,19 +15,15 @@ import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.Verdict;
 import capital.scalable.agent.engine.model.WatchItem;
-import capital.scalable.agent.market.model.ReportTime;
 import capital.scalable.agent.portfolio.model.PriceWindow;
 
 /**
- * Everything one portfolio brief renders from.
+ * Everything the portfolio overview renders from: the account as it stands when the page is opened.
  *
- * <p>Assembled by the server, never by the caller. The caller supplies {@link ReportFindings} and
- * nothing else, so no figure in a report can originate outside the engine.
+ * <p>Assembled by the server from its own stores, so no figure in it can originate outside the engine.
  *
  * @param sessionMode stamped on every artifact, and {@code UNKNOWN} is stamped as UNKNOWN — a
  *     report that claims READ-ONLY without proof is worse than one that admits it does not know
- * @param researchOmitted true when no findings were supplied, so the document can say so rather
- *     than leaving a silently empty section that reads as "no news"
  */
 public record PortfolioReport(
 		LocalDate date,
@@ -42,8 +37,6 @@ public record PortfolioReport(
 		List<Verdict> actionable,
 		List<Verdict> holdings,
 		List<String> issues,
-		ReportFindings findings,
-		boolean researchOmitted,
 		/**
 		 * When the underlying reads were taken, and what they cost.
 		 *
@@ -89,48 +82,24 @@ public record PortfolioReport(
 		 * research came back empty used to print no dates at all.
 		 */
 		List<UpcomingEarnings> calendar,
-		/**
-		 * How many days ahead the calendar was read; null when no calendar was wired, and the list
-		 * is then the researched dates alone.
-		 */
+		/** How many days ahead the calendar was read; null when no calendar was wired. */
 		Integer calendarDays,
 		/** Why the stored calendar may be missing names, or null when its last sweep saw them all. */
-		String calendarCaveat,
-		/**
-		 * When the stored research was written, or null for a brief with none behind it. The figures
-		 * are read as the page opens, so this and {@link #generatedAt} are two different moments.
-		 */
-		LocalDateTime researchedAt) {
+		String calendarCaveat) {
 
-	/** The brief as it was before the research time was carried: nothing says when it was written. */
+	/** Without a stored calendar behind it. */
 	public PortfolioReport(LocalDate date, String currency, SessionMode sessionMode, String agentMode,
 			BigDecimal totalValue, BigDecimal cash, BigDecimal unrealisedAbsolute,
 			BigDecimal unrealisedPercent, List<Verdict> actionable, List<Verdict> holdings,
-			List<String> issues, ReportFindings findings, boolean researchOmitted,
-			LocalTime generatedAt, long brokerCalls, BigDecimal dayChangeAbsolute,
-			BigDecimal dayChangePercent, List<WatchItem> watchlist,
-			Map<String, InstrumentPrices> prices, List<PriceWindow> windows,
-			List<String> defaultColumns, List<UpcomingEarnings> calendar, Integer calendarDays,
-			String calendarCaveat) {
-		this(date, currency, sessionMode, agentMode, totalValue, cash, unrealisedAbsolute,
-				unrealisedPercent, actionable, holdings, issues, findings, researchOmitted,
-				generatedAt, brokerCalls, dayChangeAbsolute, dayChangePercent, watchlist, prices,
-				windows, defaultColumns, calendar, calendarDays, calendarCaveat, null);
-	}
-
-	/** A brief with no stored calendar behind it — research dates only. */
-	public PortfolioReport(LocalDate date, String currency, SessionMode sessionMode, String agentMode,
-			BigDecimal totalValue, BigDecimal cash, BigDecimal unrealisedAbsolute,
-			BigDecimal unrealisedPercent, List<Verdict> actionable, List<Verdict> holdings,
-			List<String> issues, ReportFindings findings, boolean researchOmitted,
+			List<String> issues,
 			LocalTime generatedAt, long brokerCalls, BigDecimal dayChangeAbsolute,
 			BigDecimal dayChangePercent, List<WatchItem> watchlist,
 			Map<String, InstrumentPrices> prices, List<PriceWindow> windows,
 			List<String> defaultColumns) {
 		this(date, currency, sessionMode, agentMode, totalValue, cash, unrealisedAbsolute,
-				unrealisedPercent, actionable, holdings, issues, findings, researchOmitted,
+				unrealisedPercent, actionable, holdings, issues,
 				generatedAt, brokerCalls, dayChangeAbsolute, dayChangePercent, watchlist, prices,
-				windows, defaultColumns, List.of(), null, null, null);
+				windows, defaultColumns, List.of(), null, null);
 	}
 
 	public PortfolioReport {
@@ -357,25 +326,6 @@ public record PortfolioReport(
 		return !this.actionable.isEmpty();
 	}
 
-	/**
-	 * The dates to list: the server's, already merged with research, when a calendar was read;
-	 * otherwise the researched dates alone.
-	 */
-	public List<UpcomingEarnings> upcomingEarnings() {
-		if (hasCalendar()) {
-			return this.calendar;
-		}
-		List<UpcomingEarnings> rows = new ArrayList<>();
-		for (Verdict holding : this.holdings) {
-			ReportFindings.InstrumentFindings found = findingsFor(holding.isin());
-			if (Objects.nonNull(found) && Objects.nonNull(found.nextEarnings())) {
-				rows.add(new UpcomingEarnings(holding.isin(), holding.name(), found.nextEarnings(),
-						ReportTime.UNKNOWN, true));
-			}
-		}
-		return UpcomingEarnings.soonestFirst(rows);
-	}
-
 	/** Said in words when the calendar was read in full and nothing falls in the window. */
 	public boolean isQuietWindow() {
 		return hasCalendar() && this.calendar.isEmpty() && Objects.isNull(this.calendarCaveat);
@@ -391,15 +341,8 @@ public record PortfolioReport(
 		return Objects.nonNull(this.dayChangeAbsolute);
 	}
 
-	/** "researched 21.12.2026 16:30 · 24 holdings": the figures are read as the page opens, the research was not. */
+	/** "24 holdings". */
 	public String dateline() {
-		String holdings = "%d holdings".formatted(this.holdings.size());
-		return Objects.isNull(this.researchedAt) ? holdings
-				: "researched %s %02d:%02d · %s".formatted(ReportStamps.day(this.researchedAt.toLocalDate()),
-						this.researchedAt.getHour(), this.researchedAt.getMinute(), holdings);
-	}
-
-	public ReportFindings.InstrumentFindings findingsFor(String isin) {
-		return this.findings.forIsin(isin);
+		return "%d holdings".formatted(this.holdings.size());
 	}
 }

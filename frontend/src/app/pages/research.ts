@@ -11,7 +11,7 @@ interface Run { label: string; time: string; by: string; path: string | null; re
   selector: 'app-research',
   imports: [Page, Wait, RouterLink],
   template: `
-    <app-page back="/reports" backTo="All reports" [heading]="market() ? 'Market brief' : 'Portfolio brief'" [about]="market() ? 'Indices, movers and news from each stored run.' : 'Research on your holdings, shown beside the stored figures.'">
+    <app-page back="/reports" backTo="All reports" [heading]="market() ? 'Market brief' : 'Portfolio brief'" [about]="market() ? 'Indices, movers and news from each stored run.' : 'News on your holdings from each stored run, with that day’s price change.'">
       @if (runs.data(); as d) {
         @if (d.runs.length) {
           <div class="card">

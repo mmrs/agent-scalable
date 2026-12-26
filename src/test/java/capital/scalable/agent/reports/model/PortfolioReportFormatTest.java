@@ -31,7 +31,7 @@ class PortfolioReportFormatTest {
 		return new PortfolioReport(LocalDate.of(2026, 10, 16), "EUR", SessionMode.READ_ONLY, "MONITOR",
 				BigDecimal.ONE, null, null, null,
 				holdings.stream().filter(Verdict::actionable).toList(), holdings, List.of(),
-				ReportFindings.none(), true, LocalTime.NOON, 1, null, null, List.of(), Map.of(),
+				LocalTime.NOON, 1, null, null, List.of(), Map.of(),
 				PriceWindow.from(List.of(1)), List.of("D1"));
 	}
 

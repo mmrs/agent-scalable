@@ -36,6 +36,9 @@ maintained next to the tool they feed. The essentials they enforce:
    source. Start each headline with the company's name ("Shell: sells UK North Sea business"):
    the card shows nothing else that says whose news it is. Search every name, a few per query,
    not a sample; skip only what §3 already covers.
+   Mark every item in §3 and §4 with `sentiment`: `POSITIVE`, `NEGATIVE` or `NEUTRAL`. It is what
+   the news means for the company, or in §3 for stocks as a whole. Judge the news, not the
+   article's tone or the day's price move; mixed or unclear is `NEUTRAL`.
 5. **Sentiment** — one paragraph on the day's tone.
 
 Research all five. What you name in the sentiment paragraph as moving the day belongs in §3 as a

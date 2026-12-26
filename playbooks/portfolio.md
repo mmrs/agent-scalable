@@ -14,7 +14,7 @@ and explain it — never to compute a figure yourself.
 |---|---|
 | Where do I stand? | `portfolio_status` |
 | Why this verdict? How far from the line? | `portfolio_explain_verdict` with the ticker, ISIN or name |
-| The full brief (numbers only), on the console | `report_portfolio` |
+| Everything at once, numbers only | `portfolio_status`; the console's Portfolio overview page shows the same account in full |
 | A brief with news + earnings dates | invoke the `portfolio-report` skill |
 
 `portfolio_explain_verdict` is the important one: it returns the average cost, current price,

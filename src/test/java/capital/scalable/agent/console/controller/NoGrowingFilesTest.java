@@ -40,7 +40,7 @@ class NoGrowingFilesTest extends MonitorFixturesIT {
 		this.tools.buildVolumeReport();
 		this.tools.buildProjectionReport(null);
 		this.tools.buildEarningsReactionReport();
-		for (String page : List.of("pnl", "volume", "cash-flow", "projection", "earnings-reaction", "alerts")) {
+		for (String page : List.of("portfolio", "pnl", "volume", "cash-flow", "projection", "earnings-reaction", "alerts")) {
 			this.pages.document(page);
 		}
 		this.tools.market(this.research.latest(ResearchKind.MARKET).orElseThrow());

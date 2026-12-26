@@ -180,7 +180,11 @@ public record ReportDocument(String title, String dateline, List<Block> blocks, 
 			List<Link> links) {
 	}
 
-	public record Link(String text, String href) {
+	/** @param sentiment what the news it opens means, or null */
+	public record Link(String text, String href, Sentiment sentiment) {
+	}
+
+	public record Sentiment(String text, String tone) {
 	}
 
 	/** A whole in parts, largest first. */

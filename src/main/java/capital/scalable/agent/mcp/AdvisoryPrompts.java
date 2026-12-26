@@ -71,6 +71,9 @@ public class AdvisoryPrompts {
 			4. Watchlist news — anything material on the held and watched instruments, each with its \
 			source and with the company's name first in the headline. Search every name, a few per query, not a sample; a name already in section 3 is \
 			the only one to skip.
+			Mark each story and news item `sentiment` POSITIVE, NEGATIVE or NEUTRAL: what it means for \
+			the company, or for stocks as a whole in section 3. Judge the news, not the article's tone \
+			or the day's price move; mixed or unclear is NEUTRAL.
 			5. Sentiment — one paragraph on the day's tone.
 
 			Decide whether the US session is open from the time you are given, never by assuming. \

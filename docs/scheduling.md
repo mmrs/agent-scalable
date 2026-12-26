@@ -129,8 +129,8 @@ needs no portfolio tool; if the names cannot be read, no model is started.
 
 Each run is one record in `research`, kept `agent.research.retention`, and the console lists every one.
 A run counts only if it stored its result: one that ended without, or never reached its model, is a
-failed row with the reason, never an empty page. Opening a brief shows its findings beside figures
-read from the store at that moment. Nothing is sent to chat. `background_status` folds the
+failed row with the reason, never an empty page. Opening a brief shows what that run found;
+the portfolio as it stands now is a report of its own, the Portfolio overview. Nothing is sent to chat. `background_status` folds the
 next times into its `reports` line and names a run only when it failed; the deploy notice shows
 the same times.
 

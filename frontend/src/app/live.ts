@@ -14,7 +14,7 @@ const USUAL = 30;
 /** The pages told when something new is stored, and by which datasets; the clock is only their fallback. */
 const PUSHED: Record<string, string[]> = {
   holdings: ['snapshot', 'transactions'], transactions: ['transactions'],
-  'reports/projection': ['snapshot', 'transactions'], 'reports/pnl': ['transactions'], 'reports/volume': ['transactions'],
+  'reports/portfolio': ['snapshot'], 'reports/projection': ['snapshot', 'transactions'], 'reports/pnl': ['transactions'], 'reports/volume': ['transactions'],
   'reports/cash-flow': ['transactions'], 'reports/earnings-reaction': ['snapshot'],
 };
 /** A line this quiet is lost, whatever the browser thinks: the server beats every 20 s. How long a line may be gone before the page says so. */

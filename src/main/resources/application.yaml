@@ -172,7 +172,7 @@ agent:
     providers:
       claude:
         # Sonnet, the user's call 13.12.2026: a report is read once and kept, a chat answer is quick.
-        model: "claude-sonnet-5-5"
+        model: "claude-sonnet-5-6"
       antigravity:
         # The only model `agy models` offers this account (13.12.2026).
         model: "gemini-4-hydrogen"

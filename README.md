@@ -41,8 +41,8 @@ account — no real figures. Every screen, desktop and phone, is in [`demo/`](de
 
 **Reports**
 
-- The portfolio brief, a market brief, realized P&L from a FIFO ledger with withheld tax and
-  income, trading volume, cash flow, a projection, the alert journal and the earnings reaction.
+- The portfolio overview, a portfolio brief of news on your holdings, a market brief, realized
+  P&L from a FIFO ledger with withheld tax and income, trading volume, cash flow, a projection, the alert journal and the earnings reaction.
 - They are pages of the console, built from the stored data each time one is opened. The two
   briefs are researched by a model on weekday schedules and every run is kept, failed ones with
   their reason.

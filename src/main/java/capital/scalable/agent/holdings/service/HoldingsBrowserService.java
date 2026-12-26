@@ -113,6 +113,25 @@ public class HoldingsBrowserService {
 				|| read.get().watchlist().stream().anyMatch(item -> item.isin().equals(each.isin()))).toList();
 	}
 
+	/** Every known instrument's name by ISIN, priced or not, sold and no longer watched ones included. */
+	public Map<String, String> names() {
+		Map<String, String> names = storedNames();
+		positions().forEach((isin, holding) -> {
+			if (StringUtils.hasText(holding.name())) {
+				names.put(isin, holding.name());
+			}
+		});
+		for (InstrumentEntity instrument : this.instruments.all()) {
+			if (StringUtils.hasText(instrument.name())) {
+				names.put(instrument.isin(), instrument.name());
+			}
+			else if (StringUtils.hasText(instrument.financeSymbol())) {
+				names.putIfAbsent(instrument.isin(), instrument.financeSymbol());
+			}
+		}
+		return names;
+	}
+
 	private List<FollowedInstrument> priced(Optional<StoredSnapshot> read) {
 		Set<String> priced = new HashSet<>(this.mongo.getCollection(PriceHistoryEntity.COLLECTION)
 				.distinct("isin", String.class).into(new ArrayList<>()));

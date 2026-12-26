@@ -32,7 +32,7 @@ class ReportPagesControllerTest extends MonitorFixturesIT {
 	@Autowired
 	private TradeNormaliserService trades;
 
-	private static final List<String> PAGES = List.of("pnl", "volume", "cash-flow", "projection",
+	private static final List<String> PAGES = List.of("portfolio", "pnl", "volume", "cash-flow", "projection",
 			"earnings-reaction", "alerts");
 
 	@Test
@@ -75,7 +75,7 @@ class ReportPagesControllerTest extends MonitorFixturesIT {
 	@Test
 	@DisplayName("the list names every report page and both briefs")
 	void listsThem() {
-		assertThat(this.controller.data()).extracting(ReportPagesController.Page::path).hasSize(8)
-				.contains("/console/reports/pnl", "/console/research/portfolio", "/console/research/market");
+		assertThat(this.controller.data()).extracting(ReportPagesController.Page::path).hasSize(9)
+				.contains("/console/reports/portfolio", "/console/reports/pnl", "/console/research/portfolio", "/console/research/market");
 	}
 }

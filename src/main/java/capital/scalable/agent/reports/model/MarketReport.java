@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Stream;
 
+import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.util.StringUtils;
 
 /**
@@ -93,11 +94,16 @@ public record MarketReport(
 	}
 
 	/**
+	 * @param sentiment the researcher's word for it, read through {@link NewsSentiment#of}
 	 * @param url an item without a source is not reportable. Web links only: the address came
 	 *     from researching the open web, and escaping does not stop a {@code javascript:}
 	 *     scheme — anything else is dropped here, the boundary every template sits behind.
 	 */
-	public record StoryCard(String headline, String summary, String source, String url) {
+	public record StoryCard(String headline, String summary, String source, String url,
+			@McpToolParam(description = "POSITIVE, NEGATIVE or NEUTRAL: for a company, what the news means "
+					+ "for it; for a market story, for stocks as a whole. NEUTRAL when mixed or unclear",
+					required = false)
+			String sentiment) {
 
 		public StoryCard {
 			url = webOnly(url);

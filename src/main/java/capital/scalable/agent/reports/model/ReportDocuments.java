@@ -660,8 +660,13 @@ public final class ReportDocuments {
 		}
 		blocks.add(new Heading(title, null));
 		blocks.add(new Cards(stories.stream().map(story -> new Card(null, story.headline(), null, null, null,
-				story.summary(), List.of(new Link(Objects.toString(story.source(), "Source"), story.url()))))
+				story.summary(), List.of(new Link(Objects.toString(story.source(), "Source"), story.url(),
+						sentiment(NewsSentiment.of(story.sentiment()))))))
 				.toList()));
+	}
+
+	private static ReportDocument.Sentiment sentiment(NewsSentiment of) {
+		return Objects.isNull(of) ? null : new ReportDocument.Sentiment(of.label(), of.tone());
 	}
 
 	private static void upcoming(List<Block> blocks, List<UpcomingEarnings> rows, Integer days, boolean quiet,
@@ -691,7 +696,7 @@ public final class ReportDocuments {
 		}
 	}
 
-	// Portfolio brief
+	// Portfolio overview
 
 	public static ReportDocument portfolio(PortfolioReport report, int pageSize) {
 		List<Block> blocks = new ArrayList<>();
@@ -725,7 +730,6 @@ public final class ReportDocuments {
 			blocks.add(Note.warning("Gapped overnight: " + String.join(", ", report.shocked())
 					+ ". Measured against the last observed close, not the exchange's print."));
 		}
-		news(blocks, report);
 		if (!report.allocation().isEmpty()) {
 			blocks.add(new Heading("Allocation", "by market value"));
 			blocks.add(new Shares(report.allocation().stream()
@@ -737,9 +741,9 @@ public final class ReportDocuments {
 			blocks.add(new Heading("Not evaluated", null));
 			blocks.add(new Note("", true, null, report.issues()));
 		}
-		upcoming(blocks, report.upcomingEarnings(), report.calendarDays(), report.isQuietWindow(),
+		upcoming(blocks, report.calendar(), report.calendarDays(), report.isQuietWindow(),
 				report.calendarCaveat());
-		return new ReportDocument("Portfolio brief · " + DAY.format(report.date()), report.dateline(), blocks,
+		return new ReportDocument("Portfolio overview", report.dateline(), blocks,
 				pageSize, "Monitors and suggests, never trades.");
 	}
 
@@ -750,24 +754,6 @@ public final class ReportDocuments {
 				report.ruleFor(verdict),
 				(verdict.profitLossPercent().signum() > 0 ? "+" : "") + plain(verdict.profitLossPercent()) + "%",
 				tone(verdict.profitLossPercent()))).toList();
-	}
-
-	private static void news(List<Block> blocks, PortfolioReport report) {
-		blocks.add(new Heading("News", null));
-		if (report.researchOmitted()) {
-			blocks.add(Note.of("No research was supplied for this brief, so news is omitted. The figures are "
-					+ "complete and unaffected."));
-			return;
-		}
-		List<Card> cards = new ArrayList<>();
-		for (Verdict holding : report.holdings()) {
-			ReportFindings.InstrumentFindings found = report.findingsFor(holding.isin());
-			if (Objects.nonNull(found) && !found.news().isEmpty()) {
-				cards.add(new Card(holding.isin(), holding.name(), null, null, null, null, found.news().stream()
-						.map(item -> new Link(item.headline() + " — " + item.source(), item.url())).toList()));
-			}
-		}
-		blocks.add(cards.isEmpty() ? Note.of("The research found no news on your holdings.") : new Cards(cards));
 	}
 
 	private static void holdings(List<Block> blocks, PortfolioReport report) {
@@ -832,6 +818,35 @@ public final class ReportDocuments {
 									? "; low " + range.lowOn() + ", high " + range.highOn() : "; range: " + range.reason())));
 		}
 		return cells;
+	}
+
+	// Portfolio brief
+
+	public static ReportDocument brief(PortfolioBrief brief, int pageSize) {
+		List<Block> blocks = new ArrayList<>();
+		if (brief.items().isEmpty()) {
+			blocks.add(Note.of(brief.isResearched() ? "This run found no news on your holdings."
+					: "No research was supplied in this run, so it says nothing about news on your holdings."));
+		}
+		else {
+			blocks.add(new Heading("News", Objects.isNull(brief.movedFrom()) ? null
+					: "price change from the close of " + DAY.format(brief.movedFrom())));
+			if (Objects.isNull(brief.movedFrom())) {
+				blocks.add(Note.of("No price change is known for that day."));
+			}
+			blocks.add(new Cards(brief.items().stream().map(item -> new Card(item.isin(), item.name(), null,
+					Objects.isNull(item.move()) ? Objects.isNull(brief.movedFrom()) ? null : "–"
+							: (item.move().signum() > 0 ? "+" : "") + plain(item.move()) + "%",
+					Objects.isNull(item.move()) ? null : tone(item.move()),
+					Objects.isNull(item.nextEarnings()) ? null
+							: "Next report " + DAY.format(item.nextEarnings()) + ", as the research found it",
+					item.news().stream()
+							.map(news -> new Link(news.headline() + " — " + news.source(), news.url(),
+									sentiment(news.sentiment()))).toList()))
+					.toList()));
+		}
+		return new ReportDocument("Portfolio brief · " + DAY.format(brief.day()), brief.dateline(), blocks,
+				pageSize, "Monitors and suggests, never trades.");
 	}
 
 	// Shared shapes

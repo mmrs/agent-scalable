@@ -16,7 +16,6 @@ import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.reports.model.PortfolioReport;
 import capital.scalable.agent.reports.model.ReportDocument.Column;
 import capital.scalable.agent.reports.model.ReportDocument.Table;
-import capital.scalable.agent.reports.model.ReportFindings;
 import capital.scalable.agent.reports.service.ReportDocumentService;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,8 +38,7 @@ class BriefColumnPickerTest extends BaseIT {
 		return new PortfolioReport(LocalDate.of(2026, 8, 22), "EUR", SessionMode.READ_ONLY,
 				"MONITOR", new BigDecimal("1000"), new BigDecimal("100"),
 				new BigDecimal("50"), new BigDecimal("5"),
-				List.of(), List.of(), List.of(), ReportFindings.none(), true,
-				LocalTime.NOON, 5, null, null,
+				List.of(), List.of(), List.of(), LocalTime.NOON, 5, null, null,
 				List.of(new WatchItem("US9", "Delta Inc", "DLT",
 						new BigDecimal("42.10"), "EUR", false)),
 				Map.of(), WINDOWS, DEFAULTS);

@@ -5,6 +5,7 @@ import capital.scalable.agent.portfolio.service.PositionCaptureService;
 import capital.scalable.agent.portfolio.repository.PositionRepository;
 import capital.scalable.agent.portfolio.model.StoredSnapshot;
 import capital.scalable.agent.portfolio.entity.PortfolioSnapshotEntity;
+import capital.scalable.agent.holdings.service.HoldingsBrowserService;
 import capital.scalable.agent.engine.model.Holding;
 import java.util.Set;
 import java.math.BigDecimal;
@@ -40,6 +41,8 @@ class ConsoleHoldingsTest extends ConsoleIT {
 
 	private static final String WATCHED = "ZZ0000000022";
 
+	private static final String UNPRICED = "ZZ0000000033";
+
 	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
 
 	@Autowired
@@ -58,6 +61,9 @@ class ConsoleHoldingsTest extends ConsoleIT {
 	private SnapshotStoreService snapshots;
 
 	private final LocalDate today = LocalDate.now(ZoneOffset.UTC);
+
+	@Autowired
+	private HoldingsBrowserService browser;
 
 	@BeforeEach
 	void seedAndSignIn() throws Exception {
@@ -88,7 +94,8 @@ class ConsoleHoldingsTest extends ConsoleIT {
 
 	@AfterEach
 	void clear() {
-		this.mongo.getCollection("instruments").deleteMany(new Document("_id", new Document("$in", List.of(HELD, WATCHED))));
+		this.mongo.getCollection("instruments")
+				.deleteMany(new Document("_id", new Document("$in", List.of(HELD, WATCHED, UNPRICED))));
 		this.mongo.getCollection("broker_transactions").deleteMany(new Document("_id", "hold-buy"));
 		this.mongo.getCollection("price_history").deleteMany(new Document("isin", new Document("$in", List.of(HELD, WATCHED))));
 		this.mongo.getCollection("earnings_calendar").deleteMany(new Document("isin", new Document("$in", List.of(HELD, WATCHED))));
@@ -238,5 +245,14 @@ class ConsoleHoldingsTest extends ConsoleIT {
 	private static Document tick(Instant at, String price) {
 		return new Document("_id", at.toString()).append("at", Date.from(at))
 				.append("prices", new Document(HELD, new Decimal128(new BigDecimal(price))));
+	}
+
+	@Test
+	@DisplayName("an instrument is named before any price of it is stored")
+	void namesNeedNoPrice() {
+		this.mongo.getCollection("instruments").insertOne(new Document("_id", UNPRICED)
+				.append("name", "Unpriced Inc.").append("financeSymbol", "UNP"));
+
+		assertThat(this.browser.names()).containsEntry(UNPRICED, "Unpriced Inc.").containsEntry(HELD, "Holdco Inc.");
 	}
 }

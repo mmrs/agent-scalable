@@ -154,7 +154,7 @@ corrupts behaviour rather than reclaiming space.
 `report_portfolio` and `report_market` take news and earnings as parameters. The server cannot
 search the web, so it cannot invent a headline; the caller researches and the server stores exactly
 what it was handed, capped at the configured number of items per instrument, and the console shows
-it beside figures read from the store when the page is opened. The `daily_market_brief` prompt lives
+it by the day it was stored, apart from the figures it reads itself. The `daily_market_brief` prompt lives
 beside the tool it feeds so instructions and tool cannot drift.
 
 ### Absent figures are `null`, never `0`

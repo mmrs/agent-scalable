@@ -47,8 +47,8 @@ class ResearchControllerTest extends MonitorFixturesIT {
 		assertThat(ReportText.of(this.controller.document("market", "latest"))).contains("quiet");
 		assertThatThrownBy(() -> this.controller.document("nonsense", "latest")).hasMessageContaining("404");
 		assertThatThrownBy(() -> this.controller.document("market", "yesterday")).hasMessageContaining("400");
-		// Today's figures still open for a day whose research is not there; a market brief has none.
-		assertThat(this.controller.document("portfolio", "2020-01-01").blocks()).isNotEmpty();
+		// Neither has anything to show for a day without a run; the account as it stands is another page.
+		assertThatThrownBy(() -> this.controller.document("portfolio", "2020-01-01")).hasMessageContaining("404");
 		assertThatThrownBy(() -> this.controller.document("market", "2020-01-01")).hasMessageContaining("404");
 	}
 

@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 /**
  * The market and portfolio briefs as stored by their runs, latest and past, failed runs with their
- * reasons. Opening one shows the stored findings beside figures read from the stores now.
+ * reasons. Opening one shows what that run stored.
  */
 @Controller
 public class ResearchController {
@@ -112,11 +112,8 @@ public class ResearchController {
 		}
 		Optional<ResearchEntity> stored = "latest".equals(day) ? this.store.latest(parsed)
 				: this.store.byId(parsed, day).or(() -> this.store.forDay(parsed, date(day)));
-		if (parsed == ResearchKind.PORTFOLIO) {
-			// Still today's figures without its research, which the document then says is missing.
-			return this.briefs.portfolio(stored.orElse(null));
-		}
-		return this.briefs.market(stored.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)));
+		ResearchEntity found = stored.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+		return parsed == ResearchKind.PORTFOLIO ? this.briefs.portfolio(found) : this.briefs.market(found);
 	}
 
 	private static LocalDate date(String day) {

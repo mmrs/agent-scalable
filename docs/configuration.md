@@ -719,7 +719,7 @@ chat:
     antigravity:
       cli: "antigravity"
       command: "agy"
-      model: "gemini-3.8-flash"
+      model: "gemini-4-hydrogen"
       executables: [ "agy", "python3" ]
       permissions: []
   database:
@@ -1093,7 +1093,7 @@ research:
   # application.yaml only, protected; providers is shaped like agent.chat.providers:
   retention: "365d"
   providers:
-    claude:      { model: "claude-sonnet-5-5" }
+    claude:      { model: "claude-sonnet-5-6" }
     antigravity: { model: "gemini-4-hydrogen" }
 ```
 
@@ -1154,6 +1154,41 @@ nothing: watch bands, and re-alert gates. Only the sell and buy lines exist per
 instrument.
 
 ---
+
+## Upgrading a model
+
+A new model version is a one-line edit in each place that should have it. Nothing follows a new
+release by itself: every name is a full model ID, never an alias.
+
+| What it runs | Where the name is | Live after |
+| --- | --- | --- |
+| Market and portfolio briefs | `application.yaml`, `agent.research.providers.<name>.model` | a deploy |
+| Telegram chat | `application.yaml`, `agent.chat.providers.<name>.model` | a deploy |
+| Remote Control session | `systemd/claude-remote.service`, `--model` in `ExecStart` | `systemctl --user daemon-reload`, then `restart claude-remote` |
+| Your own Claude Code sessions | `~/.claude/settings.json`, `model` (outside the repo) | the next session |
+
+1. **Update the CLI**: `brew update && brew upgrade --cask claude-code@latest`. The plain
+   `claude-code` cask is the stable channel and trails it.
+2. **Prove the ID** before writing it anywhere; the answer must name the same model under
+   `modelUsage`. An alias such as `sonnet` can still mean the previous version.
+
+   ```bash
+   claude -p "Reply with ok" --model claude-sonnet-5-6 --output-format json </dev/null | jq '.result, (.modelUsage | keys)'
+   ```
+
+   For Antigravity, `agy models` lists what the account may use.
+3. **Edit the names.** This finds every live one, and the examples in this file:
+
+   ```bash
+   git grep -nE "(claude-(fable|opus|sonnet|haiku)|gemini)-[0-9]" -- src/main/resources systemd docs/configuration.md
+   ```
+
+   Names in tests and in `openspec/` are samples and stay.
+4. **Deploy** with `bin/deploy.sh`. Restart `claude-remote` last and from another terminal: it ends
+   the session running in it.
+
+Which provider writes the briefs, and at what effort, is separate: `agent.research.model-provider`
+and `agent.research.model-effort` on the console's Settings page.
 
 ## After you change something
 

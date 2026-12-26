@@ -46,14 +46,14 @@ class MarketReportRendererTest extends BaseIT {
 				List.of(new MarketReport.IndexLevel("S&P 500", "5,431.20", "+0.8%", "broad US")),
 				List.of(new MarketReport.IndexLevel("NVDA", "165.30", "-1.2%", null)),
 				List.of(new MarketReport.StoryCard("Fed holds", "Rates unchanged.", "Reuters",
-						"https://example.invalid/fed")),
+						"https://example.invalid/fed", "negative")),
 				List.of(), null);
 
 		String text = ReportText.of(this.documents.of(report));
 
 		assertThat(text).contains("S&P 500").contains("5,431.20").contains("+0.8%");
 		assertThat(text).contains("Fed holds").contains("Reuters")
-				.contains("https://example.invalid/fed");
+				.contains("https://example.invalid/fed").contains("Negative");
 	}
 
 	@Test

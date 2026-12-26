@@ -26,8 +26,6 @@ import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.reports.model.PortfolioReport;
 import capital.scalable.agent.reports.model.UpcomingEarnings;
-import capital.scalable.agent.reports.model.ReportFindings;
-import capital.scalable.agent.reports.ResearchStoreStub;
 import capital.scalable.agent.reports.service.ReportDocumentService;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,7 +52,7 @@ class BriefUpcomingEarningsTest {
 				ReportTime.AFTER_CLOSE, Instant.EPOCH);
 	}
 
-	private static PortfolioReport build(List<Entry> stored, ReportFindings.InstrumentFindings found) {
+	private static PortfolioReport build(List<Entry> stored) {
 		PortfolioService portfolio = mock(PortfolioService.class);
 		when(portfolio.snapshot()).thenReturn(new PortfolioService.Snapshot(SessionMode.READ_ONLY,
 				"MONITOR", "EUR",
@@ -72,12 +70,8 @@ class BriefUpcomingEarningsTest {
 
 		ReportTools tools = new ReportTools(portfolio, documents, () -> 2, FIXED,
 				mock(TradeNormaliserService.class), mock(RealizedLedgerService.class));
-		ResearchStoreStub.Stub store = ResearchStoreStub.create("2026-11-10");
-		tools.setResearch(store.service());
 		tools.setCalendar(calendar, Duration.ofDays(21));
-		tools.buildPortfolioReport(found == null ? null
-				: List.of(new ReportTools.Research("HELD", null, found.nextEarnings().toString())));
-		tools.portfolio(store.last());
+		tools.overview();
 
 		ArgumentCaptor<PortfolioReport> captured = ArgumentCaptor.forClass(PortfolioReport.class);
 		verify(documents).of(captured.capture());
@@ -85,15 +79,14 @@ class BriefUpcomingEarningsTest {
 	}
 
 	@Test
-	@DisplayName("held and watched names are listed with no research at all")
-	void listsWithoutResearch() {
+	@DisplayName("held and watched names are listed from the store alone")
+	void listsBoth() {
 		PortfolioReport report = build(List.of(
 				entry("WATCH", TODAY.plusDays(3), null),
-				entry("HELD", TODAY.plusDays(9), null)), null);
+				entry("HELD", TODAY.plusDays(9), null)));
 
-		assertThat(report.researchOmitted()).isTrue();
 		assertThat(report.calendarDays()).isEqualTo(21);
-		assertThat(report.upcomingEarnings())
+		assertThat(report.calendar())
 				.extracting(UpcomingEarnings::name, UpcomingEarnings::held)
 				.containsExactly(org.assertj.core.groups.Tuple.tuple("Watched Co", false),
 						org.assertj.core.groups.Tuple.tuple("Held Co", true));
@@ -106,30 +99,17 @@ class BriefUpcomingEarningsTest {
 				entry("HELD", TODAY, new BigDecimal("1.20")),
 				entry("GONE", TODAY.plusDays(2), null),
 				entry("WATCH", TODAY.plusDays(4), null),
-				entry("WATCH", TODAY.plusDays(18), null)), null);
+				entry("WATCH", TODAY.plusDays(18), null)));
 
-		assertThat(report.upcomingEarnings())
+		assertThat(report.calendar())
 				.extracting(UpcomingEarnings::isin, UpcomingEarnings::date)
 				.containsExactly(org.assertj.core.groups.Tuple.tuple("WATCH", TODAY.plusDays(4)));
 	}
 
 	@Test
-	@DisplayName("a researched date outside the window, or for a name already reported, is dropped")
-	void researchStaysInsideTheWindow() {
-		ReportFindings.InstrumentFindings late =
-				new ReportFindings.InstrumentFindings(List.of(), null, TODAY.plusDays(40));
-		ReportFindings.InstrumentFindings today =
-				new ReportFindings.InstrumentFindings(List.of(), null, TODAY);
-
-		assertThat(build(List.of(), late).upcomingEarnings()).isEmpty();
-		assertThat(build(List.of(entry("HELD", TODAY, new BigDecimal("1.20"))), today)
-				.upcomingEarnings()).isEmpty();
-	}
-
-	@Test
 	@DisplayName("a calendar never swept is said, not shown as a quiet window")
 	void anUnsweptCalendarIsNotQuiet() {
-		PortfolioReport report = build(List.of(), null);
+		PortfolioReport report = build(List.of());
 
 		assertThat(report.calendarCaveat()).contains("has not been swept");
 		assertThat(report.isQuietWindow()).isFalse();
@@ -148,15 +128,4 @@ class BriefUpcomingEarningsTest {
 				.isInstanceOf(IllegalStateException.class);
 	}
 
-	@Test
-	@DisplayName("a researched date fills in only for a holding the calendar has none for")
-	void researchFillsTheGap() {
-		ReportFindings.InstrumentFindings found =
-				new ReportFindings.InstrumentFindings(List.of(), null, TODAY.plusDays(6));
-
-		assertThat(build(List.of(), found).upcomingEarnings())
-				.extracting(UpcomingEarnings::date).containsExactly(TODAY.plusDays(6));
-		assertThat(build(List.of(entry("HELD", TODAY.plusDays(9), null)), found).upcomingEarnings())
-				.extracting(UpcomingEarnings::date).containsExactly(TODAY.plusDays(9));
-	}
 }

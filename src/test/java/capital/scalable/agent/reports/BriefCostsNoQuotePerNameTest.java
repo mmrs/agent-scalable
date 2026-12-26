@@ -19,7 +19,6 @@ import capital.scalable.agent.engine.service.RealizedLedgerService;
 import capital.scalable.agent.mcp.ReportTools;
 import capital.scalable.agent.portfolio.service.PortfolioService;
 import capital.scalable.agent.reports.model.PortfolioReport;
-import capital.scalable.agent.reports.ResearchStoreStub;
 import capital.scalable.agent.reports.service.ReportDocumentService;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -80,12 +79,9 @@ class BriefCostsNoQuotePerNameTest {
 
 		ReportTools tools = new ReportTools(portfolio, documents, () -> 2, FIXED,
 				mock(TradeNormaliserService.class), mock(RealizedLedgerService.class));
-		ResearchStoreStub.Stub store = ResearchStoreStub.create("2026-11-10");
-		tools.setResearch(store.service());
 		// Deliberately no price store: an empty one is the harshest case for this test, since every
 		// change column falls back to unavailable and nothing may quietly reach for a quote instead.
-		tools.buildPortfolioReport(null);
-		tools.portfolio(store.last());
+		tools.overview();
 
 		org.mockito.ArgumentCaptor<PortfolioReport> captured =
 				org.mockito.ArgumentCaptor.forClass(PortfolioReport.class);

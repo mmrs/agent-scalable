@@ -19,7 +19,6 @@ import capital.scalable.agent.market.model.ReportTime;
 import capital.scalable.agent.portfolio.model.PriceWindow;
 import capital.scalable.agent.reports.model.PortfolioReport;
 import capital.scalable.agent.reports.model.UpcomingEarnings;
-import capital.scalable.agent.reports.model.ReportFindings;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -47,7 +46,7 @@ class ReportDocumentServiceTest extends BaseIT {
 				Verdict.Toward.PAST_SELL_LEVEL, null);
 	}
 
-	private static PortfolioReport report(SessionMode mode, ReportFindings findings, boolean omitted) {
+	private static PortfolioReport report(SessionMode mode) {
 		Verdict sell = verdict("US1", "Alpha Corp", Action.SELL, "12.5", false);
 		Verdict muted = verdict("US2", "Beta Ltd", Action.SELL, "9.0", true);
 		return new PortfolioReport(LocalDate.of(2026, 8, 9), "EUR", mode, "MONITOR",
@@ -55,7 +54,7 @@ class ReportDocumentServiceTest extends BaseIT {
 				new BigDecimal("6226.62"), new BigDecimal("16.02"),
 				List.of(sell), List.of(sell, muted),
 				List.of("Gamma (US3): 5 units held but the broker reports no price."),
-				findings, omitted, LocalTime.of(16, 17), 4,
+				LocalTime.of(16, 17), 4,
 				new BigDecimal("182.40"), new BigDecimal("0.38"),
 				List.of(new WatchItem("US9", "Delta Inc", "DLT",
 						new BigDecimal("42.10"), "EUR", false, new BigDecimal("40.00"))),
@@ -65,7 +64,7 @@ class ReportDocumentServiceTest extends BaseIT {
 	@Test
 	@DisplayName("the brief carries no session or agent badge; it sits inside the console, which shows both")
 	void stampsSessionMode() {
-		String text = ReportText.of(this.documents.of(report(SessionMode.UNKNOWN, ReportFindings.none(), true)));
+		String text = ReportText.of(this.documents.of(report(SessionMode.UNKNOWN)));
 
 		assertThat(text).doesNotContain("SC SESSION").doesNotContain("AGENT MONITOR");
 	}
@@ -73,7 +72,7 @@ class ReportDocumentServiceTest extends BaseIT {
 	@Test
 	@DisplayName("a read-only session adds no badge either")
 	void stampsReadOnly() {
-		assertThat(ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, ReportFindings.none(), true))))
+		assertThat(ReportText.of(this.documents.of(report(SessionMode.READ_ONLY))))
 				.doesNotContain("SC SESSION READ-ONLY");
 	}
 
@@ -82,51 +81,11 @@ class ReportDocumentServiceTest extends BaseIT {
 	void rendersTheHeaderAndTheWatchlist() {
 		// Three things the port had been missing. The record being right is not enough — each has
 		// to reach the document, which is the half a model test cannot see.
-		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, ReportFindings.none(), true)));
+		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY)));
 
 		assertThat(text).contains("2 holdings").doesNotContain("generated").doesNotContain("CLI call");
 		assertThat(text).contains("Day change");
 		assertThat(text).contains("Watchlist").contains("Delta Inc");
-	}
-
-	@Test
-	@DisplayName("absent research is stated, not left as an empty section reading as 'no news'")
-	void statesOmittedResearch() {
-		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, ReportFindings.none(), true)));
-
-		assertThat(text).contains("No research was supplied");
-		assertThat(text).contains("figures are complete and unaffected");
-	}
-
-	@Test
-	@DisplayName("supplied research is rendered with its source")
-	void rendersFindings() {
-		ReportFindings findings = new ReportFindings(Map.of("US1",
-				new ReportFindings.InstrumentFindings(
-						List.of(new ReportFindings.NewsItem("Beat estimates", "Reuters",
-								"https://example.invalid/a")),
-						LocalDate.of(2026, 7, 31), LocalDate.of(2026, 10, 29))));
-
-		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, findings, false)));
-
-		assertThat(text).contains("Beat estimates").contains("Reuters")
-				.contains("https://example.invalid/a");
-		assertThat(text).doesNotContain("No research was supplied");
-	}
-
-	@Test
-	@DisplayName("upcoming earnings are listed soonest first, not in holding order")
-	void ordersUpcomingEarningsByDate() {
-		// Holdings run Alpha then Beta; Beta reports first, so it must lead the calendar.
-		ReportFindings findings = new ReportFindings(Map.of(
-				"US1", new ReportFindings.InstrumentFindings(List.of(), null, LocalDate.of(2026, 11, 18)),
-				"US2", new ReportFindings.InstrumentFindings(List.of(), null, LocalDate.of(2026, 10, 22))));
-
-		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, findings, false)));
-		String calendar = text.substring(text.indexOf("Upcoming earnings"));
-
-		assertThat(calendar.indexOf("22 Oct 2026")).isLessThan(calendar.indexOf("18 Nov 2026"));
-		assertThat(calendar.indexOf("Beta Ltd")).isLessThan(calendar.indexOf("Alpha Corp"));
 	}
 
 	private static PortfolioReport withCalendar(List<UpcomingEarnings> calendar) {
@@ -135,18 +94,18 @@ class ReportDocumentServiceTest extends BaseIT {
 
 	private static PortfolioReport withCalendar(List<UpcomingEarnings> calendar,
 			String caveat) {
-		PortfolioReport base = report(SessionMode.READ_ONLY, ReportFindings.none(), true);
+		PortfolioReport base = report(SessionMode.READ_ONLY);
 		return new PortfolioReport(base.date(), base.currency(), base.sessionMode(),
 				base.agentMode(), base.totalValue(), base.cash(), base.unrealisedAbsolute(),
 				base.unrealisedPercent(), base.actionable(), base.holdings(), base.issues(),
-				base.findings(), base.researchOmitted(), base.generatedAt(), base.brokerCalls(),
+				base.generatedAt(), base.brokerCalls(),
 				base.dayChangeAbsolute(), base.dayChangePercent(), base.watchlist(), base.prices(),
 				base.windows(), base.defaultColumns(), calendar, 21, caveat);
 	}
 
 	@Test
-	@DisplayName("stored earnings dates render even when research was omitted")
-	void rendersTheCalendarWithoutResearch() {
+	@DisplayName("stored earnings dates render")
+	void rendersTheCalendar() {
 		String text = ReportText.of(this.documents.of(withCalendar(List.of(
 				new UpcomingEarnings("US9", "Delta Inc", LocalDate.of(2026, 11, 12),
 						ReportTime.AFTER_CLOSE, false)))));
@@ -154,7 +113,6 @@ class ReportDocumentServiceTest extends BaseIT {
 
 		assertThat(calendar).contains("Delta Inc").contains("watched").contains("after close")
 				.contains("Thu 12 Nov 2026");
-		assertThat(text).contains("No research was supplied");
 	}
 
 	@Test
@@ -177,7 +135,7 @@ class ReportDocumentServiceTest extends BaseIT {
 	@Test
 	@DisplayName("a muted verdict is shown and marked, never hidden")
 	void showsMutedDistinctly() {
-		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, ReportFindings.none(), true)));
+		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY)));
 
 		// Suppression must not read as a rule that did not fire.
 		assertThat(text).contains("Beta Ltd");
@@ -187,7 +145,7 @@ class ReportDocumentServiceTest extends BaseIT {
 	@Test
 	@DisplayName("unevaluated holdings are reported rather than dropped from the document")
 	void reportsIssues() {
-		assertThat(ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, ReportFindings.none(), true))))
+		assertThat(ReportText.of(this.documents.of(report(SessionMode.READ_ONLY))))
 				.contains("Not evaluated")
 				.contains("no price");
 	}
@@ -195,7 +153,7 @@ class ReportDocumentServiceTest extends BaseIT {
 	@Test
 	@DisplayName("the figures come out of the model, not the template")
 	void rendersFigures() {
-		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, ReportFindings.none(), true)));
+		String text = ReportText.of(this.documents.of(report(SessionMode.READ_ONLY)));
 
 		// The sign, not the code: money is written "€48,269.82" now. Still the model's currency —
 		// currencySign() maps it — so what this asserts is unchanged in spirit.
@@ -205,7 +163,7 @@ class ReportDocumentServiceTest extends BaseIT {
 	@Test
 	@DisplayName("the same report renders identically twice")
 	void renderingIsDeterministic() {
-		PortfolioReport report = report(SessionMode.READ_ONLY, ReportFindings.none(), true);
+		PortfolioReport report = report(SessionMode.READ_ONLY);
 		assertThat(ReportText.of(this.documents.of(report))).isEqualTo(ReportText.of(this.documents.of(report)));
 	}
 }

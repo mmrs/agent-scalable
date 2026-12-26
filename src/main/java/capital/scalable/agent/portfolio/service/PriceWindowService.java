@@ -163,6 +163,43 @@ public class PriceWindowService {
 				Map.copyOf(previousCloses));
 	}
 
+	/**
+	 * How far each instrument moved on one past or present day.
+	 *
+	 * @param from the close it is measured from, or null when no move is known
+	 * @param percents by ISIN; a name missing either close, or split that day, is absent
+	 */
+	public record DayMoves(LocalDate from, Map<String, BigDecimal> percents) {
+
+		public static final DayMoves NONE = new DayMoves(null, Map.of());
+	}
+
+	/**
+	 * Measured from the newest earlier day any of them has a price: the calendar does not know exchange
+	 * holidays, and one name's older bar is a stale quote, not the day before.
+	 */
+	public DayMoves movesOn(List<String> isins, LocalDate day) {
+		if (isins.isEmpty()) {
+			return DayMoves.NONE;
+		}
+		Map<String, List<PriceBar>> bars =
+				this.history.between(isins, day.minusDays(PRECEDING_DAY_LOOKBACK), day);
+		LocalDate from = bars.values().stream().flatMap(List::stream).map(PriceBar::date)
+				.filter(date -> date.isBefore(day)).max(LocalDate::compareTo).orElse(null);
+		if (Objects.isNull(from)) {
+			return DayMoves.NONE;
+		}
+		Map<String, BigDecimal> percents = new LinkedHashMap<>();
+		bars.forEach((isin, stored) -> {
+			BigDecimal before = bar(stored, from).map(PriceBar::close).orElse(null);
+			BigDecimal close = bar(stored, day).map(PriceBar::close).orElse(null);
+			if (positive(before) && positive(close) && !hasSuspectedSplitIn(stored, day, day)) {
+				percents.put(isin, close.subtract(before).divide(before, Decimals.MATH).multiply(HUNDRED));
+			}
+		});
+		return percents.isEmpty() ? DayMoves.NONE : new DayMoves(from, Map.copyOf(percents));
+	}
+
 	/** Whether the price is that day's close itself. */
 	private static boolean isCloseOf(List<PriceBar> bars, BigDecimal price, LocalDate day) {
 		return Objects.nonNull(price) && bar(bars, day).map(PriceBar::close)

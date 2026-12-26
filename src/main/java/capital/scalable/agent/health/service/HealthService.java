@@ -125,7 +125,8 @@ public class HealthService {
 						"agent.push.public-key", "agent.push.private-key"),
 				feature("Chat's database reads", "MONGO_CHAT_URI", "agent.chat.database.uri"),
 				onPath("Broker CLI (sc)", "sc"),
-				onPath("Claude CLI (claude)", "claude"));
+				onPath("Claude CLI (claude)", "claude"),
+				onPath("Antigravity CLI (agy)", "agy"));
 		return new Section("🧰", "Setup", "ok", checks);
 	}
 

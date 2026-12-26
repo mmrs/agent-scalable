@@ -33,7 +33,7 @@ handles multiple versions better than either.
 | **JDK** | 26.0.2-amzn | SDKMAN | Everything. The build targets Java 25 (`<java.version>25</java.version>`), so a newer JDK compiles against the older release — that is expected, not drift. |
 | **Maven** | 3.9.11, wrapper only | `./mvnw` downloads it | The build. There is deliberately **no system `mvn`**; the wrapper pins the version. |
 | **`sc` CLI** | 1.1.0 | manual, `~/.local/bin` | Every broker read. Not on brew *here* — the `ScalableCapital/tap` formula is macOS-only, so Linux installs by hand. The upgrade to 1.1.0 kept the stored session; if one is lost, sign in again — see [Connect your account](getting-started.md). |
-| **`claude` CLI** | 2.1.352 | Homebrew | The Telegram chat backend answers by running `claude -p`. |
+| **`claude` CLI** | 2.1.358 | Homebrew, `claude-code@latest` | The Telegram chat backend answers by running `claude -p`. |
 | **Docker engine** | 28.5.2, service enabled | apt (Docker's own repo) | The test suite and the local dev database. |
 | **mongosh** | 2.10.0 | apt | Inspecting Atlas and local databases by hand. |
 | **MongoDB Compass** | 1.49.14 | apt | Optional GUI for the same. |
