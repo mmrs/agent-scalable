@@ -98,6 +98,22 @@ or is there a non-obvious constraint, workaround or consequence behind it? A com
 restating the code is noise; a comment recording the failure a line prevents is the most
 valuable thing in the file.
 
+## Pull requests
+
+`main` changes only through a pull request, and the `verify` check has to pass before the merge:
+secrets scan, front-end build and the full test suite (`.github/workflows/verify.yml`).
+
+Turn on the push hook once per clone. It needs [gitleaks](https://github.com/gitleaks/gitleaks):
+
+```bash
+git config core.hooksPath hooks
+```
+
+`hooks/pre-push` refuses a push to `main`, a branch that does not start from `origin/main`, a
+commit carrying a personal email, and any secret gitleaks finds. Put your own private words, one
+extended regex per line, in `.git/private-patterns` and it refuses those too. It reads text, not
+pictures.
+
 ## Commits
 
 One reviewable change per commit, present tense, explaining the *why*. If a change fixes

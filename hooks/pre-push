@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+#
+# Checks what is about to leave this machine. Turn it on once per clone:
+#   git config core.hooksPath hooks
+# GitHub enforces the pull request on main; this stops the mistake before it is public.
+set -euo pipefail
+
+refuse() { echo "pre-push: $1" >&2; exit 1; }
+
+while read -r _ sha ref _; do
+	[ "$ref" = refs/heads/main ] && refuse "main changes only through a pull request"
+	[[ "$sha" =~ ^0+$ ]] && continue
+
+	# A branch from another history carries every commit of that history with it.
+	git merge-base origin/main "$sha" >/dev/null || refuse "$ref does not start from origin/main"
+	range="origin/main..$sha"
+
+	emails="$(git log --format='%ae%n%ce' "$range")"
+	if grep -qvE '^$|@users\.noreply\.github\.com$|^noreply@github\.com$' <<<"$emails"; then
+		refuse "a commit in $ref carries a personal email; set user.email to your GitHub noreply address"
+	fi
+
+	# One extended regex per line. The file sits inside .git, so it can never be pushed itself.
+	patterns="$(git rev-parse --git-common-dir)/private-patterns"
+	if [ -s "$patterns" ]; then
+		outgoing="$(git log -p --diff-merges=first-parent "$range" | grep -v '^-' || true)"
+		if grep -nEif "$patterns" <<<"$outgoing" >&2; then
+			refuse "$ref holds the private data shown above"
+		fi
+	fi
+
+	command -v gitleaks >/dev/null || refuse "install gitleaks, it looks for secrets before a push"
+	gitleaks git --no-banner --redact --log-level error --log-opts="$range" . \
+		|| refuse "gitleaks found a secret in $ref"
+done

@@ -227,6 +227,10 @@ robot emoji, whatever the harness default is. Commit messages are **one short im
 line**: "Give the dev profile its own port" is the house length. If the line wants a
 second clause, the commit wants a second commit.
 
+**`main` changes only through a pull request** that passes the `verify` check. `hooks/pre-push`
+checks each push for secrets and personal data; never push with `--no-verify`. "Pull requests" in
+`docs/contributing.md` has the setup.
+
 **A new model version** has a checklist: "Upgrading a model" in `docs/configuration.md` names every
 place a model is written, how to prove the ID and what each needs to go live.
 
