@@ -61,7 +61,7 @@ class ProfileFilesLoadTest {
 	@Test
 	@DisplayName("the instrument table is not configuration any more")
 	void instrumentTableIsNotBoundFromYaml() throws IOException {
-		// It lives in the `instruments` collection, seeded by M002SeedInstruments. A table that
+		// It lives in the `instruments` collection. A table that
 		// crept back into a property file would be a second source of truth for a mute, and the two
 		// would disagree silently — which is the failure the move was made to end.
 		PropertySource<?> application = load("application.yaml");

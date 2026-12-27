@@ -15,7 +15,7 @@ secret/dev.yaml, secret/prod.yaml          the variable values — git-ignored
 ```
 
 The instrument table is not a file: it lives in the `instruments` MongoDB collection,
-seeded by migration 002 and changed through the `instrument_override` tool.
+filled by discovery and changed through the `instrument_override` tool.
 
 `application.yaml` and the seed together declare **everything the application reads**, including
 each secret as a bare `${VARIABLE}` with no value; no key is in both. The profile files gate: dev
@@ -1115,8 +1115,7 @@ time is not generated again. See [Scheduling](scheduling.md#scheduled-reports).
 ## Per-holding overrides
 
 Per-instrument settings live in the `instruments` MongoDB collection, not in a file.
-The 78-row shipped table is seeded once by migration 002; after that there are two
-write paths. Discovery records any ISIN a snapshot sees that the table does not
+It starts empty and has two write paths. Discovery records any ISIN a snapshot sees that the table does not
 cover, resolving its market-data symbol by exact ISIN lookup when a Finnhub key is
 set (see [earnings.md](earnings.md)). Everything a person changes goes through the
 `instrument_override` tool — a mute, a per-name sell or buy line, or a

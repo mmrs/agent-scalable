@@ -74,9 +74,8 @@ never guessed: a move that stays unknown is carded as
 The finance API needs a ticker symbol, and identifies instruments differently than
 Scalable does — in fact `sc broker holdings`/`watchlist` don't return a ticker
 field at all, so **every** instrument the bot checks needs a symbol mapping. The
-mappings live in the `instruments` MongoDB collection (seeded by migration 002
-from its own inline list — a migration's data is frozen — and edited per name
-through the `instrument_override` tool), and they largely
+mappings live in the `instruments` MongoDB collection (edited per name through
+the `instrument_override` tool), and they largely
 maintain themselves: when a snapshot
 first sees an ISIN the table does not cover, discovery asks Finnhub's ISIN search
 for the symbol — an exact identity lookup, never a name guess — and stores the

@@ -21,23 +21,14 @@ public class InstrumentConfiguration {
 	/**
 	 * Says how many instruments the table ended up with, once the application is up.
 	 *
-	 * <p>Not at bean creation, which is where this check started and where it was a false alarm: the
-	 * seeding migration runs after {@code instrumentTableService} is built, so a fresh database reported
-	 * an empty table on every healthy start. Measured here, after the migration, where zero is wrong.
+	 * <p>Not at bean creation, because the migrations and the first account read come after it. Zero is
+	 * normal on a fresh database: discovery adds each name the account read sees.
 	 */
 	@Bean
 	ApplicationListener<ApplicationReadyEvent> instrumentTableReport(InstrumentTableService table) {
 		return event -> {
 			table.refresh();
-			if (table.size() == 0) {
-				// Loud, because everything downstream still works: verdicts are computed, briefs
-				// render, and only the names and symbols are missing.
-				log.error("The instrument table is EMPTY. Earnings and news will report nothing, and "
-						+ "no mute is in force. Check the database and that migration 002 has run.");
-			}
-			else {
-				log.info("Instrument table ready: {} instruments.", table.size());
-			}
+			log.info("Instrument table ready: {} instruments.", table.size());
 		};
 	}
 }

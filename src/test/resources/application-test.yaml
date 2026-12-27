@@ -124,9 +124,8 @@ FINNHUB_API_KEY: ""
 # matters to what they assert.
 AGENT_TOKEN: "test-token-that-is-long-enough-32ch"
 
-# Migrations run under test, because the suite has a database: the instrument table is
-# seeded by M002 exactly as production seeds it, rather than by a fixture path applying
-# those rows by hand and drifting from the migration with nothing noticing.
+# Migrations run under test, because the suite has a database: it starts from
+# the same collections and indexes production has.
 #
 # Writing a changelog is no hazard — a fixture run has its own database.
 mongock:

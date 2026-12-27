@@ -19,7 +19,7 @@ import org.springframework.util.StringUtils;
  * One instrument, as the agent knows it: what to call it, what symbol its earnings are under, and how
  * it is judged.
  *
- * <p>The whole table, not deltas over a tracked file: seeded by {@code M002SeedInstruments} and changed
+ * <p>The whole table, not deltas over a tracked file: filled by discovery and changed
  * from chat, so a mute is one write rather than a file edit inside the jar plus a restart per machine.
  *
  * <p>No TTL, ever. An expiring row would un-mute a name the user silenced.

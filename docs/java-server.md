@@ -41,8 +41,8 @@ application.yaml   protected settings and host paths
 settings-seed.yaml defaults for every other agent.* key — the agent section's
                    30 bound keys among them — seeded into the `settings`
                    collection, which is what binds
-M002SeedInstruments  the 78-entry instrument table, inserted into MongoDB on first run
-                   and changed after that only through instrument_override
+instruments        the MongoDB collection of per-name symbols and overrides, filled by
+                   discovery and changed only through instrument_override
 ```
 
 Every key the agent section binds is live. `AgentProperties` and the sections beside it hold all

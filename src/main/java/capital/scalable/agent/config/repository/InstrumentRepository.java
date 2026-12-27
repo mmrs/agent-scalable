@@ -34,15 +34,13 @@ public interface InstrumentRepository {
 	boolean insertIfAbsent(InstrumentEntity instrument);
 
 	/**
-	 * Insert the shipped row, or fill in what an existing row does not know.
+	 * Insert the row, or fill in what an existing row does not know.
 	 *
-	 * <p>Fills nulls only, never overwriting a value somebody set. Without this, a row discovery
-	 * inserted before the seeding migration ran would keep its blank name and symbol forever: the
-	 * insert is refused, the migration records itself as executed, and nothing retries.
+	 * <p>Fills nulls only, never overwriting a value somebody set.
 	 *
 	 * @return true when anything was written
 	 */
-	boolean seed(InstrumentEntity shipped);
+	boolean seed(InstrumentEntity instrument);
 
 	/**
 	 * Apply changes to one instrument, recording them in the same write.
