@@ -80,7 +80,7 @@ transaction history. This figure:
   withholding is stored from the broker's detail record, so the report also states the
   before-withholding gross and per-name/period tax, with the coverage it rests on.
 - Dividend and interest withholding IS tracked (since 08.2026), with the broker's own
-  gross and withheld per record — but the composed total still ran … under the
+  gross and withheld per record — but the composed total still ran a little under the
   app's 2026 counters on the real account, in one coherent block that is most likely an
   execution-date-versus-tax-booking-date difference. Reconcile components, not one total
 - May differ from the annual tax statement (`Jahreskontoauszug`) your broker provides
@@ -135,8 +135,8 @@ began keeping it, and for the days an archived Portfolio Brief or Projection pri
 it while report files existed. Everything else is rebuilt — holdings from the trade history at
 stored closes, cash walked back from the broker's own — and is drawn dashed. Three limits follow:
 
-- **Order fees are not in the rebuild**, because they are not stored. Against the reports it
-  was off by about … on average and … at most when first run, on 25.11.2026.
+- **Order fees are not in the rebuild**, because they are not stored. It ran
+  somewhat off the reports' own figures when first compared, on 25.11.2026.
 - **It starts where every holding has a stored close**: 23.02.2026 on this account. Earlier
   days are left empty rather than priced with a holding missing.
 

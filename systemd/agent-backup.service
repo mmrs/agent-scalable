@@ -1,0 +1,14 @@
+[Unit]
+Description=Back up the agent's database
+Documentation=file://%h/workspace/agent-scalable/docs/installation.md
+StartLimitIntervalSec=3600
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/workspace/agent-scalable
+ExecStart=/usr/bin/bash bin/backup-db.sh
+TimeoutStartSec=600
+# A run missed while the host was off starts at boot, before the network is up.
+Restart=on-failure
+RestartSec=300

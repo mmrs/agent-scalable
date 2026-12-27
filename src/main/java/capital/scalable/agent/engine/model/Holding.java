@@ -92,7 +92,7 @@ public record Holding(
 	 * Market value of the position, or null when it cannot be determined.
 	 *
 	 * <p>The broker's own figure when it supplied one, otherwise quantity × price. The two disagree in
-	 * the last fraction of a cent — 9 × 306.575 is 2,759.175, the broker says 2,759.18 — and the
+	 * the last fraction of a cent — 3 × 100.125 is 300.375, the broker says 300.38 — and the
 	 * broker's is what to publish: a number the user checks against the Scalable app should match it.
 	 *
 	 * <p>Verdicts are unaffected either way — no threshold reads this — which is why it was safe to

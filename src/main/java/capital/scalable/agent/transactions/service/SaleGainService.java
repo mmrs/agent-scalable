@@ -3,7 +3,6 @@ package capital.scalable.agent.transactions.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -66,9 +65,7 @@ public class SaleGainService {
 		List<ObservedTrade> observed = this.history.all().stream()
 				.filter(each -> !each.cancelled())
 				.filter(each -> Objects.isNull(each.currency()) || each.currency().equalsIgnoreCase(this.currency))
-				.sorted(Comparator.comparing(ObservedTrade::at)
-						.thenComparing(each -> each.trade().kind() == Trade.Kind.SELL ? 1 : 0)
-						.thenComparing(ObservedTrade::txId))
+				.sorted(ObservedTrade.LEDGER_ORDER)
 				.toList();
 		Map<String, BigDecimal> stored = this.history.taxByTransaction();
 		Map<Trade, BigDecimal> taxes = new IdentityHashMap<>();

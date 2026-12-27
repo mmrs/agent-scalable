@@ -7,6 +7,8 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.mockito.Mockito;
 import java.time.ZoneOffset;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,6 +34,20 @@ class HealthServiceTest {
 
 		assertThat(HealthService.available(meminfo)).contains(9_000_000L * 1024);
 		assertThat(HealthService.available(dir.resolve("absent"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("a missing or two-day-old database backup is a warning, and a half-written one does not count")
+	void backupAge(@TempDir Path dir) throws IOException {
+		Instant now = Instant.now();
+		assertThat(HealthService.backup(dir.resolve("absent"), now).state()).isEqualTo("warn");
+		Files.writeString(dir.resolve(".partial"), "x");
+		assertThat(HealthService.backup(dir, now).state()).isEqualTo("warn");
+
+		Files.writeString(dir.resolve("agent-scalable-1.archive.gz"), "x");
+
+		assertThat(HealthService.backup(dir, now).state()).isEqualTo("ok");
+		assertThat(HealthService.backup(dir, now.plus(Duration.ofDays(3))).state()).isEqualTo("warn");
 	}
 
 	@Test

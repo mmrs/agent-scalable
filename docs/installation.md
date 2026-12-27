@@ -114,7 +114,7 @@ database.
 
 ## The systemd units
 
-Both user units live in `systemd/` and are tracked here. What is under
+The user units live in `systemd/` and are tracked here. What is under
 `~/.config/systemd/user/` is a **symlink to each**, so there is one copy of every unit and
 no second file to keep in step — edit here, `systemctl --user daemon-reload`, done.
 
@@ -122,17 +122,18 @@ no second file to keep in step — edit here, `systemctl --user daemon-reload`, 
 |---|---|
 | `agent-scalable.service` | `bin/run-prod.sh` — the account monitor |
 | `claude-remote.service` | the Remote Control tmux session, ordered after the agent |
+| `agent-backup.timer`, `agent-backup.service` | `bin/backup-db.sh` — the daily database backup |
 
 The agent's unit assumes the clone at `~/workspace/agent-scalable` (`WorkingDirectory=` in
 `systemd/agent-scalable.service`); clone there, or edit that line. Installing them on a fresh host
 is the symlink plus an enable:
 
 ```bash
-for u in agent-scalable claude-remote; do
-  ln -sf "$PWD/systemd/$u.service" ~/.config/systemd/user/$u.service
+for u in agent-scalable.service claude-remote.service agent-backup.service agent-backup.timer; do
+  ln -sf "$PWD/systemd/$u" ~/.config/systemd/user/$u
 done
 systemctl --user daemon-reload
-systemctl --user enable --now agent-scalable claude-remote
+systemctl --user enable --now agent-scalable claude-remote agent-backup.timer
 loginctl enable-linger "$USER"      # so they start at boot with nobody logged in
 ```
 
@@ -142,7 +143,24 @@ exports. Nothing else gets it: the remote session needs the stored login (`claud
 for Remote Control, and the token would take precedence over it.
 
 A symlinked unit file is ordinary to systemd, but it does mean **moving or deleting this
-repository breaks both**, along with the absolute paths inside them.
+repository breaks them all**, along with the absolute paths inside them.
+
+## The database backup
+
+`bin/backup-db.sh` dumps the real database to `output/backups/` daily at 12:00, or at the next
+start when the host was off, and keeps the newest seven. It needs Docker. The copies are on this
+machine only. The Health page shows the newest one's age and warns once it is two days old; why a
+run failed is in `systemctl --user status agent-backup`.
+
+To restore, set `MONGO_URI` from `secret/prod.yaml`, stop the agent and load one archive. `--drop`
+replaces each collection it holds:
+
+```bash
+systemctl --user stop agent-scalable
+docker run --rm -i -v "$PWD/output/backups:/b:ro" mongo:7.0.28 \
+  mongorestore --uri="$MONGO_URI" --drop --gzip --archive=/b/<file>
+systemctl --user start agent-scalable
+```
 
 ## The power-loss shutdown
 

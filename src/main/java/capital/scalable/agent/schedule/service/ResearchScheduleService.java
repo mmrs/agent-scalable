@@ -71,7 +71,7 @@ public class ResearchScheduleService {
 	}
 
 	/** A kind whose firing fell inside the window. */
-	private record Due(ResearchKind kind, ZonedDateTime firing, boolean modelBacked) {
+	private record Due(ResearchKind kind, ZonedDateTime firing) {
 	}
 
 	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd");
@@ -238,12 +238,11 @@ public class ResearchScheduleService {
 				continue;
 			}
 			latestFiring(crons(kind), this.lastChecked, now)
-					.ifPresent(firing -> due.add(new Due(kind, firing, isModelBacked(kind))));
+					.ifPresent(firing -> due.add(new Due(kind, firing)));
 		}
 		// The window's end is this tick's start: a firing that lands while the runs below take
 		// their minutes belongs to the next tick's window, not to none.
 		this.lastChecked = now;
-		due.sort(Comparator.comparing(Due::modelBacked));
 
 		List<ResearchKind> ran = new ArrayList<>();
 		for (Due each : due) {
@@ -517,14 +516,6 @@ public class ResearchScheduleService {
 		return switch (kind) {
 			case PORTFOLIO -> this.properties.get().portfolio().isEnabled();
 			case MARKET -> this.properties.get().market().isEnabled();
-			default -> false;
-		};
-	}
-
-	private boolean isModelBacked(ResearchKind kind) {
-		return switch (kind) {
-			case PORTFOLIO -> true;
-			case MARKET -> true;
 			default -> false;
 		};
 	}

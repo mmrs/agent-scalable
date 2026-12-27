@@ -199,8 +199,7 @@ class DayChangeTest {
 	@Test
 	@DisplayName("the position value is the broker's figure, not one recomputed from it")
 	void valuePrefersTheBrokersOwnFigure() throws Exception {
-		// 9 x 306.575 is 2759.175; the broker says 2759.18. Verified against the live account
-		// under 10.9, where the two systems agreed on every verdict and differed only here.
+		// 9 x 306.575 is 2759.175; the broker rounds it to 2759.18.
 		// Publishing the computed one would disagree with the Scalable app for no gain.
 		String body = """
 				{"items":[{"isin":"US1","name":"Alphabet","quantity":9,

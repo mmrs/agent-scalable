@@ -273,7 +273,7 @@ public abstract class CliBackendService implements AnswerBackendService {
 			// A failure is a failure wherever the CLI reports it: mid-run errors arrive as an
 			// error envelope on stdout with a normal exit, and delivering that prose as the
 			// answer — session id and all — was the quietest wrong behaviour this class had.
-			if (parsed.isError() || (process.exitValue() != 0 && parsed.text().isEmpty())) {
+			if (parsed.isError() || process.exitValue() != 0) {
 				// A failed run that burned tokens still counts; one that reported no billing
 				// never reached the model, and booking it would fake a day of answers.
 				Map<String, Number> burned = figuresOf(parsed.usage());
@@ -281,7 +281,7 @@ public abstract class CliBackendService implements AnswerBackendService {
 					this.usage.record(UsageKind.API, ran, feature, burned);
 				}
 				String stderr = read(err).strip();
-				String detail = parsed.isError() && !parsed.text().isEmpty() ? parsed.text()
+				String detail = !parsed.text().isEmpty() ? parsed.text()
 						: stderr.isEmpty() ? commandName() + " exited non-zero" : stderr;
 				String bounded = detail.length() > 300 ? detail.substring(0, 300) : detail;
 				// Only a genuine refusal is retried fresh; every other failure is final.

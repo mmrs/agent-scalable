@@ -1,5 +1,6 @@
 package capital.scalable.agent.broker.repository;
 
+import capital.scalable.agent.platform.model.MassRetraction;
 import capital.scalable.agent.platform.model.StoredDecimal;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -162,7 +163,7 @@ public class MongoTradeHistoryRepository implements TradeHistoryRepository {
 		// A real retraction is one trade, rarely two. A fetch that lost pages looks like the
 		// window retracting wholesale, so mass removal is refused here — at the seam where the
 		// delete happens — and the fresh rows stay, which the next pass reconciles.
-		if (!prior.isEmpty() && stale.size() > Math.max(1, prior.size() / 2)) {
+		if (MassRetraction.isSuspect(stale.size(), prior.size())) {
 			log.warn("Window replace kept {} fresh trade(s) but refused to delete {} of {} "
 					+ "cached — a truncated fetch is likelier than that many retractions.",
 					trades.size(), stale.size(), prior.size());

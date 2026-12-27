@@ -520,7 +520,7 @@ public class AlertDeliveryService {
 	/** Symbols are alphanumeric with dots today, but nothing guarantees the next one will be. */
 	private static String escaped(List<String> symbols) {
 		return symbols.stream()
-				.map(symbol -> symbol.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+				.map(TelegramMarkup::escape)
 				.collect(Collectors.joining(", "));
 	}
 

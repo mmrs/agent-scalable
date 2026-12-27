@@ -243,9 +243,10 @@ public final class TelegramMarkup {
 		return "\0" + (slots.size() - 1) + "\0";
 	}
 
-	/** Escapes the three characters that can change how Telegram parses a message, and no more. */
+	/** Escapes the three characters that can change how Telegram parses a message, and no more; null is empty. */
 	public static String escape(String text) {
-		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+		return Objects.isNull(text) ? ""
+				: text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 
 	/**

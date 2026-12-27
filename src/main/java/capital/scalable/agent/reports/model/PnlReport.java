@@ -194,22 +194,6 @@ public record PnlReport(
 				.filter(stored -> !stored.observed().kind().isTaxMovement());
 	}
 
-	/**
-	 * The tax the standalone bookings account for, as withholding.
-	 *
-	 * <p>Sign-flipped: cash leaving is tax taken, and a refund is negative withholding — the
-	 * convention a losing sale's refund already follows in the realized tables.
-	 *
-	 * <p>Nothing is derived that the broker did not state: the kind is what says the amount
-	 * is tax.
-	 */
-	public BigDecimal taxBookingWithheld() {
-		return inReportCurrency().stream()
-				.filter(stored -> stored.observed().kind().isTaxMovement())
-				.map(stored -> zeroIfNull(stored.observed().amount()).negate())
-				.reduce(BigDecimal.ZERO, BigDecimal::add);
-	}
-
 	/** How many carry the broker's figures — the coverage every gross and withheld total states. */
 	public long enrichedIncome() {
 		return inReportCurrency().stream().filter(IncomeHistoryRepository.StoredIncome::enriched).count();
@@ -275,30 +259,6 @@ public record PnlReport(
 	 */
 	public boolean hasForeignCurrencyTrades() {
 		return this.foreignCurrencyTrades > 0;
-	}
-
-	/**
-	 * What actually reached the account as income. Known for every record: the broker credits it.
-	 *
-	 * <p>Tax movements are excluded. A refund is cash arriving, but a total labelled income that
-	 * includes one reconciles against nothing the broker calls income.
-	 */
-	public BigDecimal incomeNet() {
-		return earned()
-				.map(stored -> stored.observed().amount())
-				.filter(Objects::nonNull)
-				.reduce(BigDecimal.ZERO, BigDecimal::add);
-	}
-
-	/**
-	 * Everything the tax authority took on income: withheld from the payments themselves, plus
-	 * whatever the standalone bookings charged or refunded. Refunds are negative.
-	 */
-	public BigDecimal incomeWithheld() {
-		return earned().map(IncomeHistoryRepository.StoredIncome::taxAmount)
-				.filter(Objects::nonNull)
-				.reduce(BigDecimal.ZERO, BigDecimal::add)
-				.add(taxBookingWithheld());
 	}
 
 	/**
@@ -390,7 +350,7 @@ public record PnlReport(
 	 * <p>Not income, so they are not in the two tables above. They are here because the withheld
 	 * column they feed cannot explain itself.
 	 *
-	 * <p>A year showing 2.63 gross and −7.64 withheld reads as an error until the refund behind it
+	 * <p>A year whose withheld figure is negative reads as an error until the refund behind it
 	 * is findable.
 	 *
 	 * @param amount the cash the broker moved, as the broker states it. The withheld figures invert
@@ -617,7 +577,7 @@ public record PnlReport(
 	 * One instrument's share of the current year's losing sales.
 	 *
 	 * <p>Exists because the by-instrument table cannot answer this: it nets a name's losses away
-	 * inside its total, so €2 226 of losing sales showed while only €267 of net-negative names did
+	 * inside its total, so far more in losing sales showed than in net-negative names
 	 * — and the difference read as an error rather than as exits below cost inside net winners.
 	 *
 	 * @param worstSale the single worst exit, dated, so a surprising total names a transaction

@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import capital.scalable.agent.chat.client.TelegramMarkup;
 import capital.scalable.agent.engine.model.Action;
 import capital.scalable.agent.engine.model.RunEvidence;
 import capital.scalable.agent.engine.model.Verdict;
@@ -91,10 +92,10 @@ public class AlertTextService {
 			BigDecimal previousPrice, BigDecimal threshold, boolean high, boolean low) {
 
 		StringBuilder first = new StringBuilder()
-				.append(emoji).append(" <b>").append(escape(action)).append(' ')
-				.append(escape(shortName(name))).append("</b>");
+				.append(emoji).append(" <b>").append(TelegramMarkup.escape(action)).append(' ')
+				.append(TelegramMarkup.escape(shortName(name))).append("</b>");
 		if (StringUtils.hasText(ticker)) {
-			first.append(" <code>$").append(escape(ticker)).append("</code>");
+			first.append(" <code>$").append(TelegramMarkup.escape(ticker)).append("</code>");
 		}
 		if (Objects.nonNull(price)) {
 			first.append(" · ").append(money(price, currency));
@@ -175,16 +176,11 @@ public class AlertTextService {
 		String code = !StringUtils.hasText(currency) ? "EUR"
 				: currency.toUpperCase(Locale.ROOT);
 		String figure = String.format(Locale.US, "%,.2f", amount);
-		return "EUR".equals(code) ? "€" + figure : escape(code) + " " + figure;
+		return "EUR".equals(code) ? "€" + figure : TelegramMarkup.escape(code) + " " + figure;
 	}
 
 	private static String percent(BigDecimal value) {
 		BigDecimal rounded = value.setScale(1, RoundingMode.HALF_UP);
 		return (rounded.signum() >= 0 ? "+" : "") + rounded.toPlainString() + "%";
-	}
-
-	private static String escape(String raw) {
-		return Objects.isNull(raw) ? ""
-				: raw.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 }

@@ -67,6 +67,17 @@ class PnlIncomeSectionTest extends BaseIT {
 	private static final StoredIncome INTEREST = income("CASH_2", "2026-04-01T00:00:00",
 			IncomeKind.INTEREST, null, "", "3.39", "4.60", "1.21");
 
+	/** The year rows the page shows, summed. */
+	private static BigDecimal net(PnlReport report) {
+		return report.incomeByYear().stream().map(PnlReport.IncomeByYear::net)
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
+	}
+
+	private static BigDecimal withheld(PnlReport report) {
+		return report.incomeByYear().stream().map(PnlReport.IncomeByYear::withheld)
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
+	}
+
 	@Test
 	@DisplayName("income never moves a realized figure")
 	void realizedFiguresAreUntouched() {
@@ -124,12 +135,12 @@ class PnlIncomeSectionTest extends BaseIT {
 				.mapToInt(row -> row.records() + row.taxBookings()).sum())
 				.as("the year table covers every record too, or it is a third partial view")
 				.isEqualTo(all.size());
-		assertThat(report.incomeNet())
+		assertThat(net(report))
 				.as("income only: 9.95 + 3.39. The tax charge and the refund are not earnings")
 				.isEqualByComparingTo(new BigDecimal("13.34"));
-		assertThat(report.taxBookingWithheld())
-				.as("sign-flipped: 0.13 charged, 12.65 refunded")
-				.isEqualByComparingTo(new BigDecimal("-12.52"));
+		assertThat(withheld(report))
+				.as("2.12 + 1.21 withheld, plus the bookings sign-flipped: 0.13 charged, 12.65 refunded")
+				.isEqualByComparingTo(new BigDecimal("-9.19"));
 	}
 
 	@Test
@@ -139,8 +150,8 @@ class PnlIncomeSectionTest extends BaseIT {
 				IncomeKind.DISTRIBUTION, "US1", "Unenriched", "5.00", null, null);
 		PnlReport report = report(List.of(), List.of(DISTRIBUTION, unenriched));
 
-		assertThat(report.incomeNet()).isEqualByComparingTo(new BigDecimal("14.95"));
-		assertThat(report.incomeWithheld())
+		assertThat(net(report)).isEqualByComparingTo(new BigDecimal("14.95"));
+		assertThat(withheld(report))
 				.as("2.12 alone — the unenriched record contributes nothing, not zero")
 				.isEqualByComparingTo(new BigDecimal("2.12"));
 		assertThat(report.incomeFullyCovered()).isFalse();
@@ -184,11 +195,11 @@ class PnlIncomeSectionTest extends BaseIT {
 		assertThat(report.incomeFullyCovered())
 				.as("both records a detail record can cover are covered")
 				.isTrue();
-		assertThat(report.incomeNet())
+		assertThat(net(report))
 				.as("income alone: 9.95 + 3.39. A refund is cash, but it is not something earned")
 				.isEqualByComparingTo(new BigDecimal("13.34"));
 		// Where it went instead: the figure a tax return is checked against.
-		assertThat(report.incomeWithheld())
+		assertThat(withheld(report))
 				.as("2.12 + 1.21 withheld from the payments, less the 12.65 refunded")
 				.isEqualByComparingTo(new BigDecimal("-9.32"));
 	}
@@ -196,7 +207,7 @@ class PnlIncomeSectionTest extends BaseIT {
 	@Test
 	@DisplayName("a year's withheld figure names the tax bookings behind it")
 	void taxBookingsAreVisibleBehindTheYearFigure() {
-		// 2023 on the real account: one distribution withholding 0.78, and an 8.42 refund. The
+		// One distribution withholding 0.78, and an 8.42 refund. The
 		// year's withheld figure is negative, which is correct and reads as an error unless the
 		// refund is findable — this is the assertion that keeps it findable.
 		StoredIncome distribution = income("d1", "2023-11-20T00:00:00", IncomeKind.DISTRIBUTION,
@@ -256,7 +267,7 @@ class PnlIncomeSectionTest extends BaseIT {
 		PnlReport report = report(List.of(), List.of(DISTRIBUTION, dollars));
 
 		// Adding it would be wrong by the exchange rate; converting it would invent one.
-		assertThat(report.incomeNet()).isEqualByComparingTo(new BigDecimal("9.95"));
+		assertThat(net(report)).isEqualByComparingTo(new BigDecimal("9.95"));
 		assertThat(report.hasForeignCurrencyIncome()).isTrue();
 		assertThat(report.foreignCurrencyIncome()).isEqualTo(1);
 		assertThat(report.coverableIncome()).as("coverage counts what the totals do").isEqualTo(report.incomeRecords());

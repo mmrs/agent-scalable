@@ -17,7 +17,9 @@ const SPANS: Record<number, string | undefined> = { [-1]: 'DAY', [-7]: 'WEEK', 1
 function shift(date: string, months: number): string {
   const d = new Date(date + 'T00:00:00Z');
   if (months < 0) { d.setUTCDate(d.getUTCDate() + months); return d.toISOString().slice(0, 10); }
+  const day = d.getUTCDate();
   d.setUTCMonth(d.getUTCMonth() - months);
+  if (d.getUTCDate() !== day) { d.setUTCDate(0); }   // no such day that month: its last one
   return d.toISOString().slice(0, 10);
 }
 

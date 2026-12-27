@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Arrays;
@@ -81,6 +82,11 @@ public class HealthService {
 
 	/** How long the database's size is trusted before it is asked again. */
 	private static final Duration STATS_FRESH = Duration.ofMinutes(1);
+
+	private static final Path BACKUPS = Path.of("output/backups");
+
+	/** The backup runs daily, so an older one means a run was missed. */
+	private static final Duration BACKUP_DUE = Duration.ofDays(2);
 
 	private Document stats;
 
@@ -210,7 +216,23 @@ public class HealthService {
 		catch (IOException ex) {
 			checks.add(new Check("Disk", "could not be read", "warn", null));
 		}
+		checks.add(backup(BACKUPS, this.clock.instant()));
 		return new Section("🖥️", "Host", worst(checks), checks);
+	}
+
+	/** The newest dump {@code bin/backup-db.sh} kept; it runs outside this process, so its file is the word of it. */
+	static Check backup(Path dir, Instant now) {
+		try (Stream<Path> files = Files.list(dir)) {
+			return files.filter(file -> file.toString().endsWith(".archive.gz"))
+					.map(file -> Instant.ofEpochMilli(file.toFile().lastModified()))
+					.max(Comparator.naturalOrder())
+					.map(at -> new Check("Database backup", span(Duration.between(at, now)) + " ago",
+							at.isBefore(now.minus(BACKUP_DUE)) ? "warn" : "ok", null))
+					.orElse(new Check("Database backup", "none stored", "warn", null));
+		}
+		catch (IOException ex) {
+			return new Check("Database backup", "none stored", "warn", null);
+		}
 	}
 
 	private Section database() {

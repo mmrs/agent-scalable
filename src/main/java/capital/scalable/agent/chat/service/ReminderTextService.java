@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import capital.scalable.agent.chat.client.TelegramMarkup;
 import capital.scalable.agent.portfolio.model.ObservedRange;
 import capital.scalable.agent.portfolio.model.PriceBar;
 import capital.scalable.agent.portfolio.model.WindowChange;
@@ -60,7 +61,7 @@ public final class ReminderTextService {
 
 		lines.add("");
 		lines.add("<b>Note</b> · " + recorded(card, localZone));
-		lines.add("<b>" + escape(card.reminder().text()) + "</b>");
+		lines.add("<b>" + TelegramMarkup.escape(card.reminder().text()) + "</b>");
 
 		if (Objects.nonNull(latest)) {
 			lines.add("");
@@ -79,13 +80,13 @@ public final class ReminderTextService {
 	 */
 	private static String headline(ReminderCard card, String name, String ticker) {
 		String tickerPart = !StringUtils.hasText(ticker) ? ""
-				: " <code>$" + escape(ticker) + "</code>";
+				: " <code>$" + TelegramMarkup.escape(ticker) + "</code>";
 		if (card.reminder().anchor() == AnchorKind.AT) {
 			return StringUtils.hasText(name)
-					? "📌 <b>" + escape(name) + "</b>" + tickerPart + " · " + card.event()
+					? "📌 <b>" + TelegramMarkup.escape(name) + "</b>" + tickerPart + " · " + card.event()
 					: "📌 <b>Reminder</b> · " + card.event();
 		}
-		String who = StringUtils.hasText(name) ? escape(name) : "This instrument";
+		String who = StringUtils.hasText(name) ? TelegramMarkup.escape(name) : "This instrument";
 		return "📌 <b>" + who + "</b>" + tickerPart + " reports " + card.event();
 	}
 
@@ -101,7 +102,7 @@ public final class ReminderTextService {
 				.findFirst()
 				.map(first -> (first.percent().signum() >= 0 ? "🟢" : "🔴")
 						+ " <b>" + signed(first.percent()) + "%</b> "
-						+ escape(first.window().label()));
+						+ TelegramMarkup.escape(first.window().label()));
 	}
 
 	private static String recorded(ReminderCard card, ZoneId localZone) {
@@ -124,7 +125,7 @@ public final class ReminderTextService {
 		// "Snapshot" rather than "Price": the figure is the newest stored bar, not a live quote,
 		// and the heading is the cheapest place to say so.
 		lines.add("<b>Price snapshot</b> · observed " + latest.date());
-		lines.add(escape(currency) + " <b>" + money(latest.close()) + "</b>");
+		lines.add(TelegramMarkup.escape(currency) + " <b>" + money(latest.close()) + "</b>");
 
 		StringBuilder block = new StringBuilder();
 
@@ -151,7 +152,7 @@ public final class ReminderTextService {
 
 		String rows = block.toString().stripTrailing();
 		if (!rows.isEmpty()) {
-			lines.add("<pre>" + escape(rows) + "</pre>");
+			lines.add("<pre>" + TelegramMarkup.escape(rows) + "</pre>");
 		}
 		return lines;
 	}
@@ -198,11 +199,5 @@ public final class ReminderTextService {
 		}
 		BigDecimal rounded = value.setScale(2, RoundingMode.HALF_UP);
 		return (rounded.signum() >= 0 ? "+" : "") + rounded.toPlainString();
-	}
-
-	/** The three characters Telegram's HTML parser treats as markup. */
-	private static String escape(String text) {
-		return Objects.isNull(text) ? ""
-				: text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 }

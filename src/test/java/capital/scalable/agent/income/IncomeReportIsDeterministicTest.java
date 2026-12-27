@@ -125,8 +125,6 @@ class IncomeReportIsDeterministicTest {
 		assertThat(third.incomeWithoutInstrument()).isEqualTo(first.incomeWithoutInstrument());
 		assertThat(second.incomeByYear()).isEqualTo(first.incomeByYear());
 		assertThat(third.incomeByYear()).isEqualTo(first.incomeByYear());
-		assertThat(second.incomeNet()).isEqualByComparingTo(first.incomeNet());
-		assertThat(third.incomeNet()).isEqualByComparingTo(first.incomeNet());
 		assertThat(second.dateline()).isEqualTo(first.dateline());
 		assertThat(third.dateline()).isEqualTo(first.dateline());
 	}

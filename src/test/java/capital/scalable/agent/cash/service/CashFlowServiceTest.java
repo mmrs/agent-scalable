@@ -21,8 +21,7 @@ import static org.mockito.Mockito.when;
 /**
  * The period arithmetic, against the requirements in {@code specs/cash-flow-tracking}.
  *
- * <p>The figures are September 2026 as the real account holds it, so a green test here and a wrong
- * answer from the tool cannot both be true.
+ * <p>The month is made up: settled movements and one deposit confirmed but not yet settled.
  */
 @DisplayName("cash flow over a period")
 class CashFlowServiceTest {
@@ -188,7 +187,7 @@ class CashFlowServiceTest {
 				"a movement", "EUR", new BigDecimal(amount));
 	}
 
-	/** September 2026 as the account actually holds it. */
+	/** A month with one unsettled deposit. */
 	private static List<ObservedCashFlow> september() {
 		return List.of(
 				movement("tx-a", CashFlowKind.DEPOSIT, "1000", "SETTLED", "2026-09-14"),
@@ -196,9 +195,9 @@ class CashFlowServiceTest {
 				movement("tx-c", CashFlowKind.DEPOSIT, "1000", "SETTLED", "2026-09-16"),
 				movement("tx-d", CashFlowKind.DEPOSIT, "500", "CONFIRMED", "2026-09-16"),
 				movement("tx-e", CashFlowKind.WITHDRAWAL, "-150", "SETTLED", "2026-09-16"),
-				movement("tx-f", CashFlowKind.WITHDRAWAL, "-150.00", "SETTLED", "2026-09-10"),
+				movement("tx-f", CashFlowKind.WITHDRAWAL, "-150", "SETTLED", "2026-09-10"),
 				movement("tx-g", CashFlowKind.WITHDRAWAL, "-500", "SETTLED", "2026-09-09"),
-				movement("tx-h", CashFlowKind.WITHDRAWAL, "-50.00", "SETTLED", "2026-09-01"));
+				movement("tx-h", CashFlowKind.WITHDRAWAL, "-50", "SETTLED", "2026-09-01"));
 	}
 
 	private static ObservedCashFlow movement(String id, CashFlowKind kind, String amount,

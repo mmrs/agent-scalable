@@ -1,6 +1,7 @@
 package capital.scalable.agent.income.repository;
 
 import java.util.function.Predicate;
+import capital.scalable.agent.platform.model.MassRetraction;
 import capital.scalable.agent.platform.model.StoredDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -129,7 +130,7 @@ public class MongoIncomeHistoryRepository implements IncomeHistoryRepository {
 		// The trade path's refusal, for the same reason: a fetch that lost pages looks exactly
 		// like the window retracting wholesale, and income is sparse enough that a real
 		// retraction is one record.
-		if (!prior.isEmpty() && stale.size() > Math.max(1, prior.size() / 2)) {
+		if (MassRetraction.isSuspect(stale.size(), prior.size())) {
 			log.warn("Window replace kept {} fresh income record(s) but refused to delete {} of "
 					+ "{} cached — a truncated fetch is likelier than that many retractions.",
 					income.size(), stale.size(), prior.size());

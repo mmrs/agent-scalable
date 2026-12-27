@@ -137,6 +137,16 @@ abstract class BackendContractTest {
 	}
 
 	@Test
+	@DisplayName("a failed exit is a failure even when the CLI printed text")
+	void failedExitWithTextIsAFailure() throws Exception {
+		Path cli = script("#!/bin/bash\necho \"Not logged in\"\nexit 1\n");
+
+		assertThatThrownBy(() -> backend(cli, Duration.ofSeconds(10), recorder()).answer("hi", null))
+				.isInstanceOf(BackendException.class)
+				.hasMessageContaining("Not logged in");
+	}
+
+	@Test
 	@DisplayName("a successful run's tokens reach the day's tally")
 	void tokensAreRecorded() throws Exception {
 		UsageRecorderService recorder = recorder();

@@ -12,7 +12,6 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.IdentityHashMap;
@@ -849,13 +848,8 @@ public class TradeNormaliserService {
 	 * sale whose buy sits unspent. Date-only sorting left that to whatever order the broker returned.
 	 */
 	private static List<Trade> sorted(List<ObservedTrade> trades) {
-		// Buys before sells on an exactly equal timestamp — two date-only records of a same-day
-		// round trip both land on midnight, and breaking that tie by transaction id lets the sell
-		// sort first, which FIFO reads as a sale with no lot to consume.
 		return trades.stream()
-				.sorted(Comparator.comparing(ObservedTrade::at)
-						.thenComparing(observed -> observed.trade().kind() == Trade.Kind.SELL ? 1 : 0)
-						.thenComparing(ObservedTrade::txId))
+				.sorted(ObservedTrade.LEDGER_ORDER)
 				.map(ObservedTrade::trade)
 				.toList();
 	}
