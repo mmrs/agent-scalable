@@ -47,15 +47,6 @@ class SchemaChangelogTest extends MongoBackedIT {
 	@Autowired
 	private EarningsProperties earnings;
 
-	@Autowired
-	private capital.scalable.agent.config.repository.InstrumentDocumentRepository instrumentDocuments;
-
-	@Autowired
-	private capital.scalable.agent.config.InstrumentSettings instruments;
-
-	@Autowired
-	private java.time.Clock clock;
-
 	@BeforeEach
 	void startFromNoIndexes() {
 		// The base wipes documents; index state is this class's subject, so it goes further.
@@ -195,23 +186,6 @@ class SchemaChangelogTest extends MongoBackedIT {
 							+ "not a literal")
 					.isEqualTo(this.earnings.calendar().retention().toSeconds());
 		});
-	}
-
-	@Test
-	@DisplayName("M009 marks funds as never reporting, so they leave the coverage gap list")
-	void m009MarksNonReporters() {
-		// An ETF has no earnings, so no market-data symbol would ever answer for one. Without this
-		// it sits in the refused list for ever, in the one list that exists to say where coverage
-		// is genuinely missing.
-		new M009NonReportingInstruments(this.instrumentDocuments, this.clock).changeSet();
-
-		assertThat(this.instruments.forIsin("LU2903252349").isReportingEarnings())
-				.as("the Scalable MSCI AC World ETF must leave the earnings sweep")
-				.isFalse();
-		assertThat(this.instruments.forIsin("US0378331005").isReportingEarnings())
-				.as("an ordinary holding is untouched — a missing flag must never silence a real "
-						+ "reporter")
-				.isTrue();
 	}
 
 	@Test

@@ -93,13 +93,9 @@ mongock:
   migration-scan-package: capital.scalable.agent.migration
   transactional: false
   # Runs during bean initialisation rather than after the context is up. The default
-  # ApplicationRunner fires once refresh() has returned, which is too late for two
-  # things that read the database on the way up: InstrumentTableService refreshes in
-  # its constructor, and @Scheduled tasks start on ContextRefreshedEvent — so on a
-  # fresh database the first monitor cycle could run before M002 had seeded the
-  # instrument table. Ordering is not the only guard (an empty table re-reads on every
-  # lookup, and seeding fills a discovered row rather than skipping it), but it is the
-  # one that keeps the window from existing in the first place.
+  # ApplicationRunner fires once refresh() has returned, which is too late:
+  # @Scheduled tasks start on ContextRefreshedEvent, so the first monitor cycle could
+  # run against a database the migrations have not reached yet.
   runner-type: InitializingBean
 
 server:
@@ -819,9 +815,8 @@ agent:
     # how stale a mute set from the other machine can be, and the floor on how often
     # every cycle hits the collection — the table is small and read once per holding
     # per cycle, so this is cheap either way. It does not apply to an empty table,
-    # which is re-read on every lookup until it is not. The rows are seeded by
-    # migration M002SeedInstruments and changed after that only through
-    # instrument_override.
+    # which is re-read on every lookup until it is not. Discovery adds the
+    # rows; after that only instrument_override changes them.
     refresh: "30s"
   schedule:
     # ShedLock ceiling: how long a tick's lock can outlive a crashed holder before

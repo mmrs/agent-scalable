@@ -146,7 +146,7 @@ earlier jar.
 
 One caution about reading the startup log: the Mongo driver connects lazily, so lines
 logged while beans are wired do not prove the database answered. The markers that do are
-the boot-tick ones — `Instrument table ready` fires only after the seed migration and the
+the boot-tick ones — `Instrument table ready` fires only after the migrations and the
 synchronous boot ticks have actually read and written the store. The full set of markers
 a healthy launch shows is in [AGENTS.md](../AGENTS.md) under Deploying.
 

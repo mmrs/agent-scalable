@@ -168,8 +168,8 @@ public record AgentProperties(
 	 * it overrides are {@link VerdictProperties}.
 	 *
 	 * @param financeSymbol the symbol the market-data API knows this by, when the broker's ticker
-	 *     is absent or different. The shipped table carries 78 of these, so ignoring them means
-	 *     reporting no earnings at all while appearing to work.
+	 *     is absent or different. The broker names a ticker for few holdings, so ignoring these
+	 *     means reporting no earnings at all while appearing to work.
 	 * @param muted the holding still receives a verdict; it simply never alerts
 	 */
 	public record InstrumentProperties(

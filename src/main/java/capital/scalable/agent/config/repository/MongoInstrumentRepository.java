@@ -12,8 +12,7 @@ import org.springframework.stereotype.Repository;
 
 /**
  * The instrument table in MongoDB, so a mute set on one machine is in force on the other. A
- * fixture run reaches its own database, where migration 002 seeds the same rows: the table is
- * never hand-seeded, so it cannot drift from what the migration says.
+ * fixture run reaches its own database.
  *
  * <p>An adapter: finding, listing, inserting and deleting are Spring Data's. What is written here is
  * only what it has no opinion about.

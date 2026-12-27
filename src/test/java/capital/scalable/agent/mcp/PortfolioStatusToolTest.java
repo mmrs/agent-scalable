@@ -1,10 +1,15 @@
 package capital.scalable.agent.mcp;
 
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.BaseIT;
+import capital.scalable.agent.config.entity.InstrumentEntity;
+import capital.scalable.agent.config.repository.InstrumentRepository;
+import capital.scalable.agent.config.service.InstrumentTableService;
 import capital.scalable.agent.schedule.entity.CycleStateEntity;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,9 +39,20 @@ class PortfolioStatusToolTest extends BaseIT {
 	@Autowired
 	private MongoTemplate mongo;
 
+	@Autowired
+	private InstrumentRepository instruments;
+
+	@Autowired
+	private InstrumentTableService table;
+
 	@BeforeEach
 	void storePortfolio() {
 		ingestFixtures();
+	}
+
+	private void storeSymbol(String isin, String symbol) {
+		this.instruments.seed(new InstrumentEntity(isin, null, symbol, null, null, null, null, null, null,
+				"discovery", "test", null, "discovery", null, null, List.of()));
 	}
 
 	@Test
@@ -75,12 +91,18 @@ class PortfolioStatusToolTest extends BaseIT {
 	@Test
 	@DisplayName("a name the broker gives no ticker for still carries a symbol to research it by")
 	void everyInstrumentCarriesAResearchSymbol() {
-		// The broker returns no ticker for most of this account, while the configuration carries a
-		// symbol for 78 instruments precisely so lookups work.
+		// The broker returns no ticker for most names; the instrument table carries the symbol
+		// discovery found, precisely so lookups work.
 		//
 		// Without surfacing it, a skill told to "use the ticker" searches on a company name
 		// instead — "Palantir Technologies" rather than PLTR — which is a worse answer that looks
 		// like a normal one.
+		PortfolioTools.PortfolioStatus before = this.tools.getPortfolioStatus();
+		storeSymbol(before.verdicts().stream().filter(held -> held.ticker() == null)
+				.findFirst().orElseThrow().isin(), "HELD");
+		storeSymbol(before.watchlist().getFirst().isin(), "WATCHED");
+		this.table.refresh();
+
 		PortfolioTools.PortfolioStatus status = this.tools.getPortfolioStatus();
 
 		assertThat(status.verdicts())

@@ -110,7 +110,7 @@ public abstract class BaseIT {
 	@Autowired
 	private MongoTemplate database;
 
-	// `instruments` and the mongock collections hold migration-seeded state resolved at startup,
+	// `instruments` and the mongock collections hold state resolved at startup,
 	// and `settings` is what the context was bound from: emptied, the next sync would be refused.
 	//
 	// `usage_events` is subtler: UsageRecorderService keeps an in-process counter beside the
