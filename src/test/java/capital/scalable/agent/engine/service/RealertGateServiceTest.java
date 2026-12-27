@@ -246,5 +246,26 @@ class RealertGateServiceTest {
 			assertThat(RealertGateServiceTest.this.gate.apply(List.of(verdict(Action.BUY, "-15.0", false)),
 					state, THRESHOLDS, null).emitted()).hasSize(1);
 		}
+
+		@Test
+		@DisplayName("a SELL after a spell as a BUY alerts again, whatever the earlier SELL read")
+		void theOtherSideForgetsAnOldReading() {
+			AlertState state = AlertState.of(Map.of(
+					new AlertKey("US0378331005", AlertKey.Kind.SELL), new BigDecimal("7.2")));
+			run(state, verdict(Action.BUY, "-15.0", false));
+
+			// 0.1 from the old SELL reading: inside every gate, so only forgetting it lets this fire.
+			assertThat(run(state, sell("7.1")).emitted()).hasSize(1);
+		}
+
+		@Test
+		@DisplayName("a HOLD in between forgets nothing, so hovering at the line stays quiet")
+		void aHoldKeepsTheReading() {
+			AlertState state = AlertState.of(Map.of(
+					new AlertKey("US0378331005", AlertKey.Kind.SELL), new BigDecimal("7.2")));
+			run(state, verdict(Action.HOLD, "6.9", false));
+
+			assertThat(run(state, sell("7.1")).emitted()).isEmpty();
+		}
 	}
 }

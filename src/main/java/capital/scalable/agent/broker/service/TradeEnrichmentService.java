@@ -153,9 +153,12 @@ public class TradeEnrichmentService {
 			}
 			calls++;
 			try {
-				JsonNode trade = client
+				JsonNode result = client
 						.run("broker transaction details", Map.of("transaction_id", id))
-						.path("result").path("security_trade");
+						.path("result");
+				// An IPO allocation states its price on the non-trade record instead.
+				JsonNode trade = result.path("security_trade").isObject()
+						? result.path("security_trade") : result.path("non_trade_security");
 				BigDecimal price = BrokerJson.decimal(trade, "average_price");
 				if (Objects.isNull(price)) {
 					throw new BrokerException("detail record for " + id + " states no average price");

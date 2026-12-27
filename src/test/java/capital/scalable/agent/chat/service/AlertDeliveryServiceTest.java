@@ -46,7 +46,7 @@ class AlertDeliveryServiceTest {
 
 		private final List<String> sent = new ArrayList<>();
 
-		private final boolean failing;
+		private boolean failing;
 
 		private RecordingTelegram(boolean failing) {
 			super("token", Duration.ofSeconds(1));
@@ -173,6 +173,22 @@ class AlertDeliveryServiceTest {
 
 		assertThat(result.failed()).isEqualTo(1);
 		assertThat(result.sent()).isZero();
+	}
+
+	@Test
+	@DisplayName("an alert Telegram did not take is sent once it answers again, marked delayed")
+	void anOwedAlertIsSentLater() {
+		RecordingTelegram telegram = new RecordingTelegram(true);
+		AlertDeliveryService delivery = delivery(telegram, MINE);
+		delivery.deliver(announce(verdict()));
+		delivery.flushOwed();
+
+		telegram.failing = false;
+		delivery.flushOwed();
+		delivery.flushOwed();
+
+		assertThat(telegram.sent).singleElement().asString()
+				.contains(AlertDeliveryService.DELAYED).contains("Apple");
 	}
 
 	@Test

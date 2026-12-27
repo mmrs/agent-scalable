@@ -263,6 +263,8 @@ public abstract class CliBackendService implements AnswerBackendService {
 			boolean finished = process.waitFor(this.answerTimeout.toMillis(), TimeUnit.MILLISECONDS);
 			if (!finished) {
 				process.destroyForcibly();
+				// No envelope to read figures from; the call still happened and may have cost.
+				this.usage.record(UsageKind.API, ran, feature);
 				throw new BackendException("the model took longer than "
 						+ this.answerTimeout.toSeconds() + "s");
 			}

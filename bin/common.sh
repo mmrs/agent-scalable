@@ -54,6 +54,18 @@ publish_pointer_and_restart() {
 		[ -n "$line" ] && break
 		sleep 1
 	done
+	# Type=simple reads active the moment the script forks, so wait for the server itself.
+	local up=""
+	for _ in $(seq 120); do
+		up="$(journalctl --user -u agent-scalable --since "@$since" --no-pager \
+			| grep "Tomcat started on ports" | tail -1 || true)"
+		[ -n "$up" ] && break
+		sleep 1
+	done
+	if [ -z "$up" ]; then
+		echo "the server did not start listening within 120s — journalctl --user -u agent-scalable" >&2
+		return 1
+	fi
 	if [ -z "$line" ]; then
 		echo "unit active, but no start line within 30s — journalctl --user -u agent-scalable" >&2
 	elif [[ "$line" != *"$name"* ]]; then

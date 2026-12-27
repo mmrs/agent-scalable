@@ -146,6 +146,8 @@ public class MonitorScheduleService {
 	 * entering here directly. The Python agent locked both of its entry points for the same reason.
 	 */
 	public synchronized MonitorCycleService.Outcome runOnce(boolean force) {
+		// Before the market-hours check: an alert owed from the last cycle of a day still goes out.
+		this.delivery.flushOwed();
 		// Asked before the snapshot, not after. The snapshot reads a real account, so the old order did four
 		// broker reads a minute across a closed weekend — and a locked screen while it did turned into a
 		// failure alarm, because the Secure Enclave refuses to sign for a locked session.

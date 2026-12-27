@@ -611,6 +611,8 @@ public class ChatPollerService implements ChatBridgeStatusService, ChatProviderS
 			try {
 				highest = Math.max(highest, update.updateId() + 1);
 				if (Objects.nonNull(update.chatId())) {   // null: an update that is no message
+					// Stored before answering: a restart mid-answer must not ask it again.
+					storeBeforeHandling(highest);
 					handle(update);
 				}
 			}
@@ -635,9 +637,22 @@ public class ChatPollerService implements ChatBridgeStatusService, ChatProviderS
 		// a store blip after an answer re-fetched and re-answered the same question — a fresh model
 		// call and a duplicate reply on every backoff. The stored offset matters only to the next process.
 		this.position = next;
+		persist(next);
+	}
+
+	private void persist(long next) {
 		if (Objects.isNull(this.persisted) || this.persisted != next) {
 			this.offsets.write(next);
 			this.persisted = next;
+		}
+	}
+
+	private void storeBeforeHandling(long next) {
+		try {
+			persist(next);
+		}
+		catch (RuntimeException ex) {
+			log.warn("The chat offset could not be stored before answering ({}).", ex.getMessage());
 		}
 	}
 

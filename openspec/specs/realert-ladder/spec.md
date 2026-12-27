@@ -94,7 +94,8 @@ default in code.
 When an instrument stops qualifying for re-alert evaluation — its verdict is no longer
 actionable, or it is muted — its run SHALL be ended while the last-fired reading is
 kept. When the instrument later qualifies again, its first alert SHALL be gated by the
-first rung. When an instrument leaves the portfolio and watchlist entirely, its state
+first rung. An actionable verdict of the opposite kind SHALL forget the reading as well,
+so a later return alerts at once. When an instrument leaves the portfolio and watchlist entirely, its state
 SHALL be forgotten wholesale, as pruning does today.
 
 #### Scenario: A HOLD gap resets the run
@@ -102,6 +103,11 @@ SHALL be forgotten wholesale, as pruning does today.
 - **WHEN** a SELL with an upward run of four falls below the sell line, stays HOLD for
   some cycles, then crosses the sell line again
 - **THEN** its re-entry alert is gated by the first rung, not the floor rung
+
+#### Scenario: The opposite verdict forgets the reading
+
+- **WHEN** a SELL falls to a BUY and later crosses the sell line again
+- **THEN** the SELL alerts at once, whatever the earlier SELL reading was
 
 #### Scenario: Unmute starts from the widest gate
 

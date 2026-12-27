@@ -72,6 +72,8 @@ not mean you should sell.
 `report_pnl` computes FIFO realized gains from the broker's
 transaction history. This figure:
 
+- Knows nothing of stock splits or other corporate actions: only buys and sells are matched, so
+  after a split the figures for that name can be wrong, with part of a sale shown as unmatched
 - Is not your taxable gain under German law (Abgeltungsteuer applies different
   rules: Vorabpauschale, Teilfreistellung for funds, the loss segregation pots)
 - Realized figures are settled cash — already net of tax withheld at source. Each sale's

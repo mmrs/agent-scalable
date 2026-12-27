@@ -43,6 +43,33 @@ class TradeNormaliserServiceTest {
 				+ "], \"nextCursor\": \"page-2\"}");
 	}
 
+	private static String swap(String id, String type, String isin, String amount) {
+		return "{\"id\": \"" + id + "\", \"status\": \"SETTLED\", "
+				+ "\"type\": \"NON_TRADE_SECURITY_TRANSACTION\", "
+				+ "\"non_trade_security_transaction_type\": \"" + type + "\", "
+				+ "\"last_event_datetime\": \"2026-11-19T00:00:00.000Z\", \"quantity\": 4, "
+				+ "\"amount\": " + amount + ", \"isin\": \"" + isin + "\"}";
+	}
+
+	@Test
+	@DisplayName("an IPO allocation is a buy of the share it was swapped into; other swaps are not trades")
+	void anIpoAllocationIsABuy() {
+		String records = "{\"items\": [" + String.join(", ",
+				swap("IPO_1", "SWAP_IN", "XI1", "303"),
+				swap("77_p_1", "SWAP_OUT", "XI1", "0"),
+				swap("77_p", "SWAP_IN", "US1", "0"),
+				swap("88_p", "SWAP_IN", "US2", "1.45")) + "]}";
+
+		List<Trade> trades = this.normaliser.fetchPages(flags -> json(records), false);
+
+		assertThat(trades).singleElement().satisfies(trade -> {
+			assertThat(trade.isin()).isEqualTo("US1");
+			assertThat(trade.kind()).isEqualTo(Trade.Kind.BUY);
+			assertThat(trade.quantity()).isEqualByComparingTo("4");
+			assertThat(trade.amount()).isEqualByComparingTo("-303");
+		});
+	}
+
 	@Test
 	@DisplayName("every page of a filtered fetch is still followed to the end")
 	void aFilteredFetchStillPagesToExhaustion() {

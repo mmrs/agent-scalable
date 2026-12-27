@@ -1,6 +1,7 @@
 package capital.scalable.agent.chat.service;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -8,6 +9,7 @@ import java.time.Duration;
 import java.math.BigDecimal;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Queue;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -52,6 +54,11 @@ public class AlertDeliveryService {
 
 	/** Reminders shown on the desktop while another channel still owes them, by group and title. */
 	private final Set<String> raisedWhileOwed = ConcurrentHashMap.newKeySet();
+
+	/** Verdict and watch messages Telegram did not take; lost at a restart. */
+	private final Queue<String> owed = new ConcurrentLinkedQueue<>();
+
+	static final String DELAYED = "⏱ Delayed: Telegram did not take this when it was raised.\n";
 
 	/**
 	 * The first line of anything sent on request rather than by a rule.
@@ -539,19 +546,46 @@ public class AlertDeliveryService {
 		int sent = 0;
 		int failed = 0;
 		for (WatchBandService.Move move : moves) {
+			String message = null;
 			try {
-				sendAlert(this.text.forMove(move));
+				message = this.text.forMove(move);
+				sendAlert(message);
 				sent++;
 			}
 			catch (RuntimeException ex) {
-				// Contained, but never silent: the anchor is already committed, so this move will
-				// not announce itself again — the log line is the only trace it existed.
-				log.warn("watch move for {} was not delivered and will not be re-sent",
-						move.isin(), ex);
+				// The anchor is already committed, so only the owed queue can send it again.
+				owe(message);
+				log.warn("watch move for {} was not delivered", move.isin(), ex);
 				failed++;
 			}
 		}
 		return new Result(sent, failed);
+	}
+
+	private void owe(String message) {
+		if (Objects.nonNull(message)) {
+			this.owed.add(message);
+		}
+	}
+
+	/** Sends what Telegram did not take, oldest first, stopping at the first that fails again. */
+	public void flushOwed() {
+		for (String message = this.owed.peek(); Objects.nonNull(message); message = this.owed.peek()) {
+			try {
+				sendAlert(DELAYED + message);
+			}
+			catch (TelegramClient.TelegramException ex) {
+				// A refusal that will repeat must not block the ones behind it.
+				if (ex.errorCode() < 400 || ex.errorCode() >= 500 || ex.errorCode() == 429) {
+					return;
+				}
+				log.warn("Telegram refused a delayed alert for good; dropped: {}", ex.getMessage());
+			}
+			catch (RuntimeException ex) {
+				return;
+			}
+			this.owed.poll();
+		}
 	}
 
 	public Result deliver(List<Announcement> verdicts) {
@@ -582,17 +616,19 @@ public class AlertDeliveryService {
 			if (!routing().telegram().contains(kindOf(announcement))) {
 				continue;
 			}
+			String message = null;
 			try {
-				sendAlert(this.text.forVerdict(announcement.verdict(), this.currency,
+				message = this.text.forVerdict(announcement.verdict(), this.currency,
 						announcement.previousPercent(), announcement.newHigh(),
-						announcement.newLow(), announcement.runEvidence()));
+						announcement.newLow(), announcement.runEvidence());
+				sendAlert(message);
 				sent++;
 			}
 			catch (RuntimeException ex) {
-				// Contained on purpose. The alert state is already committed, so failing the
-				// cycle here would achieve nothing but make the next run look overdue. Logged
-				// because a Telegram outage would otherwise erase committed alerts with no trace.
-				log.warn("{} alert for {} was not delivered and will not be re-sent",
+				// Contained on purpose: the alert state is already committed, so failing the
+				// cycle would only make the next run look overdue. The owed queue sends it.
+				owe(message);
+				log.warn("{} alert for {} was not delivered",
 						announcement.verdict().action(), announcement.verdict().isin(), ex);
 				failed++;
 			}

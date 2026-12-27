@@ -74,8 +74,9 @@ public class RealertGateService {
 				continue;
 			}
 			AlertKey key = AlertKey.of(verdict);
-			// The opposite kind is by definition not actionable now; its streak ends with it.
-			state.recordRun(opposite(key), null);
+			// Standing on this side makes the other side's last alert old news: forget it, or a
+			// return there is gated by a stale reading and crosses its line in silence.
+			state.forget(opposite(key));
 			BigDecimal reading = verdict.profitLossPercent();
 
 			if (seeding) {

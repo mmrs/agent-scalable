@@ -49,14 +49,27 @@ REASON = (
 )
 
 
+# The binary held in a variable, then run as `$x ...`.
+SC_ASSIGNED = re.compile(r"""=["']?(?:[\w./~-]*/)?sc(?![\w./-])""", re.I)
+VARIABLE_BROKER = re.compile(r"\$\{?\w+\}?[\"']?\s+broker\b", re.I)
+
+
 def offending_segment(command: str) -> str | None:
     """Return the first segment that invokes `sc` with a forbidden verb."""
-    # Quotes are stripped so `bash -c "sc broker trade buy"` is read as the
-    # command it will actually become, not as an opaque string literal.
-    unquoted = command.replace('"', " ").replace("'", " ")
-    for segment in SEPARATORS.split(unquoted):
-        if SC_INVOCATION.search(segment) and FORBIDDEN.search(segment):
-            return segment.strip()
+    # A backslash-newline is one line to the shell.
+    joined = command.replace("\\\n", "")
+    # Quotes are read twice: as spaces, so `bash -c "..."` shows its command, and
+    # as nothing (with backslashes), so a verb split by them is one word again.
+    spaced = joined.replace('"', " ").replace("'", " ")
+    glued = joined.replace('"', "").replace("'", "").replace("\\", "")
+    for reading in (spaced, glued):
+        for segment in SEPARATORS.split(reading):
+            if FORBIDDEN.search(segment) and (
+                SC_INVOCATION.search(segment) or VARIABLE_BROKER.search(segment)
+            ):
+                return segment.strip()
+    if "$" in joined and SC_ASSIGNED.search(joined) and FORBIDDEN.search(glued):
+        return joined.strip()
     return None
 
 

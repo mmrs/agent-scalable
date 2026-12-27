@@ -72,7 +72,7 @@ public class AlertState {
 		}
 	}
 
-	/** Forget one reading and its run. Used only by pruning, never as part of a cycle's work. */
+	/** Forget one reading and its run: by pruning, or when the opposite verdict takes its place. */
 	public void forget(AlertKey key) {
 		this.lastReading.remove(key);
 		this.runs.remove(key);

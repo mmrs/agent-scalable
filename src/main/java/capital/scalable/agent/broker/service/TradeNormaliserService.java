@@ -116,6 +116,7 @@ public class TradeNormaliserService {
 	private static final String[] RELATED_ISIN = { "related_isin", "relatedIsin", "security.isin" };
 
 	private static final String[] CURRENCY = { "currency" };
+	private static final String[] SWAP_TYPE = { "non_trade_security_transaction_type" };
 
 	// `result.cursor` is where this broker actually puts it, and it is listed first because every
 	// other spelling is speculative. Its absence ended paging after page one silently: trades still
@@ -611,6 +612,7 @@ public class TradeNormaliserService {
 		Set<String> seenIncome = new HashSet<>();
 		Set<String> seenCash = new HashSet<>();
 		Set<String> cancelled = new HashSet<>();
+		Map<String, JsonNode> swaps = new LinkedHashMap<>();
 		String cursor = null;
 		for (int page = 0; page < MAX_PAGES; page++) {
 			Map<String, Object> flags = new LinkedHashMap<>();
@@ -648,6 +650,11 @@ public class TradeNormaliserService {
 						|| CANCELLED.contains(lower(BrokerJson.text(record, STATUS)))) {
 					Optional.ofNullable(BrokerJson.text(record, TX_ID)).ifPresent(cancelled::add);
 				}
+				else if (COMPLETED.contains(lower(BrokerJson.text(record, STATUS)))
+						&& lower(BrokerJson.text(record, SWAP_TYPE)).startsWith("swap_")) {
+					Optional.ofNullable(BrokerJson.text(record, TX_ID))
+							.ifPresent(id -> swaps.put(id, record));
+				}
 			}
 
 			String next = cursorOf(raw);
@@ -664,8 +671,58 @@ public class TradeNormaliserService {
 			}
 			cursor = next;
 		}
+		all.addAll(ipoBuys(swaps));
 		return new Harvest(List.copyOf(all), List.copyOf(allIncome), List.copyOf(allCash),
 				Set.copyOf(cancelled));
+	}
+
+	/**
+	 * Shares bought at an IPO, which the feed books as a paid swap-in rather than a buy. The paid
+	 * line carries a placeholder ISIN; a swap-out of it, whose id extends the id of the swap-in of the
+	 * listed share, says where the shares went. Other swaps are corporate actions and stay out.
+	 */
+	private static List<ObservedTrade> ipoBuys(Map<String, JsonNode> swaps) {
+		List<ObservedTrade> buys = new ArrayList<>();
+		swaps.forEach((id, paid) -> {
+			BigDecimal quantity = BrokerJson.decimal(paid, QUANTITY);
+			BigDecimal amount = BrokerJson.decimal(paid, AMOUNT);
+			String isin = BrokerJson.text(paid, ISIN);
+			String rawWhen = BrokerJson.text(paid, WHEN);
+			LocalDate when = dateOf(rawWhen);
+			if (!id.startsWith("IPO_") || !isSwap(paid, "swap_in") || Objects.isNull(quantity)
+					|| Objects.isNull(amount) || amount.signum() == 0 || Objects.isNull(isin)
+					|| Objects.isNull(when)) {
+				return;
+			}
+			JsonNode listed = listedAs(swaps, isin, quantity).orElse(paid);
+			buys.add(new ObservedTrade(
+					new Trade(when, BrokerJson.textOr(listed, ISIN, isin), BrokerJson.textOr(listed, NAME, isin),
+							Trade.Kind.BUY, quantity, amount.abs().negate()),
+					timestampOf(rawWhen, when), id, BrokerJson.textOr(paid, STATUS, "unknown"), false,
+					BrokerJson.text(paid, CURRENCY)));
+		});
+		return buys;
+	}
+
+	private static Optional<JsonNode> listedAs(Map<String, JsonNode> swaps, String placeholder,
+			BigDecimal quantity) {
+		return swaps.entrySet().stream()
+				.filter(out -> isSwap(out.getValue(), "swap_out") && sameShares(out.getValue(), quantity)
+						&& placeholder.equals(BrokerJson.text(out.getValue(), ISIN)))
+				.flatMap(out -> swaps.entrySet().stream()
+						.filter(in -> isSwap(in.getValue(), "swap_in") && sameShares(in.getValue(), quantity)
+								&& out.getKey().startsWith(in.getKey() + "_"))
+						.map(Map.Entry::getValue))
+				.findFirst();
+	}
+
+	private static boolean isSwap(JsonNode record, String type) {
+		return type.equals(lower(BrokerJson.text(record, SWAP_TYPE)));
+	}
+
+	private static boolean sameShares(JsonNode record, BigDecimal quantity) {
+		BigDecimal shares = BrokerJson.decimal(record, QUANTITY);
+		return Objects.nonNull(shares) && shares.compareTo(quantity) == 0;
 	}
 
 	/**
