@@ -65,7 +65,7 @@ class AntigravityBackendServiceTest {
 	@Test
 	@DisplayName("the environment bypasses the keyring, so the child reads the file token store")
 	void environmentBypassesKeyring() {
-		assertThat(AntigravityBackendService.environmentFor("agy", List.of("bash")).environment())
+		assertThat(AntigravityBackendService.environmentFor("cat", List.of("bash")).environment())
 				.containsEntry("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus");
 	}
 
