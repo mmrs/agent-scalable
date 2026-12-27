@@ -128,6 +128,11 @@ Rules:
 - No fake device chrome: no painted status bar or keyboard. The real ones render
   on top of a notification, so a painted one doubles up.
 
+## Running it yourself
+
+`demo/run.sh`, from the repository root, starts the console on the simulated account in one command;
+the [quick start](../README.md#quick-start) says what to open.
+
 ## Reproducing the pictures
 
 Build, start a local MongoDB, and run the server on the simulated account:

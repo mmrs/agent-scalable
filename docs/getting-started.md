@@ -5,6 +5,7 @@
 | Dependency | Required for | How to get it |
 |---|---|---|
 | **Java 25 or newer** | Everything | [SDKMAN](https://sdkman.io): `sdk install java 26.0.2-amzn`, the version `bin/common.sh` pins. Any JDK 25+ works if you set `JAVA_HOME` yourself. Maven comes with the wrapper. |
+| **Node.js 24.15 or newer** | Building the console | [nodejs.org](https://nodejs.org) or `brew install node`; `npm` comes with it |
 | **Docker** | The test suite (Testcontainers) and the local MongoDB below | Docker Engine; on Linux add yourself to the `docker` group and log in again |
 | **MongoDB** | All agent state | The Docker container below for trying it; a hosted cluster for real use. Required — there is no in-memory mode. |
 | **Scalable Capital CLI (`sc`)** | Reading a real account (not needed for the offline run) | [github.com/ScalableCapital/scalable-cli](https://github.com/ScalableCapital/scalable-cli) |
@@ -29,7 +30,8 @@ cannot. If it passes, everything below is a configuration problem rather than a 
 
 ## Try it offline first
 
-Before connecting a real account, run the server against synthetic fixtures. Start a local
+`demo/run.sh` does all of this in one go, console and sign-in included, on a simulated account. By
+hand, for the server alone: start a local
 MongoDB, then **launch from the repository root** — `secret/`, `playbooks/` and `output/` are
 looked up from there:
 
@@ -58,11 +60,18 @@ real portfolio information, and the run uses its own `agent-scalable-fixtures` d
 
 - **What healthy looks like:** `Instrument table ready` in the log, and `Registered tools: 29` —
   the two monitor tools drop out with the monitor off; a full run registers 31.
-- `./mvnw` does not build the console's front end. For its pages in a local run:
-  `cd frontend && npm ci && npm run build`, then copy the build to `target/classes/static/console/app`
-  before packaging. `bin/deploy.sh` does this itself.
+- **The console's pages** are built apart from `./mvnw`. Before packaging:
+
+  ```bash
+  (cd frontend && npm ci && npm run build)
+  mkdir -p target/classes/static/console/app
+  cp frontend/dist/* target/classes/static/console/app/
+  ```
+
+  `bin/deploy.sh` does this itself.
 - **Signing in to the console in a fixture run** takes an email sender (`CONSOLE_EMAIL`,
   `CONSOLE_MAIL_USER`, `CONSOLE_MAIL_PASSWORD`): nothing is sent to Telegram while fixtures are read.
+  `demo/run.sh` shows how to point it at a mail catcher instead of Gmail.
 
 ## Configure it
 

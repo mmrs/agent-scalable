@@ -74,33 +74,38 @@ See [the console](docs/console.md).
 
 ## Quick start
 
+See the whole agent, console included, on a simulated account. No Scalable account, no Telegram and no
+secrets needed:
+
 ```bash
 git clone https://github.com/mmrs/agent-scalable.git
 cd agent-scalable
-. bin/common.sh            # JAVA_HOME for the pinned JDK (sdk install java 26.0.2-amzn), or export your own 25+
-./mvnw package             # tests need Docker; -DskipTests builds the jar alone
-
-# No broker needed: try it on fixture data first. MongoDB must be running;
-# fixture runs write to <database>-fixtures, never to live state.
-docker run -d --rm -p 27017:27017 --name agent-mongo mongo:7.0.28
-
-java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
-  --spring.profiles.active=dev \
-  --agent.broker.fixtures=tests/fixtures \
-  --agent.monitor.enabled=false \
-  --agent.security.token=any-token-of-at-least-32-characters
+demo/run.sh
 ```
 
-When the log says `Instrument table ready`, the server is up and its tools answer over MCP on port
-8080 from made-up holdings. The console's pages need one more build step, and its sign-in a way to
-send you a code; both are in [Getting started](docs/getting-started.md#try-it-offline-first).
+The first run builds the Angular front end and the Java server, then starts MongoDB and a mail
+catcher in Docker. When it is ready:
 
-Requirements: Java 25 or newer, Docker (tests and the local MongoDB), MongoDB, and the [`sc`
-CLI](https://github.com/ScalableCapital/scalable-cli) for a real account. Before any profile of your
-own: `cp secret/dev.yaml.example secret/dev.yaml` and fill in `MONGO_URI` and `AGENT_TOKEN`.
-Telegram, browser notifications and the console are optional and switched on by their secrets.
+1. Open the console at **http://127.0.0.1:7180** and ask for a code as `demo@example.com`, by email.
+2. Read the code at **http://127.0.0.1:8025**, where the demo's mail lands instead of a real inbox.
+3. Ctrl-C stops everything and removes the containers. `demo/run.sh --build` builds again after a change.
 
-### From there to alerts on your phone
+It needs Java 25 or newer (`sdk install java 26.0.2-amzn`, or your own `JAVA_HOME`), Node.js 24.15
+or newer, and Docker.
+
+| Part | Where | Address in the demo |
+|---|---|---|
+| Server: monitor, alerts, MCP tools | `src/`, Java and Spring Boot | `http://127.0.0.1:8080/mcp` |
+| Console: the web app | `frontend/`, Angular, built into the same jar | `http://127.0.0.1:7180` |
+| Database | MongoDB | `127.0.0.1:27018` |
+
+To run the server alone, or build each part by hand, see [Getting
+started](docs/getting-started.md#try-it-offline-first).
+
+### With your own account
+
+A real account also needs a MongoDB of your own and the [`sc`
+CLI](https://github.com/ScalableCapital/scalable-cli).
 
 1. **Secrets.** Copy `secret/prod.yaml.example` to `secret/prod.yaml`; fill in `MONGO_URI` and
    `AGENT_TOKEN`.
