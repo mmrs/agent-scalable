@@ -100,8 +100,15 @@ valuable thing in the file.
 
 ## Pull requests
 
-`main` changes only through a pull request, and the `verify` check has to pass before the merge:
-secrets scan, front-end build and the full test suite (`.github/workflows/verify.yml`).
+`main` changes only through a pull request, and these checks have to pass before the merge:
+
+| Check | What it does |
+|---|---|
+| `verify` | Secrets scan, shell and workflow lint, front-end build, the full test suite |
+| `dependencies` | Refuses a new dependency with a known vulnerability |
+| `codeql` | Security and quality analysis of the Java, TypeScript, Python and workflow code |
+
+Dependabot opens one update pull request a week for each of Maven, npm and the actions.
 
 Turn on the push hook once per clone. It needs [gitleaks](https://github.com/gitleaks/gitleaks):
 

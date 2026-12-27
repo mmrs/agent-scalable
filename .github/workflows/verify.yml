@@ -22,6 +22,12 @@ jobs:
         run: >
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
           git --no-banner --redact --log-opts="origin/${{ github.base_ref }}..HEAD" /repo
+      - name: Lint the shell scripts and workflows
+        run: |
+          # SC2034: bin/common.sh sets variables for the scripts that source it.
+          grep -rlE '^#!.*\b(ba)?sh$' bin hooks systemd | xargs docker run --rm -v "$PWD:/mnt:ro" \
+            koalaman/shellcheck:v0.12.0 -S warning -e SC2034
+          docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: corretto
@@ -37,3 +43,14 @@ jobs:
         run: npm ci && npm run build
       - name: Test
         run: ./mvnw -B -ntp test
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
