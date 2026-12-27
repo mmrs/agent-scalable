@@ -104,16 +104,15 @@ for tool in sc claude agy; do
 		|| echo "bin/run-prod.sh: $tool is not on PATH — see the header for what that breaks." >&2
 done
 
-# Run what was deployed, not what is checked out. This script no longer packages: it
-# used to, and every start rebuilt the tree it ran — which made the working directory a
-# deploy path, and starts are not all deliberate (the host power-cycles and this unit
-# comes back by itself around 07:25). Traded on 17.09.2026 for the opposite property.
+# Run what was deployed, not what is checked out. This script never packages:
+# that would make the working directory a deploy path, and starts are not all deliberate
+# (the host can power-cycle and this unit comes back by itself).
 # bin/deploy.sh publishes into output/deploy/; nothing else writes there.
 DEPLOYED="$DEPLOY_POINTER"
 
 # The fallback must stay: a start finding no published jar has to bring the account up
-# anyway, and target/ is the only other place a jar lives. Loud, because running the
-# build tree is the old behaviour and nobody should discover it by reading the source.
+# anyway, and target/ is the only other place a jar lives. Loud, because nobody
+# should discover by reading the source that the build tree is what runs.
 if [ -L "$DEPLOYED" ] || [ -f "$DEPLOYED" ]; then
 	JAR="$(readlink -f "$DEPLOYED")"
 else

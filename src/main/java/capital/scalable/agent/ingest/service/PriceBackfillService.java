@@ -177,7 +177,7 @@ public class PriceBackfillService {
 	/**
 	 * Whether a request at least this wide has already been answered.
 	 *
-	 * <p>The sparse case, and it is not hypothetical: one instrument on this account returns
+	 * <p>The sparse case, and it is not hypothetical: an instrument can return
 	 * seventeen points across a full six months.
 	 *
 	 * <p>The broker is giving everything it has, so the row count will never be met, and it reaches

@@ -87,8 +87,8 @@ public class ExtremeTrackerService {
 	 * Forget instruments that are neither held nor watched, so the record stays bounded.
 	 *
 	 * <p>Guarded per side, like {@link StatePrunerService}: an empty holdings list beside a full
-	 * watchlist is a blip, not a liquidation. One shared live set let the watchlist defeat the
-	 * empty guard, and every holding's record was wiped on 05.11.2026.
+	 * watchlist is a blip, not a liquidation. One shared live set would let the watchlist
+	 * defeat the empty guard and wipe every holding's record.
 	 *
 	 * @param unpriced named by the broker without a price — present, so kept
 	 */

@@ -18,9 +18,8 @@ import java.util.Objects;
  * @param price current quote, or null when the broker did not supply one
  * @param averageCost blended cost basis, or null when it cannot be determined
  * @param currency the currency of every monetary figure here
- * @param previousClose yesterday's close, or null — the usual case on this account, where only 28
- *     of 818 recorded snapshots carry one at all. Carried anyway so a brief can show the day's move
- *     if it returns; until then the row reads as a dash.
+ * @param previousClose yesterday's close, or null, which is the usual case. Carried anyway so a
+ *     brief can show the day's move when it is there; otherwise the row reads as a dash.
  * @param staleQuote the broker flagged the quote as out of date, as {@code WatchItem} carries it.
  *     Read by price capture, which must not file a frozen price as a close. Verdicts ignore it,
  *     deliberately — changing that would be a different decision from this one.

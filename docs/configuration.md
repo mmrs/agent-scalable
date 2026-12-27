@@ -173,8 +173,7 @@ db.settings.updateOne({_id: "agent.watch.enabled"},
 ```
 
 `changedAt` is for the reader; the sync compares values, so an edit that forgets it is
-still seen. Rolling back to a jar from before this change reads the yaml again and ignores
-the collection, which stays.
+still seen.
 
 ## Secrets
 
@@ -213,10 +212,9 @@ error that does not obviously point at a missing path segment.
 
 ## Profiles
 
-Every launch must name its profile. There is no default: it was `dev`, so a jar started without
-`--spring.profiles.active` came up as a development agent, and `ProdDatabaseGuard` — being
-`@Profile("prod")` — never ran to say otherwise. Naming no profile now resolves no `MONGO_URI` and
-stops at placeholder resolution.
+Every launch must name its profile. There is no default, so a jar can never come up as a
+development agent by omission: naming no profile resolves no `MONGO_URI` and stops at placeholder
+resolution.
 
 ```bash
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
@@ -300,7 +298,7 @@ exactly as fresh as they are. Each is a console setting that applies from its ne
 that read. A cron whose firings come closer than its `ingest-floor` is refused on save and on sync,
 and the floor itself is not on the console. The monitor evaluates its rules on each snapshot.
 
-One-minute polling is deliberate, not a leftover test setting. Cadence decides what the
+One-minute polling is deliberate. Cadence decides what the
 rules can *see*, not merely when you hear about it: a cycle only ever knows the price at
 the instant it looks, so a name that spikes and falls back inside the interval leaves no
 trace at all. At thirty minutes an entire intraday round trip can happen between two
@@ -449,8 +447,7 @@ Telegram chat. Any other address gets the same "check your email" page and nothi
 cannot guess hour after hour indefinitely: at most `codes-per-day` × `attempts-per-code` guesses a
 day. Settings codes have their own cap, `settings-codes-per-hour`, per signed-in user: only a
 session can ask for one, so it is looser than the sign-in cap. The guesses are not: wrong settings
-codes are held to `attempts-per-code` × `codes-per-hour` an hour across all codes (the budget before
-settings had a cap of their own), and past it the code dies and no new one is sent until the hour
+codes are held to `attempts-per-code` × `codes-per-hour` an hour across all codes, and past it the code dies and no new one is sent until the hour
 moves on. A code works once, for `code-ttl`, and `attempts-per-code` wrong tries kill it.
 `codes-per-hour` caps how many are issued, so a scanner cannot flood the inbox;
 `requests-per-window` per `window` caps sign-in posts per client. `codes-per-hour` counts the
@@ -571,8 +568,7 @@ smallest of the three, since a silent cycle writes nothing, and the one most wor
 later. Editing any of them after first deployment requires a new `M00N` migration, because a live
 index cannot be re-created with different options. So all three, with the earnings calendar's
 `agent.earnings.calendar.retention`, are protected and live in `application.yaml`, not on the
-console: an edit there saved a value that reached no index. M040 removed their copies from the
-`settings` collection.
+console, where an edit would reach no index.
 
 ### `chat.audit-retention` — how long the transcript is kept
 
@@ -601,20 +597,19 @@ reports:
   table-page-size: 25
   logos-enabled: true
   journal-retention: "365d"            # application.yaml only
-  output-dir: "output/reports"         # application.yaml only; no report file is written any more, so nothing reads it
+  output-dir: "output/reports"         # application.yaml only; unread, since no report file is written
 ```
 
 The reports are console pages built from the stores when opened, and the briefs are records in
 `research`, kept `agent.research.retention` (365 days, protected: a TTL index is built once).
 
 `max-news-per-instrument` is enforced when a brief is stored, not requested of whoever
-did the research. The previous system had the same setting with only a skill instruction
-behind it, so the number in configuration and the number in the brief were unrelated.
+did the research, so the number in configuration is the number in the brief.
 
 `upcoming-earnings-within` is how far ahead the portfolio and market briefs list reporting
 dates, for held and watched names alike, in one shared format. They are read from the stored
 earnings calendar, so a brief whose research came back empty still carries them; in the portfolio
-brief a date the researcher supplies fills in only for a holding the calendar has none for. 
+brief a date the researcher supplies fills in only for a holding the calendar has none for.
 
 `table-page-size` is how many rows a report table shows before it pages — the holdings, the
 watchlist and the per-instrument totals all grow with the account, and a page that opens on two
@@ -622,7 +617,7 @@ hundred rows is read by scrolling past it. A table shorter than a page gets no c
 
 The brief's day change has no setting. Neither broker response carries a previous close, so
 recovering it would cost one quote call per name — roughly ninety extra reads and twenty
-seconds on this account. The price store answers it for nothing instead, so there is nothing
+seconds for ninety names. The price store answers it for nothing instead, so there is nothing
 to gate and the column is always rendered. See `prices` below.
 
 ### Account value (no setting)
@@ -804,9 +799,7 @@ no route to the broker CLI at all.
 
 The server's own tools are named individually rather than allowed by the `mcp__scalable`
 prefix. A prefix grants every tool the server advertises, including whatever it gains next —
-which is how a `broker_session_end` tool, ending a session only you could re-establish, once
-reached chat. No such tool exists now, and the one-by-one list stays, because adding a new
-tool takes a deliberate line here, which is the trade being made.
+so the one-by-one list makes each new tool take a deliberate line here.
 
 `providers.antigravity.permissions` is that CLI's counterpart: `agy` takes no tool flag and
 reads its permission rules from the home it runs in, so the agent writes the rules listed
@@ -823,13 +816,10 @@ Claude list above is written. No `command` rule is ever written, so the child ha
 provider is unavailable until you have signed the CLI in to its file token store, and
 `/use antigravity` is refused with that reason until then; no restart is needed after.
 
-There is no third adapter for a local model. One was tried and the wiring held — tools reached
-the model, the containment worked — but the only machine this agent runs on has no GPU, and no
-locally-runnable model was usable: a 3B never called a tool at all, and a 7B called one
-correctly and then reported an action it had not taken.
+There is no adapter for a local model: without a GPU, the models small enough to run either call
+no tool or report actions they did not take.
 
-The measurement that outlived it is worth keeping: a child's tool schemas are re-sent on every turn,
-and they dominate the prompt. Two servers' schemas — forty-five tools between them — cost roughly
+A child's tool schemas are re-sent on every turn, and they dominate the prompt. Two servers' schemas — forty-five tools between them — cost roughly
 10,120 tokens a turn against about 70 for the answer being asked for. If a provider ever needs to be
 made cheaper, narrowing what it is given beats trimming any prompt.
 
@@ -986,7 +976,7 @@ notifications:
 ```
 
 How a desktop banner is raised. *Whether* it is, and for which kinds, is `alerts.desktop-kinds`,
-which ships empty — off, at the user's request, since Telegram already carries the same kinds.
+which ships empty — off, since Telegram already carries the same kinds.
 Every key here is protected and set in `application.yaml`. Every one but `timeout` is macOS only:
 the Linux notifier takes none of them. See [Alerts](alerts.md).
 
@@ -1053,8 +1043,7 @@ actual EPS is measured and the rest are set aside. `eps-mismatch-ratio` marks an
 more than this many times the largest actual of the stock's earlier quarters as not comparable.
 Those quarters come from the provider's per-symbol endpoint, asked once by the sweep after each
 report and kept in `earnings_history`. A fall is never marked, and a report with fewer than
-`eps-check-min-quarters` earlier quarters held reads as not checked: one quarter is no scale, and
-SpaceX's first profit after a single small loss was marked at one. Both figures stay shown, and
+`eps-check-min-quarters` earlier quarters held reads as not checked: one quarter is no scale. Both figures stay shown, and
 nothing is converted.
 
 `lock-at-most-for` is the ShedLock ceiling — how long a tick's lock may outlive a crashed
@@ -1075,8 +1064,8 @@ What `report_projection` states and how far ahead. `scenario-rates` are annual f
 (`0.05` is 5%) projected beside the measured rate and zero, and labelled *configured* wherever
 they appear. `excluded-descriptions` are case-insensitive globs over a cash movement's
 description; a match is not new money and leaves both net contribution and the rate. Only
-dividends transferred in from another bank ship; "Scalable Broker PRIME*" was dropped on
-17.10.2026, since those credits refund a fee paid from outside the account. "Migration
+dividends transferred in from another bank ship. "Scalable Broker PRIME*" is absent, since those
+credits refund a fee paid from outside the account. "Migration
 Cash" is deliberately absent: only its withdrawal carries that text, so excluding it would leave
 the matching deposit counted alone. The rate is looked for between −99% and +1000% a year, fixed
 in code (`ProjectionProperties.Solver.DEFAULT`) — a root outside that is undetermined, not clamped.
@@ -1192,8 +1181,7 @@ and `agent.research.model-effort` on the console's Settings page.
 
 ## After you change something
 
-Spring binding **silently ignores an unknown key** where the previous TOML loader refused
-it, and a document whose `_id` is misspelt is exactly that. So verify rather than assuming:
+Spring binding **silently ignores an unknown key**, and a document whose `_id` is misspelt is exactly that. So verify rather than assuming:
 
 1. For a restart key, restart the server and confirm it starts; for a live one, wait up to 15
    minutes (`agent.settings.reconcile`) and check `background_status` shows `settings` in step and

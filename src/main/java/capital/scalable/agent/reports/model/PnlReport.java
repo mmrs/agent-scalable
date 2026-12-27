@@ -218,7 +218,7 @@ public record PnlReport(
 	/**
 	 * Records in the report's own currency — the only ones any total below may add.
 	 *
-	 * <p>Every record observed on this account is EUR, but the broker states a currency per record
+	 * <p>The broker states a currency per record
 	 * and this page prints one sign. Adding dollars into a euro total is wrong by the exchange
 	 * rate and says nothing about being mixed; converting invents a rate nobody supplied.
 	 *

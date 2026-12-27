@@ -58,9 +58,8 @@ what was stored; a page re-reads it then, not on a clock.
 ### Trade history sync
 
 `report_pnl` and its page never talk to the broker; they read what the transactions ingest last
-wrote. The fetch once ran inside the report request, so a report nobody had asked for in a while
-could miss a trade that aged out of the live window between two requests — see
-[Configuration](configuration.md#broker-market-notifications) for the window and cache settings.
+wrote. A fetch inside the report request would let a trade age out of the live window between two
+requests — see [Configuration](configuration.md#broker-market-notifications) for the window and cache settings.
 
 Once the trades are stored the read counts as done. A detail read refused after that ends the
 batch, and pauses the broker if it was refused for rate, but does not mark the trades stale.
@@ -90,8 +89,7 @@ the one ticker with no `@SchedulerLock`: that lock stops two instances doing one
 twice, and this reading is the host's own.
 
 `DailyPnlNoticeService` fires once after the close (`agent.pnl-notice.cron`, 23:15 Berlin — after
-the 23:10 sync that carries the last fills, and on the minute the smart socket cuts mains, which the
-host rides out on battery until 23:30) on `agent.pnl-notice.days` and pushes what the day realized —
+the 23:10 sync that carries the last fills) on `agent.pnl-notice.days` and pushes what the day realized —
 the same Daily row the P&L page shows, read from `PnlReport` rather than summed again.
 `agent.pnl-notice.amounts` decides whether the euro figure travels: it is the one pushed message
 that carries one, and false redacts it the way every verdict alert is redacted unconditionally.
@@ -99,8 +97,8 @@ that carries one, and false redacts it the way every verdict alert is redacted u
 diagnostic rather than ambiguous — and the running line below is carried there too, so a quiet day
 still says where the month stands.
 
-`agent.pnl-notice.running` is the period the day is read against, on the 📅 line: MONTH since
-23.09.2026, WEEK or YEAR if that reads better, and never DAY, which the binding rejects
+`agent.pnl-notice.running` is the period the day is read against, on the 📅 line: MONTH as
+shipped, WEEK or YEAR if that reads better, and never DAY, which the binding rejects
 because the day is already the line above it. It is absent rather than zero when no sale has
 landed in the period at all. `agent.pnl-notice.closes` adds a 🏁 line for each longer period
 ending that day — the week on a Friday, the month on its last weekday, the year on 31
@@ -152,10 +150,10 @@ raising the pool.
 ## What the operating system is still for
 
 Starting the JVM at login, and restarting it if it dies. **Supervision, not timing** —
-and the distinction is the one worth being precise about, because the same tool does both
-jobs on macOS and the previous system used it for the other one.
+and the distinction is the one worth being precise about, because the same tool can do both
+jobs on macOS.
 
-| | Retired job | Supervisor |
+| | Timer job (not used) | Supervisor |
 |---|---|---|
 | macOS | `StartInterval 60` — launchd *is* the clock | `KeepAlive` — launchd restarts the process |
 | Frequency | spawns a fresh process every minute | starts one process, once |

@@ -19,10 +19,10 @@ import capital.scalable.agent.engine.service.WatchBandService;
 import org.springframework.util.StringUtils;
 
 /**
- * What an alert may say over chat, in the shape the previous system sends.
+ * What an alert may say over chat, three lines sized for a phone banner.
  *
- * <p>Three lines sized for a phone banner, reproduced character for character against frozen
- * baselines: the user reads these daily, and silently restyling them is re-learning for no benefit.
+ * <p>Held character for character to frozen baselines: the user reads these daily, and silently
+ * restyling them is re-learning for no benefit.
  *
  * <p><b>Amounts never travel.</b> A message crosses a third party and lands on a lock screen, so an
  * alert carries the instrument, action, percentage and market price — never a euro P/L or a share

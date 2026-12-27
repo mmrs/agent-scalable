@@ -29,12 +29,11 @@ well. A morning with nothing closed sends no block, and later slots never repeat
 
 The same first slot also cards **yesterday's reporters**: each followed name dated on the last
 trading day (Friday through Sunday, on a Monday) that already has its actual EPS comes as a
-"Reported yesterday" card, or "Reported on Friday" when that was the day. The stored date can be a day late until the company has reported — on
-02.12.2026 Snowflake stood at the 3rd after reporting on the 2nd, so no pass carded it — and this
-is what still tells you. A name whose date merely passed, with no actual, stays quiet. A name the
+"Reported yesterday" card, or "Reported on Friday" when that was the day. The stored date can be a day late until the company has reported, so no pass cards it on the
+day, and this is what still tells you. A name whose date merely passed, with no actual, stays quiet. A name the
 evening slot already carded is carded again; nothing records what was sent.
 
-The calendar now stores when in the day each report lands (`bmo`, `dmh`, `amc` from the
+The calendar stores when in the day each report lands (`bmo`, `dmh`, `amc` from the
 provider's `hour` field, or unknown). That decides which session counts as day 1.
 
 Once the calendar holds a report's actual EPS, the sweep asks the provider's per-symbol endpoint
@@ -65,7 +64,7 @@ broker snapshot the monitor already takes — `Holding.dayChangePercent()` /
 `previousClose`. That's the account's own figure, already trusted everywhere else in
 this project, and free (no extra HTTP call). Finnhub is used for exactly one
 thing: the earnings calendar, which the broker doesn't have at all. If the broker
-snapshot is missing a `previousClose` for some ticker — which on this account is
+snapshot is missing a `previousClose` for some ticker — which is
 the usual case — the digest falls back to one quote lookup for it. Never invented,
 never guessed: a move that stays unknown is carded as
 "last-close move unavailable", which is a different claim from a move of zero.
@@ -81,8 +80,8 @@ through the `instrument_override` tool), and they largely
 maintain themselves: when a snapshot
 first sees an ISIN the table does not cover, discovery asks Finnhub's ISIN search
 for the symbol — an exact identity lookup, never a name guess — and stores the
-row already mapped. A startup backfill does the same once for names recorded
-before the resolver existed.
+row already mapped. A startup backfill does the same once for names stored
+without a symbol.
 
 An instrument the lookup cannot resolve is skipped — not guessed at. It stays
 unmapped (typically private companies, GDRs, or listings Finnhub's free tier
@@ -117,7 +116,7 @@ agent:
 The times are read in the exchange's zone (`agent.market-hours.zone`), not the
 machine's, so a travelling laptop does not move when the digest fires.
 
-Requires a free `FINNHUB_API_KEY` in ``secret/prod.yaml`` — sign up at
+Requires a free `FINNHUB_API_KEY` in `secret/prod.yaml` — sign up at
 [finnhub.io/register](https://finnhub.io/register) (no card needed).
 
 Delivery goes through `AlertDeliveryService`, the same seam the monitor's alerts use, so

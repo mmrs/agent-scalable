@@ -16,8 +16,7 @@ import capital.scalable.agent.engine.model.Verdict;
  * and omits the euro amount and share count, while this line is written to the user's own disk and is
  * the only place the full reading is preserved.
  *
- * <p>Reproduced from the previous system character for character against frozen baselines, because it
- * is the record a user goes back to weeks later to ask what the agent actually said.
+ * <p>Held character for character to frozen baselines, because it is the record a user goes back to weeks later to ask what the agent actually said.
  */
 public final class AlertHeadlineService {
 

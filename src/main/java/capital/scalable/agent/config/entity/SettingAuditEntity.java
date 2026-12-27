@@ -9,7 +9,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 /**
  * One change to a setting, as the sync engine saw it arrive.
  *
- * <p>Config history used to be git's; this is where it lives now. No TTL: a change months old is
+ * <p>No TTL: a change months old is
  * exactly what a puzzling alert sends someone looking for.
  *
  * @param source how the change arrived: {@code console} for a confirmed console change,

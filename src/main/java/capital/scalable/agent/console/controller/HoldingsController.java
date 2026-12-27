@@ -194,18 +194,6 @@ public class HoldingsController {
 						.cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate()).build());
 	}
 
-	/** Every word of the search in the name, ISIN or symbol, as the page's own filter reads it. */
-	private static boolean matches(FollowedInstrument instrument, String needle) {
-		String haystack = (instrument.name() + " " + instrument.isin() + " "
-				+ Objects.requireNonNullElse(instrument.symbol(), "")).toLowerCase(Locale.ROOT);
-		for (String word : needle.split("\\s+")) {
-			if (!word.isEmpty() && !haystack.contains(word)) {
-				return false;
-			}
-		}
-		return true;
-	}
-
 	/** What the day's row carries beyond its prices: how it was stored, and a suspected split. */
 	private static String note(PriceBar bar) {
 		if (bar.isSuspectedSplit()) {

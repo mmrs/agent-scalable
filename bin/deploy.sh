@@ -7,7 +7,7 @@
 #
 # The only thing that writes output/deploy/. bin/run-prod.sh reads it and never builds, so the
 # account runs what someone deliberately published — not what happens to be checked out
-# when the host powers on at 07:25. That frees the working tree to hold unfinished work,
+# when the host powers on by itself. That frees the working tree to hold unfinished work,
 # which is the property to preserve if this script is ever changed.
 set -euo pipefail
 

@@ -16,11 +16,6 @@ import capital.scalable.agent.reports.repository.AlertJournalRepository;
 /**
  * Writes the day's alert journal as a report of its own.
  *
- * <p>It used to be rendered inside {@code index.html}, which is rewritten only when a report is
- * written — so the one thing on that page that changes hourly stood still through the trading day.
- *
- * <p>As a report it has its own cron, and the index links it like everything else.
- *
  * <p>Spends no tokens and reads no portfolio: every row is already in the journal, and the only
  * broker call is the session check the badge may not be printed without.
  */

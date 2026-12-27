@@ -36,8 +36,7 @@ public class TelegramClient {
 	private static final String BASE = "https://api.telegram.org/bot";
 
 	/** Where requests go. Overridable so a test can exercise the request path without
-	 * calling Telegram — the suite previously reached the real API on every run, and
-	 * relied on those calls failing. */
+	 * calling Telegram. */
 	private final String base;
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();

@@ -67,13 +67,10 @@ Two directories outlive everything else in `tests/`, and both are load-bearing.
 three market-data ones under `finance/`. Fixtures in a shape the CLI never emits are worse
 than none: the suite goes green while the live path is broken.
 
-**`tests/baselines/`** — 20 frozen outputs from the retired Python implementation: verdicts,
-realized P/L, alert text, session modes, watch bands, chat formatting. Every parity test
-reads one. They **cannot be regenerated** — the implementation that produced them is gone —
-so they are the retired system's testimony about behaviour the port promised to preserve.
-
-Adding a case to a baseline is therefore a one-way door. Do it only when the case is one the
-old system genuinely covered.
+**`tests/baselines/`** — 20 frozen reference outputs: verdicts, realized P/L, alert
+text, session modes, watch bands, chat formatting. Every parity test reads one. They **cannot be
+regenerated**: they came from a separate implementation, which is what makes them an
+independent check. Do not add cases to them; write an ordinary test instead.
 
 ## Writing a test that means something
 

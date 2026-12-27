@@ -13,9 +13,6 @@ import org.springframework.util.StringUtils;
 /**
  * Sends a fixture run's writes to a database of its own.
  *
- * <p>Fixture state used to be kept out of the real database by being kept in memory, and the
- * in-memory repositories are gone.
- *
  * <p>A suffixed database is where that separation cannot be forgotten: this runs for every launch,
  * so a fixture run cannot reach live state even when nobody passed a flag.
  *

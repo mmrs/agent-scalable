@@ -71,11 +71,8 @@ public class AlertDeliveryService {
 	/**
 	 * What became of one reminder.
 	 *
-	 * <p>Three outcomes rather than a count, because two of them used to look identical: a channel
-	 * deliberately not carrying reminders and a send that threw both reported "nothing sent".
-	 *
-	 * <p>A caller retrying failures therefore retried a configuration decision every minute for
-	 * the whole grace window.
+	 * <p>Three outcomes rather than a count, because a channel deliberately not carrying
+	 * reminders and a send that threw are both "nothing sent", and only the second is worth a retry.
 	 */
 	public enum Delivery {
 
@@ -98,8 +95,8 @@ public class AlertDeliveryService {
 	}
 
 	/**
-	 * Which rule-driven kinds each channel receives. A kind reaches a channel only if named —
-	 * the retired system's per-channel {@code kinds}, restored. On-request messages (samples,
+	 * Which rule-driven kinds each channel receives. A kind reaches a channel only if
+	 * named. On-request messages (samples,
 	 * reports, health notices) bypass this: something asked for is not something to filter.
 	 */
 	public record Routing(Set<AlertKind> desktop, Set<AlertKind> telegram, Set<AlertKind> browser) {
@@ -183,8 +180,8 @@ public class AlertDeliveryService {
 	/**
 	 * The banner on the user's own screen, which carries what Telegram's does not.
 	 *
-	 * <p>A second channel, not a fallback: the previous system delivered to both and the port had only
-	 * Telegram, so a machine with no bot token alerted nowhere while appearing to work. It never throws
+	 * <p>A second channel, not a fallback: with Telegram alone, a machine with no bot token would
+	 * alert nowhere while appearing to work. It never throws
 	 * and its result is not reported — a notification that did not appear must not fail a cycle.
 	 */
 	private void notifyDesktop(LocalAlertTextService.Banner banner) {
@@ -345,8 +342,7 @@ public class AlertDeliveryService {
 	}
 
 	/**
-	 * The scheduled earnings digest — one card per instrument reporting, as the retired system
-	 * sent it.
+	 * The scheduled earnings digest — one card per instrument reporting.
 	 *
 	 * <p>Same two channels and the same containment as every other alert. Unlike a verdict there is
 	 * no journal to commit first: the digest keeps no state, so a lost card is re-sent by the next
@@ -530,7 +526,7 @@ public class AlertDeliveryService {
 			return new Result(0, 0);
 		}
 		// The desktop banner does not depend on Telegram being configured. Gating it on the chat
-		// destination is how the port ended up with a machine that alerted nowhere.
+		// destination would leave a machine without a bot token alerting nowhere.
 		if (routing().desktop().contains(AlertKind.WATCH)) {
 			moves.forEach(move -> notifyDesktop(LocalAlertTextService.forMove(move, this.currency)));
 		}

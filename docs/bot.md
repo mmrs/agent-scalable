@@ -103,10 +103,9 @@ A reply opens with a header the bot builds, then the answer:
 📰 Reuters — Apple guides Q4 above consensus.
 ```
 
-- **The header block.** `agent.chat.header` is `true`. It was off while only one
-  provider could answer, as a repeat of what briefs and reports carry themselves;
-  it is on again because it names the provider and model that produced *this*
-  reply, which matters the moment `/use` can change them. See [Modes](safety.md).
+- **The header block.** `agent.chat.header` is `true`: the header names the provider
+  and model that produced *this* reply, which matters because `/use` can change
+  them. See [Modes](safety.md).
 - **How it is built.** By the bot, not the model: the session mode is the
   one the ingest last stored — the same `broker_session_status` reports — so it is a
   *checked* badge, never an assumed one, and no reply waits for `sc`. A session that
@@ -181,7 +180,7 @@ carries short status lines). Records expire after `chat.audit-retention`, 90 day
 by default. Each record holds the **full** question and answer, never truncated:
 
 ```json
-{"exchangeId":"…","at":"2026-08-04T12:47:35Z","backend":"claude","model":"claude-sonnet-5-5",
+{"exchangeId":"…","at":"2026-08-04T12:47:35Z","backend":"claude","model":"claude-haiku-5-5",
  "redacted":false,"authorised":true,"chatId":"123456789","mode":"READ-ONLY",
  "question":"why are you telling me to sell Apple?",
  "answer":"🔴 SELL Apple (AAPL) — +26.4% vs your 20% sell line. ...",

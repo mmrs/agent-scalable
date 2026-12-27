@@ -49,8 +49,7 @@ import org.springframework.util.StringUtils;
  * <p>Three filters, each of which changes a realized figure if it is wrong:
  *
  * <ul>
- * <li><b>Only settled trades</b> — a pending sale has not happened. This filter once silently ate a
- * parity scenario whose synthetic trade inherited {@code PENDING}.
+ * <li><b>Only settled trades</b> — a pending sale has not happened.
  * <li><b>No cancellations</b> — a cancelled order is not a trade.
  * <li><b>Buys and sells only</b> — dividends, fees and transfers move cash without opening or closing
  * a position, so counting them attributes a gain to the wrong event.
@@ -118,8 +117,8 @@ public class TradeNormaliserService {
 	private static final String[] SWAP_TYPE = { "non_trade_security_transaction_type" };
 
 	// `result.cursor` is where this broker actually puts it, and it is listed first because every
-	// other spelling is speculative. Its absence ended paging after page one silently: trades still
-	// arrived and only the *oldest* went missing, surfacing as sales with no matching purchase.
+	// other spelling is speculative. Without it paging ends silently after page one: only the
+	// *oldest* trades go missing, surfacing as sales with no matching purchase.
 	private static final String[] CURSOR = { "result.cursor", "cursor", "nextCursor",
 		"paging.nextCursor", "pageInfo.endCursor", "next" };
 
@@ -205,7 +204,7 @@ public class TradeNormaliserService {
 	 *
 	 * <p>Separate from {@link #cacheHistoryWith} so income can be off while trades are cached, and
 	 * so the normalising tests keep a repository-free constructor. Unset, income is extracted and
-	 * dropped — which is exactly what happened before this existed.
+	 * dropped.
 	 */
 	public void cacheIncomeWith(IncomeHistoryRepository income) {
 		this.income = income;
@@ -262,9 +261,8 @@ public class TradeNormaliserService {
 		// Off the instant, in UTC wall time — the same kind of thing as the broker's timestamps and
 		// the cached executedAt, so all three compare.
 		//
-		// Read as LocalDateTime.now(clock) instead, the cut carried the clock's zone and came out an
-		// offset away from the window configured: three hours asked the broker for one, and a trade
-		// that reached the feed late was never cached.
+		// Read as LocalDateTime.now(clock) instead, the cut would carry the clock's zone and sit an
+		// offset away from the window configured, so a trade that reached the feed late could be missed.
 		//
 		// The clock bean is UTC, so this says the same thing twice on purpose. A window this class
 		// cannot get wrong is worth more than one that is only right while its wiring is.
@@ -274,9 +272,8 @@ public class TradeNormaliserService {
 		List<ObservedTrade> fetched = harvest.trades();
 		this.history.remove(harvest.cancelled());
 
-		// Every observed trade is kept, not only what is already behind the cut — a warm tick's
-		// own fetch never asks for anything earlier, so the old filter here meant nothing it
-		// fetched ever got saved.
+		// Every observed trade is kept, not only what is already behind the cut: a warm tick's
+		// own fetch never asks for anything earlier.
 		//
 		// cache() upserts by the broker's own transaction id, so writing the live window on every
 		// tick is safe: a trade is saved the moment it is first observed settled, not whenever a
@@ -514,9 +511,8 @@ public class TradeNormaliserService {
 		Predicate<String> gone = id -> confirmedGone(client, id);
 		this.history.replaceWindow(deepCutoff, window, now, gone::test);
 		replaceIncomeWindow(deepCutoff, incomeWindow, now, gone);
-		// Replaced, not merely written. This path returns before the warm path's write, so a
-		// deposit first observed on a reconcile tick was never stored at all — and a replace is
-		// also the only thing that retracts a movement the broker has since cancelled.
+		// Replaced, not merely written. This path returns before the warm path's write, and a
+		// replace is the only thing that retracts a movement the broker has since cancelled.
 		replaceCashWindow(deepCutoff, harvest.cashFlows().stream()
 				.filter(observed -> !observed.at().isBefore(deepCutoff))
 				.toList(), now, gone);
@@ -664,7 +660,7 @@ public class TradeNormaliserService {
 			// mid-stream, and stopping there silently truncates everything older.
 			//
 			// Nothing else ends this loop early. Stopping on reaching data already held needs the
-			// feed to be ordered, and it is not: that assumption cost 8 of 700 sales.
+			// feed to be ordered, and it is not.
 			if (Objects.isNull(next) || next.equals(cursor) || offline) {
 				break;
 			}

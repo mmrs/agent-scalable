@@ -209,7 +209,7 @@ public class EarningsDigestService {
 
 	/**
 	 * The snapshot's own move, or one quote lookup when the broker supplied no previous close —
-	 * which on this account is the usual case, so without the fallback nearly every card would read
+	 * which is the usual case, so without the fallback nearly every card would read
 	 * "last-close move unavailable".
 	 */
 	private BigDecimal changeFor(Candidate candidate) {

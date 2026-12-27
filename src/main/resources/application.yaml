@@ -171,10 +171,10 @@ agent:
     # provider needs an entry, or startup fails naming it.
     providers:
       claude:
-        # Sonnet, the user's call 13.12.2026: a report is read once and kept, a chat answer is quick.
+        # Sonnet: a report is read once and kept, a chat answer is quick.
         model: "claude-sonnet-5-6"
       antigravity:
-        # The only model `agy models` offers this account (13.12.2026).
+        # The only model `agy models` offers this account.
         model: "gemini-4-hydrogen"
 
   broker:
@@ -207,7 +207,7 @@ agent:
     # (M042, SettingsSeedTest); removing it needs those two changed by hand.
     session-mode-ttl: "15m"
     session-expiry:
-      # Observed: sign-ins on 25.09 and 02.10.2026 each ended seven days later.
+      # As observed: a sign-in ends seven days later.
       lifetime: "7d"
       # How often the session file is read. Costs no broker call. "-" turns it off.
       cron: "0 */5 * * * *"
@@ -363,7 +363,7 @@ agent:
     # deadline and not only the condition.
     #
     # A copy: what powers the machine off is DELAY in systemd/host/ac-loss-shutdown
-    # (900s as of 10.09.2026), installed to /usr/local/sbin by bin/install-host.sh.
+    # (900s), installed to /usr/local/sbin by bin/install-host.sh.
     # Change one and change the other. ShutdownDeadlineMatchesTheHostTest compares this
     # with the shipped script everywhere, and the installed script with the shipped one
     # where it exists.
@@ -523,7 +523,7 @@ agent:
           - "medium"
           # Bash is refused outright, not merely left off the list: Claude still runs a
           # read-only command unasked, grants the Bash rules of .claude/settings.json, and
-          # lets a skill's allowed-tools add its own. Asked for by the user, 22.11.2026.
+          # lets a skill's allowed-tools add its own.
           - "--disallowedTools"
           - "Bash"
           - "--allowedTools"
@@ -660,8 +660,8 @@ agent:
           - "mcp(MongoDB/list-databases)"
 
   # The desktop banner's macOS-only options. On Linux the banner is notify-send and reads none
-  # of them, so they are the host's, not console settings that save and change nothing
-  # (moved 13.12.2026). The timeout, which both platforms use, is here with the other plumbing.
+  # of them, so they are the host's, not console settings that save and change nothing.
+  # The timeout, which both platforms use, is here with the other plumbing.
   notifications:
     # terminal-notifier over osascript when it is installed. This is not cosmetic:
     # an osascript banner is attributed to Script Editor, so it carries that icon
@@ -685,7 +685,7 @@ agent:
     # large the database gets. Declared on the UsageEvent entity and applied by
     # migration M001; changing the window later means authoring a new M00N
     # migration, as in any migrated database — so it is the yaml's, not a console
-    # setting that would save and change nothing (moved 13.12.2026).
+    # setting that would save and change nothing.
     retention: "90d"
 
   earnings:
@@ -708,8 +708,8 @@ agent:
       # Applied as the TTL index M008 creates, measured from the entry's own
       # reporting date. Like the alert journal's, changing it later needs a NEW
       # migration: a live index cannot be re-created with different options. That
-      # is why it lives here and not in the settings collection, where the console
-      # offered an edit that reached nothing (moved 13.12.2026).
+      # is why it lives here and not in the settings collection, where an
+      # edit would reach nothing.
       retention: "1825d"
       # How far AHEAD the sweep fetches and the store answers for.
       #
@@ -799,13 +799,13 @@ agent:
     # How long the alert journal is kept. Declared on AlertJournalEntity and applied by
     # migration M007; changing it later means authoring a new M00N migration, because a
     # live index cannot be re-created with different options — so it is the yaml's, not
-    # a console setting (moved 13.12.2026).
+    # a console setting.
     #
     # A year rather than the 90 days the transcript and the usage tally get: this is what
     # explains an alert months later, and one document per alerting cycle is the smallest
     # of the three collections.
     journal-retention: "365d"
-    # Unread since reports became console pages (21.12.2026): no report file is written. Kept only so
+    # Unread: reports are console pages and no report file is written. Kept only so
     # the key stays protected, which ConfigWriteGuardTest pins; removing it is the user's edit.
     output-dir: "output/reports"
     logo-cache-dir: "output/logos"

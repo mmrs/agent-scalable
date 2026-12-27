@@ -109,8 +109,7 @@ public class RepositoriesConfiguration {
 	 * Tells the ledger which currency it may total in.
 	 *
 	 * <p>Separate bean, and unconditional: this is a refusal to sum across currencies, so it must
-	 * not ride a switch that turns caching off. Every record on this account is EUR, and the guard
-	 * is what keeps that a fact rather than an assumption.
+	 * not ride a switch that turns caching off. 
 	 */
 	@Bean
 	InitializingBean nameTheAccountCurrency(TradeNormaliserService normaliser,

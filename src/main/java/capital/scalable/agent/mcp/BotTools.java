@@ -13,13 +13,10 @@ import org.springframework.stereotype.Service;
 /**
  * What the agent's background work is doing.
  *
- * <p>The previous system's `bot start` and `bot stop` managed operating-system processes: a cron entry,
- * a pidfile, a tracked PID. None of that exists now — the work runs inside this application, so it
- * starts and stops with it. This reports the parts rather than pretending processes are still managed.
+ * <p>The work runs inside this application, so it starts and stops with it.
  *
- * <p>Deliberately read-only. Offering start and stop here would recreate the lifecycle the
- * consolidation removed, and would let a model silence monitoring — which is a decision for
- * whoever runs the machine, through the supervisor, not through a tool.
+ * <p>Deliberately read-only. Offering start and stop here would let a model silence monitoring —
+ * which is a decision for whoever runs the machine, through the supervisor, not through a tool.
  *
  * <p>The reading itself lives in {@link BackgroundStatusService}, which the notice sent on
  * deployment reads too. This class is the adapter and nothing more.

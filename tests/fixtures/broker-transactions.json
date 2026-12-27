@@ -56,7 +56,7 @@
      "limit_price": null,
      "stop_price": null,
      "currency": "EUR",
-     "last_event_datetime": "2026-07-10T21:23:46.154Z",
+     "last_event_datetime": "2026-07-10T12:00:00.000Z",
      "is_cancellation": false,
      "related_isin": null,
      "custodian": "BAADER",

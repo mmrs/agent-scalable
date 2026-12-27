@@ -31,8 +31,7 @@ import org.springframework.stereotype.Service;
  * broker nothing; the ingest layer is what reads it.
  *
  * <p>One path, used by every consumer — the MCP tools, the scheduled monitor, and the reports —
- * so a verdict cannot differ depending on who asked. The previous system guaranteed this by
- * everything calling the same script; here it is a single service.
+ * so a verdict cannot differ depending on who asked.
  */
 @Service
 public class PortfolioService {

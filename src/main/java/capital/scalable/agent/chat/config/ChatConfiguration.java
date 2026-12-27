@@ -56,9 +56,8 @@ import org.springframework.context.annotation.Configuration;
 /**
  * Wires the inbound chat bridge and runs it.
  *
- * <p>A thread in the server, where the previous system ran a separate process with its own pidfile.
- * That removes the failure where the monitor runs and the bot silently does not, and introduces one
- * where a dying thread takes the bridge with it — which {@link PollerSupervisorService} answers for.
+ * <p>A thread in the server, so the monitor cannot run while the bot silently does not. A dying
+ * thread would take the bridge with it, which {@link PollerSupervisorService} answers for.
  *
  * <p>The bridge starts only when it can actually work. An absent token or chat id is not an error
  * — it is the normal state on a machine that is not the one that owns alert delivery, and starting
@@ -72,7 +71,7 @@ public class ChatConfiguration {
 	 * The repository's own hook, owned by neither CLI — the same shape as {@code playbooks/}.
 	 *
 	 * <p>Claude Code reaches it through {@code .claude/settings.json}; the antigravity child's
-	 * port imports its matching. It sits outside {@code .claude/} because it is no longer one
+	 * port imports its matching. It sits outside {@code .claude/} because it is not one
 	 * CLI's file.
 	 */
 	static final Path SHARED_HOOK = Path.of("hooks", "block-trading.py");

@@ -7,18 +7,15 @@ configured, what it exposes and how it is deployed.
 
 ## Why it exists
 
-Two of the four absolute rules in `AGENTS.md` were enforced by prose and by Claude Code-specific
-config — `.claude/settings.json`, which points at `hooks/block-trading.py`. Neither is read by any other
-MCP host, and neither can be unit-tested. Rule 4 had no enforcement at all.
+Prose and Claude Code-specific config are read by no other MCP host and cannot be unit-tested.
+Exposing the system as an MCP server puts the perimeter in code:
 
-Exposing the system as an MCP server moves that perimeter from the host into code:
-
-| Rule | Before | Now |
-|---|---|---|
-| 1 Never trade | hook + permission globs + allow-list | no trading tool is **defined**; `SafetyPerimeterTest` enumerates the surface and fails if one appears |
-| 2 Never log in or out on your own | same | no logout tool exists; the one sign-in tool, `broker_sign_in_read_only`, runs a fixed read-only argv the user asked for and returns the link for the user to finish; the bot's `/login` starts the same one from its command handler, never through the chat model |
-| 3 Never invent a number | prose only | tools return typed values; an absent figure is `null`, never `0` |
-| 4 Never change safety settings | prose only | `ConfigWriteGuard` refuses `[safety]`, the mode, and the command lists in code |
+| Rule | How it is enforced |
+|---|---|
+| 1 Never trade | no trading tool is **defined**; `SafetyPerimeterTest` enumerates the surface and fails if one appears |
+| 2 Never log in or out on your own | no logout tool exists; the one sign-in tool, `broker_sign_in_read_only`, runs a fixed read-only argv the user asked for and returns the link for the user to finish; the bot's `/login` starts the same one from its command handler, never through the chat model |
+| 3 Never invent a number | tools return typed values; an absent figure is `null`, never `0` |
+| 4 Never change safety settings | `ConfigWriteGuard` refuses `[safety]`, the mode, and the command lists in code |
 
 Rule 3 is structural rather than a check the model has to remember: a caller cannot mistake
 "not reported" for "zero", because the two are different values.

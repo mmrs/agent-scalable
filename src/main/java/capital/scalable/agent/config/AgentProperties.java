@@ -233,9 +233,8 @@ public record AgentProperties(
 			/**
 			 * How many news items a brief may carry per instrument.
 			 *
-			 * <p>Enforced when the report is built rather than requested of whoever researched it.
-			 * The previous system had the same setting and only a skill instruction behind it, so
-			 * the number in configuration and the number in the brief were unrelated.
+			 * <p>Enforced when the report is built rather than requested of whoever researched it,
+			 * so the number in configuration is the number in the brief.
 			 */
 			@NotNull(message = "agent.reports.max-news-per-instrument is required")
 			@PositiveOrZero(message = "agent.reports.max-news-per-instrument cannot be negative")

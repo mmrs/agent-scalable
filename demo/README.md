@@ -114,22 +114,19 @@ chrome --headless --hide-scrollbars --force-device-scale-factor=2 \
   --window-size=<frame-w>,<frame-h> --screenshot=out.png "file://$PWD/<Artboard>.dc.html"
 ```
 
-Rules, each learned by getting it wrong once:
+Rules:
 
 - The artboard root sizes `border-box`, with an explicit width and height equal to
   both the canvas frame and the capture window. A content-box root grows past the
-  frame by its own padding and the capture cuts it off on the right — that is
-  exactly how the 25.08 macOS and Watch images lost their right edge.
+  frame by its own padding and the capture cuts it off on the right.
 - An alert state added to one surface goes to every surface that shows alerts —
-  the Telegram list, the macOS banners and the Watch. They tell one story; the
-  Watch missing the running-high re-alert had to be pointed out rather than caught.
+  the Telegram list, the macOS banners and the Watch. They tell one story.
 - Every word comes from a parity baseline or the real formatter
   (`tests/baselines/alerts`, `AlertTextService`, the earnings cards as
   `EarningsTextParityTest` pins them), and numbers come from `tests/fixtures`
   where one fits. Nothing on a mockup is free-hand copy.
 - No fake device chrome: no painted status bar or keyboard. The real ones render
-  on top of a notification, so a painted one doubles up — the pre-26.08 earnings
-  digest had one.
+  on top of a notification, so a painted one doubles up.
 
 ## Reproducing the pictures
 
@@ -147,7 +144,7 @@ java -jar target/agent-server-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev \
 
 **Blank the Telegram credentials.** The `dev` profile imports `secret/dev.yaml`, which holds the
 real bot token, and Telegram allows one poller per token: a demo run that keeps it silences
-production's chat until it stops. That happened on 09.10.2026.
+production's chat until it stops.
 
 The fixture guard renames the database to `agent-scalable-fixtures`, so a demo run cannot touch
 live state, and with fixtures set no `sc` process is ever created.

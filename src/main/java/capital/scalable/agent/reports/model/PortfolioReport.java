@@ -49,9 +49,8 @@ public record PortfolioReport(
 		/**
 		 * Today's move, or null when the broker reported no previous close for anything.
 		 *
-		 * <p>Null is rendered as a dash rather than as zero. Nothing has recorded a previous close
-		 * on this account since 31 July, so a dash is the honest reading and is what the previous
-		 * system has been printing since.
+		 * <p>Null is rendered as a dash rather than as zero. The broker rarely supplies a previous
+		 * close, so a dash is the honest reading.
 		 */
 		BigDecimal dayChangeAbsolute,
 		BigDecimal dayChangePercent,
@@ -78,8 +77,7 @@ public record PortfolioReport(
 		/**
 		 * Reporting dates from the stored earnings calendar, held and watched names alike.
 		 *
-		 * <p>The server's own, so the dates no longer depend on a model's searches: a run whose
-		 * research came back empty used to print no dates at all.
+		 * <p>The server's own, so the dates do not depend on a model's searches.
 		 */
 		List<UpcomingEarnings> calendar,
 		/** How many days ahead the calendar was read; null when no calendar was wired. */

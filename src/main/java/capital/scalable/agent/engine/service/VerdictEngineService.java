@@ -21,9 +21,9 @@ import org.springframework.stereotype.Service;
  *   otherwise               → HOLD
  * </pre>
  *
- * <p>The Python engine's epsilon is deliberately absent, not lost: it existed because 100.00 → 110.00
- * is 9.999999999999998% in IEEE-754 so an exact 10% threshold would not fire, and {@code BigDecimal}
- * gets that right. Only that case — derived money still rounds at {@code DECIMAL128} and needs tolerance.
+ * <p>No epsilon on the thresholds: in IEEE-754 100.00 → 110.00 is 9.999999999999998%, so an exact 10%
+ * line would not fire, and {@code BigDecimal} gets that right. Derived money still rounds at
+ * {@code DECIMAL128} and needs tolerance.
  */
 @Service
 public class VerdictEngineService {

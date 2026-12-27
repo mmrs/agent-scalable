@@ -287,7 +287,7 @@ public class ScheduleConfiguration {
 				clock.withZone(localZone),
 				breaker);
 		// A fixture run reaches its own database, so fixture-derived alerts cannot land in the
-		// live journal — the separation the output directory used to provide.
+		// live journal.
 		schedule.setJournal(new AlertArchiveService(journal));
 		// Attached here rather than reached from the cycle: capture consumes the snapshot the cycle
 		// already made, so it belongs to whoever owns that snapshot's lifetime.
@@ -297,9 +297,6 @@ public class ScheduleConfiguration {
 
 	/**
 	 * The journal the monitor writes and the alert-journal report renders.
-	 *
-	 * <p>The index page no longer reads it: the journal is a report of its own now, linked from
-	 * that page like every other, so the archive has no reason to know a database exists.
 	 */
 	@Bean
 	AlertJournalRepository alertJournalRepository(AlertJournalDocumentRepository documents) {
@@ -337,8 +334,8 @@ public class ScheduleConfiguration {
 	/**
 	 * Durable, always.
 	 *
-	 * <p>{@code UsageRecorderService.inMemory} still exists for tests, and this used to fall back to it
-	 * when no database was configured — a tally that silently meant "since the last restart".
+	 * <p>{@code UsageRecorderService.inMemory} is for tests alone: here it would be a tally that
+	 * silently meant "since the last restart".
 	 */
 	@Bean
 	UsageRecorderService usageRecorder(Clock clock, ZoneId localZone,

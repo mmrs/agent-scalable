@@ -79,10 +79,10 @@ transaction history. This figure:
 - Realized figures are settled cash — already net of tax withheld at source. Each sale's
   withholding is stored from the broker's detail record, so the report also states the
   before-withholding gross and per-name/period tax, with the coverage it rests on.
-- Dividend and interest withholding IS tracked (since 08.2026), with the broker's own
-  gross and withheld per record — but the composed total still ran a little under the
-  app's 2026 counters on the real account, in one coherent block that is most likely an
-  execution-date-versus-tax-booking-date difference. Reconcile components, not one total
+- Dividend and interest withholding is tracked, with the broker's own gross and withheld per
+  record. The composed total can still differ from the app's yearly counters, most likely
+  because one uses the execution date and the other the tax booking date. Reconcile
+  components, not one total
 - May differ from the annual tax statement (`Jahreskontoauszug`) your broker provides
 
 Use the pnl report to understand your trading activity; use your broker's official
@@ -92,7 +92,7 @@ tax documents for any tax filing.
 
 ## The price history is observed, not the exchange's
 
-Since the price-history change the agent **does** keep a daily price bar — open, high, low
+The agent keeps a daily price bar — open, high, low
 and close — for every held and watched instrument, in the `price_history` collection. It
 costs no broker call: the monitor's holdings and watchlist reads already carry every price,
 and the bar is folded from those.
@@ -111,17 +111,16 @@ What that means, precisely:
 - **Backfill is shallow.** `portfolio_backfill_prices` seeds closes from the broker's chart
   history (daily granularity reaches six months back at most, close only — no range), and
   observation fills forward from there. One-year change therefore takes months to become
-  available — and **2026
-  year-to-date is never available**, because it needs a 31.12.2025 close that no amount of
-  running forward can produce. Every unavailable window states its reason rather than
+  available, and **the first year's year-to-date never is** unless the seed reaches the 31
+  December before it. Every unavailable window states its reason rather than
   rendering blank.
 - A day-over-day gap large enough to look like a corporate action **suppresses** every
   window spanning it, with the reason named. That is deliberate: prices either side of a
   split are on different scales, and a withheld figure beats a confident wrong one.
-- A retained figure from before this change: a running high/low per instrument since
+- Kept beside it: a running high/low per instrument since
   tracking began, in `extreme_state`, used only for the 🔺/🔻 marker on alerts.
 
-The store is not pruned. It grows by roughly 22,000 rows a year on this account — about
+The store is not pruned. It grows by roughly 22,000 rows a year for ninety names — about
 5 MB — and nothing ages it out. The rows are irreplaceable: nothing can re-fetch a day the
 agent did not observe, so any retention added later must exceed the longest window the
 report offers.
@@ -135,9 +134,9 @@ began keeping it, and for the days an archived Portfolio Brief or Projection pri
 it while report files existed. Everything else is rebuilt — holdings from the trade history at
 stored closes, cash walked back from the broker's own — and is drawn dashed. Three limits follow:
 
-- **Order fees are not in the rebuild**, because they are not stored. It ran
-  somewhat off the reports' own figures when first compared, on 25.11.2026.
-- **It starts where every holding has a stored close**: 23.02.2026 on this account. Earlier
+- **Order fees are not in the rebuild**, because they are not stored, so it can
+  sit somewhat off the broker's own total.
+- **It starts where every holding has a stored close.** Earlier
   days are left empty rather than priced with a holding missing.
 
 ---
@@ -188,11 +187,10 @@ whatever currency the broker returns — no conversion is performed.
 
 ## Windows: the JVM runs, the broker CLI is the constraint
 
-The scheduling objection is gone — the monitor is a `@Scheduled` task inside the JVM, so
-there is no `cron` or POSIX process model to depend on. The repository ships a
+The monitor is a `@Scheduled` task inside the JVM, so there is no `cron` or POSIX process model to depend on. The repository ships a
 systemd unit for Linux; Windows would need its own.
 
-What remains is the `sc` CLI itself, which has no native Windows build. So the agent runs
+The constraint is the `sc` CLI itself, which has no native Windows build. So the agent runs
 under **WSL** on Windows, and that is a broker constraint rather than an agent one. Native
 Windows is untested.
 
@@ -209,11 +207,10 @@ the command allow-list regardless of what the badge says.
 
 ## Day change is usually unavailable
 
-The brief has a day-change row and it usually reads as a dash. The broker stopped supplying
-a previous close on this account after 31 July 2026 — of 818 recorded snapshots, the 28
-carrying a value all fall on two days in July.
+The brief has a day-change row and it usually reads as a dash. The broker rarely supplies
+a previous close, and the price store fills it in only for names it has a close for.
 
-The field is carried through the whole pipeline so the figure appears if it returns. Until
+The field is carried through the whole pipeline, so the figure appears when there is one. Until
 then the row is honest about knowing nothing, which is why it shows a dash rather than 0.00%.
 
 ## The chat brain is a subprocess

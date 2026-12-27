@@ -23,7 +23,7 @@ at the CLI configuration level, independently of the login flag.
 
 ### Layer 3 — no trading tool exists
 
-The layer that replaced a rule with an absence, and the reason the migration happened.
+A rule replaced by an absence.
 
 The server declares thirty-one MCP tools. None places, cancels or modifies an order, and none
 signs out. There is no command string to assemble and nothing to intercept, because there is
@@ -38,8 +38,8 @@ form of `login` stays denied, and no chat grant names the tool.
 
 `SafetyPerimeterTest` enumerates every declared tool and fails if a trading or login capability ever
 appears, apart from that one tool, which it exempts by exact name. It counts **declared** tools
-rather than wired ones — an earlier version inspected only the beans in the context, and a tool
-behind an unsatisfied condition was invisible to it.
+rather than wired ones, so a tool behind an unsatisfied
+condition is seen too.
 
 ### Layer 4 — the command allow-list
 
@@ -55,8 +55,7 @@ The two-list design matters: adding a write command to the allow-list by acciden
 not enable it, because the deny side wins.
 
 An architecture test proves `ScClient` is the only route to the binary. That is the claim
-every other safety property rests on, and it was stated in documentation and checked
-nowhere until it was tested.
+every other safety property rests on.
 
 ### Layer 5 — the endpoint itself
 
@@ -72,14 +71,12 @@ invoking the broker CLI with a trading or authentication verb — including when
 with `cd &&`, wrapped in `bash -c`, produced by `eval`, or called by absolute path.
 
 **Retained, not replaced.** MCP adds a clean path; it does not close the shell one. The
-model still has Bash. When the host's permission entries are updated for MCP, the
-Bash-shaped denies must be *added alongside* rather than swapped out — replacing them
-would take a trading command typed into a shell from blocked to permitted on the very day
-everything else got safer.
+model still has Bash. The Bash-shaped denies in the host's permission entries
+therefore stay beside the MCP ones: without them a trading command typed into a shell would
+be permitted.
 
-The hook is deliberately blunt: it fires on prose as well as commands. Writing this
-documentation tripped it, because a sentence quoted the authentication command. That is
-the correct trade — a guard that occasionally objects to a paragraph is worth more than
+The hook is deliberately blunt: it fires on prose as well as commands, such as a
+sentence quoting the authentication command. That is the correct trade — a guard that occasionally objects to a paragraph is worth more than
 one that can be talked around.
 
 ---
@@ -103,14 +100,11 @@ scoped to the operator: a tool only the operator may use would need the server t
 apart, and a tool nobody may use over MCP needs nothing. Asked to log out, the agent prints
 the command and stops.
 
-**No caller can reach what is not there.** While the tool existed, the only thing between
-a chat reply and a logout was the headless model's allow-list — and before that list named
-tools one by one it used the `mcp__scalable` prefix, which granted every tool advertised.
-That is how a session was once lost with no way to tell how. The list still names tools
-one by one, and a test fails the build if the prefix returns, because the next tool added
-would be pre-approved the same way.
+**No caller can reach what is not there.** The chat allow-list names tools one by one, and a
+test fails the build if it uses the `mcp__scalable` prefix, because that would pre-approve the
+next tool added.
 
-The CLI route stays closed as it always was: `CommandGuard` refuses the logout verb before
+The CLI route is closed too: `CommandGuard` refuses the logout verb before
 a subprocess exists, and a test pins that refusal.
 
 ---
@@ -127,9 +121,8 @@ percentage it cannot compute; a position that cost nothing yields no return perc
 rather than an infinity; the day-change row reads as a dash when no previous close was
 reported, because zero would be a claim that the price did not move.
 
-A `BigDecimal` engine also removed the epsilon the float one needed: a position bought at
-11.00 and quoted at 12.10 computes as 9.999999999999986% in IEEE-754, so a 10% rule did
-not fire without a fudge factor.
+The engine uses `BigDecimal`: a position bought at 11.00 and quoted at 12.10 computes as
+9.999999999999986% in IEEE-754, so a 10% rule would not fire without a fudge factor.
 
 ---
 
@@ -164,7 +157,7 @@ noticed by the next read of anything, not at the next scheduled check.
 
 ## The two lists, in code
 
-They moved out of configuration and into `PortfolioConfiguration`, and that is the point:
+They live in `PortfolioConfiguration`, not in configuration, and that is the point:
 a list in a settings file can be edited by anything that can write settings, including a
 model following an instruction. A list in a compiled class cannot.
 
@@ -203,5 +196,3 @@ and the one file that states the limits is the one file that path may not rewrit
 absolute rules are stricter still: they are the user's alone by any route, proposed and
 never applied.
 
-This was the fourth absolute rule, and before the migration it was the one with **no
-enforcement at all** — prose asking politely. It is now a class that says no.

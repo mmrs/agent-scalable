@@ -57,9 +57,8 @@ public final class TelegramMarkup {
 	/**
 	 * A mode badge the model wrote for itself, which the bot prepends a checked version of anyway.
 	 *
-	 * <p>Matches only a line of pure badge vocabulary. An earlier version matched any line merely
-	 * starting with one of these words and ate real answers — "Monitor means the agent only
-	 * suggests; it never trades" begins with a badge word and is not a badge.
+	 * <p>Matches only a line of pure badge vocabulary: "Monitor means the agent only suggests; it
+	 * never trades" begins with a badge word and is a real answer.
 	 */
 	private static final String MODE_WORD =
 			"(?:read[-\\s]?only|read[-\\s]?write|monitor|auto[-\\s]?trade|not logged in|unknown)";
@@ -211,9 +210,8 @@ public final class TelegramMarkup {
 		// The version leads: once a word has appeared, a later numeric segment is a build or a
 		// date, not another digit of the version.
 		//
-		// `gemini-3.8-flash-preview-11-2025` read every number as version and rendered
-		// "Gemini 3.8.11.2025 Flash Preview" — a model that does not exist, in the block whose
-		// whole job is naming the one that answered.
+		// Otherwise `gemini-3.8-flash-preview-11-2025` would read as "Gemini 3.8.11.2025 Flash
+		// Preview", a model that does not exist.
 		for (String part : raw.substring("gemini-".length()).split("-", -1)) {
 			if (part.isEmpty()) {
 				continue;

@@ -48,24 +48,22 @@ CLI's logout command and stop.
 
 **3. Never invent a number.** Every figure shown to the user comes from the server's tools
 (`mcp__scalable__*`). Do not compute a percentage, restate one you have not read from a
-tool's output, or fill a gap with a plausible value. If data is missing, say so. Restored
-after a code review found the file carried it nowhere: a local model had just been caught
-reporting an action it had not taken, which is the same failure in prose.
+tool's output, or fill a gap with a plausible value. If data is missing, say so. Reporting an
+action that was not taken is the same failure in prose.
 
 **4. The chat tool allow-lists in `application.yaml` — `agent.chat.providers.<name>.extra-args`
 for a CLI that takes a flag, `.permissions` for one that reads rules from its home — may be
 edited by the agent only when the user asks for that specific change in the conversation. The
 command guard lists in `PortfolioConfiguration` are not on that footing: they are the user's
-alone, changed by hand, and they lost that line only as collateral when this rule was rewritten
-— never unprompted, never to make a failing build pass, never to reach a tool the agent found
+alone, changed by hand — never unprompted, never to make a failing build pass, never to reach
+a tool the agent found
 itself wanting.
 
 The safety tests that pin all of this — `safety/`, `ChatCannotEndTheSessionTest`,
 `ProductionCommandSurfaceTest` — are gated by direction rather than by file. An edit that only
 **adds** coverage the agent may make unprompted: registering a message it has just built in the
 pushed-message inventory, adding a case to an existing assertion, listing a new tool in a surface
-test. That is the agent finishing its own work, and the power alerts once shipped with the
-inventory silently incomplete because the round trip was easy to defer.
+test. That is the agent finishing its own work.
 
 An edit that **removes** an assertion, narrows what one covers, relaxes a bound, or moves an
 entry to an OUTSTANDING or exempt list goes to the user as a draft — including when the effect
@@ -73,9 +71,8 @@ is to make a failing build pass. Name every edit of either kind in the reply, en
 before and after, so a grant is read before it is live.
 
 Grants are one tool per line — `mcp__scalable__portfolio_status`, `mcp(scalable/find)` —
-the user's choice, replacing the server prefixes used before it. A prefix pre-approved
-whatever tool that server gained next, which is how `broker_session_end` was once
-reachable from chat. Twenty-one per provider today; a new tool reaches chat only when
+the user's choice. A server prefix would pre-approve whatever tool that server gained
+next. Twenty-one per provider today; a new tool reaches chat only when
 it is named, so adding one to this server is still a decision about chat, now a deliberate
 one. What carries the weight underneath is that the surface cannot grow a dangerous tool at
 all, enforced by the safety tests rather than by any list.
@@ -251,7 +248,7 @@ bin/deploy.sh --no-test    # re-deploy code already proven
 ```
 
 `systemctl --user restart agent-scalable` restarts the server on the jar already
-published — it no longer builds anything, so it is the right command for a config
+published — it builds nothing, so it is the right command for a config
 reload or a hung process, and the wrong one for shipping code. The Settings page's **Restart the
 agent** button runs the same command behind a Telegram code, so the settings waiting for a start
 can be applied from a phone.
@@ -275,7 +272,7 @@ jar or a missing link. It keeps the last three, and the one running. `output/` i
 `deploy.sh` and `rollback.sh` write the pointer — `run-prod.sh` never does, so starting the
 server cannot change which jar is current.
 
-`bin/run-prod.sh` therefore no longer packages. It execs that jar, falling back to the
+`bin/run-prod.sh` never packages. It execs that jar, falling back to the
 newest in `target/` and saying so loudly if none is published. **Keep that fallback**: a
 start finding nothing must still bring the account back up.
 
@@ -299,16 +296,11 @@ collections in place.
 Two consequences, both the point of the arrangement:
 
 - **`./mvnw clean` and `./mvnw package` are safe while production runs.** They touch
-  `target/`, which the live JVM no longer reads. Verified by cleaning the tree under a
-  running server: `target/` gone, unit active, zero `(deleted)` entries in
-  `ls -l /proc/<pid>/fd`. The old prohibition was real and is now obsolete — it existed
-  because replacing the running jar's inode kills the JVM silently, with logback the first
-  casualty, so `journalctl` stays clean and every startup marker reads healthy while only
-  `background_status` knows. That failure mode still exists for any jar actually being run;
-  it just no longer lives in `target/`.
+  `target/`, which the live JVM does not read. Never replace the jar that is running:
+  that kills the JVM silently, with logback the first casualty, so `journalctl` stays clean
+  and every startup marker reads healthy while only `background_status` knows.
 - **An unattended start runs the last confirmed jar.** Starts are not all deliberate — the
-  host power-cycles on a smart-socket routine and the unit comes back by itself around
-  07:25. Before the published-jar arrangement that rebuilt whatever was checked out at the time.
+  host can power-cycle and the unit comes back by itself.
 
 **Every host customisation lives in `systemd/host/`** — root scripts, `/etc` drop-ins, the
 GNOME power keys — and reaches the machine through `bin/install-host.sh`; `--check` names
@@ -319,7 +311,7 @@ stay out.
 profile — port 8080, `mongodb://localhost:27017`, `ProdDatabaseGuard` refusing that URI under
 prod — so tests and migrations run against a database that shares the real one's *name* and
 nothing else. Uncommitted work, a half-finished migration and a red build are all fine on
-disk: the working tree is not a deploy path any more, and only `bin/deploy.sh` makes one
+disk: the working tree is not a deploy path, and only `bin/deploy.sh` makes one
 live. The user says when a change deploys.
 
 What remains the agent's job is saying so: name what is being left in the tree at the end of a
@@ -342,7 +334,7 @@ finishing — `jstack <pid>` on the `main` thread names the tick in flight.
 the word `Bearer`. A value carrying its own prefix expands to `Bearer Bearer …` and 401s,
 which reads like a wrong token rather than a wrong shape.
 
-A deploy now sends two chat messages, not one: 🛑 on the stop and 🚀 on the start. That makes
+A deploy sends two chat messages, not one: 🛑 on the stop and 🚀 on the start. That makes
 silence diagnostic — an agent that goes quiet without a 🛑 was killed rather than stopped, so
 `SIGKILL`, an OOM or a pulled plug are what remain to look for.
 
@@ -358,15 +350,13 @@ so `mcp__scalable__*` is silently missing for that whole session.
   simply did not fire.
 - Every brief, report and deploy notice states the CLI session mode and the agent mode.
   Never omit it there, and never assert READ-ONLY without having checked. The console's report
-  pages are the exception, by the user's choice (20.12.2026): they sit inside the console, which
+  pages are the exception, by the user's choice: they sit inside the console, which
   shows the session on its own page and on Health; a briefing or notice outside it still states both. Recurring
   pushed alerts do not carry it — not a verdict, a watchlist move, the earnings digest,
   the power warning or the market-close P/L notice: they are frequent, they reach a chat
-  that headers its own mode, and a stamp on every one trains the eye past it. The
-  distinction was written down after the P/L notice shipped with a stamp no other alert
-  had. Chat replies carry it too, in the header block the bridge builds itself — the
+  that headers its own mode, and a stamp on every one trains the eye past it.
+  Chat replies carry it too, in the header block the bridge builds itself — the
   session mode as checked, and the provider and model that actually produced the reply,
-  not the configured default. It was off while only one provider could answer;
-  `agent.chat.header` is the switch.
+  not the configured default; `agent.chat.header` is the switch.
 - These are mechanical threshold rules, not investment advice, and not alpha. Do not
   editorialise them into confidence.

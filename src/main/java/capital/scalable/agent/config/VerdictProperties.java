@@ -14,8 +14,7 @@ import java.math.BigDecimal;
  * property, rather than falling back to something plausible — a threshold quietly defaulted is a
  * wrong suggestion about real money, and Spring's relaxed binding would otherwise supply one.
  *
- * <p>{@code BigDecimal} throughout: this is money, and the Python engine's epsilon workaround for
- * IEEE-754 does not carry over (design D8).
+ * <p>{@code BigDecimal} throughout: this is money.
  */
 public record VerdictProperties(
 

@@ -30,9 +30,6 @@ import org.springframework.stereotype.Service;
  * <p>So a pre-withholding gross is derived by ADDING stored tax back, never by subtracting
  * it again. Gross of order fees, which arrive as separate cash rows this ledger drops.
  *
- * <p>This class once claimed the opposite on both counts, and each claim reached a user as
- * fact before the feed disproved it.
- *
  * <p>Current holdings are irrelevant here: this answers "did the things I sold make money", not "am I
  * up on paper".
  *

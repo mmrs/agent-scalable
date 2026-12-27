@@ -32,7 +32,7 @@ DEPLOY_KEEP=3
 # Point the pointer at $1 (a bare filename in $DEPLOY_DIR) and restart.
 #
 # Staged under a temp name and renamed, never `ln -sfn` onto the live name: that
-# unlinks before it creates, and an unattended 07:25 start could land in the gap.
+# unlinks before it creates, and an unattended start could land in the gap.
 # Relative target, so output/deploy/ stays movable and both writers agree on the shape.
 publish_pointer_and_restart() {
 	local name="$1" tmp="$DEPLOY_DIR/.pointer.$$.new"

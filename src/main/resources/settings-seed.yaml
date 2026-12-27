@@ -122,13 +122,10 @@ agent:
     enabled: true
     # Berlin local, after the 23:10 trade sync — the first one guaranteed to carry every
     # fill through the 23:00 close, since `filled` counts and `pending` never does. The
-    # wait is therefore broker.history-sync-cron, not settlement.
+    # wait is therefore for ingest.transactions.cron, not settlement.
     #
-    # The smart socket cuts mains at this same minute on weeknights, which is survivable
-    # and was chosen deliberately: the host drops to battery and ac-loss-shutdown powers
-    # it off at 23:30, so the send has the whole battery window. It stops being
-    # survivable if this machine ever loses its battery, or if the router is ever moved
-    # onto that socket.
+    # On a host whose mains is cut at night, keep it inside the battery window before the
+    # shutdown, with the router still powered.
     #
     # The day sent is stored, so a restart never repeats it, and a start later the same
     # evening sends one the host was off for. A day missed until midnight is never sent.
@@ -151,7 +148,7 @@ agent:
     # on a flat day and an agent whose scheduler died say the same thing otherwise.
     when-nothing-sold: true
     # The longer periods the notice reports on the day they close, each as its own 🏁
-    # line. Empty since 23.09.2026: the message is the day's figure and the month it
+    # line. Empty as shipped: the message is the day's figure and the month it
     # sits in, and nothing else. A 🏁 line every Friday is one the eye stops reading,
     # the year's closes on a day nobody is reading Telegram, and the month's would
     # restate the 📅 line directly above it.
@@ -161,8 +158,7 @@ agent:
     closes: []
     # The running total the day is read against, on the 📅 line: month-to-date, so
     # the number beside today's is one a month of trading can still move, and it
-    # is the one line under the day's own. YEAR is what it said before 23.09.2026 and
-    # restores that line exactly. WEEK, MONTH or YEAR — DAY would restate the day
+    # is the one line under the day's own. WEEK, MONTH or YEAR — DAY would restate the day
     # line above it.
     #
     # It is context, not a result, so it gives way on the day its own period closes —
@@ -184,11 +180,11 @@ agent:
     # and the rate, and is listed by name on the report.
     #
     # "Migration Cash" is deliberately absent: only its withdrawal carries that text,
-    # the matching 300.00 deposit has none. Excluding one half would overstate the
+    # the matching deposit has none. Excluding one half would overstate the
     # contribution; counting both nets them to zero.
     #
-    # "Scalable Broker PRIME*" was dropped on 17.10.2026, the user's call: those credits
-    # refund a fee paid from outside the account, so they are the user's money arriving.
+    # "Scalable Broker PRIME*" is absent too: those credits refund a fee paid from
+    # outside the account, so they are the user's money arriving.
     # A dividend transferred in from another bank is not, and stays excluded.
     excluded-descriptions:
       - "Dividend * (Transfer *)"
@@ -197,8 +193,8 @@ agent:
   # time like every cron here. Results land in the `research` collection and on the console's
   # Research page; nothing is sent to chat.
   #
-  # One minute tick checks both; a firing missed while the host is off (the socket's
-  # 23:15–07:25 window) is not caught up at boot. A brief already stored after its
+  # One minute tick checks both; a firing missed while the host is off
+  # is not caught up at boot. A brief already stored after its
   # firing time counts as that firing's run, so a restart never repeats a model run.
   #
   # Both briefs run on `model-provider` under that provider's own allow-list, and each run's
@@ -207,12 +203,11 @@ agent:
     tick: "0 * * * * *"
     # Which chat provider writes the model-backed reports, by its name under
     # agent.chat.providers; blank follows agent.chat.default-provider. Separate from chat's
-    # own choice, so `/use` in Telegram never moves the reports. Antigravity since 13.12.2026,
-    # the user's call. Named model-* with the effort below so the console shows them together.
+    # own choice, so `/use` in Telegram never moves the reports. Named model-* with the effort below so the console shows them together.
     model-provider: "antigravity"
     # The reasoning effort of those runs: LOW, MEDIUM, HIGH or XHIGH, replacing the provider's
     # `--effort` for them alone; chat keeps the yaml's. Always named, never "the provider's own",
-    # so the console shows what runs. LOW is what the reports ran at before this existed.
+    # so the console shows what runs.
     model-effort: "LOW"
     portfolio:
       enabled: true
@@ -307,8 +302,8 @@ agent:
       # much attention a confirmed trend keeps earning. sell.up is the quietest of the
       # four — the case where doing nothing is working out.
       #
-      # Roughly doubled on 09.11.2026: a choppy market kept clearing rung 0, and the
-      # alert volume tripled. The earlier, finer ladders are in git history.
+      # Finer rungs than these make a choppy market clear rung 0 all day, and the alert
+      # volume multiplies.
       sell:
         up: [2.0, 1.5, 1.2]
         # A SELL giving profit back is the move worth escalating on, so this floor
@@ -400,9 +395,7 @@ agent:
     # nothing — the trade docs/privacy.md §4 describes.
     logos-enabled: true
     # How many news items a brief may carry per instrument. Enforced when the
-    # report is built, not requested of whoever researched it — the old system
-    # had this setting and only a skill instruction behind it, so the number
-    # here and the number in the brief were unrelated.
+    # report is built, not requested of whoever researched it.
     max-news-per-instrument: 2
     # How far ahead the portfolio and market briefs list reporting dates, held and
     # watched names alike — one window, so the two lists agree. Read from the stored

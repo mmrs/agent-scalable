@@ -13,9 +13,8 @@ import org.springframework.util.StringUtils;
 /**
  * The daily market brief.
  *
- * <p>Unlike the portfolio and P/L reports, almost nothing here is computed — the previous system said
- * so plainly: "nothing here comes from the Scalable engine except which tickers the watchlist
- * contains". The model is caller-supplied; the server contributes the template and its fixed form (D9).
+ * <p>Unlike the portfolio and P/L reports, almost nothing here is computed: only which
+ * tickers the watchlist contains comes from the account. The model is caller-supplied; the server contributes the template and its fixed form (D9).
  *
  * <p>Every section is optional and renders its own absence. Upcoming earnings are the one part the
  * server supplies, from its stored calendar, in the same form as the portfolio brief's.

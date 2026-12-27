@@ -8,10 +8,6 @@ model assembles and a shell interprets; a tool is a typed call with named parame
 that either exists or does not. "Never place an order" stops being a rule about what
 not to type and becomes the absence of anything to call.
 
-Nine of the thirty-one carry over a former `./sc-agent` subcommand. A test maps those
-against the retired CLI and fails naming anything claimed but missing, so this list
-cannot quietly shrink.
-
 ---
 
 ## Reading the portfolio
@@ -236,8 +232,8 @@ working part with a plain phrase, the briefs' times as a column, and anything br
 its full reason — see [Scheduling](scheduling.md). Tool and notice share one service deliberately,
 so a start-up message cannot claim a component is fine while the tool calls it broken.
 
-Deliberately read-only. There is no start or stop here: that would recreate the process
-lifecycle the migration removed, and would let a model silence monitoring — a decision
+Deliberately read-only. There is no start or stop here: that would let a
+model silence monitoring — a decision
 for whoever runs the machine, through the supervisor.
 
 ### `usage_today`
@@ -400,6 +396,5 @@ collections and their windows are in [Usage](usage.md).
 No tool places, cancels or modifies an order, and no tool signs out. The only tool that
 starts a session is `broker_sign_in_read_only`, which you finish yourself. This is
 enforced by absence rather than by a check: `SafetyPerimeterTest` enumerates every
-declared tool — including ones behind an unsatisfied condition, which an earlier version
-of the check could not see — and fails if a trading or login capability ever appears,
+declared tool — including ones behind an unsatisfied condition — and fails if a trading or login capability ever appears,
 exempting that one tool by exact name.

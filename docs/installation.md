@@ -6,9 +6,6 @@ What is on the machine this agent runs on, how it got there, and which parts are
 longer one: it records the actual host build, so a replacement machine can be brought to the
 same state without rediscovering the parts that are easy to get wrong.
 
-The host was rebuilt on **15 August 2026**, moving off WSL onto native Ubuntu. Everything below
-was installed during or after that migration.
-
 ---
 
 ## The host
@@ -17,7 +14,7 @@ was installed during or after that migration.
 |---|---|
 | OS | Ubuntu 26.04 LTS, kernel 7.0.0 |
 | Login shell | zsh 5.9.3 (Homebrew), with oh-my-zsh |
-| Package managers | Homebrew 7.0.21 (`/home/linuxbrew/.linuxbrew`), apt, SDKMAN |
+| Package managers | Homebrew 7.0.22 (`/home/linuxbrew/.linuxbrew`), apt, SDKMAN |
 | Remote access | Tailscale (apt), with Tailscale SSH on: `sudo tailscale set --ssh`. No sshd |
 
 **Homebrew is the default choice** for anything it has a formula for. apt is used where brew
@@ -32,15 +29,15 @@ handles multiple versions better than either.
 |---|---|---|---|
 | **JDK** | 26.0.2-amzn | SDKMAN | Everything. The build targets Java 25 (`<java.version>25</java.version>`), so a newer JDK compiles against the older release — that is expected, not drift. |
 | **Maven** | 3.9.11, wrapper only | `./mvnw` downloads it | The build. There is deliberately **no system `mvn`**; the wrapper pins the version. |
-| **`sc` CLI** | 1.1.0 | manual, `~/.local/bin` | Every broker read. Not on brew *here* — the `ScalableCapital/tap` formula is macOS-only, so Linux installs by hand. The upgrade to 1.1.0 kept the stored session; if one is lost, sign in again — see [Connect your account](getting-started.md). |
+| **`sc` CLI** | 1.1.0 | manual, `~/.local/bin` | Every broker read. Not on brew *here* — the `ScalableCapital/tap` formula is macOS-only, so Linux installs by hand. To sign in, see [Connect your account](getting-started.md). |
 | **`claude` CLI** | 2.1.358 | Homebrew, `claude-code@latest` | The Telegram chat backend answers by running `claude -p`. |
 | **Docker engine** | 28.5.2, service enabled | apt (Docker's own repo) | The test suite and the local dev database. |
 | **mongosh** | 2.10.0 | apt | Inspecting Atlas and local databases by hand. |
 | **MongoDB Compass** | 1.49.14 | apt | Optional GUI for the same. |
-| **git** | 2.56.1 | Homebrew | — |
+| **git** | 2.98.0 | Homebrew | — |
 | **node** | 26.15.1 | Homebrew | `npm` builds the console's front end into the jar at a deploy. The running server needs none. |
 | **python3** | 3.15.3 | Homebrew / pyenv | Hooks — `hooks/block-trading.py` runs on every Bash command. |
-| **openspec** | 2.4.1 | brew | Optional development tooling, not needed to build or run the agent; backs the `openspec-*` skills used to plan changes (in `.agents/skills/`, linked from `.claude/skills/`; chat is given only the playbook skills). `brew install openspec`; `openspec update` in the repo refreshes the generated skills. |
+| **openspec** | 2.4.2 | brew | Optional development tooling, not needed to build or run the agent; backs the `openspec-*` skills used to plan changes (in `.agents/skills/`, linked from `.claude/skills/`; chat is given only the playbook skills). `brew install openspec`; `openspec update` in the repo refreshes the generated skills. |
 
 **There is no MongoDB server installed locally.** `mongosh` is a client. The dev database runs
 as a container (see below), and production is Atlas.
@@ -53,15 +50,15 @@ Two things depend on it, and both fail loudly rather than quietly:
 
 - **The test suite.** Database-backed tests start MongoDB with Testcontainers and **fail** when
   the daemon is absent — `no test database: Docker has to be running for the database-backed
-  tests`. They used to skip, which left the durability guarantees unverified while the build
-  stayed green.
+  tests`. Skipping would leave the durability guarantees unverified while the build stayed
+  green.
 - **The dev profile.** It expects MongoDB on `localhost:27017`, started by hand:
 
 ```bash
 docker run -d --rm -p 27017:27017 --name agent-mongo mongo:7.0.28
 ```
 
-Docker Desktop is **not** needed on native Linux — that was a WSL constraint. The engine runs as
+Docker Desktop is **not** needed on native Linux. The engine runs as
 a system service and Testcontainers talks to `/var/run/docker.sock` directly. The user must be in
 the `docker` group (`sudo usermod -aG docker $USER`, then log out and back in).
 
@@ -164,8 +161,8 @@ systemctl --user start agent-scalable
 
 ## The power-loss shutdown
 
-The host powers itself off fifteen minutes after losing mains, if the lid is closed — the
-smart socket cuts mains on weeknights, and this is what turns that into a clean shutdown.
+The host powers itself off fifteen minutes after losing mains, if the lid is closed. A
+smart socket or a power cut then ends in a clean shutdown.
 It runs as root, so its files live in `systemd/host/` and are **copied** into place, not
 symlinked: root should not execute a file the user account can edit.
 
@@ -200,8 +197,8 @@ anything — the script's header names the variables that override its paths and
 
 **The sleep inhibitor is load-bearing.** At the GDM login screen — after a boot with nobody
 signed in — the greeter suspends after 900s on battery, the same second as `DELAY`, and a
-suspend in progress makes logind refuse the poweroff. Three nights ended asleep that way
-before the unit took `systemd-inhibit --what=sleep:idle --mode=block`.
+suspend in progress makes logind refuse the poweroff. The unit therefore runs under
+`systemd-inhibit --what=sleep:idle --mode=block`.
 
 `DELAY` is quoted by the agent as `agent.power.shutdown-after`; change both together.
 `ShutdownDeadlineMatchesTheHostTest` fails the build if they disagree, or if the installed

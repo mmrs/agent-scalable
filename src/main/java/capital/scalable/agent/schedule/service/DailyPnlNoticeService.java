@@ -269,7 +269,7 @@ public class DailyPnlNoticeService {
 	 * The period the day is read against, as a running total.
 	 *
 	 * <p>Called from both branches, quiet day included: the month a day sits in is what makes a
-	 * day with no sales worth reading, and it used to be lost to an early return.
+	 * day with no sales worth reading.
 	 *
 	 * <p>Context rather than a result, so it gives way when that same period is closing — the
 	 * {@link #appendClosing} line then states the identical total as a result.

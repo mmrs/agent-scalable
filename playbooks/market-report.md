@@ -8,7 +8,7 @@ description: Produce the daily market brief — indices (incl. SOX), the core me
 A same-day markets brief. The split is fixed: **you research, the server stores.** The
 server holds no market data and cannot search; `report_market` keeps exactly what
 you pass it. There is no template to copy and no HTML to
-write — that was the old system.
+write.
 
 ## Authoritative instructions
 

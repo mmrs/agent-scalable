@@ -30,10 +30,9 @@ import org.springframework.stereotype.Service;
  * Which of the instruments you follow report earnings on a given day.
  *
  * <p>Holdings and, when {@code agent.earnings.watchlist} is on, watched names — the same set the
- * scheduled digest covers. Holdings-only bounded the market-data calls at the cost of a calendar
- * missing half the list; the rate limit belongs to {@code agent.market.min-request-interval} instead.
+ * scheduled digest covers. The rate limit is {@code agent.market.min-request-interval}'s job, not a shorter list's.
  *
- * <p>Two distinctions the previous system was careful about and this keeps. A calendar date says a
+ * <p>Two distinctions are kept. A calendar date says a
  * report is <em>scheduled</em>; only an actual EPS figure says it happened. And the horizon — today
  * or tomorrow — is stated, so an early-warning entry never reads as something that already occurred.
  */
@@ -55,8 +54,8 @@ public class EarningsTools {
 	/**
 	 * The stored calendar — the only source these tools read.
 	 *
-	 * <p>No provider call on any read path, deliberately. A question used to cost one request per
-	 * followed symbol behind a 1100ms pacer — longer than any client waits, so no answer arrived.
+	 * <p>No provider call on any read path, deliberately. One request per followed symbol
+	 * behind the pacer takes longer than any client waits.
 	 *
 	 * <p>Nor is there a fetch-on-miss fallback: a miss is exactly the cold-calendar case, so it
 	 * would fire precisely when it is slowest.

@@ -65,7 +65,7 @@ class CashExtractionTest {
 				.filteredOn(movement -> "tx-9101".equals(movement.txId()))
 				.singleElement()
 				.extracting(ObservedCashFlow::amount)
-				.isEqualTo(new BigDecimal("-150.00"));
+				.isEqualTo(new BigDecimal("-150.0"));
 	}
 
 	@Test

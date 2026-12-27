@@ -50,9 +50,8 @@ public interface InstrumentDocumentRepository extends MongoRepository<Instrument
 
 The rest of the code depends on a narrow port (`InstrumentRepository`) with a Mongo adapter
 behind it. One reason that port exists, and no others count: test doubles, since
-`MongoRepository` is a twenty-method interface no hand-written fake can implement. It used to
-have a second — running with no database — and that mode is gone: MongoDB is required, and no
-in-memory adapter exists (§9).
+`MongoRepository` is a twenty-method interface no hand-written fake can implement. MongoDB is
+required, and no in-memory adapter exists (§9).
 
 Prefer **saving an entity** over composing an `Update`. An update document skips both the
 `@Version` check and the auditing callback, so an entity carrying those annotations would have

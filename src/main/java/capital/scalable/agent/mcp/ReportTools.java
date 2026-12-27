@@ -195,7 +195,7 @@ public class ReportTools implements BriefDocuments {
 	 *
 	 * <p>Taken from the price store, not from a quote. The broker's own close is kept where it
 	 * supplied one — that is the exchange's print and better than an observation — and the store
-	 * fills the rest, which on this account is nearly all of them.
+	 * fills the rest, usually nearly all of them.
 	 */
 	private List<Holding> withCloses(List<Holding> holdings, PriceWindowService.PriceView view) {
 		List<Holding> out = new ArrayList<>();
@@ -213,7 +213,7 @@ public class ReportTools implements BriefDocuments {
 	/**
 	 * Watchlist items with a previous close attached.
 	 *
-	 * <p>The expensive way is one {@code broker quote} per watched name, which on this account is
+	 * <p>The expensive way is one {@code broker quote} per watched name, which can be
 	 * most of a hundred calls per brief. The store answers the same question for nothing, so the
 	 * column is always on rather than gated behind a setting.
 	 */
@@ -332,9 +332,8 @@ public class ReportTools implements BriefDocuments {
 		// Built entirely from the store: the trades are what the scheduled sync cached, the income
 		// beside them, and the FIFO matching is pure.
 		//
-		// No position is read. This report shows none, and the snapshot that used to stand here
-		// bought a configured currency and two badges for four broker reads. What remains is the
-		// session check, which no artifact may skip.
+		// No position is read: this report shows none. What remains is the session check, which no
+		// artifact may skip.
 		PortfolioService.Stamp stamp = this.portfolio.stamp();
 		TradeNormaliserService.CachedLedger cached = this.trades.cachedForLedger();
 		RealizedLedgerService.Report report = this.ledger.compute(
@@ -751,8 +750,7 @@ public class ReportTools implements BriefDocuments {
 		PortfolioService.Snapshot snapshot = this.portfolio.snapshot();
 		LocalDate today = LocalDate.now(this.clock);
 		// Neither broker response carries a previous close, so without this the headline day change
-		// reads "—" however many rows are priced. It used to cost one quote per name — most of a
-		// hundred calls a brief; the store answers it for nothing, so it is no longer conditional.
+		// reads "—" however many rows are priced. The store answers it for nothing.
 		PriceWindowService.PriceView view =
 				priceView(snapshot.holdings(), snapshot.watchlist(), today);
 		var holdings = withCloses(snapshot.holdings(), view);

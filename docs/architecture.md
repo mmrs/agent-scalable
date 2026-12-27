@@ -99,8 +99,7 @@ can see a literal typed inline somewhere else.
 
 There is no tool that places an order and no tool that establishes a session. A test
 enumerates the **declared** tool surface and fails if one appears — declared rather than
-wired, because a tool behind an unsatisfied condition was invisible to the earlier version
-of that check.
+wired, because a tool behind an unsatisfied condition never reaches the context.
 
 ### Alerts are a channel, not a decision
 

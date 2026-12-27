@@ -17,9 +17,8 @@ import org.springframework.util.StringUtils;
 /**
  * The earnings card as it appears on a phone.
  *
- * <p>Ported from the retired system's {@code _telegram_earnings_text} rather than rewritten, and held
- * to it by frozen cases: this is a message the user has received several times a day for months, and
- * a port conveying the same facts in a different shape is a change they did not ask for.
+ * <p>Held to its wording by frozen cases: this message arrives several times a day, and the same
+ * facts in a different shape would be a change nobody asked for.
  *
  * <p>The privacy boundary is satisfied by construction rather than by redaction. An earnings hit
  * only ever carries prices and percentages — there is no share count or position value on it to

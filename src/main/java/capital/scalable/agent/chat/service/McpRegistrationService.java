@@ -18,8 +18,8 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>Each file declares every server chat is given, in the shape its own CLI reads:
  * {@code mcp/chat/claude.json} and {@code mcp/chat/antigravity.json}.
  *
- * <p>The same servers are therefore declared once per format. The duplication is deliberate: the
- * translation this class used to perform was a guess about a format the project does not own.
+ * <p>The same servers are therefore declared once per format. The duplication is deliberate:
+ * translating one into the other would be a guess about a format the project does not own.
  *
  * <p>The project's own {@code .mcp.json} is not among them. That file belongs to the user's
  * interactive sessions; no chat child reads it, and {@code --strict-mcp-config} makes sure of it.
