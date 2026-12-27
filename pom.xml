@@ -6,7 +6,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.0</version>
+		<version>4.2.1</version>
 		<relativePath/>
 	</parent>
 
@@ -18,11 +18,11 @@
 
 	<properties>
 		<java.version>25</java.version>
-		<spring-ai.version>2.0.1</spring-ai.version>
+		<spring-ai.version>2.1.1</spring-ai.version>
 		<testcontainers.version>2.0.5</testcontainers.version>
-		<shedlock.version>7.9.0</shedlock.version>
+		<shedlock.version>7.13.0</shedlock.version>
 		<mongock.version>5.5.1</mongock.version>
-		<archunit.version>1.5.0</archunit.version>
+		<archunit.version>1.5.1</archunit.version>
 	</properties>
 
 	<dependencies>
