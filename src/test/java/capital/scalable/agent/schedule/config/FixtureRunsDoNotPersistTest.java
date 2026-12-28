@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 
 import capital.scalable.agent.config.FixtureDatabaseEnvironmentPostProcessor;
 
+import org.springframework.boot.EnvironmentPostProcessor;
+import org.springframework.core.io.support.SpringFactoriesLoader;
 import org.springframework.mock.env.MockEnvironment;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,5 +60,15 @@ class FixtureRunsDoNotPersistTest {
 	@DisplayName("no configured database means nothing to redirect, and no invented name")
 	void noDatabaseIsLeftAlone() {
 		assertThat(databaseFor("tests/fixtures", "")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("Spring Boot finds the guard under the name it looks up at launch")
+	void guardIsRegistered() {
+		// The key in spring.factories is a string: when Boot moves the interface, a stale key still
+		// compiles and the guard never runs.
+		assertThat(SpringFactoriesLoader.forDefaultResourceLocation().load(EnvironmentPostProcessor.class,
+				SpringFactoriesLoader.ArgumentResolver.none(), (type, name, failure) -> { }))
+				.hasAtLeastOneElementOfType(FixtureDatabaseEnvironmentPostProcessor.class);
 	}
 }
