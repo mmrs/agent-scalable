@@ -175,12 +175,14 @@ public record ReportDocument(String title, String dateline, List<Block> blocks, 
 	public record Cards(List<Card> cards) implements Block {
 	}
 
-	/** @param href a web link, or null */
 	public record Card(String isin, String title, String value, String change, String tone, String text,
 			List<Link> links) {
 	}
 
-	/** @param sentiment what the news it opens means, or null */
+	/**
+	 * @param href a web link, or null
+	 * @param sentiment what the news it opens means, or null
+	 */
 	public record Link(String text, String href, Sentiment sentiment) {
 	}
 

@@ -10,7 +10,6 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.model.SessionMode;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
 import capital.scalable.agent.engine.model.Holding;
@@ -22,10 +21,7 @@ import capital.scalable.agent.reports.model.PortfolioReport;
 import capital.scalable.agent.reports.service.ReportDocumentService;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -71,7 +67,7 @@ class BriefCostsNoQuotePerNameTest {
 	}
 
 	/** Builds a brief for a portfolio of the given size, returning what the report claimed it cost. */
-	private static long callsFor(int holdings, int watched, ScClient client) {
+	private static long callsFor(int holdings, int watched) {
 		PortfolioService portfolio = mock(PortfolioService.class);
 		when(portfolio.snapshot()).thenReturn(snapshotOf(holdings, watched));
 
@@ -90,21 +86,10 @@ class BriefCostsNoQuotePerNameTest {
 	}
 
 	@Test
-	@DisplayName("no quote is asked for, however many instruments are tracked")
-	void noQuoteIsEverRequested() {
-		ScClient client = mock(ScClient.class);
-
-		callsFor(25, 61, client);
-
-		verify(client, never()).run(eq("broker quote"), anyMap());
-		verify(client, never()).run(eq("broker quote"));
-	}
-
-	@Test
 	@DisplayName("the stated cost does not grow with the number of instruments")
 	void theCostDoesNotScale() {
-		long small = callsFor(1, 1, mock(ScClient.class));
-		long large = callsFor(25, 61, mock(ScClient.class));
+		long small = callsFor(1, 1);
+		long large = callsFor(25, 61);
 
 		assertThat(large)
 				.as("86 names must cost what 2 do — the store answers, the broker is not asked")
@@ -114,7 +99,7 @@ class BriefCostsNoQuotePerNameTest {
 	@Test
 	@DisplayName("the dateline reports the portfolio read's own cost, not an invented one")
 	void theDatelineReportsTheSnapshotsCost() {
-		assertThat(callsFor(25, 61, mock(ScClient.class)))
+		assertThat(callsFor(25, 61))
 				.as("the snapshot cost five reads and nothing was added to it")
 				.isEqualTo(5);
 	}

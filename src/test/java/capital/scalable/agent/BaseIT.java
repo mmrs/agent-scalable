@@ -6,7 +6,7 @@ import capital.scalable.agent.ingest.service.SnapshotIngestService;
 import org.junit.jupiter.api.BeforeEach;
 import com.github.dockerjava.api.model.Ulimit;
 
-import org.testcontainers.containers.MongoDBContainer;
+import org.testcontainers.mongodb.MongoDBContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 

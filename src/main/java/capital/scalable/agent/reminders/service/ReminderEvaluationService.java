@@ -3,7 +3,6 @@ package capital.scalable.agent.reminders.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -45,18 +44,15 @@ public class ReminderEvaluationService {
 	/** Read at each pass, so a changed grace applies to the next one. */
 	private final Supplier<ReminderProperties> settings;
 
-	private final ZoneId localZone;
-
 	private final Clock clock;
 
 	public ReminderEvaluationService(ReminderRepository reminders, ReminderResolverService resolver,
-			ReminderDelivery delivery, Supplier<ReminderProperties> settings, ZoneId localZone,
+			ReminderDelivery delivery, Supplier<ReminderProperties> settings,
 			Clock clock) {
 		this.reminders = reminders;
 		this.resolver = resolver;
 		this.delivery = delivery;
 		this.settings = settings;
-		this.localZone = localZone;
 		this.clock = clock;
 	}
 
@@ -71,7 +67,6 @@ public class ReminderEvaluationService {
 
 	public Pass evaluate() {
 		Instant now = this.clock.instant();
-		LocalDate today = LocalDate.ofInstant(now, this.localZone);
 		int delivered = 0;
 		int missed = 0;
 
@@ -80,7 +75,7 @@ public class ReminderEvaluationService {
 			// the pass with it. Aborting here left every later reminder permanently unserved,
 			// and nothing in the log named them.
 			try {
-				switch (consider(reminder, now, today)) {
+				switch (consider(reminder, now)) {
 					case DELIVERED -> delivered++;
 					case MISSED -> missed++;
 					default -> { }
@@ -94,7 +89,7 @@ public class ReminderEvaluationService {
 		return new Pass(delivered, missed);
 	}
 
-	private Step consider(ReminderEntity reminder, Instant now, LocalDate today) {
+	private Step consider(ReminderEntity reminder, Instant now) {
 		Optional<ResolvedDue> resolved = this.resolver.resolve(reminder);
 		if (resolved.isEmpty()) {
 			// A withdrawn projection, or a name no longer followed. Not "never" — the row waits,
@@ -109,10 +104,10 @@ public class ReminderEvaluationService {
 			recordMissed(reminder, due.event());
 			return Step.MISSED;
 		}
-		return send(reminder, due, today) ? Step.DELIVERED : Step.NOTHING;
+		return send(reminder, due) ? Step.DELIVERED : Step.NOTHING;
 	}
 
-	private boolean send(ReminderEntity reminder, ResolvedDue due, LocalDate today) {
+	private boolean send(ReminderEntity reminder, ResolvedDue due) {
 		// Asked again: it may have been stopped while the pass was sending the ones before it.
 		if (this.reminders.find(reminder.id()).filter(stored -> stored.state() == ReminderState.PENDING).isEmpty()) {
 			return false;

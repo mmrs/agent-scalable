@@ -234,7 +234,7 @@ class AlertJournalServiceTest {
 		AlertStateRepository unconfirmed = mock(AlertStateRepository.class);
 		doThrow(new UncategorizedMongoDbException("waiting for replication timed out",
 				new MongoWriteConcernException(new WriteConcernError(64, "WriteConcernFailed", "timed out",
-						new BsonDocument()), new ServerAddress()))).when(unconfirmed).save(any());
+						new BsonDocument()), null, new ServerAddress(), List.of()))).when(unconfirmed).save(any());
 		List<String> delivered = new ArrayList<>();
 
 		assertThat(new AlertJournalService(unconfirmed)

@@ -122,7 +122,7 @@ class ReminderEvaluationServiceTest {
 		Clock clock = Clock.fixed(now, ZoneOffset.UTC);
 		return new Fixture(new ReminderEvaluationService(reminders,
 				new ReminderResolverService(calendar, marketHours(), settings(), BERLIN, clock),
-				delivery, settings(), BERLIN, clock), reminders, delivery);
+				delivery, settings(), clock), reminders, delivery);
 	}
 
 	@Test

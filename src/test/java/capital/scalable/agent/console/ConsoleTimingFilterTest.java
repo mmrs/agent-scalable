@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(OutputCaptureExtension.class)
 class ConsoleTimingFilterTest {
 
-	private static void run(long millis, CapturedOutput output) throws Exception {
+	private static void run(long millis) throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest("POST", "/console/settings/confirm");
 		request.setLocalPort(7100);
 		request.addParameter("code", "123456");
@@ -31,7 +31,7 @@ class ConsoleTimingFilterTest {
 	@Test
 	@DisplayName("a request over a second is logged with its path and time, never its parameters")
 	void slowIsLogged(CapturedOutput output) throws Exception {
-		run(1100, output);
+		run(1100);
 
 		assertThat(output).contains("Slow console request: POST /console/settings/confirm took")
 				.doesNotContain("123456");
@@ -40,7 +40,7 @@ class ConsoleTimingFilterTest {
 	@Test
 	@DisplayName("a quick one is not")
 	void quickIsQuiet(CapturedOutput output) throws Exception {
-		run(0, output);
+		run(0);
 
 		assertThat(output).doesNotContain("Slow console request");
 	}

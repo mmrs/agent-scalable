@@ -274,14 +274,14 @@ public class FinanceClient {
 		for (JsonNode row : rows) {
 			JsonNode symbol = row.get("symbol");
 			if (Objects.isNull(symbol) || !symbol.isString()
-					|| !StringUtils.hasText(symbol.asText())) {
+					|| !StringUtils.hasText(symbol.asString())) {
 				continue;
 			}
-			if (!symbol.asText().contains(".")) {
-				return Optional.of(symbol.asText());
+			if (!symbol.asString().contains(".")) {
+				return Optional.of(symbol.asString());
 			}
 			if (Objects.isNull(first)) {
-				first = symbol.asText();
+				first = symbol.asString();
 			}
 		}
 		return Optional.ofNullable(first);
@@ -371,6 +371,6 @@ public class FinanceClient {
 		if (Objects.isNull(value) || value.isNull() || !value.isNumber()) {
 			return null;
 		}
-		return new BigDecimal(value.asText());
+		return new BigDecimal(value.asString());
 	}
 }

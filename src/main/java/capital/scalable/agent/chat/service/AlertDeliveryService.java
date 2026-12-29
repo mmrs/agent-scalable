@@ -286,7 +286,7 @@ public class AlertDeliveryService {
 		}
 		try {
 			sendAlert(TEST_MARKER + "\n"
-					+ this.text.forVerdict(verdict, this.currency, previousPercent, newHigh,
+					+ this.text.forVerdict(verdict, previousPercent, newHigh,
 							newLow));
 			return new Result(1, 0);
 		}
@@ -614,7 +614,7 @@ public class AlertDeliveryService {
 			}
 			String message = null;
 			try {
-				message = this.text.forVerdict(announcement.verdict(), this.currency,
+				message = this.text.forVerdict(announcement.verdict(),
 						announcement.previousPercent(), announcement.newHigh(),
 						announcement.newLow(), announcement.runEvidence());
 				sendAlert(message);

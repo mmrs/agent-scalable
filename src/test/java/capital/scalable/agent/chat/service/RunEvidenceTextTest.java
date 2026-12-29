@@ -61,8 +61,8 @@ class RunEvidenceTextTest {
 				.isEqualTo(plain.body() + " 3rd consecutive rise (gate 0.5).");
 
 		AlertTextService text = new AlertTextService();
-		assertThat(text.forVerdict(sell(), "EUR", null, false, false, THIRD_RISE))
-				.isEqualTo(text.forVerdict(sell(), "EUR", null, false, false)
+		assertThat(text.forVerdict(sell(), null, false, false, THIRD_RISE))
+				.isEqualTo(text.forVerdict(sell(), null, false, false)
 						+ "\n3rd consecutive rise (gate 0.5)");
 	}
 
