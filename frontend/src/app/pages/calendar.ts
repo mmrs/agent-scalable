@@ -1,6 +1,7 @@
 import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Answer, Api } from '../api';
+import { Clear } from '../clear';
 import { Note } from '../code';
 import { feed } from '../feed';
 import { StockLink } from '../holdings/stocks';
@@ -18,7 +19,7 @@ interface CalendarData {
 /** Earnings dates and reminders by day; the month and the day are in the address. */
 @Component({
   selector: 'app-calendar',
-  imports: [Page, Wait, Logo, Note, StockLink],
+  imports: [Clear, Page, Wait, Logo, Note, StockLink],
   template: `
     <app-page heading="Calendar"><button aside type="button" class="btn" (click)="compose()">＋ Reminder</button>
       @if (calendar.data(); as d) {
@@ -59,7 +60,7 @@ interface CalendarData {
     <dialog #sheet (click)="$event.target === sheet ? sheet.close() : null">
       <form (submit)="$event.preventDefault(); add(date.value, time.value, text.value)">
         <h2>Add a reminder</h2>
-        <input #text class="field" maxlength="300" required placeholder="Remind me…" aria-label="Text">
+        <app-clear><input #text class="field" maxlength="300" required placeholder="Remind me…" aria-label="Text"></app-clear>
         <div><input #date class="field" type="date" required [value]="chosen()" aria-label="Day"><input #time class="field" type="time" required value="09:00" aria-label="Time"></div>
         <div class="btns"><button type="submit" class="btn main" [disabled]="busy()">Add</button><button type="button" class="btn" (click)="sheet.close()">Cancel</button></div>
       </form>

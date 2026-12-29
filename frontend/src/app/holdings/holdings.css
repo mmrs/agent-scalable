@@ -12,11 +12,6 @@ h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.03em; }
 .breadth p { display: flex; justify-content: space-between; margin: 8px 1px 0; font-size: 13px; font-weight: 600; }
 
 .tools { display: grid; gap: 12px; margin-bottom: 14px; }
-.search { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 15px; border-radius: 15px; background: var(--card); border: 1px solid var(--line); color: var(--muted); }
-.search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accenttint); }
-.search svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); } .search input::-webkit-search-cancel-button { display: none; }
-.search button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -14px; border: 0; background: none; color: var(--ink2); } .search button:hover { color: var(--ink); }
 .views { display: flex; gap: 3px; padding: 4px; border-radius: 15px; background: var(--card); border: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .views button { flex: 1 0 auto; display: inline-flex; justify-content: center; align-items: baseline; gap: 5px; padding: 8px 10px; border: 0; border-radius: 11px; background: none; font-size: 13px; font-weight: 600; color: var(--ink2); white-space: nowrap; transition: background .18s, color .18s; }
 .views small { font-size: 11px; font-weight: 500; }

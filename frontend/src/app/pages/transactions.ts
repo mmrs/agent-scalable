@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { Clear } from '../clear';
 import { feed } from '../feed';
 import { keepFilters } from '../filters';
 import { StockLink } from '../holdings/stocks';
@@ -16,13 +17,13 @@ interface TransactionsData extends Paged { days: { label: string; rows: Row[] }[
 /** Every stored buy, sell, deposit, dividend, interest and tax; the filters live in the address, and the last ones are remembered. */
 @Component({
   selector: 'app-transactions',
-  imports: [LivePill, Page, Wait, Pager, StockLink, NgTemplateOutlet],
+  imports: [Clear, LivePill, Page, Wait, Pager, StockLink, NgTemplateOutlet],
   template: `
     <app-page heading="Transactions">
       <app-live aside [synced]="transactions.data()?.synced ?? ''" [overdue]="1200" />
       <div class="tools">
         <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input type="search" maxlength="60" placeholder="Name or ISIN" aria-label="Name or ISIN" autocomplete="off" [value]="q() ?? ''" (input)="search($any($event.target).value)"></label>
+          <app-clear><input type="search" maxlength="60" placeholder="Name or ISIN" aria-label="Name or ISIN" autocomplete="off" [value]="q() ?? ''" (input)="search($any($event.target).value)"></app-clear></label>
         <button type="button" class="more-filters" [class.on]="open() || narrowed()" aria-controls="fields" [attr.aria-expanded]="open()" (click)="open.set(!open())"><svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></svg>Filters{{ narrowed() ? ' · ' + narrowed() : '' }}</button>
         <div class="chips" role="group" aria-label="Money">
           @for (f of flows; track f.key) { <button type="button" [class.on]="(flow() ?? '') === f.key" [attr.aria-pressed]="(flow() ?? '') === f.key" (click)="ask({ flow: f.key })">{{ f.label }}</button> }
@@ -67,8 +68,6 @@ interface TransactionsData extends Paged { days: { label: string; rows: Row[] }[
     </app-page>`,
   styles: `
     .tools { position: relative; display: grid; gap: 12px; }
-    .search { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 15px; border-radius: 15px; background: var(--card); border: 1px solid var(--line); color: var(--muted); }
-    .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accenttint); } .search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); }
     svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
     .fields { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 10px; } .fields label { position: relative; min-width: 0; font-size: 12px; color: var(--muted); }
     .fields select, .fields input { display: block; width: 100%; min-width: 0; height: 42px; margin-top: 4px; padding: 0 12px; border: 1px solid var(--line); border-radius: 13px; background-color: var(--card); color: var(--ink); font-size: 14px; appearance: none; -webkit-appearance: none; }

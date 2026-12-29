@@ -1,6 +1,7 @@
 import { Component, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Answer, Api } from '../api';
+import { Clear } from '../clear';
 import { Code, Note } from '../code';
 import { feed } from '../feed';
 import { Page, Wait } from '../page';
@@ -16,13 +17,13 @@ interface SettingsData {
 /** Every setting in its section; a change, and a restart, waits for a code sent to Telegram. */
 @Component({
   selector: 'app-settings',
-  imports: [Page, Wait, Code, Note, Setting, RouterLink],
+  imports: [Clear, Page, Wait, Code, Note, Setting, RouterLink],
   template: `
     <app-page heading="Settings" about="Every change is confirmed with a code sent to Telegram.">
       @if (settings.data(); as d) {
         @if (d.refusal) { <app-note [of]="{ said: '', error: 'A change in the database was refused, and the previous values are still in force. The next start will fail until it is fixed: ' + d.refusal }" /> }
         @if (d.held ?? d.chatHeld; as h) { @if (!about()) { <button type="button" class="waiting" (click)="show(h.key)"><b>A change waits for its code</b>{{ h.key }}</button> } }
-        <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" (input)="query.set($any($event.target).value)"></label>
+        <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><app-clear><input type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" (input)="query.set($any($event.target).value)"></app-clear></label>
         @for (g of blocks(); track g.title) {
           <h2 class="daycap">{{ g.title }}</h2>
           <div class="group">
@@ -60,8 +61,6 @@ interface SettingsData {
       } @else { <app-wait [feed]="settings" /> }
     </app-page>`,
   styles: `
-    .search { position: relative; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 15px; border-radius: 15px; background: var(--card); border: 1px solid var(--line); color: var(--muted); } .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accenttint); }
-    .search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); } svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
     .group { position: relative; border-radius: 22px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); } .group section + section { border-top: 1px solid var(--line); }
     .name { display: flex; align-items: center; gap: 13px; width: 100%; padding: 13px 16px; border: 0; background: none; text-align: left; } .name b { flex: 1; font-size: 15px; font-weight: 600; } .ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--accenttint); font-size: 18px; }
     .name i { width: 8px; height: 8px; margin: 0 4px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; } .name[aria-expanded='true'] i { transform: rotate(-135deg); }
