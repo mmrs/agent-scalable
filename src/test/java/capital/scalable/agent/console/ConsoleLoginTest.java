@@ -120,6 +120,15 @@ class ConsoleLoginTest extends ConsoleIT {
 	}
 
 	@Test
+	@DisplayName("each sign-in page carries its submit guard once: a second copy cancels the first press")
+	void submitGuardIsThereOnce() throws Exception {
+		for (String page : new String[] { "/console/login", "/console/login/code" }) {
+			assertThat(get(CONSOLE_PORT, page, false).body()).as(page)
+					.containsOnlyOnce("addEventListener('submit'");
+		}
+	}
+
+	@Test
 	@DisplayName("a signed-in visitor sent back to a sign-in page lands on the reports instead")
 	void signedInSkipsTheSignInPages() throws Exception {
 		signIn();
