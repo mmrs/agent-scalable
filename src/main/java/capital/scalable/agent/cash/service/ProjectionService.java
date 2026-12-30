@@ -86,7 +86,7 @@ public class ProjectionService {
 		ProjectionCalculatorService.Components components =
 				new ProjectionCalculatorService.Components(realized.total(),
 						realized.unmatched().size(), totals.unrealized(), totals.unpriced(),
-						sum(received, false), sum(received, true));
+						sum(received, false), sum(received, true), this.cashFlow.fees());
 
 		ProjectionCalculatorService.Projection projection = this.calculator.project(today,
 				history.currency(), history.movements(), history.foreignCurrency(), earliestTrade,

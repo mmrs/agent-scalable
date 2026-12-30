@@ -396,6 +396,7 @@ public final class ReportDocuments {
 				part("Unrealized", "the open positions, at the broker's prices", parts.unrealized(), sign),
 				part("Income", "dividends and interest received", parts.income(), sign),
 				part("Tax bookings", "outside any sale", parts.taxBookings(), sign),
+				part("Broker fees", "the subscription and other fees booked on their own", parts.fees(), sign),
 				part("Other", "order fees, unpriced holdings, anything the parts above do not name",
 						parts.other(), sign)));
 		rows.add(new Row(List.of(Cell.text("Lifetime P/L"),

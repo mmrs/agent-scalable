@@ -242,8 +242,9 @@ public class PortfolioTools {
 	}
 
 	@McpTool(name = "portfolio_backfill_cash",
-			description = "Fetches the account's cash movements — deposits and withdrawals — "
-					+ "reaching back over the whole history, in ONE filtered broker call. Needed "
+			description = "Fetches the account's cash movements — deposits, withdrawals and "
+					+ "the fees the broker books on their own — reaching back over the whole "
+					+ "history, in ONE filtered broker call. Needed "
 					+ "once: the ordinary sync carries movements from the day it started but never "
 					+ "asks for anything older. Upserts by the broker's transaction id, so running "
 					+ "it twice is harmless.")

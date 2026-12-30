@@ -25,6 +25,9 @@ public interface CashFlowHistoryRepository {
 	/** Every cached movement, oldest first. */
 	List<ObservedCashFlow> all();
 
+	/** Every cached fee, oldest first. Kept apart: no other read here returns one. */
+	List<ObservedCashFlow> fees();
+
 	/** The movements between these instants, oldest first. Both bounds inclusive. */
 	List<ObservedCashFlow> between(LocalDateTime from, LocalDateTime to);
 
@@ -37,7 +40,7 @@ public interface CashFlowHistoryRepository {
 	Optional<LocalDateTime> earliest();
 
 	/**
-	 * Stores these movements.
+	 * Stores these movements and fees.
 	 *
 	 * <p>Keyed by the broker's transaction id, so re-writing one replaces it rather than adding a
 	 * second — and a duplicated deposit inflates the one figure this store exists to state.
@@ -45,7 +48,7 @@ public interface CashFlowHistoryRepository {
 	void cache(List<ObservedCashFlow> movements, Instant at);
 
 	/**
-	 * Replaces the movements from {@code from} onwards with exactly these.
+	 * Replaces the movements and fees from {@code from} onwards with exactly these.
 	 *
 	 * <p>What {@link #cache} alone cannot do: it only ever upserts, so a deposit the broker later
 	 * cancels or reverses is never observed again and stays in the store forever, inflating every

@@ -35,9 +35,9 @@ class CashExtractionTest {
 		List<ObservedCashFlow> movements = harvest().cashFlows();
 
 		assertThat(movements).extracting(ObservedCashFlow::txId)
-				.containsExactlyInAnyOrder("tx-0001", "tx-9101", "tx-9102");
+				.containsExactlyInAnyOrder("tx-0001", "tx-9101", "tx-9102", "tx-0003");
 		assertThat(movements).extracting(ObservedCashFlow::kind)
-				.containsOnly(CashFlowKind.DEPOSIT, CashFlowKind.WITHDRAWAL);
+				.containsOnly(CashFlowKind.DEPOSIT, CashFlowKind.WITHDRAWAL, CashFlowKind.FEE);
 	}
 
 	@Test
@@ -52,10 +52,15 @@ class CashExtractionTest {
 	}
 
 	@Test
-	@DisplayName("a fee is not a cash movement, because it is not money the user moved")
+	@DisplayName("a fee is kept, as a fee and not as money the user moved")
 	void feesAreNotMovements() {
-		assertThat(harvest().cashFlows()).extracting(ObservedCashFlow::txId)
-				.doesNotContain("tx-0003");
+		assertThat(harvest().cashFlows())
+				.filteredOn(movement -> "tx-0003".equals(movement.txId()))
+				.singleElement()
+				.satisfies(fee -> {
+					assertThat(fee.kind()).isEqualTo(CashFlowKind.FEE);
+					assertThat(fee.kind().isMovement()).isFalse();
+				});
 	}
 
 	@Test

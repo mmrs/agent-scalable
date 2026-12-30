@@ -55,7 +55,8 @@ public class TransactionsController {
 			"DISTRIBUTION", new String[] { "💵", "Dividend" },
 			"INTEREST", new String[] { "🏦", "Interest" },
 			"TAX", new String[] { "🧾", "Tax" },
-			"TAX_RETURN", new String[] { "↩️", "Tax refund" });
+			"TAX_RETURN", new String[] { "↩️", "Tax refund" },
+			"FEE", new String[] { "💳", "Fee" });
 
 	/** One row as the page shows it, its figures formatted; only a sale's gain is worked out. */
 	public record Row(String time, String icon, String kind, String name, String isin, String quantity, String price,
