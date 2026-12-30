@@ -176,6 +176,18 @@ class CashFlowServiceTest {
 		assertThat(service.between(FROM, TO).allStatuses().net()).isEqualByComparingTo("1000");
 	}
 
+	@Test
+	@DisplayName("fees are summed as the broker signs them, a foreign one left out")
+	void feesAreSummed() {
+		CashFlowHistoryRepository cash = mock(CashFlowHistoryRepository.class);
+		when(cash.fees()).thenReturn(List.of(
+				movement("tx-a", CashFlowKind.FEE, "-4.99", "SETTLED", "2026-08-28"),
+				movement("tx-b", CashFlowKind.FEE, "-4.99", "SETTLED", "2026-09-28"),
+				movementIn("tx-usd", "-9999", "USD")));
+
+		assertThat(new CashFlowService(cash, "EUR").fees()).isEqualByComparingTo("-9.98");
+	}
+
 	private static ObservedCashFlow movementIn(String id, String amount, String currency) {
 		return new ObservedCashFlow(id, LocalDate.parse("2026-09-02").atStartOfDay(),
 				CashFlowKind.DEPOSIT, "SETTLED", "a movement", currency, new BigDecimal(amount));

@@ -190,8 +190,8 @@ They are different facts and the answer never picks one. Reads the cache the syn
 ### `portfolio_backfill_cash`
 
 Fetches the account's cash movements, deposits, withdrawals and the fees the broker books on their
-own, over the whole history in one filtered broker call. Needed once: the ordinary
-sync carries movements from the day it started
+own, over the whole history in one filtered broker call. Needed once, and again after an upgrade that
+adds a kind, as the fees were: the ordinary sync carries movements from the day it started
 and never asks for anything older. Upserts by the broker's transaction id, so running it twice is
 harmless. Returns what it fetched, wrote and already held.
 
