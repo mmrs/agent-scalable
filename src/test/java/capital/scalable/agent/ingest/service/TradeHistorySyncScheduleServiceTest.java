@@ -4,6 +4,8 @@ import static org.mockito.Mockito.never;
 import capital.scalable.agent.ingest.model.IngestDataset;
 import static org.mockito.Mockito.times;
 import capital.scalable.agent.schedule.service.RateLimitBreakerService;
+import capital.scalable.agent.schedule.service.SnapshotCaptureService;
+import capital.scalable.agent.portfolio.model.StoredSnapshot;
 import capital.scalable.agent.broker.exception.BrokerException;
 import static org.mockito.Mockito.verify;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -131,7 +133,7 @@ class TradeHistorySyncScheduleServiceTest {
 		seedWarm(history);
 
 		new TradeHistorySyncScheduleService(normaliser(history), noEnrichment(),
-				noIncomeEnrichment(), client, mock(PriceTopUpService.class), mock(IngestStateService.class), mock(SessionIngestService.class), breaker(), mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class)).sync();
+				noIncomeEnrichment(), client, mock(PriceTopUpService.class), mock(IngestStateService.class), mock(SessionIngestService.class), breaker(), mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class), mock(SnapshotCaptureService.class)).sync();
 
 		assertThat(history.cachedBefore(LocalDateTime.parse("2026-09-01T00:00:00")))
 				.extracting(ObservedTrade::txId)
@@ -144,7 +146,7 @@ class TradeHistorySyncScheduleServiceTest {
 		ScClient offline = ScClient.offline(GUARD, dir);
 
 		new TradeHistorySyncScheduleService(normaliser(history), noEnrichment(),
-				noIncomeEnrichment(), offline, mock(PriceTopUpService.class), mock(IngestStateService.class), mock(SessionIngestService.class), breaker(), mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class)).sync();
+				noIncomeEnrichment(), offline, mock(PriceTopUpService.class), mock(IngestStateService.class), mock(SessionIngestService.class), breaker(), mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class), mock(SnapshotCaptureService.class)).sync();
 
 		assertThat(history.isEmpty()).isTrue();
 	}
@@ -159,7 +161,7 @@ class TradeHistorySyncScheduleServiceTest {
 		seedWarm(history);
 
 		assertThatCode(() -> new TradeHistorySyncScheduleService(normaliser(history),
-				noEnrichment(), noIncomeEnrichment(), client, mock(PriceTopUpService.class), mock(IngestStateService.class), mock(SessionIngestService.class), breaker(), mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class)).sync())
+				noEnrichment(), noIncomeEnrichment(), client, mock(PriceTopUpService.class), mock(IngestStateService.class), mock(SessionIngestService.class), breaker(), mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class), mock(SnapshotCaptureService.class)).sync())
 				.as("a scheduled task that throws is never rescheduled, which would end syncing "
 						+ "entirely with nothing but a log line to show it happened")
 				.doesNotThrowAnyException();
@@ -183,7 +185,7 @@ class TradeHistorySyncScheduleServiceTest {
 		doThrow(new IllegalStateException("no connection")).when(failing).cache(anyList(), any());
 
 		assertThatCode(() -> new TradeHistorySyncScheduleService(normaliser(failing),
-				noEnrichment(), noIncomeEnrichment(), client, mock(PriceTopUpService.class), mock(IngestStateService.class), mock(SessionIngestService.class), breaker(), mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class)).sync())
+				noEnrichment(), noIncomeEnrichment(), client, mock(PriceTopUpService.class), mock(IngestStateService.class), mock(SessionIngestService.class), breaker(), mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class), mock(SnapshotCaptureService.class)).sync())
 				.as("a database wobble is not a BrokerException, and must not escape either")
 				.doesNotThrowAnyException();
 	}
@@ -208,7 +210,7 @@ class TradeHistorySyncScheduleServiceTest {
 		SessionIngestService session = mock(SessionIngestService.class);
 		TradeHistorySyncScheduleService sync = new TradeHistorySyncScheduleService(trades, noEnrichment(),
 				noIncomeEnrichment(), mock(ScClient.class), mock(PriceTopUpService.class),
-				mock(IngestStateService.class), session, breaker(), mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class));
+				mock(IngestStateService.class), session, breaker(), mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class), mock(SnapshotCaptureService.class));
 
 		assertThatThrownBy(sync::read).isInstanceOf(BrokerException.SessionExpired.class);
 
@@ -224,7 +226,7 @@ class TradeHistorySyncScheduleServiceTest {
 		RateLimitBreakerService breaker = breaker();
 		TradeHistorySyncScheduleService sync = new TradeHistorySyncScheduleService(trades, noEnrichment(),
 				noIncomeEnrichment(), mock(ScClient.class), mock(PriceTopUpService.class),
-				mock(IngestStateService.class), mock(SessionIngestService.class), breaker, mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class));
+				mock(IngestStateService.class), mock(SessionIngestService.class), breaker, mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class), mock(SnapshotCaptureService.class));
 
 		sync.sync();
 		assertThat(breaker.isOpen()).isTrue();
@@ -247,7 +249,7 @@ class TradeHistorySyncScheduleServiceTest {
 		assertThat(new TradeHistorySyncScheduleService(trades, enrichment, noIncomeEnrichment(),
 				mock(ScClient.class), mock(PriceTopUpService.class), state, mock(SessionIngestService.class),
 				breaker,
-				mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class)).read()).isTrue();
+				mock(CashFlowHistoryRepository.class), mock(SnapshotIngestService.class), mock(SnapshotCaptureService.class)).read()).isTrue();
 
 		verify(state).succeeded(IngestDataset.TRANSACTIONS);
 		verify(state, never()).failed(any(), any());
@@ -255,24 +257,32 @@ class TradeHistorySyncScheduleServiceTest {
 	}
 
 	@Test
-	@DisplayName("a new cash movement has the total read again, once, and a failure of that keeps the read")
-	void newMovementRefreshesTheTotal() {
+	@DisplayName("a changed cash movement has the total read again, retried until that works, then left alone")
+	void changedMovementRefreshesTheTotal() {
 		TradeNormaliserService trades = mock(TradeNormaliserService.class);
 		when(trades.caching()).thenReturn(true);
 		when(trades.fetch(any())).thenReturn(List.of());
 		CashFlowHistoryRepository cash = mock(CashFlowHistoryRepository.class);
 		List<ObservedCashFlow> one = List.of(mock(ObservedCashFlow.class));
-		when(cash.all()).thenReturn(List.of(), one, one, one);
 		SnapshotIngestService snapshot = mock(SnapshotIngestService.class);
-		when(snapshot.ingest()).thenThrow(new IllegalStateException("no answer"));
+		SnapshotCaptureService captures = mock(SnapshotCaptureService.class);
 		TradeHistorySyncScheduleService sync = new TradeHistorySyncScheduleService(trades, noEnrichment(),
 				noIncomeEnrichment(), mock(ScClient.class), mock(PriceTopUpService.class),
-				mock(IngestStateService.class), mock(SessionIngestService.class), breaker(), cash, snapshot);
+				mock(IngestStateService.class), mock(SessionIngestService.class), breaker(), cash, snapshot, captures);
 
-		assertThat(sync.read()).isTrue();
-		assertThat(sync.read()).isTrue();
+		// Arrived, and the first total read fails; unchanged twice; then withdrawn by the broker.
+		when(cash.all()).thenReturn(List.of(), one, one, one, one, one, one, List.of());
+		when(snapshot.ingest()).thenThrow(new IllegalStateException("no answer"))
+				.thenReturn(mock(StoredSnapshot.class));
 
-		verify(snapshot, times(1)).ingest();
+		assertThat(sync.read()).as("the sync itself succeeded").isTrue();
+		verify(captures, never()).captureStored();
+		sync.read();
+		verify(captures, times(1)).captureStored();
+		sync.read();
+		verify(snapshot, times(2)).ingest();
+		sync.read();
+		verify(snapshot, times(3)).ingest();
 	}
 
 	private static RateLimitBreakerService breaker() {
