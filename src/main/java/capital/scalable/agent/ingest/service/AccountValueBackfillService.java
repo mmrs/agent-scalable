@@ -261,7 +261,7 @@ public class AccountValueBackfillService {
 		}
 		for (ObservedCashFlow movement : this.cashFlow.sinceFirst(through)
 				.movements()) {
-			if (CashFlowService.isSettled(movement) && Objects.nonNull(movement.amount())) {
+			if (Objects.nonNull(movement.amount())) {
 				flows.add(new Flow(movement.at().toLocalDate(), movement.amount()));
 			}
 		}

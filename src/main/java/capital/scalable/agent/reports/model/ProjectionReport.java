@@ -51,7 +51,7 @@ public record ProjectionReport(
 	/** "127 cash movement(s)". */
 	public String dateline() {
 		return "%d cash movement(s)".formatted(
-				this.projection.contribution().allStatuses().movements()
+				this.projection.contribution().totals().movements()
 						+ this.projection.contribution().excluded().size());
 	}
 

@@ -160,6 +160,11 @@ class CashFlowReportRendererTest extends BaseIT {
 				"Scalable Broker PRIME bis 26.10.2026", "EUR"));
 		assertThat(ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, movements, 0))))
 				.contains("€4.99 more than Overall");
+
+		// The projection counts an unsettled movement, so the gap must stay the exclusion alone.
+		movements.add(movement("w", CashFlowKind.WITHDRAWAL, "-500", "2026-10-15", "CONFIRMED", "", "EUR"));
+		assertThat(ReportText.of(this.documents.of(report(SessionMode.READ_ONLY, movements, 0))))
+				.contains("€4.99 more than Overall with all statuses");
 	}
 
 	@Test
