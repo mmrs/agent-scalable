@@ -53,7 +53,7 @@ class RealizedParityTest {
 
 	private static BigDecimal decimal(JsonNode node, String field) {
 		JsonNode value = node.get(field);
-		return (Objects.isNull(value) || value.isNull()) ? null : new BigDecimal(value.asText());
+		return (Objects.isNull(value) || value.isNull()) ? null : new BigDecimal(value.asString());
 	}
 
 	private static void assertClose(BigDecimal expected, BigDecimal actual, String what) {
@@ -71,10 +71,10 @@ class RealizedParityTest {
 		List<Trade> trades = new ArrayList<>();
 		for (JsonNode node : document.get("trades")) {
 			trades.add(new Trade(
-					LocalDate.parse(node.get("when").asText()),
-					node.get("isin").asText(),
-					node.get("name").asText(),
-					"sell".equalsIgnoreCase(node.get("kind").asText())
+					LocalDate.parse(node.get("when").asString()),
+					node.get("isin").asString(),
+					node.get("name").asString(),
+					"sell".equalsIgnoreCase(node.get("kind").asString())
 							? Trade.Kind.SELL : Trade.Kind.BUY,
 					decimal(node, "quantity"),
 					decimal(node, "amount")));
@@ -91,7 +91,7 @@ class RealizedParityTest {
 
 		// Map.of(): the parity baselines predate withholding and assert the pairing alone.
 		Report report = this.ledger.compute(tradesFrom(document),
-				document.get("currency").asText(), Map.of());
+				document.get("currency").asString(), Map.of());
 
 		JsonNode expectedSales = document.get("sales");
 		assertThat(report.sales()).as("%s: number of realized sales", scenario)
@@ -100,11 +100,11 @@ class RealizedParityTest {
 		for (int i = 0; i < expectedSales.size(); i++) {
 			JsonNode expected = expectedSales.get(i);
 			RealizedLedgerService.Sale actual = report.sales().get(i);
-			String where = scenario + " / sale " + i + " (" + expected.get("isin").asText() + ")";
+			String where = scenario + " / sale " + i + " (" + expected.get("isin").asString() + ")";
 
-			assertThat(actual.isin()).as("%s: isin", where).isEqualTo(expected.get("isin").asText());
+			assertThat(actual.isin()).as("%s: isin", where).isEqualTo(expected.get("isin").asString());
 			assertThat(actual.when()).as("%s: date", where)
-					.isEqualTo(LocalDate.parse(expected.get("when").asText()));
+					.isEqualTo(LocalDate.parse(expected.get("when").asString()));
 			assertClose(decimal(expected, "quantity"), actual.quantity(), where + ": quantity");
 			assertClose(decimal(expected, "proceeds"), actual.proceeds(), where + ": proceeds");
 			assertClose(decimal(expected, "cost"), actual.cost(), where + ": cost");
@@ -120,7 +120,7 @@ class RealizedParityTest {
 			// is compared on what both sides actually carry.
 			assertThat(report.unmatched().get(i).name())
 					.as("%s: unmatched %d name", scenario, i)
-					.isEqualTo(expectedUnmatched.get(i).get("name").asText());
+					.isEqualTo(expectedUnmatched.get(i).get("name").asString());
 			assertClose(decimal(expectedUnmatched.get(i), "quantity"),
 					report.unmatched().get(i).quantity(), scenario + ": unmatched quantity");
 		}

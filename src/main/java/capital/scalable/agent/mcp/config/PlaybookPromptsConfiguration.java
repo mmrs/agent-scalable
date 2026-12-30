@@ -33,12 +33,14 @@ public class PlaybookPromptsConfiguration {
 	List<McpServerFeatures.SyncPromptSpecification> playbookPrompts(PlaybookService playbooks) {
 		return playbooks.all().stream()
 				.map(playbook -> new McpServerFeatures.SyncPromptSpecification(
-						new Prompt(playbook.name(), playbook.description(), List.of()),
-						(exchange, request) -> new GetPromptResult(playbook.description(),
-								List.of(new PromptMessage(Role.USER, new TextContent(
+						Prompt.builder(playbook.name()).description(playbook.description())
+								.arguments(List.of()).build(),
+						(exchange, request) -> GetPromptResult
+								.builder(List.of(new PromptMessage(Role.USER, TextContent.builder(
 										playbooks.get(playbook.name())
 												.map(PlaybookService.Playbook::text)
-												.orElseGet(playbook::text)))))))
+												.orElseGet(playbook::text)).build())))
+								.description(playbook.description()).build()))
 				.toList();
 	}
 }

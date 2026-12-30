@@ -5,7 +5,6 @@ import java.math.BigDecimal;
 import java.util.stream.Stream;
 import java.util.ArrayList;
 import java.util.function.Consumer;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -20,7 +19,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 
 import capital.scalable.agent.jobs.repository.JobRunRepository;
@@ -33,7 +31,6 @@ import capital.scalable.agent.chat.exception.BackendException;
 import capital.scalable.agent.chat.service.AnswerBackendService;
 import capital.scalable.agent.chat.service.ChatAuditService;
 import capital.scalable.agent.chat.service.ChatProviderRegistryService;
-import capital.scalable.agent.config.AgentProperties;
 import capital.scalable.agent.config.ResearchProperties;
 import capital.scalable.agent.mcp.PortfolioTools;
 import capital.scalable.agent.mcp.ReportTools;
@@ -74,9 +71,6 @@ class ResearchScheduleServiceTest {
 	/** A Monday. */
 	private static final LocalDate DAY = LocalDate.of(2026, 9, 28);
 
-	@TempDir
-	Path root;
-
 
 	private ReportTools reports;
 
@@ -90,9 +84,6 @@ class ResearchScheduleServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		AgentProperties properties = new AgentProperties(null, null, null, null, null, null,
-				new AgentProperties.ReportProperties(this.root.toString(), 2, 25, Duration.ofDays(365)),
-				null);
 		this.reports = mock(ReportTools.class);
 		this.store = mock(capital.scalable.agent.research.service.ResearchStoreService.class);
 		this.backend = mock(AnswerBackendService.class);
@@ -108,8 +99,7 @@ class ResearchScheduleServiceTest {
 		return ZonedDateTime.of(DAY.atTime(hour, minute, second), BERLIN);
 	}
 
-	private static ResearchProperties schedule(boolean portfolio, boolean research,
-			boolean market) {
+	private static ResearchProperties schedule(boolean portfolio, boolean market) {
 		return new ResearchProperties("0 * * * * *",
 				new ResearchProperties.PortfolioSchedule(portfolio,
 						List.of("0 0 8 * * MON-FRI")),
@@ -149,7 +139,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("a kind fires once at its time — not before, not again the minute after")
 	void firesOnceAtItsTime() {
-		ResearchScheduleService service = service(schedule(true, false, false),
+		ResearchScheduleService service = service(schedule(true, false),
 				at(7, 58, 30));
 		portfolioRunStores(at(7, 59, 0));
 
@@ -162,7 +152,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("a report time changed after start applies at the next tick, no restart")
 	void changedTimeIsLive() {
-		ResearchProperties eight = schedule(true, false, false);
+		ResearchProperties eight = schedule(true, false);
 		ResearchProperties nine = new ResearchProperties(eight.tick(),
 				new ResearchProperties.PortfolioSchedule(true, List.of("0 0 9 * * MON-FRI")),
 				eight.market(), eight.modelProvider(), eight.modelEffort(), eight.providers());
@@ -182,7 +172,7 @@ class ResearchScheduleServiceTest {
 	@DisplayName("a firing before the service existed is not caught up at boot")
 	void noCatchUpAtBoot() {
 		// The host was off at 08:00 and came back at 08:00:30.
-		ResearchScheduleService service = service(schedule(true, false, false),
+		ResearchScheduleService service = service(schedule(true, false),
 				at(8, 0, 30));
 
 		assertThat(service.runDue(at(8, 1, 0))).isEmpty();
@@ -192,7 +182,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("a disabled kind never runs, and spends nothing")
 	void disabledKindNeverRuns() {
-		ResearchScheduleService service = service(schedule(false, false, false),
+		ResearchScheduleService service = service(schedule(false, false),
 				at(22, 29, 0));
 
 		assertThat(service.runDue(at(23, 20, 0))).isEmpty();
@@ -203,7 +193,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("a report already written after its firing time is not generated again")
 	void alreadyWrittenIsSkipped() throws Exception {
-		ResearchScheduleService service = service(schedule(true, false, false), at(7, 59, 0));
+		ResearchScheduleService service = service(schedule(true, false), at(7, 59, 0));
 		written(ResearchKind.PORTFOLIO, at(8, 0, 20));
 
 		service.runDue(at(8, 1, 0));
@@ -215,7 +205,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("a morning report does not suppress the evening firing")
 	void morningReportDoesNotSuppress() throws Exception {
-		ResearchScheduleService service = service(schedule(true, false, false), at(7, 59, 0));
+		ResearchScheduleService service = service(schedule(true, false), at(7, 59, 0));
 		portfolioRunStores(at(8, 0, 1));
 
 		service.runDue(at(8, 0, 0));
@@ -269,7 +259,7 @@ class ResearchScheduleServiceTest {
 	}
 
 	private ResearchScheduleService marketAt2229() {
-		return service(schedule(false, false, true), at(22, 29, 0));
+		return service(schedule(false, true), at(22, 29, 0));
 	}
 
 	/** The model run stores its portfolio result at {@code when}. */
@@ -354,7 +344,7 @@ class ResearchScheduleServiceTest {
 	}
 
 	private ResearchScheduleService marketOn(String provider, ResearchProperties.Effort effort) {
-		ResearchProperties market = schedule(false, false, true);
+		ResearchProperties market = schedule(false, true);
 		return service(new ResearchProperties(market.tick(), market.portfolio(), market.market(), provider, effort, MODELS), at(22, 29, 0));
 	}
 
@@ -420,7 +410,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("a provider with no report model fails the run, naming the key")
 	void unmodelledProviderFailsMarket() {
-		ResearchProperties market = schedule(false, false, true);
+		ResearchProperties market = schedule(false, true);
 		ResearchScheduleService service = service(new ResearchProperties(market.tick(), market.portfolio(), market.market(),
 				null, null, Map.of("antigravity", new ResearchProperties.ReportProvider(
 						"gemini-pro"))), at(22, 29, 0));
@@ -437,7 +427,7 @@ class ResearchScheduleServiceTest {
 	void startupNamesTheUnmodelledProvider() {
 		when(this.providers.names()).thenReturn(List.of("antigravity", "claude", "codex"));
 
-		assertThatThrownBy(() -> service(schedule(false, false, true), at(22, 29, 0)))
+		assertThatThrownBy(() -> service(schedule(false, true), at(22, 29, 0)))
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessageContaining("names no model for codex;");
 	}
@@ -445,7 +435,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("failed portfolio research is recorded as failed, with its reason")
 	void portfolioResearchFallsBack() {
-		ResearchScheduleService service = service(schedule(true, true, false),
+		ResearchScheduleService service = service(schedule(true, false),
 				at(7, 59, 0));
 		when(this.providers.unavailableReason("claude")).thenReturn(Optional.of("not signed in"));
 
@@ -458,7 +448,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("successful portfolio research writes no second, research-free brief")
 	void portfolioResearchSucceeds() {
-		ResearchScheduleService service = service(schedule(true, true, false),
+		ResearchScheduleService service = service(schedule(true, false),
 				at(7, 59, 0));
 		when(this.backend.answer(anyString(), isNull(), any())).thenAnswer(invocation -> {
 			written(ResearchKind.PORTFOLIO, at(7, 59, 0));
@@ -497,7 +487,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("status names every kind: its next firing, or that it is off")
 	void statusLines() {
-		ResearchScheduleService service = service(schedule(true, true, false), at(9, 0, 0));
+		ResearchScheduleService service = service(schedule(true, false), at(9, 0, 0));
 
 		List<ResearchScheduleService.Line> lines = service.lines(at(9, 0, 0));
 
@@ -531,7 +521,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("a researched run whose brief carries no research says so")
 	void researchedRunWithoutResearchSaysSo() {
-		ResearchScheduleService service = service(schedule(true, true, false),
+		ResearchScheduleService service = service(schedule(true, false),
 				at(7, 59, 0));
 		when(this.backend.answer(anyString(), isNull(), any())).thenAnswer(invocation -> {
 			written(ResearchKind.PORTFOLIO, at(7, 59, 0));
@@ -555,7 +545,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("a model-backed prompt opens with the Berlin and New York time of the run")
 	void promptCarriesTheTime() {
-		ResearchScheduleService service = service(schedule(false, false, false),
+		ResearchScheduleService service = service(schedule(false, false),
 				at(16, 30, 0));
 
 		String prompt = service.withTime(ResearchScheduleService.MARKET_PROMPT);
@@ -569,7 +559,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("a brief's prompt lists the names itself, without a figure, so the long portfolio_status is not called")
 	void promptListsTheNames() {
-		ResearchScheduleService service = service(schedule(false, false, false), at(16, 30, 0));
+		ResearchScheduleService service = service(schedule(false, false), at(16, 30, 0));
 		PortfolioTools.HoldingVerdict held = new PortfolioTools.HoldingVerdict("US0378331005", "Apple", null, "AAPL",
 				"HOLD", false, false, BigDecimal.ONE, new BigDecimal("320.125"), null, null, null, null, null, null,
 				null, null, null, null, null);
@@ -587,7 +577,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("names that cannot be read fail the run by name, and no model is started without them")
 	void unreadableNamesFailTheRun() {
-		ResearchScheduleService service = service(schedule(false, false, true), at(22, 29, 30));
+		ResearchScheduleService service = service(schedule(false, true), at(22, 29, 30));
 		service.namesFrom(() -> {
 			throw new IllegalStateException("no connection");
 		});
@@ -602,7 +592,7 @@ class ResearchScheduleServiceTest {
 	@Test
 	@DisplayName("each report is a job of its own on the Jobs page, described by push and kept with its outcome")
 	void eachReportIsItsOwnJob() {
-		ResearchScheduleService service = service(schedule(true, false, false), at(7, 59, 0));
+		ResearchScheduleService service = service(schedule(true, false), at(7, 59, 0));
 		portfolioRunStores(at(7, 59, 30));
 		JobRunRepository store = mock(JobRunRepository.class);
 		List<JobRunEntity> kept = new ArrayList<>();

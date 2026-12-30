@@ -50,13 +50,13 @@ public class AlertTextService {
 	 * @param high whether this is a running high, decorating line one
 	 * @param low whether this is a running low
 	 */
-	public String forVerdict(Verdict verdict, String currency, BigDecimal previousPercent,
+	public String forVerdict(Verdict verdict, BigDecimal previousPercent,
 			boolean high, boolean low, RunEvidence evidence) {
-		String text = forVerdict(verdict, currency, previousPercent, high, low);
+		String text = forVerdict(verdict, previousPercent, high, low);
 		return Objects.isNull(evidence) ? text : text + "\n" + evidence.label();
 	}
 
-	public String forVerdict(Verdict verdict, String currency, BigDecimal previousPercent,
+	public String forVerdict(Verdict verdict, BigDecimal previousPercent,
 			boolean high, boolean low) {
 		boolean buying = Action.BUY == verdict.action();
 		BigDecimal threshold = buying ? verdict.buyPercent() : verdict.sellPercent();

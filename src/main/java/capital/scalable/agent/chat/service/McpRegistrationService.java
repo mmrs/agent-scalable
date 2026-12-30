@@ -105,7 +105,7 @@ public class McpRegistrationService {
 			node.forEach(item -> out.add(expandAll(item)));
 			return out;
 		}
-		return node.isString() ? MAPPER.getNodeFactory().textNode(expand(node.asString())) : node;
+		return node.isString() ? MAPPER.getNodeFactory().stringNode(expand(node.asString())) : node;
 	}
 
 	/** Every placeholder must resolve: a header sent with a literal {@code ${AGENT_TOKEN}} is a 401. */

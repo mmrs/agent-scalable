@@ -92,9 +92,9 @@ class RestartRequestServiceTest {
 	void lateCode() {
 		AtomicReference<Instant> now = new AtomicReference<>(NOW);
 		Clock clock = new Clock() {
-			public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
-			public Clock withZone(java.time.ZoneId zone) { return this; }
-			public Instant instant() { return now.get(); }
+			@Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+			@Override public Clock withZone(java.time.ZoneId zone) { return this; }
+			@Override public Instant instant() { return now.get(); }
 		};
 		RestartRequestService service = service(clock);
 		service.propose("owner");

@@ -33,7 +33,7 @@ class AlertTextServiceTest {
 	}
 
 	private static String textFor(String pct, String abs, String qty) {
-		return new AlertTextService().forVerdict(verdict(pct, abs, qty), "EUR", null, false, false);
+		return new AlertTextService().forVerdict(verdict(pct, abs, qty), null, false, false);
 	}
 
 	@Test
@@ -81,7 +81,7 @@ class AlertTextServiceTest {
 				new BigDecimal("7.0"), new BigDecimal("-10.0"), null, null, null,
 				Verdict.Toward.NOT_EVALUATED, null);
 
-		String text = new AlertTextService().forVerdict(unpriced, "EUR", null, false, false);
+		String text = new AlertTextService().forVerdict(unpriced, null, false, false);
 
 		// The target line may still appear — a threshold exists whether or not there is a reading
 		// to compare against it, and the previous system prints it the same way. What must not

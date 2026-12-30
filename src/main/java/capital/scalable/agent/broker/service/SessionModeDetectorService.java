@@ -157,7 +157,7 @@ public class SessionModeDetectorService {
 		if (Objects.nonNull(scopes) && scopes.isArray() && !scopes.isEmpty()) {
 			boolean writable = false;
 			for (JsonNode scope : scopes) {
-				String value = lower(scope.asText());
+				String value = lower(scope.asString());
 				writable |= WRITE_SCOPE_HINTS.stream().anyMatch(value::contains);
 			}
 			return new Status(writable ? SessionMode.READ_WRITE : SessionMode.READ_ONLY,
@@ -227,7 +227,7 @@ public class SessionModeDetectorService {
 
 	private static String text(JsonNode root, String... paths) {
 		JsonNode node = at(root, List.of(paths));
-		return (Objects.isNull(node) || node.isObject() || node.isArray()) ? "" : node.asText();
+		return (Objects.isNull(node) || node.isObject() || node.isArray()) ? "" : node.asString();
 	}
 
 	private static String lower(String value) {

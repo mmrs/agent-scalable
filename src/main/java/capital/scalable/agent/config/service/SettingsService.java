@@ -668,13 +668,13 @@ public class SettingsService implements LiveSettings {
 				return Double.valueOf(text);
 			}
 			return switch (template) {
-				case Boolean ignored when "true".equalsIgnoreCase(text) -> true;
-				case Boolean ignored when "false".equalsIgnoreCase(text) -> false;
-				case Boolean ignored -> throw new RefusedChangeException(
+				case Boolean _ when "true".equalsIgnoreCase(text) -> true;
+				case Boolean _ when "false".equalsIgnoreCase(text) -> false;
+				case Boolean _ -> throw new RefusedChangeException(
 						"'%s' takes true or false. Nothing was changed.".formatted(key));
-				case Integer ignored -> Integer.valueOf(text);
-				case Long ignored -> Long.valueOf(text);
-				case Double ignored -> Double.valueOf(text);
+				case Integer _ -> Integer.valueOf(text);
+				case Long _ -> Long.valueOf(text);
+				case Double _ -> Double.valueOf(text);
 				case null, default -> text;
 			};
 		}
