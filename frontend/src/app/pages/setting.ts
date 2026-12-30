@@ -1,5 +1,6 @@
 import { Component, computed, input, linkedSignal, output } from '@angular/core';
 import { Answer } from '../api';
+import { Clear } from '../clear';
 import { Code, Note } from '../code';
 
 export interface Widget { kind: string; options: string[]; selected: string[]; amount: string; unit: string; step: string; places: number; items: string[]; itemKind: string; }
@@ -16,7 +17,7 @@ const UNITS: Record<string, string> = { ms: 'milliseconds', s: 'seconds', m: 'mi
 /** One setting: what it means, the control its value needs, and the code a change of it waits for. */
 @Component({
   selector: 'app-setting',
-  imports: [Code, Note],
+  imports: [Clear, Code, Note],
   template: `
     @let r = row(); @let w = r.widget;
     <div class="head"><div><b>{{ r.label }}</b><code>{{ r.key }}</code></div>
@@ -41,7 +42,7 @@ const UNITS: Record<string, string> = { ms: 'milliseconds', s: 'seconds', m: 'mi
               <button type="button" class="btn" (click)="values.set([...values(), ''])">＋ Add</button></div>
           }
           @case ('time') { <input class="field" type="time" [attr.aria-label]="r.label" [value]="values()[0]" (input)="put(0, $any($event.target).value)"> }
-          @case ('text') { <input class="field grow" type="text" [attr.aria-label]="r.label" [value]="values()[0]" (input)="put(0, $any($event.target).value)"> }
+          @case ('text') { <app-clear><input class="field grow" type="text" placeholder=" " [attr.aria-label]="r.label" [value]="values()[0]" (input)="put(0, $any($event.target).value)"></app-clear> }
           @default {
             <button type="button" class="btn step" aria-label="Less" (click)="bump(0, -1)">−</button><input class="field num" type="number" step="any" inputmode="decimal" [attr.aria-label]="r.label" [value]="values()[0]" (input)="put(0, $any($event.target).value)"><button type="button" class="btn step" aria-label="More" (click)="bump(0, 1)">+</button>
             @if (w.kind === 'duration') { <select class="field" aria-label="Unit" (change)="unit.set($any($event.target).value)">@for (u of w.options; track u) { <option [value]="u" [selected]="u === unit()">{{ units[u] }}</option> }</select> }

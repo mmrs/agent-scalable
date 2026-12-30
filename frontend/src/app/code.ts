@@ -1,5 +1,6 @@
 import { Component, ElementRef, afterNextRender, input, output, viewChild } from '@angular/core';
 import { Answer } from './api';
+import { Clear } from './clear';
 
 /** What an action answered, until the next one. */
 @Component({
@@ -15,16 +16,17 @@ export class Note { readonly of = input<Pick<Answer, 'said' | 'error'> | null>(n
 /** Asks for the six digits sent to Telegram; nothing happens before they are entered. */
 @Component({
   selector: 'app-code',
+  imports: [Clear],
   template: `
     <form (submit)="$event.preventDefault(); enter.emit(digits.value)">
       <p><ng-content /> Enter the code from Telegram <small>(until {{ until() }})</small></p>
-      <input #digits inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="••••••" aria-label="Code">
+      <app-clear><input #digits inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="••••••" aria-label="Code"></app-clear>
       <div class="btns"><button type="submit" class="btn main" [disabled]="busy()">{{ label() }}</button><button type="button" class="btn" [disabled]="busy()" (click)="stop.emit()">Cancel</button></div>
     </form>`,
   styles: `
     form { padding: 15px; border-radius: 16px; background: var(--accenttint); box-shadow: inset 0 0 0 1px var(--accent); }
     p { margin: 0 0 11px; font-size: 13.5px; } small { color: var(--ink2); }
-    input { display: block; width: 100%; max-width: 240px; height: 50px; margin-bottom: 12px; padding: 0 14px; border: 1px solid var(--line); border-radius: 13px; background: var(--card);
+    app-clear { max-width: 240px; margin-bottom: 12px; } input { height: 50px; padding: 0 44px 0 14px; border: 1px solid var(--line); border-radius: 13px; background: var(--card);
       color: var(--ink); font-size: 23px !important; font-weight: 700; letter-spacing: .35em; }
     input:focus { outline: 0; border-color: var(--accent); }
   `,
