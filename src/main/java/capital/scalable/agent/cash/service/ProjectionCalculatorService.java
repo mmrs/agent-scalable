@@ -81,7 +81,7 @@ public class ProjectionCalculatorService {
 
 	/**
 	 * What the user paid in, after exclusions. A movement counts once the broker confirms it, settled
-	 * or not: its own total moves then, so waiting for the settlement would read as profit or loss.
+	 * or not: a withdrawal has left its own total by then, and waiting would read as a loss.
 	 *
 	 * @param historyFrom the first cached movement, or null when none is cached
 	 * @param earliestTrade the first cached trade, or null when none is — the evidence for

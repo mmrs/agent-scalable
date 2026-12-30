@@ -125,7 +125,7 @@ a chart, from the same figures.
 
 How much of the account is the user's own money, and where its total goes. **Net contribution**
 is cash paid in less cash taken out, over the whole cached history. A movement counts as soon as the
-broker confirms it, settled or not, because its own total moves then too.
+broker confirms it, settled or not, because a withdrawal has left its own total by then.
 Bookings the broker files as deposits or withdrawals that are not new money — a dividend
 transferred in from another bank — are matched by `agent.projection.excluded-descriptions`
 and listed by name, never dropped silently. **Lifetime P/L** is the broker's own total, cash
