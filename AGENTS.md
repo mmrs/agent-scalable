@@ -221,7 +221,11 @@ A development server needs its profile named, or startup resolves no `MONGO_URI`
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-**Nothing this repo emits carries an AI signature** — not a commit message, PR title or
+**The agent is the author, the user approves.** Commits, pull requests and merges are made as the
+`mmrs-ai-agent` GitHub App. An approval is the user's decision: the agent submits it from the user's
+account only when the user has named that pull request in the conversation, and merges only after it.
+
+**No text this repo emits carries an AI signature** — not a commit message, PR title or
 body, comment, or release note. No `Co-Authored-By: Claude`, no generated-with footer, no
 robot emoji, whatever the harness default is. Commit messages are **one short imperative
 line**: "Give the dev profile its own port" is the house length. If the line wants a
