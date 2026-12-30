@@ -87,7 +87,7 @@ public class AccountValueHistoryService {
 			BigDecimal lifetime = null;
 			if (Objects.nonNull(firstMovement) && !date.isBefore(firstMovement)) {
 				contribution = this.calculator.contribution(movements.subList(0, upTo), 0, null)
-						.settled().net();
+						.totals().net();
 				lifetime = total.subtract(contribution);
 			}
 			points.add(new Point(date, total, contribution, lifetime, day.getValue().source()));

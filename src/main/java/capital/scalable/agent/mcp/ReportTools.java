@@ -447,7 +447,7 @@ public class ReportTools implements BriefDocuments {
 	 * @param breakdown lifetime P/L's parts, or null wherever lifetime P/L is
 	 */
 	public record BuiltProjection(String currency, String netContribution,
-			String netContributionAllStatuses, boolean historyComplete, String historyFrom,
+			boolean historyComplete, String historyFrom,
 			String total, String cash, String lifetime, ProjectionBreakdown breakdown,
 			String ratePercent, String rateReason,
 			String monthlyContribution, List<ProjectionScenario> scenarios,
@@ -511,8 +511,7 @@ public class ReportTools implements BriefDocuments {
 
 		ProjectionCalculatorService.Contribution contribution = result.contribution();
 		return new BuiltProjection(result.currency(),
-				plain(contribution.settled().net()),
-				contribution.basesAgree() ? null : plain(contribution.allStatuses().net()),
+				plain(contribution.totals().net()),
 				contribution.complete(),
 				Objects.isNull(contribution.historyFrom()) ? null
 						: contribution.historyFrom().toString(),

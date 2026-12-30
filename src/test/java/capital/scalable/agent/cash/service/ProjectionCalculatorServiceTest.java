@@ -83,7 +83,7 @@ class ProjectionCalculatorServiceTest {
 							"Dividend US7475251036 (Transfer Baader Bank)")),
 					"1100", null);
 
-			assertThat(projection.contribution().settled().net()).isEqualByComparingTo("1000");
+			assertThat(projection.contribution().totals().net()).isEqualByComparingTo("1000");
 			assertThat(projection.contribution().excluded()).singleElement().satisfies(exclusion -> {
 				assertThat(exclusion.amount()).isEqualByComparingTo("6.77");
 				assertThat(exclusion.pattern()).isEqualTo("Dividend * (Transfer *)");
@@ -99,7 +99,7 @@ class ProjectionCalculatorServiceTest {
 					withdrawal(YEAR_0.plusDays(30), "-4.99", "scalable broker prime fee")),
 					"1100", null);
 
-			assertThat(projection.contribution().settled().net()).isEqualByComparingTo("1000");
+			assertThat(projection.contribution().totals().net()).isEqualByComparingTo("1000");
 			assertThat(projection.contribution().excluded()).hasSize(2);
 		}
 
@@ -125,24 +125,25 @@ class ProjectionCalculatorServiceTest {
 					withdrawal(YEAR_0.plusMonths(2), "-250", "Scalable Capital Broker withdrawal")),
 					"900", null);
 
-			assertThat(projection.contribution().settled().net()).isEqualByComparingTo("750");
+			assertThat(projection.contribution().totals().net()).isEqualByComparingTo("750");
 			assertThat(projection.lifetime()).isEqualByComparingTo("150");
 		}
 
 		@Test
-		@DisplayName("an unsettled deposit is in the all-status total and out of the rate")
-		void unsettledDepositKeptOffTheRate() {
-			Projection projection = project(calculator(), YEAR_1, List.of(
+		@DisplayName("a withdrawal the broker has confirmed but not settled counts at once, in every figure")
+		void unsettledWithdrawalCounts() {
+			LocalDate today = YEAR_1.plusDays(1);
+			Projection before = project(calculator(), today,
+					List.of(deposit(YEAR_0, "1000", "Sent from Revolut")), "1100", null);
+			Projection after = project(calculator(), today, List.of(
 					deposit(YEAR_0, "1000", "Sent from Revolut"),
-					movement(YEAR_1, CashFlowKind.DEPOSIT, "500", "Sent from Revolut",
+					movement(today, CashFlowKind.WITHDRAWAL, "-500", "Scalable Capital Broker withdrawal",
 							"CONFIRMED")),
-					"1100", null);
+					"600", null);
 
-			assertThat(projection.contribution().allStatuses().net()).isEqualByComparingTo("1500");
-			assertThat(projection.contribution().basesAgree()).isFalse();
-			assertThat(projection.rate().annual()).isCloseTo(0.10, within(1.0e-6));
-			assertThat(projection.notices()).anyMatch(notice -> notice.contains("settled")
-					&& notice.contains("lifetime P/L reads it as profit"));
+			assertThat(after.contribution().totals().net()).isEqualByComparingTo("500");
+			assertThat(after.lifetime()).isEqualByComparingTo(before.lifetime());
+			assertThat(after.rate().annual()).isCloseTo(before.rate().annual(), within(1.0e-6));
 		}
 	}
 
@@ -323,7 +324,7 @@ class ProjectionCalculatorServiceTest {
 			assertThat(projection.lifetime()).isNull();
 			assertThat(projection.rate().determined()).isFalse();
 			assertThat(projection.scenarios()).isEmpty();
-			assertThat(projection.contribution().settled().net()).isEqualByComparingTo("1000");
+			assertThat(projection.contribution().totals().net()).isEqualByComparingTo("1000");
 		}
 
 		@Test

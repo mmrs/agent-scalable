@@ -176,16 +176,16 @@ public record CashFlowReport(
 		return Objects.isNull(this.contribution) ? List.of() : this.contribution.excluded();
 	}
 
-	/** The projection's settled net contribution, as that report states it. */
+	/** The projection's net contribution, as that report states it. */
 	public Optional<BigDecimal> projectionNet() {
 		return Objects.isNull(this.contribution) || !hasMovements() ? Optional.empty()
-				: Optional.of(rounded(this.contribution.settled().net()));
+				: Optional.of(rounded(this.contribution.totals().net()));
 	}
 
-	/** Overall net less the projection's: what the exclusions account for on the settled basis. */
+	/** Overall net less the projection's, both with unsettled movements: what the exclusions account for. */
 	public Optional<BigDecimal> excludedNet() {
 		return projectionNet().flatMap(projection -> overall()
-				.map(all -> all.net().subtract(projection)));
+				.map(all -> all.netAll().subtract(projection)));
 	}
 
 	/** The movements summed, newest first, exactly as the broker labelled them. */
