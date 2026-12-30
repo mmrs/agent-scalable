@@ -360,7 +360,7 @@ class ProjectionCalculatorServiceTest {
 				Integer unpriced, int unmatched) {
 			return new ProjectionCalculatorService.Components(new BigDecimal("300"), unmatched,
 					unrealized == null ? null : new BigDecimal(unrealized), unpriced,
-					new BigDecimal("12.50"), new BigDecimal("-4.25"));
+					new BigDecimal("12.50"), new BigDecimal("-4.25"), new BigDecimal("-4.99"));
 		}
 
 		private Projection projected(ProjectionCalculatorService.Components parts) {
@@ -376,10 +376,10 @@ class ProjectionCalculatorServiceTest {
 					projected(parts("-250", 0, 0)).breakdown();
 
 			assertThat(breakdown.unavailable()).isNull();
-			// 100 lifetime = 300 realized − 250 unrealized + 12.50 income − 4.25 tax + 41.75 other.
-			assertThat(breakdown.other()).isEqualByComparingTo("41.75");
+			// 100 lifetime = 300 realized − 250 unrealized + 12.50 income − 4.25 tax − 4.99 fees + 46.74 other.
+			assertThat(breakdown.other()).isEqualByComparingTo("46.74");
 			assertThat(breakdown.realized().add(breakdown.unrealized()).add(breakdown.income())
-					.add(breakdown.taxBookings()).add(breakdown.other()))
+					.add(breakdown.taxBookings()).add(breakdown.fees()).add(breakdown.other()))
 					.isEqualByComparingTo(projected(parts("-250", 0, 0)).lifetime());
 		}
 

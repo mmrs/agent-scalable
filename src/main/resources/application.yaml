@@ -248,8 +248,8 @@ agent:
     # this allows; a rate-limited broker ends the batch and the tick's cool-off owns it.
     enrichment-batch: 5
     # The cash records counted as income. Everything else the feed carries —
-    # DEPOSIT, WITHDRAWAL, FEE, SWAP_*, TRANSFER_* — is cash movement, not income,
-    # and is dropped exactly as it is today.
+    # DEPOSIT, WITHDRAWAL, FEE, SWAP_*, TRANSFER_* — is not income; `cash-kinds`
+    # below names what is kept of it, and the rest is dropped.
     #
     # These are also the `--type-filter` values the one-time record backfill asks
     # for. The 10-minute sync does NOT filter: its call is unfiltered and already
@@ -265,14 +265,15 @@ agent:
     # contribution, and a total that mixed them would answer "how much did I
     # pay in" with a figure the bank never moved.
     #
-    # FEE, the SWAP_* kinds and the REINVESTMENT_* subtypes are left out: each
-    # needs its own decision about what it means to a total, and admitting them
-    # here would make that decision silently.
+    # FEE is kept beside them but is in no such total: it is a cost, stated on its
+    # own in the projection. The SWAP_* kinds and the REINVESTMENT_* subtypes are
+    # left out: each needs its own decision about what it means to a total, and
+    # admitting them here would make that decision silently.
     #
     # Like income-kinds, these are also the `--type-filter` values the one-time
     # backfill asks for, and the sync still does not filter — cash rides the
     # same unfiltered pages, at no extra call per tick.
-    cash-kinds: "DEPOSIT,WITHDRAWAL,CASH_TRANSFER_IN,CASH_TRANSFER_OUT"
+    cash-kinds: "DEPOSIT,WITHDRAWAL,CASH_TRANSFER_IN,CASH_TRANSFER_OUT,FEE"
 
   security:
     # Bearer token for the MCP endpoint. Minimum 32 characters and no default:

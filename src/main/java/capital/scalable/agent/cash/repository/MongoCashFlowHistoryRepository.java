@@ -32,13 +32,16 @@ import org.springframework.stereotype.Repository;
 public class MongoCashFlowHistoryRepository implements CashFlowHistoryRepository {
 
 	/**
-	 * Which stored kinds are cash movements.
+	 * Which stored kinds this repository writes and replaces, fees included.
 	 *
 	 * <p>Off the enum, not {@code agent.broker.cash-kinds}: that setting says which kinds to ask
 	 * the broker for, and a stored row is a movement or not regardless of the next fetch.
 	 */
 	private static final List<String> CASH_KINDS =
 			Arrays.stream(CashFlowKind.values()).map(Enum::name).toList();
+
+	/** Which of them every movement read asks for. */
+	private static final List<String> MOVEMENT_KINDS = CashFlowKind.movementKinds();
 
 	private final CashFlowDocumentRepository documents;
 
@@ -48,13 +51,22 @@ public class MongoCashFlowHistoryRepository implements CashFlowHistoryRepository
 
 	@Override
 	public boolean isEmpty() {
-		return this.documents.countByTypeAndKindIn(TransactionType.CASH, CASH_KINDS) == 0;
+		return this.documents.countByTypeAndKindIn(TransactionType.CASH, MOVEMENT_KINDS) == 0;
 	}
 
 	@Override
 	public List<ObservedCashFlow> all() {
+		return ofKinds(MOVEMENT_KINDS);
+	}
+
+	@Override
+	public List<ObservedCashFlow> fees() {
+		return ofKinds(List.of(CashFlowKind.FEE.name()));
+	}
+
+	private List<ObservedCashFlow> ofKinds(List<String> kinds) {
 		return this.documents
-				.findByTypeAndKindInOrderByOccurredAtAscIdAsc(TransactionType.CASH, CASH_KINDS)
+				.findByTypeAndKindInOrderByOccurredAtAscIdAsc(TransactionType.CASH, kinds)
 				.stream()
 				.map(MongoCashFlowHistoryRepository::toObserved)
 				.flatMap(Optional::stream)
@@ -65,7 +77,7 @@ public class MongoCashFlowHistoryRepository implements CashFlowHistoryRepository
 	public List<ObservedCashFlow> between(LocalDateTime from, LocalDateTime to) {
 		return this.documents
 				.findByTypeAndKindInAndOccurredAtBetweenOrderByOccurredAtAscIdAsc(
-						TransactionType.CASH, CASH_KINDS, Range.closed(from, to))
+						TransactionType.CASH, MOVEMENT_KINDS, Range.closed(from, to))
 				.stream()
 				.map(MongoCashFlowHistoryRepository::toObserved)
 				.flatMap(Optional::stream)

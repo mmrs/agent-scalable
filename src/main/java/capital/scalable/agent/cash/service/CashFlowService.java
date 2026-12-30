@@ -131,6 +131,14 @@ public class CashFlowService {
 		return between(this.cash.earliest().map(LocalDateTime::toLocalDate).orElse(to), to);
 	}
 
+	/** Every fee the broker booked on its own, summed as it signs them: negative. */
+	public BigDecimal fees() {
+		return this.cash.fees().stream()
+				.filter(this::inAccountCurrency)
+				.map(ObservedCashFlow::amount)
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
+	}
+
 	/**
 	 * Whether this movement is in the currency the account reports in.
 	 *

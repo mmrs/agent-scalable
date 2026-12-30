@@ -147,7 +147,8 @@ the cash, trade and income histories from the stores the sync fills; it never re
 
 Lifetime P/L comes with its parts, which sum to it: realized (the same ledger and the same total
 as `report_pnl`), unrealized on the open positions the broker prices, dividends and interest,
-standalone tax bookings, and *other* — order fees, holdings the broker gives no price for,
+standalone tax bookings, broker fees booked on their own (the
+subscription), and *other* — order fees, holdings the broker gives no price for,
 anything the named parts miss. That is what reconciles the two reports: the realized P&L counts
 only what was sold, while lifetime P/L also carries what is still open.
 
@@ -188,8 +189,9 @@ They are different facts and the answer never picks one. Reads the cache the syn
 
 ### `portfolio_backfill_cash`
 
-Fetches the account's cash movements, deposits and withdrawals, over the whole history in one
-filtered broker call. Needed once: the ordinary sync carries movements from the day it started
+Fetches the account's cash movements, deposits, withdrawals and the fees the broker books on their
+own, over the whole history in one filtered broker call. Needed once: the ordinary
+sync carries movements from the day it started
 and never asks for anything older. Upserts by the broker's transaction id, so running it twice is
 harmless. Returns what it fetched, wrote and already held.
 

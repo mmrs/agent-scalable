@@ -461,7 +461,8 @@ public class ReportTools implements BriefDocuments {
 	 * @param unavailable why the parts are not stated, or null when they are
 	 */
 	public record ProjectionBreakdown(String realized, String unrealized,
-			String dividendsAndInterest, String taxBookings, String other, String unavailable) {
+			String dividendsAndInterest, String taxBookings, String brokerFees, String other,
+			String unavailable) {
 	}
 
 	/** One scenario: where its rate came from — measured, zero or configured — and its horizons. */
@@ -487,7 +488,8 @@ public class ReportTools implements BriefDocuments {
 					+ "past cash flows, pre-tax on unrealized gains — not a forecast and not advice; "
 					+ "quote the notices with the figures. Lifetime P/L comes with its parts — "
 					+ "realized (the same total report_pnl states), unrealized, dividends and "
-					+ "interest, tax bookings, and other — which sum to it; quote them when the two "
+					+ "interest, tax bookings, broker fees booked on their own (the subscription), and "
+					+ "other — which sum to it; quote them when the two "
 					+ "reports are compared. Built from the stored snapshot and "
 					+ "histories; it never reads the broker.")
 	public BuiltProjection buildProjectionReport(
@@ -522,6 +524,7 @@ public class ReportTools implements BriefDocuments {
 						plain(result.breakdown().unrealized()),
 						plain(result.breakdown().income()),
 						plain(result.breakdown().taxBookings()),
+						plain(result.breakdown().fees()),
 						plain(result.breakdown().other()), result.breakdown().unavailable()),
 				Objects.isNull(result.rate().percent()) ? null
 						: result.rate().percent().toPlainString(),

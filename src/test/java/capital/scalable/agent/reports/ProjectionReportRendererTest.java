@@ -147,13 +147,13 @@ class ProjectionReportRendererTest extends BaseIT {
 						new BigDecimal("1100"), null, null,
 						new ProjectionCalculatorService.Components(new BigDecimal("300"), 0,
 								new BigDecimal("-250"), 0, new BigDecimal("12.50"),
-								new BigDecimal("-4.25"))), 3, List.of(), null);
+								new BigDecimal("-4.25"), new BigDecimal("-4.99"))), 3, List.of(), null);
 
 		String text = ReportText.of(this.documents.of(report));
 
 		assertThat(text).contains("Where lifetime P/L comes from")
 				.contains("+€300.00").contains("−€250.00").contains("+€12.50").contains("−€4.25")
-				.contains("+€41.75").contains("the P&L report's total");
+				.contains("Broker fees").contains("−€4.99").contains("+€46.74").contains("the P&L report's total");
 	}
 
 	@Test
