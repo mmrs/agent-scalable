@@ -55,7 +55,7 @@ Two things depend on it, and both fail loudly rather than quietly:
 - **The dev profile.** It expects MongoDB on `localhost:27017`, started by hand:
 
 ```bash
-docker run -d --rm -p 27017:27017 --name agent-mongo mongo:7.0.28
+docker run -d --rm -p 127.0.0.1:27017:27017 --name agent-mongo mongo:7.0.28
 ```
 
 Docker Desktop is **not** needed on native Linux. The engine runs as
@@ -94,7 +94,7 @@ satisfied either way, which is what hides it.
 Needs Docker and no broker session. Then, without touching the real account:
 
 ```bash
-docker run -d --rm -p 27017:27017 --name agent-mongo mongo:7.0.28
+docker run -d --rm -p 127.0.0.1:27017:27017 --name agent-mongo mongo:7.0.28
 
 java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
   --spring.profiles.active=dev \
