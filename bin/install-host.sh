@@ -48,6 +48,12 @@ for entry in "${FILES[@]}"; do
 	echo "install  $dest"
 done
 
+if [ -z "$check" ] && [ "$changed" = 1 ]; then
+	sudo systemctl daemon-reload
+	sudo udevadm control --reload
+	echo "systemd and udev reloaded; logind, NetworkManager and modprobe changes take effect on the next boot"
+fi
+
 dconf_changed=0
 if [ "$(dconf dump "$DCONF_DIR")" = "$(cat "$SRC/$DCONF_FILE")" ]; then
 	echo "same     dconf $DCONF_DIR"
@@ -57,6 +63,24 @@ elif [ -n "$check" ]; then
 else
 	dconf load "$DCONF_DIR" <"$SRC/$DCONF_FILE"
 	echo "load     dconf $DCONF_DIR"
+fi
+
+# The firewall: incoming denied, Tailscale allowed. The Funnel arrives through tailscaled, so it needs no
+# rule. An install lists the live rules, so a port opened by hand shows; --check, without root, reads
+# only the settings. A firewall already up is left running: ufw drops it for a moment to change a default.
+firewall_changed=0
+denied() { grep -qs '^DEFAULT_INPUT_POLICY="DROP"' /etc/default/ufw; }
+if [ -z "$check" ]; then
+	denied || sudo ufw default deny incoming
+	sudo ufw allow in on tailscale0
+	[[ "$(sudo ufw status)" == "Status: active"* ]] || sudo ufw --force enable
+	systemctl is-enabled --quiet ufw || sudo systemctl enable ufw
+	sudo ufw status
+elif denied && grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf && systemctl is-enabled --quiet ufw; then
+	echo "same     firewall settings (sudo ufw status shows the live rules)"
+else
+	echo "differs  firewall settings"
+	firewall_changed=1
 fi
 
 # The console's Funnel: our mount on our HTTPS port, forwarding to the console. Other apps may
@@ -104,30 +128,4 @@ else
 	echo "apply    funnel :$HTTPS_PORT${MOUNT:-/} -> $TARGET"
 fi
 
-firewall_changed=0
-if [ -n "$check" ]; then
-	if grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf && grep -qs '^DEFAULT_INPUT_POLICY="DROP"' /etc/default/ufw &&
-		systemctl is-active --quiet ufw && systemctl is-enabled --quiet ufw; then
-		echo "same     firewall: on, incoming denied (only root can list its rules)"
-	else
-		echo "differs  firewall"
-		firewall_changed=1
-	fi
-	exit $((changed | dconf_changed | funnel_changed | firewall_changed))
-fi
-
-if [ "$changed" = 0 ]; then
-	echo "host files already match systemd/host/"
-else
-	sudo systemctl daemon-reload
-	sudo udevadm control --reload
-	echo "systemd and udev reloaded; logind, NetworkManager and modprobe changes take effect on the next boot"
-fi
-
-# Applied every time, since each step is a no-op when it already holds. The Funnel arrives through
-# tailscaled, so it needs no rule. The list at the end shows any other port someone has opened.
-sudo ufw default deny incoming
-sudo ufw allow in on tailscale0
-sudo ufw --force enable
-sudo systemctl enable --now ufw
-sudo ufw status
+[ -z "$check" ] || exit $((changed | dconf_changed | firewall_changed | funnel_changed))
