@@ -104,24 +104,30 @@ else
 	echo "apply    funnel :$HTTPS_PORT${MOUNT:-/} -> $TARGET"
 fi
 
-# The firewall: nothing comes in but over Tailscale. The Funnel arrives through tailscaled, so it needs no rule.
-# shortcut: --check reads on/off and the default, not the tailscale0 rule, which only root can list.
 firewall_changed=0
-if grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf && grep -qs '^DEFAULT_INPUT_POLICY="DROP"' /etc/default/ufw; then
-	echo "same     firewall"
-elif [ -n "$check" ]; then
-	echo "differs  firewall"
-	firewall_changed=1
-else
-	sudo ufw default deny incoming
-	sudo ufw allow in on tailscale0
-	sudo ufw --force enable
-	echo "apply    firewall"
+if [ -n "$check" ]; then
+	if grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf && grep -qs '^DEFAULT_INPUT_POLICY="DROP"' /etc/default/ufw &&
+		systemctl is-active --quiet ufw && systemctl is-enabled --quiet ufw; then
+		echo "same     firewall: on, incoming denied (only root can list its rules)"
+	else
+		echo "differs  firewall"
+		firewall_changed=1
+	fi
+	exit $((changed | dconf_changed | funnel_changed | firewall_changed))
 fi
 
-[ -n "$check" ] && exit $((changed | dconf_changed | funnel_changed | firewall_changed))
-[ "$changed" = 0 ] && { echo "host files already match systemd/host/"; exit 0; }
+if [ "$changed" = 0 ]; then
+	echo "host files already match systemd/host/"
+else
+	sudo systemctl daemon-reload
+	sudo udevadm control --reload
+	echo "systemd and udev reloaded; logind, NetworkManager and modprobe changes take effect on the next boot"
+fi
 
-sudo systemctl daemon-reload
-sudo udevadm control --reload
-echo "systemd and udev reloaded; logind, NetworkManager and modprobe changes take effect on the next boot"
+# Applied every time, since each step is a no-op when it already holds. The Funnel arrives through
+# tailscaled, so it needs no rule. The list at the end shows any other port someone has opened.
+sudo ufw default deny incoming
+sudo ufw allow in on tailscale0
+sudo ufw --force enable
+sudo systemctl enable --now ufw
+sudo ufw status

@@ -4,6 +4,9 @@ import java.util.Set;
 
 import capital.scalable.agent.ingest.service.SnapshotIngestService;
 import org.junit.jupiter.api.BeforeEach;
+import com.github.dockerjava.api.model.ExposedPort;
+import com.github.dockerjava.api.model.PortBinding;
+import com.github.dockerjava.api.model.Ports;
 import com.github.dockerjava.api.model.Ulimit;
 
 import org.testcontainers.mongodb.MongoDBContainer;
@@ -77,6 +80,8 @@ public abstract class BaseIT {
 	private static final MongoDBContainer MONGO =
 			new MongoDBContainer(DockerImageName.parse("mongo:7.0.28"))
 					.withCreateContainerCmdModifier(cmd -> cmd.getHostConfig()
+							// Loopback only: it has no password, and Docker's ports pass a host firewall.
+							.withPortBindings(new PortBinding(Ports.Binding.bindIp("127.0.0.1"), new ExposedPort(27017)))
 							.withUlimits(new Ulimit[] {new Ulimit("nofile", 64000L, 64000L)}));
 
 	private static RuntimeException failure;

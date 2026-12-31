@@ -180,7 +180,7 @@ Wi-Fi and the desktop's own power settings. A host setting changed by hand belon
 | `cfg80211.conf` | `/etc/modprobe.d/` | sets the Wi-Fi regulatory domain to `DE` |
 | `gnome-power.dconf` | the user's dconf, `/org/gnome/settings-daemon/plugins/power/` | no idle suspend on AC or battery, and the power button does nothing |
 | `console-funnel.conf` | `tailscale funnel` | publishes the console's `127.0.0.1:7100` at `https://<machine>.<tailnet>.ts.net/agent-scalable` |
-| in `bin/install-host.sh` | `ufw` | on, with nothing let in except over Tailscale. Docker opens its published ports past it, so bind those to `127.0.0.1` |
+| in `bin/install-host.sh` | `ufw` | on, incoming denied, Tailscale allowed; an install lists the rules, so a port opened by hand shows. Docker opens its published ports past it, so bind those to `127.0.0.1` |
 
 Install or update them, and see what has drifted:
 
