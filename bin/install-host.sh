@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Put the host's power and network settings in place from systemd/host/: root-owned
-# files, the desktop session's own GNOME power settings, and the console's Funnel.
+# files, the desktop session's own GNOME power settings, the console's Funnel and the firewall.
 #
 #   bin/install-host.sh           install what differs, then reload systemd and udev
 #   bin/install-host.sh --check   name what differs, change nothing
@@ -48,6 +48,12 @@ for entry in "${FILES[@]}"; do
 	echo "install  $dest"
 done
 
+if [ -z "$check" ] && [ "$changed" = 1 ]; then
+	sudo systemctl daemon-reload
+	sudo udevadm control --reload
+	echo "systemd and udev reloaded; logind, NetworkManager and modprobe changes take effect on the next boot"
+fi
+
 dconf_changed=0
 if [ "$(dconf dump "$DCONF_DIR")" = "$(cat "$SRC/$DCONF_FILE")" ]; then
 	echo "same     dconf $DCONF_DIR"
@@ -57,6 +63,25 @@ elif [ -n "$check" ]; then
 else
 	dconf load "$DCONF_DIR" <"$SRC/$DCONF_FILE"
 	echo "load     dconf $DCONF_DIR"
+fi
+
+# The firewall: incoming denied, Tailscale allowed. The Funnel arrives through tailscaled, so it needs no
+# rule. An install lists the live rules, so a port opened by hand shows; --check, without root, reads
+# only the settings. A firewall already up is left running: ufw drops it for a moment to change a default.
+firewall_changed=0
+denied() { grep -qs '^DEFAULT_INPUT_POLICY="DROP"' /etc/default/ufw; }
+enabled() { grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf; }
+if [ -z "$check" ]; then
+	sudo ufw allow in on tailscale0
+	{ enabled && [[ "$(sudo ufw status)" == "Status: active"* ]]; } || sudo ufw --force enable
+	denied || sudo ufw default deny incoming
+	systemctl is-enabled --quiet ufw || sudo systemctl enable ufw
+	sudo ufw status
+elif denied && enabled && systemctl is-enabled --quiet ufw; then
+	echo "same     firewall settings (sudo ufw status shows the live rules)"
+else
+	echo "differs  firewall settings"
+	firewall_changed=1
 fi
 
 # The console's Funnel: our mount on our HTTPS port, forwarding to the console. Other apps may
@@ -104,9 +129,4 @@ else
 	echo "apply    funnel :$HTTPS_PORT${MOUNT:-/} -> $TARGET"
 fi
 
-[ -n "$check" ] && exit $((changed | dconf_changed | funnel_changed))
-[ "$changed" = 0 ] && { echo "host files already match systemd/host/"; exit 0; }
-
-sudo systemctl daemon-reload
-sudo udevadm control --reload
-echo "systemd and udev reloaded; logind, NetworkManager and modprobe changes take effect on the next boot"
+[ -z "$check" ] || exit $((changed | dconf_changed | firewall_changed | funnel_changed))

@@ -36,7 +36,7 @@ MongoDB, then **launch from the repository root** — `secret/`, `playbooks/` an
 looked up from there:
 
 ```bash
-docker run -d --rm -p 27017:27017 --name agent-mongo mongo:7.0.28
+docker run -d --rm -p 127.0.0.1:27017:27017 --name agent-mongo mongo:7.0.28
 
 java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
   --spring.profiles.active=dev \

@@ -139,7 +139,7 @@ Build, start a local MongoDB, and run the server on the simulated account:
 
 ```bash
 ./mvnw package -DskipTests      # needs frontend/ built into the jar, as bin/deploy.sh does
-docker run -d --rm -p 27017:27017 --name agent-dev-mongo mongo:7.0.28
+docker run -d --rm -p 127.0.0.1:27017:27017 --name agent-dev-mongo mongo:7.0.28
 java -jar target/agent-server-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev \
   --agent.broker.fixtures=demo/fixtures --agent.monitor.enabled=false --agent.chat.enabled=false \
   --agent.research.portfolio.enabled=false --agent.research.market.enabled=false \

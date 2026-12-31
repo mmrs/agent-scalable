@@ -55,7 +55,7 @@ Two things depend on it, and both fail loudly rather than quietly:
 - **The dev profile.** It expects MongoDB on `localhost:27017`, started by hand:
 
 ```bash
-docker run -d --rm -p 27017:27017 --name agent-mongo mongo:7.0.28
+docker run -d --rm -p 127.0.0.1:27017:27017 --name agent-mongo mongo:7.0.28
 ```
 
 Docker Desktop is **not** needed on native Linux. The engine runs as
@@ -94,7 +94,7 @@ satisfied either way, which is what hides it.
 Needs Docker and no broker session. Then, without touching the real account:
 
 ```bash
-docker run -d --rm -p 27017:27017 --name agent-mongo mongo:7.0.28
+docker run -d --rm -p 127.0.0.1:27017:27017 --name agent-mongo mongo:7.0.28
 
 java -jar target/agent-server-0.0.1-SNAPSHOT.jar \
   --spring.profiles.active=dev \
@@ -180,6 +180,7 @@ Wi-Fi and the desktop's own power settings. A host setting changed by hand belon
 | `cfg80211.conf` | `/etc/modprobe.d/` | sets the Wi-Fi regulatory domain to `DE` |
 | `gnome-power.dconf` | the user's dconf, `/org/gnome/settings-daemon/plugins/power/` | no idle suspend on AC or battery, and the power button does nothing |
 | `console-funnel.conf` | `tailscale funnel` | publishes the console's `127.0.0.1:7100` at `https://<machine>.<tailnet>.ts.net/agent-scalable` |
+| in `bin/install-host.sh` | `ufw` | on, incoming denied, Tailscale allowed; an install lists the rules, so a port opened by hand shows. Docker opens its published ports past it, so bind those to `127.0.0.1` |
 
 Install or update them, and see what has drifted:
 
