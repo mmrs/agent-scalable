@@ -124,14 +124,15 @@ a chart, from the same figures.
 ### `report_projection`
 
 How much of the account is the user's own money, and where its total goes. **Net contribution**
-is cash paid in less cash taken out, over the whole cached history, on both settlement bases.
+is cash paid in less cash taken out, over the whole cached history. A movement counts as soon as the
+broker confirms it, settled or not, because a withdrawal has left its own total by then.
 Bookings the broker files as deposits or withdrawals that are not new money — a dividend
 transferred in from another bank — are matched by `agent.projection.excluded-descriptions`
 and listed by name, never dropped silently. **Lifetime P/L** is the broker's own total, cash
 included, less net contribution. When a trade predates the first cash movement held, the
 history is incomplete and neither lifetime P/L nor the rate is stated.
 
-The **rate** is the money-weighted annual return (XIRR) the dated, settled flows and today's
+The **rate** is the money-weighted annual return (XIRR) the dated flows and today's
 total imply, solved by bisection between −99% and +1000% a year; a root outside that
 is reported as undetermined, never as the nearer bound. Each horizon in
 `agent.projection.horizons-months` is then projected at the measured rate, at zero and at every

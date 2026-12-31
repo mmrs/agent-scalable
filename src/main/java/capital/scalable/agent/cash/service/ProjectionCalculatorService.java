@@ -80,25 +80,19 @@ public class ProjectionCalculatorService {
 	}
 
 	/**
-	 * What the user paid in, on both settlement bases, after exclusions.
+	 * What the user paid in, after exclusions. A movement counts once the broker confirms it, settled
+	 * or not: a withdrawal has left its own total by then, and waiting would read as a loss.
 	 *
 	 * @param historyFrom the first cached movement, or null when none is cached
 	 * @param earliestTrade the first cached trade, or null when none is — the evidence for
 	 *     {@code complete}, since no purchase predates the money that paid for it
 	 * @param complete false when there is no history, or a trade predates its first movement
 	 */
-	public record Contribution(CashFlowService.Totals settled, CashFlowService.Totals allStatuses,
-			LocalDate historyFrom, LocalDate earliestTrade, boolean complete,
-			List<Exclusion> excluded, long foreignCurrency) {
+	public record Contribution(CashFlowService.Totals totals, LocalDate historyFrom,
+			LocalDate earliestTrade, boolean complete, List<Exclusion> excluded, long foreignCurrency) {
 
 		public Contribution {
 			excluded = List.copyOf(excluded);
-		}
-
-		public boolean basesAgree() {
-			return this.settled.movements() == this.allStatuses.movements()
-					&& this.settled.in().compareTo(this.allStatuses.in()) == 0
-					&& this.settled.out().compareTo(this.allStatuses.out()) == 0;
 		}
 	}
 
@@ -249,7 +243,7 @@ public class ProjectionCalculatorService {
 					+ "paid in before it is unknown.");
 		}
 		else {
-			lifetime = total.subtract(contribution.settled().net());
+			lifetime = total.subtract(contribution.totals().net());
 			rate = rate(rateFlows(movements), today, total);
 		}
 
@@ -307,17 +301,14 @@ public class ProjectionCalculatorService {
 				.orElse(null);
 		boolean complete = Objects.nonNull(from)
 				&& (Objects.isNull(earliestTrade) || !earliestTrade.isBefore(from));
-		return new Contribution(
-				CashFlowService.totals(counted.stream().filter(CashFlowService::isSettled).toList()),
-				CashFlowService.totals(counted), from, earliestTrade, complete, excluded,
+		return new Contribution(CashFlowService.totals(counted), from, earliestTrade, complete, excluded,
 				foreignCurrency);
 	}
 
-	/** The settled, counted movements — the flows the rate is measured over. */
+	/** The counted movements — the flows the rate is measured over. */
 	private List<ObservedCashFlow> rateFlows(List<ObservedCashFlow> movements) {
 		return movements.stream()
 				.filter(movement -> matching(movement).isEmpty())
-				.filter(CashFlowService::isSettled)
 				.toList();
 	}
 
@@ -329,7 +320,7 @@ public class ProjectionCalculatorService {
 	 */
 	Rate rate(List<ObservedCashFlow> flows, LocalDate today, BigDecimal total) {
 		if (flows.isEmpty()) {
-			return Rate.undetermined("No settled cash movement to measure a rate over.");
+			return Rate.undetermined("No cash movement to measure a rate over.");
 		}
 		LocalDate first = flows.stream().map(flow -> flow.at().toLocalDate())
 				.min(LocalDate::compareTo).orElseThrow();
@@ -474,11 +465,6 @@ public class ProjectionCalculatorService {
 				: "Assumes no future contribution.");
 		notices.add("Scenarios: measured is the rate the cash history implies; zero and "
 				+ "configured rates are assumptions.");
-		if (!contribution.basesAgree()) {
-			notices.add("The rate and lifetime P/L use settled movements only; the all-status "
-					+ "total includes movements not yet settled. If the broker's total already "
-					+ "counts one, lifetime P/L reads it as profit until it settles.");
-		}
 		if (Objects.nonNull(components) && Objects.nonNull(components.unpricedHoldings())
 				&& components.unpricedHoldings() > 0) {
 			notices.add(components.unpricedHoldings() + " holding(s) the broker gives no price "

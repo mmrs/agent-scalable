@@ -1,15 +1,19 @@
 package capital.scalable.agent.ingest.service;
 
+import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import capital.scalable.agent.schedule.service.RateLimitBreakerService;
+import capital.scalable.agent.schedule.service.SnapshotCaptureService;
 import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.broker.exception.BrokerException;
 import capital.scalable.agent.ingest.model.IngestDataset;
 import capital.scalable.agent.broker.service.TradeEnrichmentService;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
+import capital.scalable.agent.cash.model.ObservedCashFlow;
+import capital.scalable.agent.cash.repository.CashFlowHistoryRepository;
 import capital.scalable.agent.ingest.service.IncomeEnrichmentService;
 import capital.scalable.agent.ingest.service.PriceTopUpService;
 
@@ -49,6 +53,16 @@ public class TradeHistorySyncScheduleService {
 
 	/** Shared with the monitor, so a refusal of either pauses both. */
 	private final RateLimitBreakerService breaker;
+
+	private final CashFlowHistoryRepository cash;
+
+	/** Read again when cash moved: outside market hours nothing else would refresh the total. */
+	private final SnapshotIngestService snapshot;
+
+	private final SnapshotCaptureService captures;
+
+	/** Cash moved and the total has not been read since; touched only under the lock. */
+	private boolean totalOwed;
 
 	/** One read at a time: a tick and a refresh would each page the broker for the same window. */
 	private final ReentrantLock running = new ReentrantLock();
@@ -95,6 +109,7 @@ public class TradeHistorySyncScheduleService {
 				this.breaker.refuseIfOpen();   // the read waited for may have been the one refused
 			}
 			this.state.attempted(IngestDataset.TRANSACTIONS);
+			List<ObservedCashFlow> movements = this.cash.all();
 			try {
 				// fetch() returns the full history, so this is what the cache holds after the tick —
 				// not what this tick added.
@@ -109,10 +124,31 @@ public class TradeHistorySyncScheduleService {
 			if (details()) {
 				this.state.succeeded(IngestDataset.TRANSACTIONS);   // again, so a page shows the new figures
 			}
+			this.totalOwed |= !this.cash.all().equals(movements);
+			if (this.totalOwed && !this.breaker.isOpen()) {
+				refreshTotal();
+			}
 			return true;
 		}
 		finally {
 			this.running.unlock();
+		}
+	}
+
+	/**
+	 * A changed movement against the total read before it would show as profit or loss until the market
+	 * opens. A read that fails stays owed to the next tick.
+	 */
+	private void refreshTotal() {
+		try {
+			this.snapshot.ingest();
+			this.totalOwed = false;
+			this.captures.captureStored();
+		}
+		catch (RuntimeException ex) {
+			refused(ex);
+			log.warn("Account total not refreshed after a cash movement: {}: {}", ex.getClass().getSimpleName(),
+					ex.getMessage());
 		}
 	}
 

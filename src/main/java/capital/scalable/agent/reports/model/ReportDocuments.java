@@ -307,7 +307,8 @@ public final class ReportDocuments {
 		if (report.projectionNet().isPresent() && !report.excluded().isEmpty()) {
 			blocks.add(Note.of("The projection’s net contribution is " + report.money(report.projectionNet().get())
 					+ ", " + report.money(report.excludedNet().get().abs())
-					+ (report.excludedNet().get().signum() < 0 ? " more" : " less") + " than Overall: it leaves out "
+					+ (report.excludedNet().get().signum() < 0 ? " more" : " less") + " than Overall"
+					+ (report.basesAgree() ? "" : " with all statuses") + ": it leaves out "
 					+ report.excluded().size() + " movement(s) the broker books as deposits or withdrawals that "
 					+ "are not new money."));
 			blocks.add(exclusions(report.excluded()));
@@ -378,13 +379,9 @@ public final class ReportDocuments {
 	}
 
 	private static Stat contributed(Contribution contribution, String sign) {
-		CashFlowService.Totals settled = contribution.settled();
-		List<Line> lines = new ArrayList<>(List.of(line("in " + money(sign, settled.in())),
-				line("out " + money(sign, settled.out().negate()))));
-		if (!contribution.basesAgree()) {
-			lines.add(line("all statuses " + money(sign, contribution.allStatuses().net())));
-		}
-		return new Stat("Net contribution", money(sign, settled.net()), null, lines);
+		CashFlowService.Totals paid = contribution.totals();
+		return new Stat("Net contribution", money(sign, paid.net()), null,
+				List.of(line("in " + money(sign, paid.in())), line("out " + money(sign, paid.out().negate()))));
 	}
 
 	private static void breakdown(List<Block> blocks, Breakdown parts, BigDecimal lifetime, String sign) {
