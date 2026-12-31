@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { Clear } from '../clear';
 import { Live } from '../live';
 import { Logo } from '../logo';
 import { LivePill } from '../page';
@@ -10,7 +11,7 @@ import { HoldingsStore, SortKey, View } from './store';
 /** Every followed instrument with its last stored price. */
 @Component({
   selector: 'app-holdings',
-  imports: [StockLink, Logo, Roll, LivePill],
+  imports: [Clear, StockLink, Logo, Roll, LivePill],
   template: `
     <main>
       <header class="top">
@@ -23,9 +24,8 @@ import { HoldingsStore, SortKey, View } from './store';
       </header>
       <div class="tools">
         <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input #box type="search" maxlength="60" placeholder="Name, symbol or ISIN" aria-label="Search" autocomplete="off"
-            [value]="store.query()" (input)="store.query.set($any($event.target).value)">
-          @if (store.query()) { <button type="button" aria-label="Clear the search" (click)="store.query.set(''); box.focus()"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button> }</label>
+          <app-clear><input type="search" maxlength="60" placeholder="Name, symbol or ISIN" aria-label="Search" autocomplete="off"
+            [value]="store.query()" (input)="store.query.set($any($event.target).value)"></app-clear></label>
         <div class="views" role="group" aria-label="Show">
           @for (v of views; track v.key) {
             <button type="button" [class.on]="store.view() === v.key" [attr.aria-pressed]="store.view() === v.key" (click)="store.view.set(v.key)">{{ v.label }}<small>{{ store.counts()[v.key] }}</small></button>
