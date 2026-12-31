@@ -1,9 +1,11 @@
 package capital.scalable.agent.mcp;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +17,7 @@ import capital.scalable.agent.market.repository.EarningsCalendarRepository.Entry
 import capital.scalable.agent.market.repository.EarningsCalendarRepository.Refresh;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.convention.TestBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -39,24 +42,34 @@ class EarningsToolsTest extends BaseIT {
 	/** A fixture holding, so the seeded instrument table resolves it to a followed name. */
 	private static final String SYMBOL = "NVDA";
 
+	/** Midday, so the day is the same in UTC and in the market's zone. */
+	private static final Instant NOW = Instant.parse("2026-07-30T12:00:00Z");
+
+	@TestBean
+	private Clock clock;
+
 	@Autowired
 	private EarningsTools tools;
 
 	@Autowired
 	private EarningsCalendarRepository calendar;
 
+	static Clock clock() {
+		return Clock.fixed(NOW, ZoneOffset.UTC);
+	}
+
 	private static LocalDate today() {
-		return LocalDate.now();
+		return LocalDate.ofInstant(NOW, ZoneOffset.UTC);
 	}
 
 	private void sweptJustNow() {
-		this.calendar.writeRefresh(new Refresh(Instant.now(), 87, 0, List.of(), List.of(SYMBOL), today().plusDays(300), List.of()));
+		this.calendar.writeRefresh(new Refresh(NOW, 87, 0, List.of(), List.of(SYMBOL), today().plusDays(300), List.of()));
 	}
 
 	private void seed(LocalDate date, String estimate, String actual) {
 		this.calendar.upsert(List.of(new Entry(SYMBOL, "US67066G1040", "NVIDIA", date,
 				new BigDecimal(estimate), actual == null ? null : new BigDecimal(actual),
-				Instant.now())));
+				NOW)));
 	}
 
 	@Test
@@ -112,7 +125,7 @@ class EarningsToolsTest extends BaseIT {
 	@DisplayName("a stale calendar still answers, marked stale")
 	void staleStillAnswers() {
 		// Refusing would reintroduce exactly the failure this change removes.
-		this.calendar.writeRefresh(new Refresh(Instant.now().minus(Duration.ofDays(3)), 87, 0,
+		this.calendar.writeRefresh(new Refresh(NOW.minus(Duration.ofDays(3)), 87, 0,
 				List.of(), List.of(SYMBOL), today().plusDays(300), List.of()));
 		seed(today(), "1.20", "1.25");
 
@@ -129,7 +142,7 @@ class EarningsToolsTest extends BaseIT {
 		// The provider stops publishing around nine months out. Taking the configured horizon as
 		// the edge would answer "nothing scheduled" for months nobody can see into — which is the
 		// claim this whole design exists to avoid making.
-		this.calendar.writeRefresh(new Refresh(Instant.now(), 87, 0, List.of(), List.of(SYMBOL),
+		this.calendar.writeRefresh(new Refresh(NOW, 87, 0, List.of(), List.of(SYMBOL),
 				today().plusDays(120), List.of()));
 
 		EarningsTools.EarningsReport report = this.tools.getEarningsCalendar(
@@ -148,7 +161,7 @@ class EarningsToolsTest extends BaseIT {
 	@Test
 	@DisplayName("a range inside what was seen names no edge")
 	void insideTheEdgeNamesNothing() {
-		this.calendar.writeRefresh(new Refresh(Instant.now(), 87, 0, List.of(), List.of(SYMBOL),
+		this.calendar.writeRefresh(new Refresh(NOW, 87, 0, List.of(), List.of(SYMBOL),
 				today().plusDays(120), List.of()));
 
 		assertThat(this.tools.getEarningsCalendar(today().toString(),
@@ -243,9 +256,9 @@ class EarningsToolsTest extends BaseIT {
 	void unfollowedNameIsNotListed() {
 		// Its stored past is kept — that is history — but this tool answers about followed
 		// instruments, and a sold holding must not be presented as one.
-		this.calendar.writeRefresh(new Refresh(Instant.now(), 87, 0, List.of(), List.of(SYMBOL), today().plusDays(300), List.of()));
+		this.calendar.writeRefresh(new Refresh(NOW, 87, 0, List.of(), List.of(SYMBOL), today().plusDays(300), List.of()));
 		this.calendar.upsert(List.of(new Entry("CRM", "US79466L3024", "Salesforce",
-				today().plusDays(3), new BigDecimal("3.3"), null, Instant.now())));
+				today().plusDays(3), new BigDecimal("3.3"), null, NOW)));
 		seed(today().plusDays(3), "2.1", null);
 
 		EarningsTools.EarningsReport report = this.tools.getEarningsCalendar(
@@ -277,7 +290,7 @@ class EarningsToolsTest extends BaseIT {
 	void unknownFollowListIsNotADenial() {
 		// A marker written before the follow list was recorded carries none. Reading that as
 		// "nothing is followed" would answer every question with an invented denial.
-		this.calendar.writeRefresh(new Refresh(Instant.now(), 87, 0, List.of(), List.of(), today().plusDays(300), List.of()));
+		this.calendar.writeRefresh(new Refresh(NOW, 87, 0, List.of(), List.of(), today().plusDays(300), List.of()));
 
         EarningsTools.LastReport report = this.tools.getLastEarningsReport(SYMBOL);
 
@@ -290,7 +303,7 @@ class EarningsToolsTest extends BaseIT {
 	@Test
 	@DisplayName("an unrecorded follow list does not hide real entries")
 	void unknownFollowListDoesNotFilter() {
-		this.calendar.writeRefresh(new Refresh(Instant.now(), 87, 0, List.of(), List.of(), today().plusDays(300), List.of()));
+		this.calendar.writeRefresh(new Refresh(NOW, 87, 0, List.of(), List.of(), today().plusDays(300), List.of()));
 		seed(today(), "1.20", null);
 
 		assertThat(this.tools.getEarningsCalendar(null, null, null).hits()).hasSize(1);
@@ -302,7 +315,7 @@ class EarningsToolsTest extends BaseIT {
 		// This is what 6088.HK answered before: "the record reaches back to 2026-08-12, and its
 		// last report is earlier than that" — an explanation invented for a symbol the provider
 		// will not serve at all. Foxconn Interconnect is held, and had no coverage for that reason.
-		this.calendar.writeRefresh(new Refresh(Instant.now(), 83, 1, List.of("6088.HK"),
+		this.calendar.writeRefresh(new Refresh(NOW, 83, 1, List.of("6088.HK"),
 				List.of(SYMBOL, "6088.HK"), today().plusDays(300), List.of()));
 
 		EarningsTools.LastReport report = this.tools.getLastEarningsReport("6088.HK");
@@ -318,7 +331,7 @@ class EarningsToolsTest extends BaseIT {
 	void rangeNamesUncoveredSymbols() {
 		// Without this a refused name is indistinguishable from one checked and not reporting,
 		// which is exactly why the cheaper day feed was rejected as a source.
-		this.calendar.writeRefresh(new Refresh(Instant.now(), 83, 1, List.of("SCWX.L"),
+		this.calendar.writeRefresh(new Refresh(NOW, 83, 1, List.of("SCWX.L"),
 				List.of(SYMBOL, "SCWX.L"), today().plusDays(300), List.of()));
 		seed(today(), "1.20", null);
 
@@ -341,7 +354,7 @@ class EarningsToolsTest extends BaseIT {
 	void excludedFundIsVisible() {
 		// A fund that simply vanished from the sweep would read as covered and quiet. Refused and
 		// never-reporting are different answers: one is actionable, the other is nothing to do.
-		this.calendar.writeRefresh(new Refresh(Instant.now(), 83, 1, List.of("6088.HK"),
+		this.calendar.writeRefresh(new Refresh(NOW, 83, 1, List.of("6088.HK"),
 				List.of(), today().plusDays(300), List.of("SCWX.L")));
 
 		EarningsTools.EarningsReport report = this.tools.getEarningsCalendar(null, null, null);
@@ -370,7 +383,7 @@ class EarningsToolsTest extends BaseIT {
 	@Test
 	@DisplayName("a symbol the last sweep got no answer for says so, and claims nothing about its last report")
 	void unreachableSymbolIsNamedAsSuch() {
-		this.calendar.writeRefresh(new Refresh(Instant.now(), 83, 0, List.of(), List.of(SYMBOL, "NEWCO"),
+		this.calendar.writeRefresh(new Refresh(NOW, 83, 0, List.of(), List.of(SYMBOL, "NEWCO"),
 				today().plusDays(300), List.of(), List.of(), List.of("NEWCO")));
 
 		assertThat(this.tools.getLastEarningsReport("NEWCO").reason())

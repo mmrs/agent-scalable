@@ -3,7 +3,9 @@ package capital.scalable.agent.mcp;
 import capital.scalable.agent.reports.ReportText;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDate;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +16,7 @@ import capital.scalable.agent.broker.client.ScClient;
 import capital.scalable.agent.reports.service.ReportPageService;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -29,6 +32,14 @@ class PnlToolIntegrationTest extends BaseIT {
 	static void reportDirectory(DynamicPropertyRegistry registry) {
 		// Never the real output/ directory: a test must not leave fixture briefs beside real ones.
 		registry.add("agent.reports.output-dir", () -> output.toString());
+	}
+
+	/** In the year of the fixtures' last sales, and in none of their weeks. */
+	@TestBean
+	private Clock clock;
+
+	static Clock clock() {
+		return Clock.fixed(Instant.parse("2026-12-30T12:00:00Z"), ZoneOffset.UTC);
 	}
 
 	@Autowired
@@ -85,7 +96,7 @@ class PnlToolIntegrationTest extends BaseIT {
 		assertThat(built.thisYear()).as("the fixtures' last sales are in this report's year")
 				.isNotNull();
 		assertThat(built.thisYear().sales()).isPositive();
-		assertThat(built.thisYear().key()).isEqualTo(String.valueOf(LocalDate.now().getYear()));
+		assertThat(built.thisYear().key()).isEqualTo("2026");
 		assertThat(new java.math.BigDecimal(built.thisYear().realized())).isNotNull();
 
 		// Absent and zero are different claims here too: a period with no sales carries no row at
