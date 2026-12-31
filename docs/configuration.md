@@ -861,7 +861,7 @@ broker:
   retry-multiplier: 4
   enrichment-batch: 5
   income-kinds: "DISTRIBUTION,INTEREST,TAX,TAX_RETURN"
-  cash-kinds: "DEPOSIT,WITHDRAWAL,CASH_TRANSFER_IN,CASH_TRANSFER_OUT"
+  cash-kinds: "DEPOSIT,WITHDRAWAL,CASH_TRANSFER_IN,CASH_TRANSFER_OUT,FEE"
   fixtures: ""
 ```
 
@@ -927,12 +927,14 @@ cadence to set: income rides `history-refetch-window` and `history-cache` above.
 is also what the one-time `portfolio_backfill_income` tool asks the broker for, which is the
 only place a type filter is used.
 
-Everything else the feed carries — `FEE`, `SWAP_*`, `TRANSFER_*` — is neither, and stays
+Everything else the feed carries — `SWAP_*`, `TRANSFER_*` — is neither, and stays
 dropped. Adding one to either list would put it in a table it does not belong in.
 
 `cash-kinds` names the cash records counted as money entering or leaving the account, as
 opposed to money it earned. A dividend is income; a deposit is a contribution, and a total
-mixing them answers "how much did I pay in" with a figure the bank never moved.
+mixing them answers "how much did I pay in" with a figure the bank never moved. `FEE`, a fee booked
+on its own such as the PRIME subscription, is kept beside them but counted in no such total: it is a
+cost, listed on the Transactions page and stated as *broker fees* in the projection.
 
 It works exactly as `income-kinds` does: these rows arrive on the same unfiltered call, so
 cash costs no extra broker call per tick, and the list is also what the one-time
@@ -1065,7 +1067,7 @@ What `report_projection` states and how far ahead. `scenario-rates` are annual f
 they appear. `excluded-descriptions` are case-insensitive globs over a cash movement's
 description; a match is not new money and leaves both net contribution and the rate. Only
 dividends transferred in from another bank ship. "Scalable Broker PRIME*" is absent, since those
-credits refund a fee paid from outside the account. "Migration
+credits are the user's own bank paying the subscription fee. "Migration
 Cash" is deliberately absent: only its withdrawal carries that text, so excluding it would leave
 the matching deposit counted alone. The rate is looked for between −99% and +1000% a year, fixed
 in code (`ProjectionProperties.Solver.DEFAULT`) — a root outside that is undetermined, not clamped.

@@ -745,7 +745,7 @@ public class TradeNormaliserService {
 			}
 			Optional<CashFlowKind> kind = CashFlowKind.of(BrokerJson.text(record, CASH_TYPE));
 			if (kind.isEmpty()) {
-				continue;   // income, fees, swaps — not money the user moved in or out
+				continue;   // income, swaps — neither the user's money moving nor a fee
 			}
 			String rawWhen = BrokerJson.text(record, WHEN);
 			LocalDate when = dateOf(rawWhen);

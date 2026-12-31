@@ -159,11 +159,12 @@ public class ProjectionCalculatorService {
 	 * @param unrealized the priced holdings' unrealized P/L, or null when holdings were not read
 	 * @param income dividends and interest received, settled
 	 * @param taxBookings standalone tax charged (negative) or refunded, outside any sale
+	 * @param fees fees the broker booked on their own, negative; an order's own fee is not among them
 	 * @param unmatchedSales sales no purchase accounts for, left out of {@code realized}
 	 * @param unpricedHoldings holdings the broker gave no price for, or null when not read
 	 */
 	public record Components(BigDecimal realized, int unmatchedSales, BigDecimal unrealized,
-			Integer unpricedHoldings, BigDecimal income, BigDecimal taxBookings) {
+			Integer unpricedHoldings, BigDecimal income, BigDecimal taxBookings, BigDecimal fees) {
 	}
 
 	/**
@@ -172,10 +173,10 @@ public class ProjectionCalculatorService {
 	 * @param unavailable why the parts are not stated, or null when they are
 	 */
 	public record Breakdown(BigDecimal realized, BigDecimal unrealized, BigDecimal income,
-			BigDecimal taxBookings, BigDecimal other, String unavailable) {
+			BigDecimal taxBookings, BigDecimal fees, BigDecimal other, String unavailable) {
 
 		static Breakdown unavailable(String reason) {
-			return new Breakdown(null, null, null, null, null, reason);
+			return new Breakdown(null, null, null, null, null, null, reason);
 		}
 	}
 
@@ -273,9 +274,9 @@ public class ProjectionCalculatorService {
 					+ "part of lifetime P/L.");
 		}
 		BigDecimal named = components.realized().add(components.unrealized())
-				.add(components.income()).add(components.taxBookings());
+				.add(components.income()).add(components.taxBookings()).add(components.fees());
 		return new Breakdown(components.realized(), components.unrealized(), components.income(),
-				components.taxBookings(), lifetime.subtract(named), null);
+				components.taxBookings(), components.fees(), lifetime.subtract(named), null);
 	}
 
 	/** Public so the cash flow report can name what this leaves out with this very rule. */

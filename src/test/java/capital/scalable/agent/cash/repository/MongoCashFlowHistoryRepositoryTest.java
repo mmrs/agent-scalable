@@ -124,6 +124,26 @@ class MongoCashFlowHistoryRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("a fee is stored and replaced with the window, and no movement read returns it")
+	void feesStayApart() {
+		ObservedCashFlow deposit = movement("tx-deposit", CashFlowKind.DEPOSIT, "4.99", "2026-09-28");
+		ObservedCashFlow fee = movement("tx-fee", CashFlowKind.FEE, "-4.99", "2026-09-28");
+		cash.cache(List.of(movement("tx-old", CashFlowKind.FEE, "-4.99", "2020-01-01")), WRITTEN);
+		assertThat(cash.isEmpty()).isTrue();
+		assertThat(cash.earliest()).isEmpty();
+
+		cash.cache(List.of(deposit, fee), WRITTEN);
+
+		assertThat(cash.fees()).extracting(ObservedCashFlow::txId).containsExactly("tx-old", "tx-fee");
+		assertThat(cash.all()).containsExactly(deposit);
+		assertThat(cash.between(LocalDate.parse("2026-09-01").atStartOfDay(),
+				LocalDate.parse("2026-09-30").atTime(LocalTime.MAX))).containsExactly(deposit);
+
+		cash.replaceWindow(LocalDate.parse("2026-09-01").atStartOfDay(), List.of(deposit), WRITTEN, id -> true);
+		assertThat(cash.fees()).extracting(ObservedCashFlow::txId).containsExactly("tx-old");
+	}
+
+	@Test
 	@DisplayName("an answer with no movements never empties a window that holds one")
 	void anEmptyAnswerDeletesNothing() {
 		cash.cache(List.of(movement("tx-only", CashFlowKind.DEPOSIT, "100", "2026-09-15")), WRITTEN);

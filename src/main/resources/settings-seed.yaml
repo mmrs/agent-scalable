@@ -183,8 +183,8 @@ agent:
     # the matching deposit has none. Excluding one half would overstate the
     # contribution; counting both nets them to zero.
     #
-    # "Scalable Broker PRIME*" is absent too: those credits refund a fee paid from
-    # outside the account, so they are the user's money arriving.
+    # "Scalable Broker PRIME*" is absent too: those credits are the user's own bank
+    # paying the subscription fee, so they are the user's money arriving.
     # A dividend transferred in from another bank is not, and stays excluded.
     excluded-descriptions:
       - "Dividend * (Transfer *)"

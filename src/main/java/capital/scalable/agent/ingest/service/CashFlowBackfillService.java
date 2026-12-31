@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -27,7 +28,7 @@ import org.springframework.stereotype.Service;
  * <p>Explicitly requested, never automatic. A pass re-reading the whole history on every boot would
  * turn a restart loop into a rate-limit incident, and there is nothing to re-read.
  *
- * <p>Filtered, unlike the sync — asking for four types returns one page of movements instead of
+ * <p>Filtered, unlike the sync — asking for these types returns one page of movements instead of
  * paging the whole transaction history to find them.
  */
 @Slf4j
@@ -91,7 +92,7 @@ public class CashFlowBackfillService {
 					"agent.broker.cash-kinds is empty, so there is nothing to ask the broker "
 							+ "for; set it before running the cash backfill.");
 		}
-		Set<String> before = this.cash.all().stream()
+		Set<String> before = Stream.concat(this.cash.all().stream(), this.cash.fees().stream())
 				.map(ObservedCashFlow::txId)
 				.collect(Collectors.toSet());
 

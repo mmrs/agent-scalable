@@ -104,7 +104,8 @@ class ProjectionToolIntegrationTest extends BaseIT {
 			assertThat(new BigDecimal(parts.realized())).isEqualByComparingTo(realized);
 			assertThat(new BigDecimal(parts.realized()).add(new BigDecimal(parts.unrealized()))
 					.add(new BigDecimal(parts.dividendsAndInterest()))
-					.add(new BigDecimal(parts.taxBookings())).add(new BigDecimal(parts.other())))
+					.add(new BigDecimal(parts.taxBookings())).add(new BigDecimal(parts.brokerFees()))
+					.add(new BigDecimal(parts.other())))
 					.isEqualByComparingTo(built.lifetime());
 		}
 		finally {
