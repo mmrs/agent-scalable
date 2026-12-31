@@ -119,7 +119,8 @@ public final class TelegramMarkup {
 		List<String> slots = new ArrayList<>();
 
 		// Code first: its contents must survive every rule below untouched.
-		String result = replace(MD_FENCE, text, match -> stash(slots, "pre", match.group(1)));
+		// NUL marks a slot, so one in the text would read as a slot that was never filled.
+		String result = replace(MD_FENCE, text.replace("\0", ""), match -> stash(slots, "pre", match.group(1)));
 		result = replace(MD_INLINE_CODE, result, match -> stash(slots, "code", match.group(1)));
 
 		result = escape(result);

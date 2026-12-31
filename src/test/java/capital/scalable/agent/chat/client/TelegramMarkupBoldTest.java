@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Bold where it was meant, and never inside a name that carries its own underscores. */
+/** Bold where it was meant, never inside a name with its own underscores, and no mark read from the text. */
 class TelegramMarkupBoldTest {
 
 	@Test
@@ -27,5 +27,11 @@ class TelegramMarkupBoldTest {
 	void addressesAreNotEmphasised() {
 		assertThat(TelegramMarkup.toHtml("See [**the** note](https://example.com/_news_/a*b*c) and `x_y`"))
 				.isEqualTo("See <a href=\"https://example.com/_news_/a*b*c\"><b>the</b> note</a> and <code>x_y</code>");
+	}
+
+	@Test
+	@DisplayName("a NUL in the text is dropped, not taken for one of the converter's own marks")
+	void nulIsDropped() {
+		assertThat(TelegramMarkup.toHtml("a \0" + "7\0 `b`")).isEqualTo("a 7 <code>b</code>");
 	}
 }
