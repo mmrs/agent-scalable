@@ -103,11 +103,11 @@ def tx_id():
     return f"tx-d{counter[0]:05d}"
 
 
-def cash_tx(day, kind, amount, description, status="SETTLED", related=None):
+def cash_tx(day, kind, amount, description, related=None):
     amount = round(amount, 2)
-    cash[0] += amount if status == "SETTLED" else 0.0
+    cash[0] += amount
     items.append({"id": tx_id(), "isin": None, "description": description, "side": None,
-                  "status": status, "type": "CASH_TRANSACTION",
+                  "status": "SETTLED", "type": "CASH_TRANSACTION",
                   "summary_type": "BrokerCashTransactionSummary", "cash_transaction_type": kind,
                   "security_transaction_type": None, "quantity": None, "amount": amount,
                   "limit_price": None, "stop_price": None, "currency": "EUR",
@@ -196,9 +196,6 @@ for day in DAYS:
             trade(day, isin, "BUY", shares_for(isin, day, budget))
     if day.month == 1 and day.day <= 7 and day.weekday() == 0 and day.year > START.year:
         cash_tx(day, "TAX_RETURN", rng.uniform(8, 60), "")
-
-# The last deposit is still on its way, as one usually is.
-cash_tx(END - timedelta(days=1), "DEPOSIT", 1000, "Sent from Revolut", status="CONFIRMED")
 
 
 def envelope(command, result):

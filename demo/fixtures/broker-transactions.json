@@ -11,7 +11,7 @@
   "result": {
    "account_id": "acct_0000000000000000",
    "portfolio_id": "pf_00000000000000000",
-   "count": 616,
+   "count": 615,
    "cursor": null,
    "input": {
     "cursor": null,
@@ -20,27 +20,6 @@
     "toTime": null
    },
    "items": [
-    {
-     "id": "tx-d00616",
-     "isin": null,
-     "description": "Sent from Revolut",
-     "side": null,
-     "status": "CONFIRMED",
-     "type": "CASH_TRANSACTION",
-     "summary_type": "BrokerCashTransactionSummary",
-     "cash_transaction_type": "DEPOSIT",
-     "security_transaction_type": null,
-     "quantity": null,
-     "amount": 1000,
-     "limit_price": null,
-     "stop_price": null,
-     "currency": "EUR",
-     "last_event_datetime": "2026-12-20T00:00:00.000Z",
-     "is_cancellation": false,
-     "related_isin": null,
-     "custodian": "BAADER",
-     "documents": []
-    },
     {
      "id": "tx-d00615",
      "isin": "US0231351067",
