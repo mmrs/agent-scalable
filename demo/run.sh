@@ -69,6 +69,7 @@ fill ingest_refresh '{"dataset":"SNAPSHOT"}'
 fill portfolio_backfill_prices '{"timeframe":"6m"}'
 fill portfolio_backfill_cash '{}'
 fill portfolio_backfill_income '{}'
+fill portfolio_backfill_account_value '{}'
 
 cat <<'TEXT'
 

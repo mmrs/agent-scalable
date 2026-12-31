@@ -53,7 +53,7 @@ A web app for the phone and the desktop, installable as an app on either, with p
 by a code sent to email or Telegram:
 
 - **Holdings** (prices, charts and report dates per name), **Reports**, **Transactions** (every
-  stored trade, deposit, dividend, interest and tax row, with filters) and a **Calendar** of
+  stored trade, deposit, dividend, interest, tax and fee row, with filters) and a **Calendar** of
   earnings dates and reminders. An open page updates when new data is stored.
 - **Settings**, grouped, each saved in place after a Telegram code; live settings apply at once,
   the rest after **Restart the agent**, itself behind a code.

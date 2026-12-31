@@ -92,7 +92,7 @@ phone's home screen. Each image shows the desktop page at 1280 px beside the sam
 | ![Holdings, dark](console/console-holdings-dark.png) | **The same page in dark** (`console-holdings-dark.png`). Every page follows the system theme. |
 | ![A holding's history](console/console-holdings-detail.png) | **A holding's history** (`console-holdings-detail.png`). One opens beside the list, or as a popup on a phone: its closes over a chosen range, a day's open, high, low and close, and its last and next report dates. |
 | ![The last 24 hours](console/console-holdings-day.png) | **The last 24 hours** (`console-holdings-day.png`). 24h and 1W draw the price at each cycle, 1M one an hour. The prices between two closes in this capture were seeded for the demo. |
-| ![Transactions](console/console-transactions.png) | **Transactions** (`console-transactions.png`). Every stored deposit, withdrawal, dividend, interest and tax row, filtered by type, direction, name or ISIN, and dates. Stored figures only — the page never asks the broker. |
+| ![Transactions](console/console-transactions.png) | **Transactions** (`console-transactions.png`). Every stored deposit, withdrawal, dividend, interest, tax and fee row, filtered by type, direction, name or ISIN, and dates. Stored figures only — the page never asks the broker. |
 | ![Calendar](console/console-calendar.png) | **Calendar** (`console-calendar.png`). The month's stored report dates, held names marked apart from watched ones. |
 | ![Settings](console/console-settings.png) | **Settings** (`console-settings.png`). Every tunable, grouped. ⚡ live keys apply at once, the rest at the next start; each change waits for a code sent to Telegram, and **Restart the agent** applies the waiting ones. |
 | ![Who answers in Telegram](console/console-settings-chat.png) | **Who answers in Telegram** (`console-settings-chat.png`). The chat's provider, picked like any other setting and confirmed with a Telegram code: `/use`, from the console. |
@@ -156,8 +156,9 @@ live state, and with fixtures set no `sc` process is ever created.
 
 Then, through any MCP client on port 8899:
 
-1. `ingest_refresh` with `dataset` `SNAPSHOT`, then `portfolio_backfill_cash` and `portfolio_backfill_income`. Without them
-   Transactions is empty and the projection has no contribution.
+1. `ingest_refresh` with `dataset` `SNAPSHOT`, then `portfolio_backfill_prices`, `portfolio_backfill_cash`,
+   `portfolio_backfill_income` and `portfolio_backfill_account_value`. Without them Transactions is
+   empty and the projection has no contribution and no history.
 2. `report_market` and `report_portfolio` with their research, dated today. The research is written
    by hand from public sources, since the scheduled runs are off.
 
