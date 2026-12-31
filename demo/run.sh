@@ -37,9 +37,11 @@ docker run -d --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 --name agent-de
 	axllent/mailpit:v1.29 >/dev/null
 
 # The dev profile reads secret/dev.yaml when there is one, so every real channel is blanked here.
+# Every day trades: the past totals are rebuilt from one read on a trading day, and a demo may start on a Sunday.
 "${JAVA_HOME:+$JAVA_HOME/bin/}java" -jar "$JAR" --spring.profiles.active=dev \
 	--agent.broker.fixtures=demo/fixtures --agent.monitor.enabled=false --agent.chat.enabled=false \
 	--agent.research.portfolio.enabled=false --agent.research.market.enabled=false \
+	--agent.market-hours.days=MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY,SATURDAY,SUNDAY \
 	--MONGO_URI=mongodb://localhost:27018/agent-scalable --agent.security.token="$TOKEN" \
 	--TELEGRAM_BOT_TOKEN= --TELEGRAM_CHAT_ID= --PUSH_VAPID_PRIVATE_KEY= \
 	--CONSOLE_EMAIL=demo@example.com --CONSOLE_MAIL_USER=agent@example.com --CONSOLE_MAIL_PASSWORD=demo \
