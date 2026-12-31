@@ -70,13 +70,14 @@ fi
 # only the settings. A firewall already up is left running: ufw drops it for a moment to change a default.
 firewall_changed=0
 denied() { grep -qs '^DEFAULT_INPUT_POLICY="DROP"' /etc/default/ufw; }
+enabled() { grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf; }
 if [ -z "$check" ]; then
-	denied || sudo ufw default deny incoming
 	sudo ufw allow in on tailscale0
-	[[ "$(sudo ufw status)" == "Status: active"* ]] || sudo ufw --force enable
+	{ enabled && [[ "$(sudo ufw status)" == "Status: active"* ]]; } || sudo ufw --force enable
+	denied || sudo ufw default deny incoming
 	systemctl is-enabled --quiet ufw || sudo systemctl enable ufw
 	sudo ufw status
-elif denied && grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf && systemctl is-enabled --quiet ufw; then
+elif denied && enabled && systemctl is-enabled --quiet ufw; then
 	echo "same     firewall settings (sudo ufw status shows the live rules)"
 else
 	echo "differs  firewall settings"
