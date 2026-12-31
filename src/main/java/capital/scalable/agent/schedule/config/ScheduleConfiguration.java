@@ -279,8 +279,7 @@ public class ScheduleConfiguration {
 	MonitorScheduleService monitorSchedule(MonitorCycleService cycle, SnapshotIngestService ingest,
 			RateLimitBreakerService breaker, PortfolioService portfolio,
 			AlertDeliveryService delivery, Clock clock, ZoneId localZone,
-			AlertJournalRepository journal, Supplier<AgentProperties> properties,
-			SnapshotCaptureService captures) {
+			AlertJournalRepository journal, SnapshotCaptureService captures) {
 		// Zoned, because the journal stamps a civil date on every entry. Everything else here reads
 		// instants, which a zone cannot change.
 		MonitorScheduleService schedule = new MonitorScheduleService(cycle, ingest, portfolio, delivery,

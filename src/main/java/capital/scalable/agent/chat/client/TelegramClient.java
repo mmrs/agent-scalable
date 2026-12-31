@@ -202,7 +202,7 @@ public class TelegramClient {
 	}
 
 	private static final Pattern TAG =
-			Pattern.compile("<(/?)([a-zA-Z][a-zA-Z0-9-]*)([^>]*)>");
+			Pattern.compile("<(/?)([a-zA-Z][a-zA-Z0-9-]*+)([^<>]*+)>");
 
 	private static final Pattern TRAILING_ENTITY =
 			Pattern.compile("&[#a-zA-Z0-9]*;?$");
@@ -375,7 +375,7 @@ public class TelegramClient {
 			// and is the one failure that retrying cannot clear, so the loop must be able to tell
 			// it apart from every transient error without matching on prose.
 			throw new TelegramException(method + " failed: "
-					+ envelope.path("description").asText("no description"),
+					+ envelope.path("description").asString("no description"),
 					envelope.path("error_code").asInt(0));
 		}
 		catch (IOException ex) {
@@ -400,7 +400,7 @@ public class TelegramClient {
 	}
 
 	private static String text(JsonNode node) {
-		return (Objects.isNull(node) || node.isNull()) ? null : node.asText();
+		return (Objects.isNull(node) || node.isNull()) ? null : node.asString();
 	}
 
 	/** A Telegram call that failed. Messages never carry the token. */

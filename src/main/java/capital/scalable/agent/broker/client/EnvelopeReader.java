@@ -109,6 +109,6 @@ public class EnvelopeReader {
 			return "";
 		}
 		JsonNode value = node.get(field);
-		return (Objects.isNull(value) || value.isNull()) ? "" : value.asText();
+		return (Objects.isNull(value) || value.isNull()) ? "" : value.asString();
 	}
 }

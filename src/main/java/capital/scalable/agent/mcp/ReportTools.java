@@ -401,7 +401,6 @@ public class ReportTools implements BriefDocuments {
 	}
 
 	/**
-	 * @param path the one rolling file, or null when the run wires no writer
 	 * @param unavailable why nothing was written, or null when it was
 	 */
 	public record BuiltReaction(int events, String unavailable) {

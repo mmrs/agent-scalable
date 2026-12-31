@@ -42,7 +42,7 @@ public final class BrokerJson {
 
 	public static String text(JsonNode record, String... paths) {
 		JsonNode node = first(record, paths);
-		return Objects.isNull(node) || node.isObject() || node.isArray() ? null : node.asText();
+		return Objects.isNull(node) || node.isObject() || node.isArray() ? null : node.asString();
 	}
 
 	public static String textOr(JsonNode record, String[] paths, String fallback) {

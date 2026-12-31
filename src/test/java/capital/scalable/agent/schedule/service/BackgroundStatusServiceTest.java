@@ -1,6 +1,5 @@
 package capital.scalable.agent.schedule.service;
 
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -10,7 +9,6 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 import capital.scalable.agent.broker.repository.TradeHistoryRepository;
 import capital.scalable.agent.broker.service.TradeNormaliserService;
@@ -70,22 +68,22 @@ class BackgroundStatusServiceTest {
 		return poller;
 	}
 
-	private static BackgroundStatusService service(Path reports, ChatBridgeStatusService chat,
+	private static BackgroundStatusService service(ChatBridgeStatusService chat,
 			PollerSupervisorService supervisor, boolean hasKey) {
-		return service(reports, chat, supervisor, hasKey, null);
+		return service(chat, supervisor, hasKey, null);
 	}
 
 	/**
 	 * @param earnings presence is all that is read — the schedule bean exists or it does not — so a
 	 *     bare instance stands in for "scheduled" without building its five collaborators
 	 */
-	private static BackgroundStatusService service(Path reports, ChatBridgeStatusService chat,
+	private static BackgroundStatusService service(ChatBridgeStatusService chat,
 			PollerSupervisorService supervisor, boolean hasKey, EarningsScheduleService earnings) {
-		return service(reports, chat, supervisor, hasKey, earnings,
+		return service(chat, supervisor, hasKey, earnings,
 				mock(EarningsCalendarRepository.class));
 	}
 
-	private static BackgroundStatusService service(Path reports, ChatBridgeStatusService chat,
+	private static BackgroundStatusService service(ChatBridgeStatusService chat,
 			PollerSupervisorService supervisor, boolean hasKey, EarningsScheduleService earnings,
 			EarningsCalendarRepository calendar) {
 		return new BackgroundStatusService(provider(supervisor), provider(chat), telegram(true),
@@ -124,11 +122,10 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("chat that cannot run reports why, and is not called enabled")
-	void chatOffReportsTheReason(@TempDir Path reports) {
+	void chatOffReportsTheReason() {
 		// The bug this pins: enabled came from bean presence, and the supervisor bean exists even
 		// when the bridge is off, so chat read as enabled on a machine with no token at all.
-		List<Component> components = service(reports,
-				poller(false, "agent.chat.enabled is false"),
+		List<Component> components = service(poller(false, "agent.chat.enabled is false"),
 				new PollerSupervisorService(Duration.ofSeconds(1), Duration.ofSeconds(2)), true)
 				.components();
 
@@ -140,8 +137,8 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("a poller that has run nothing yet is running, not healthy")
-	void freshPollerIsNotClaimedHealthy(@TempDir Path reports) {
-		List<Component> components = service(reports, poller(true, ""),
+	void freshPollerIsNotClaimedHealthy() {
+		List<Component> components = service(poller(true, ""),
 				new PollerSupervisorService(Duration.ofSeconds(1), Duration.ofSeconds(2)), true)
 				.components();
 
@@ -151,12 +148,12 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("every provider's readiness is named, so an unavailable one is known before it is asked")
-	void providerReadinessIsNamed(@TempDir Path reports) {
+	void providerReadinessIsNamed() {
 		ChatBridgeStatusService poller = poller(true, "");
 		when(poller.providerStatus()).thenReturn(new java.util.LinkedHashMap<>(Map.of(
 				"antigravity", "no sign-in file", "claude", "")));
 
-		List<Component> components = service(reports, poller,
+		List<Component> components = service(poller,
 				new PollerSupervisorService(Duration.ofSeconds(1), Duration.ofSeconds(2)), true)
 				.components();
 
@@ -168,24 +165,24 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("a poll cycle that ran is reported as evidence")
-	void acycleThatRanIsCounted(@TempDir Path reports) throws Exception {
+	void acycleThatRanIsCounted() throws Exception {
 		PollerSupervisorService supervisor =
 				new PollerSupervisorService(Duration.ofSeconds(1), Duration.ofSeconds(2));
 		supervisor.runOnce(() -> {
 		});
 
 		List<Component> components =
-				service(reports, poller(true, ""), supervisor, true).components();
+				service(poller(true, ""), supervisor, true).components();
 
 		assertThat(named(components, "chat").detail()).isEqualTo("healthy after 1 cycle(s)");
 	}
 
 	@Test
 	@DisplayName("a market-data key claims only that it is set")
-	void keySetIsNotSuccess(@TempDir Path reports) {
+	void keySetIsNotSuccess() {
 		// isAvailable() is a non-blank string and nothing more: no request has been made, and the
 		// key may still be rejected or rate-limited.
-		assertThat(named(service(reports, poller(true, ""), null, true).components(), "market-data")
+		assertThat(named(service(poller(true, ""), null, true).components(), "market-data")
 				.detail())
 				.contains("a key is set")
 				.doesNotContain("configured");
@@ -193,9 +190,9 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("earnings scheduled without a market-data key is empty, and says so")
-	void earningsWithoutAKey(@TempDir Path reports) {
+	void earningsWithoutAKey() {
 		// Scheduled-and-blind sends "nothing today" every day, which reads exactly like a quiet week.
-		Component earnings = named(service(reports, poller(true, ""), null, false, scheduled())
+		Component earnings = named(service(poller(true, ""), null, false, scheduled())
 				.components(), "earnings");
 
 		assertThat(earnings.detail()).contains("always empty");
@@ -204,15 +201,15 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("earnings switched off is distinguished from earnings that cannot read")
-	void earningsDisabledIsADifferentAnswer(@TempDir Path reports) {
-		assertThat(named(service(reports, poller(true, ""), null, true).components(), "earnings")
+	void earningsDisabledIsADifferentAnswer() {
+		assertThat(named(service(poller(true, ""), null, true).components(), "earnings")
 				.detail()).contains("disabled by configuration");
 	}
 
 	@Test
 	@DisplayName("trade-history syncing names its own interval")
-	void tradeHistorySyncingReportsItsInterval(@TempDir Path reports) {
-		Component tradeHistory = named(service(reports, poller(true, ""), null, true).components(),
+	void tradeHistorySyncingReportsItsInterval() {
+		Component tradeHistory = named(service(poller(true, ""), null, true).components(),
 				"trade-history");
 
 		assertThat(tradeHistory.isOperational()).isTrue();
@@ -221,7 +218,7 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("trade-history caching off is a real mode, not a failure to hide")
-	void tradeHistoryCachingOffIsNotAFailure(@TempDir Path reports) {
+	void tradeHistoryCachingOffIsNotAFailure() {
 		// Never cacheHistoryWith(...): exactly what history-cache: 0 leaves the normaliser as.
 		TradeNormaliserService uncached = new TradeNormaliserService();
 		BackgroundStatusService service = new BackgroundStatusService(provider(null),
@@ -237,19 +234,19 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("the interval reads in the unit it was configured in, not raw ISO-8601")
-	void intervalIsHumanised(@TempDir Path reports) {
+	void intervalIsHumanised() {
 		// "PT1H" is correct and unreadable; every value here started as a config string like "1h"
 		// or "90m", so the detail a person reads should look like that, not like Duration#toString.
-		assertThat(intervalDetail(reports, Duration.ofDays(2))).isEqualTo("2d");
-		assertThat(intervalDetail(reports, Duration.ofHours(12))).isEqualTo("12h");
-		assertThat(intervalDetail(reports, Duration.ofMinutes(5))).isEqualTo("5m");
+		assertThat(intervalDetail(Duration.ofDays(2))).isEqualTo("2d");
+		assertThat(intervalDetail(Duration.ofHours(12))).isEqualTo("12h");
+		assertThat(intervalDetail(Duration.ofMinutes(5))).isEqualTo("5m");
 		// Not a whole day, hour or minute: the fallback stays exact rather than rounding a real
 		// interval into a wrong one.
-		assertThat(intervalDetail(reports, Duration.ofMinutes(90))).isEqualTo("90m");
-		assertThat(intervalDetail(reports, Duration.ofSeconds(30))).isEqualTo("30s");
+		assertThat(intervalDetail(Duration.ofMinutes(90))).isEqualTo("90m");
+		assertThat(intervalDetail(Duration.ofSeconds(30))).isEqualTo("30s");
 	}
 
-	private static String intervalDetail(Path reports, Duration interval) {
+	private static String intervalDetail(Duration interval) {
 		BackgroundStatusService service = new BackgroundStatusService(provider(null),
 				provider(poller(true, "")), telegram(true),
 				new FinanceClient("key", Duration.ofSeconds(1), Duration.ZERO), provider(null), true, cachingTrades(), mock(EarningsCalendarRepository.class), () -> interval,
@@ -266,8 +263,7 @@ class BackgroundStatusServiceTest {
 	 * <p>Written because the ticker shipped without appearing here at all, and the only way that
 	 * surfaced was the user reading the status and noticing the absence.
 	 */
-	private static BackgroundStatusService withReminders(Path reports,
-			ReminderScheduleService schedule, int pending) {
+	private static BackgroundStatusService withReminders(ReminderScheduleService schedule, int pending) {
 		ReminderRepository repository = mock(ReminderRepository.class);
 		when(repository.pending()).thenReturn(java.util.Collections.nCopies(pending, null));
 		return new BackgroundStatusService(provider(null), provider(poller(true, "")),
@@ -280,9 +276,8 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("reminders are reported, with how many are still waiting")
-	void remindersAreReported(@TempDir Path reports) {
-		Component reminders = named(withReminders(reports,
-				mock(ReminderScheduleService.class), 2).components(), "reminders");
+	void remindersAreReported() {
+		Component reminders = named(withReminders(mock(ReminderScheduleService.class), 2).components(), "reminders");
 
 		assertThat(reminders.isOperational()).isTrue();
 		assertThat(reminders.detail())
@@ -292,8 +287,8 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("a switched-off reminder ticker says so rather than going missing")
-	void aDisabledTickerIsStillReported(@TempDir Path reports) {
-		Component reminders = named(withReminders(reports, null, 0).components(), "reminders");
+	void aDisabledTickerIsStillReported() {
+		Component reminders = named(withReminders(null, 0).components(), "reminders");
 
 		assertThat(reminders.enabled()).isFalse();
 		assertThat(reminders.detail()).contains("disabled by configuration");
@@ -301,9 +296,9 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("power is off by configuration when the watch is not wired")
-	void powerOffWhenNotScheduled(@TempDir Path reports) {
+	void powerOffWhenNotScheduled() {
 		Component power = named(
-				service(reports, poller(true, ""), null, true).components(), "power");
+				service(poller(true, ""), null, true).components(), "power");
 
 		assertThat(power.enabled()).isFalse();
 		assertThat(power.configured()).as("nothing is broken; it is switched off").isTrue();
@@ -312,7 +307,7 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("a watch that can see no power source is reported as unconfigured, not working")
-	void powerBlindIsNotOperational(@TempDir Path reports) {
+	void powerBlindIsNotOperational() {
 		// The failure this pins: a watch running on a host that publishes no power source would
 		// otherwise report operational while being structurally unable to see a loss.
 		BackgroundStatusService service = new BackgroundStatusService(provider(null),
@@ -338,10 +333,10 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("the reports line carries the schedule as times, and only what went wrong")
-	void reportsLineCarriesTheSchedule(@TempDir Path reports) {
+	void reportsLineCarriesTheSchedule() {
 		java.time.ZoneId berlin = java.time.ZoneId.of("Europe/Berlin");
 		java.time.ZonedDateTime ran = java.time.ZonedDateTime.of(2026, 9, 28, 23, 15, 0, 0, berlin);
-		BackgroundStatusService service = service(reports, poller(true, ""), null, true);
+		BackgroundStatusService service = service(poller(true, ""), null, true);
 		service.setReportSchedule(provider(scheduleWith(List.of(
 				new ResearchScheduleService.Line("portfolio", true, ran.plusDays(1).withHour(8)
 						.withMinute(0), new ResearchScheduleService.Outcome(ran, "generated"), false),
@@ -367,12 +362,12 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("a kind that fires once a day is named by its slot, with no \"next\"")
-	void aDailyKindIsNamedByItsSlot(@TempDir Path reports) {
+	void aDailyKindIsNamedByItsSlot() {
 		// The distinction is the whole point of the flag: 08:00 is when the brief runs, while
 		// the P&L's time is only the nearest of seventy.
 		java.time.ZoneId berlin = java.time.ZoneId.of("Europe/Berlin");
 		java.time.ZonedDateTime ran = java.time.ZonedDateTime.of(2026, 9, 28, 23, 15, 0, 0, berlin);
-		BackgroundStatusService service = service(reports, poller(true, ""), null, true);
+		BackgroundStatusService service = service(poller(true, ""), null, true);
 		service.setReportSchedule(provider(scheduleWith(List.of(
 				new ResearchScheduleService.Line("portfolio", true, ran.plusDays(1).withHour(8)
 						.withMinute(0), null, false)), true)),
@@ -384,8 +379,8 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("a schedule with no timer adds nothing to the reports line")
-	void scheduleWithoutATimer(@TempDir Path reports) {
-		BackgroundStatusService service = service(reports, poller(true, ""), null, true);
+	void scheduleWithoutATimer() {
+		BackgroundStatusService service = service(poller(true, ""), null, true);
 		service.setReportSchedule(provider(scheduleWith(List.of(), false)), Clock.systemUTC());
 
 		assertThat(service.reportTimes()).isEmpty();
@@ -394,13 +389,13 @@ class BackgroundStatusServiceTest {
 
 	@Test
 	@DisplayName("an unreachable symbol is named as retried, never as refused by the provider")
-	void unreachableIsNotCalledRefused(@TempDir Path reports) {
+	void unreachableIsNotCalledRefused() {
 		EarningsCalendarRepository calendar = mock(EarningsCalendarRepository.class);
 		when(calendar.readRefresh()).thenReturn(Optional.of(new EarningsCalendarRepository.Refresh(
 				Instant.parse("2026-10-24T15:01:57Z"), 87, 0, List.of(), List.of("UNH"), null,
 				List.of(), List.of(), List.of("UNH"))));
 
-		Component coverage = named(service(reports, poller(true, ""), null, true, null, calendar)
+		Component coverage = named(service(poller(true, ""), null, true, null, calendar)
 				.components(), "earnings-coverage");
 
 		assertThat(coverage.detail())

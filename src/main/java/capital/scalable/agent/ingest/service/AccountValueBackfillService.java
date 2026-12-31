@@ -98,10 +98,10 @@ public class AccountValueBackfillService {
 	/** Both passes, in the account's currency, for every day before today. */
 	public Result backfill() {
 		LocalDate today = LocalDate.now(this.clock.withZone(this.localZone));
-		return backfill(this.cashFlow.sinceFirst(today).currency(), today);
+		return backfill(this.cashFlow.sinceFirst(today).currency());
 	}
 
-	Result backfill(String currency, LocalDate today) {
+	private Result backfill(String currency) {
 		List<String> problems = new ArrayList<>();
 		Rebuilt rebuilt = reconstruct(currency, problems);
 		this.repository.saveAll(rebuilt.rows());

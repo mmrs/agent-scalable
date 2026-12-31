@@ -47,7 +47,7 @@ class EnvelopeReaderTest {
 			JsonNode data = EnvelopeReaderTest.this.reader.read("whoami",
 					"""
 							{"ok": true, "command": "whoami", "data": {"name": "Someone"}}""", 30);
-			assertThat(data.get("name").asText()).isEqualTo("Someone");
+			assertThat(data.get("name").asString()).isEqualTo("Someone");
 		}
 
 		@Test

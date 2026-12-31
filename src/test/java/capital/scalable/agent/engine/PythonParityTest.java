@@ -61,12 +61,12 @@ class PythonParityTest {
 
 	private static BigDecimal decimal(JsonNode node, String field) {
 		JsonNode value = node.get(field);
-		return (Objects.isNull(value) || value.isNull()) ? null : new BigDecimal(value.asText());
+		return (Objects.isNull(value) || value.isNull()) ? null : new BigDecimal(value.asString());
 	}
 
 	private static String text(JsonNode node, String field) {
 		JsonNode value = node.get(field);
-		return (Objects.isNull(value) || value.isNull()) ? null : value.asText();
+		return (Objects.isNull(value) || value.isNull()) ? null : value.asString();
 	}
 
 	private static void assertClose(BigDecimal expected, BigDecimal actual, String what) {
@@ -89,7 +89,7 @@ class PythonParityTest {
 
 		List<String> checked = new ArrayList<>();
 		for (JsonNode expected : document.get("verdicts")) {
-			String isin = expected.get("isin").asText();
+			String isin = expected.get("isin").asString();
 			JsonNode source = holdingFor(document, isin);
 			assertThat(source).as("%s: no holding backing verdict %s", scenario, isin).isNotNull();
 
@@ -103,7 +103,7 @@ class PythonParityTest {
 
 			String where = scenario + " / " + isin;
 			assertThat(actual.action().name())
-					.as("%s: action", where).isEqualTo(expected.get("action").asText());
+					.as("%s: action", where).isEqualTo(expected.get("action").asString());
 			assertThat(actual.actionable())
 					.as("%s: actionable", where).isEqualTo(expected.get("actionable").asBoolean());
 			assertThat(actual.muted())
@@ -132,7 +132,7 @@ class PythonParityTest {
 		boolean sawMuted = false;
 		for (Path baseline : baselines().toList()) {
 			for (JsonNode verdict : MAPPER.readTree(Files.readString(baseline)).get("verdicts")) {
-				actions.add(verdict.get("action").asText());
+				actions.add(verdict.get("action").asString());
 				sawMuted |= verdict.get("muted").asBoolean();
 			}
 		}
@@ -153,14 +153,14 @@ class PythonParityTest {
 		assertThat(unpriced.get("issues")).isNotEmpty();
 		for (JsonNode verdict : unpriced.get("verdicts")) {
 			assertThat(verdict.get("pnl_pct").isNull())
-					.as("%s produced a verdict despite having no quote", verdict.get("isin").asText())
+					.as("%s produced a verdict despite having no quote", verdict.get("isin").asString())
 					.isFalse();
 		}
 	}
 
 	private static JsonNode holdingFor(JsonNode document, String isin) {
 		for (JsonNode holding : document.get("holdings")) {
-			if (isin.equals(holding.get("isin").asText())) {
+			if (isin.equals(holding.get("isin").asString())) {
 				return holding;
 			}
 		}

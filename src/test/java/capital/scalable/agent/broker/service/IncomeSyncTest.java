@@ -272,7 +272,7 @@ class IncomeSyncTest {
 
 	@Test
 	@DisplayName("income cached only outside the window does not make an empty answer suspicious")
-	void incomeOutsideTheWindowDoesNotBlockTheReplace(@TempDir Path dir) throws IOException {
+	void incomeOutsideTheWindowDoesNotBlockTheReplace() {
 		// Income arrives about twice a month, so a deep window holding none is ordinary. Judged
 		// against the whole collection — three years of it — the refusal below fires on every
 		// pass and warns daily on a healthy system. The window is what it must be judged on.

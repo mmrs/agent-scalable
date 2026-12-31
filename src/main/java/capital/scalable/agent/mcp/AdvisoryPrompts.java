@@ -40,9 +40,10 @@ public class AdvisoryPrompts {
 					+ "report_market. Requires live web search; this server has no market "
 					+ "data of its own.")
 	public GetPromptResult dailyMarketBrief() {
-		return new GetPromptResult(
-				"Research for the daily market brief",
-				List.of(new PromptMessage(Role.USER, new TextContent(TEXT))));
+		return GetPromptResult
+				.builder(List.of(new PromptMessage(Role.USER, TextContent.builder(TEXT).build())))
+				.description("Research for the daily market brief")
+				.build();
 	}
 
 	private static final String TEXT = """

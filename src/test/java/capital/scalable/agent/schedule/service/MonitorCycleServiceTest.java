@@ -364,7 +364,7 @@ class MonitorCycleServiceTest {
 				new MongoWriteConcernException(
 						new WriteConcernError(64, "WriteConcernFailed",
 								"waiting for replication timed out", new BsonDocument()),
-						new ServerAddress()));
+						null, new ServerAddress(), List.of()));
 	}
 
 	@Test

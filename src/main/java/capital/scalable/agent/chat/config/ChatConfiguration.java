@@ -122,8 +122,7 @@ public class ChatConfiguration {
 		Map<String, Provider> providers = new LinkedHashMap<>();
 		properties.providers().forEach((name, settings) -> providers.put(name, switch (settings.cli()) {
 			case "claude" -> claude(name, settings, properties, workingDirectory, usage, registration);
-			case "antigravity" -> antigravity(name, settings, properties, workingDirectory, usage,
-					registration);
+			case "antigravity" -> antigravity(name, settings, properties, usage, registration);
 			default -> throw new IllegalStateException("agent.chat.providers." + name
 					+ ".cli is \"" + settings.cli() + "\"; the adapters are \"claude\" and "
 					+ "\"antigravity\"");
@@ -142,7 +141,7 @@ public class ChatConfiguration {
 	}
 
 	private static Provider antigravity(String name, ProviderProperties settings,
-			ChatProperties bridge, Path workingDirectory, UsageRecorderService usage,
+			ChatProperties bridge, UsageRecorderService usage,
 			McpRegistrationService registration) {
 		ChildRootService root = new ChildRootService(Path.of(System.getProperty("user.home")),
 				SHARED_HOOK, AGY_SKILLS, registration, AGY_REGISTRATION, settings.permissions());
