@@ -5,7 +5,8 @@
 -->
 <html xmlns:th="http://www.thymeleaf.org" lang="en">
 <head>
-<th:block th:fragment="head">
+<!-- Never named "head": the selector would match the head element too, and bring every block twice. -->
+<th:block th:fragment="look">
 	<!-- The theme chosen on Profile, before the first paint so nothing flashes. -->
 	<script>try { var theme = localStorage.getItem("theme"); if (theme === "dark" || theme === "light") { document.documentElement.setAttribute("data-theme", theme); } } catch (e) { }</script>
 	<link rel="preconnect" href="https://fonts.googleapis.com"/>
