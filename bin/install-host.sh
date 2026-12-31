@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Put the host's power and network settings in place from systemd/host/: root-owned
-# files, the desktop session's own GNOME power settings, and the console's Funnel.
+# files, the desktop session's own GNOME power settings, the console's Funnel and the firewall.
 #
 #   bin/install-host.sh           install what differs, then reload systemd and udev
 #   bin/install-host.sh --check   name what differs, change nothing
@@ -104,7 +104,22 @@ else
 	echo "apply    funnel :$HTTPS_PORT${MOUNT:-/} -> $TARGET"
 fi
 
-[ -n "$check" ] && exit $((changed | dconf_changed | funnel_changed))
+# The firewall: nothing comes in but over Tailscale. The Funnel arrives through tailscaled, so it needs no rule.
+# shortcut: --check reads on/off and the default, not the tailscale0 rule, which only root can list.
+firewall_changed=0
+if grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf && grep -qs '^DEFAULT_INPUT_POLICY="DROP"' /etc/default/ufw; then
+	echo "same     firewall"
+elif [ -n "$check" ]; then
+	echo "differs  firewall"
+	firewall_changed=1
+else
+	sudo ufw default deny incoming
+	sudo ufw allow in on tailscale0
+	sudo ufw --force enable
+	echo "apply    firewall"
+fi
+
+[ -n "$check" ] && exit $((changed | dconf_changed | funnel_changed | firewall_changed))
 [ "$changed" = 0 ] && { echo "host files already match systemd/host/"; exit 0; }
 
 sudo systemctl daemon-reload
