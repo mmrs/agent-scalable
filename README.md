@@ -14,6 +14,9 @@ it tells you.
 Telegram alerts and chat, the reports and the console, all built from a simulated
 account — no real figures. Every screen, desktop and phone, is in [`demo/`](demo/README.md).
 
+Company names and logos are trademarks of their respective owners, shown only to identify the
+instruments; no affiliation or endorsement. Logos from [Parqet](https://parqet.com).
+
 ## Features
 
 **Monitoring**

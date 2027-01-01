@@ -16,6 +16,9 @@ history, so they agree. `tests/fixtures/` stays small because the suite pins its
 The phone, watch and desktop images are mockups of where a message arrives. The words are exactly
 what the parity baselines pin; the device frames are illustrations, drawn on a design canvas.
 
+Company names and logos are trademarks of their respective owners, shown only to identify the
+instruments; no affiliation or endorsement. Logos from [Parqet](https://parqet.com).
+
 ## Alerts
 
 | | |
