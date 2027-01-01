@@ -28,6 +28,14 @@ Scalable Capital GmbH. This project uses the name solely to describe compatibili
 
 ---
 
+## Company names and logos
+
+Company names and logos shown by the console, the reports and the screenshots in this repository
+are trademarks of their respective owners, used only to identify the instruments. No affiliation
+with or endorsement by those companies is implied. Logos from [Parqet](https://parqet.com).
+
+---
+
 ## Use at your own risk
 
 This software is provided "as is", without warranty of any kind, express or implied.
